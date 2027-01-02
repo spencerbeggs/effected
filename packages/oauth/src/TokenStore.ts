@@ -25,7 +25,7 @@ import { Platform } from "./internal/platform.js";
 import { withPreflight } from "./internal/preflight.js";
 import type { Sealed } from "./internal/storeFile.js";
 import { MAX_BYTES, newKey, open, parse, plainText, sealedText, shortDigest } from "./internal/storeFile.js";
-import type { TokenSet } from "./TokenSet.js";
+import type * as TokenSet from "./TokenSet.js";
 
 /** How long `withLock` waits for a lock another caller has. */
 const LOCK_TIMEOUT: Duration.Input = "90 seconds";
@@ -49,7 +49,7 @@ const TRIES = 3;
  */
 export interface SignInRecord {
 	/** The person's tokens. */
-	readonly tokens: TokenSet;
+	readonly tokens: TokenSet.TokenSet;
 	/**
 	 * A refresh of `tokens` that has begun, written before its request is sent.
 	 * A record that still has it was left by a refresh that did not finish, so
@@ -575,7 +575,7 @@ const memoryStore: Effect.Effect<TokenStoreShape> = Effect.gen(function* () {
  *   clientId: "example-client",
  * }).pipe(Layer.provide(Crypto));
  *
- * const keep = Effect.fn(function* (tokens: TokenSet) {
+ * const keep = Effect.fn(function* (tokens: TokenSet.TokenSet) {
  *   const store = yield* TokenStore;
  *   yield* store.withLock(store.write({ tokens }));
  *   return yield* store.protection;

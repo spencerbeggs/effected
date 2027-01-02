@@ -2,10 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import { Deferred, Effect, Fiber, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import type { OAuthClient, OAuthExpiredError } from "../src/index.js";
-import { OAuthRequestFailedError, TokenSet } from "../src/index.js";
 import type { SessionOptions, SignInRequiredError, TokenStoreError } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import * as TokenSet from "../src/TokenSet.js";
 import type { TestAuthBehaviour } from "../src/testing.js";
 import type { World } from "./support/session.js";
 import {
@@ -41,9 +41,9 @@ describe("the types", () => {
 		assertSame<Effect.Services<Token>, never>();
 		assertSame<
 			Effect.Error<Token>,
-			SignInRequiredError | OAuthRequestFailedError | TokenStoreError | "wrong account"
+			SignInRequiredError | OAuthClient.OAuthRequestFailedError | TokenStoreError | "wrong account"
 		>();
-		assertSame<Effect.Error<Session["signOut"]>, OAuthRequestFailedError | TokenStoreError>();
+		assertSame<Effect.Error<Session["signOut"]>, OAuthClient.OAuthRequestFailedError | TokenStoreError>();
 	});
 });
 
@@ -51,23 +51,27 @@ describe("the types", () => {
 class SaveFailedElsewhere<E = unknown> extends Schema.TaggedError<SaveFailedElsewhere<unknown>>()(
 	"OAuthSaveFailedError",
 	{
-		tokens: TokenSet,
+		tokens: TokenSet.TokenSet,
 		cause: Schema.Unknown,
 		message: Schema.String,
 	},
 ) {
 	declare readonly cause: E;
 }
-interface ClientElsewhere<E> extends Omit<OAuthClient<E>, "refresh"> {
+interface ClientElsewhere<E> extends Omit<OAuthClient.OAuthClient<E>, "refresh"> {
 	readonly refresh: {
 		(options: {
-			readonly tokens: TokenSet;
+			readonly tokens: TokenSet.TokenSet;
 			readonly save?: undefined;
-		}): Effect.Effect<TokenSet, OAuthExpiredError | OAuthRequestFailedError | E>;
+		}): Effect.Effect<TokenSet.TokenSet, OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError | E>;
 		<E2, R2>(options: {
-			readonly tokens: TokenSet;
-			readonly save: (next: TokenSet) => Effect.Effect<void, E2, R2>;
-		}): Effect.Effect<TokenSet, OAuthExpiredError | OAuthRequestFailedError | SaveFailedElsewhere<E2> | E, R2>;
+			readonly tokens: TokenSet.TokenSet;
+			readonly save: (next: TokenSet.TokenSet) => Effect.Effect<void, E2, R2>;
+		}): Effect.Effect<
+			TokenSet.TokenSet,
+			OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError | SaveFailedElsewhere<E2> | E,
+			R2
+		>;
 	};
 }
 
@@ -75,7 +79,7 @@ it("takes no other error than validate's from a client whose declarations are an
 	const tokenOf = <E>(options: SessionOptions<E>) => Effect.flatMap(Session.make(options), (made) => made.accessToken);
 	const own = () => tokenOf({ client: {} as ClientElsewhere<"wrong account"> });
 	const none = () => tokenOf({ client: {} as ClientElsewhere<never> });
-	type Common = SignInRequiredError | OAuthRequestFailedError | TokenStoreError;
+	type Common = SignInRequiredError | OAuthClient.OAuthRequestFailedError | TokenStoreError;
 	assertSame<Effect.Error<ReturnType<typeof own>>, Common | "wrong account">();
 	assertSame<Effect.Error<ReturnType<typeof none>>, Common>();
 });
@@ -224,7 +228,9 @@ describe("accessToken", () => {
 
 	inWorld("clears a set that has ended and has no refresh token", {}, (world) =>
 		Effect.gen(function* () {
-			yield* world.store.write({ tokens: TokenSet.make({ accessToken: Redacted.make("only"), expiresAt: 0 }) });
+			yield* world.store.write({
+				tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("only"), expiresAt: 0 }),
+			});
 			const session = yield* world.makeSession();
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError expired");
 			assert.isUndefined(yield* world.stored);
@@ -340,7 +346,7 @@ describe("resendWithin", () => {
 			yield* anHourLater;
 			const { accessToken, refreshToken: spent } = yield* world.grant;
 			assert.isDefined(spent);
-			const tokens = TokenSet.make({ accessToken, refreshToken: spent, expiresAt: 0 });
+			const tokens = TokenSet.TokenSet.make({ accessToken, refreshToken: spent, expiresAt: 0 });
 			yield* world.store.write(interruptedRecord(tokens, 3_600_001));
 			const session = yield* world.makeSession("30 seconds");
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
@@ -504,7 +510,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 		});
 	};
 	/** Another process refreshes `tokens` and stores what it got. */
-	const refreshes = (world: World, tokens: TokenSet) =>
+	const refreshes = (world: World, tokens: TokenSet.TokenSet) =>
 		Effect.flatMap(world.client.refresh({ tokens }), (next) => world.store.write({ tokens: next }));
 
 	inWorld("answers what another process refreshed meanwhile", {}, (world) =>
@@ -525,7 +531,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 			const { accessToken, refreshToken: first } = yield* world.grant;
 			assert.isDefined(first);
 			// Without `expiresAt` it would be answered again for ever.
-			yield* world.store.write({ tokens: TokenSet.make({ accessToken, refreshToken: first }) });
+			yield* world.store.write({ tokens: TokenSet.TokenSet.make({ accessToken, refreshToken: first }) });
 			const session = yield* world.makeSession();
 			stopped(world, 25, world.store.clear);
 			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "SignInRequiredError none");
@@ -629,7 +635,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 			yield* signedIn(world);
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			const other = TokenSet.make({ accessToken: Redacted.make("another") });
+			const other = TokenSet.TokenSet.make({ accessToken: Redacted.make("another") });
 			world.hooks.afterRequest = Effect.sync(() => stopped(world, 25, world.store.write({ tokens: other })));
 			assert.strictEqual(yield* outcome(session.accessToken), "another");
 			assertHolds(yield* world.stored, { accessToken: "another", pending: undefined });
@@ -656,7 +662,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 			yield* signedIn(world);
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			const other = TokenSet.make({ accessToken: Redacted.make("another") });
+			const other = TokenSet.TokenSet.make({ accessToken: Redacted.make("another") });
 			world.hooks.afterRequest = Effect.sync(() => stopped(world, 25, world.store.write({ tokens: other })));
 			yield* world.server.next({ status: 400, body: '{"error":"invalid_grant"}' });
 			assert.strictEqual(yield* outcome(session.accessToken), "another");
@@ -1068,7 +1074,7 @@ describe("replaceToken", () => {
 	inWorld("of a set with no refresh token ends the sign-in", {}, (world) =>
 		Effect.gen(function* () {
 			const accessToken = Redacted.make("only");
-			yield* world.store.write({ tokens: TokenSet.make({ accessToken }) });
+			yield* world.store.write({ tokens: TokenSet.TokenSet.make({ accessToken }) });
 			const session = yield* world.makeSession();
 			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "SignInRequiredError expired");
 			assert.isUndefined(yield* world.stored);
@@ -1091,13 +1097,13 @@ describe("replaceToken", () => {
 });
 
 describe("validate", () => {
-	const ofAnotherClient = OAuthRequestFailedError.make({
+	const ofAnotherClient = OAuthClient.OAuthRequestFailedError.make({
 		operation: "refresh",
 		reason: "not_sent",
 		message: "another request, to another place",
 	});
 	const failures: ReadonlyArray<
-		readonly [string, Effect.Effect<never, "wrong account" | OAuthRequestFailedError>, string]
+		readonly [string, Effect.Effect<never, "wrong account" | OAuthClient.OAuthRequestFailedError>, string]
 	> = [
 		["fails", Effect.fail("wrong account"), "wrong account"],
 		["fails as another client's request that was not sent", Effect.fail(ofAnotherClient), "refresh not_sent"],
@@ -1217,7 +1223,7 @@ describe("a store that fails after the refresh", () => {
 describe("a wrapped client that does not pass save on", () => {
 	const forgetful = (client: World["client"]): World["client"] => ({
 		...client,
-		refresh: ({ tokens }: { readonly tokens: TokenSet }) => client.refresh({ tokens }),
+		refresh: ({ tokens }: { readonly tokens: TokenSet.TokenSet }) => client.refresh({ tokens }),
 	});
 
 	/** A session over `client` for a sign-in whose access token has ended. */
@@ -1265,9 +1271,9 @@ describe("a wrapped client that does not pass save on", () => {
 	);
 
 	/** A `forgetful` client whose `refresh` goes on to `step` once the client has answered. */
-	const thenDoing = (client: World["client"], step: Effect.Effect<unknown, OAuthRequestFailedError>) => ({
+	const thenDoing = (client: World["client"], step: Effect.Effect<unknown, OAuthClient.OAuthRequestFailedError>) => ({
 		...client,
-		refresh: ({ tokens }: { readonly tokens: TokenSet }) => Effect.tap(client.refresh({ tokens }), () => step),
+		refresh: ({ tokens }: { readonly tokens: TokenSet.TokenSet }) => Effect.tap(client.refresh({ tokens }), () => step),
 	});
 
 	inWorld("stores them in a second turn where the lock may have been lost", { expiresIn: 172_800 }, (world) =>
@@ -1286,7 +1292,7 @@ describe("a wrapped client that does not pass save on", () => {
 
 	inWorld("loses them where the wrapper fails after the client's answer", {}, (world) =>
 		Effect.gen(function* () {
-			const late = OAuthRequestFailedError.make({
+			const late = OAuthClient.OAuthRequestFailedError.make({
 				operation: "refresh",
 				reason: "not_sent",
 				message: "the wrapper's own",
@@ -1305,13 +1311,13 @@ describe("a wrapped client that does not pass save on", () => {
 		refresh: ((options: Parameters<typeof client.refresh>[0]) => client.refresh(options)) as World["client"]["refresh"],
 	});
 	/** The client's `refresh`, with `save` passed on or not, and the set it was given where that fails. */
-	const fallingBack = <E>(client: OAuthClient<E>, passesSave: boolean): OAuthClient<E> => ({
+	const fallingBack = <E>(client: OAuthClient.OAuthClient<E>, passesSave: boolean): OAuthClient.OAuthClient<E> => ({
 		...client,
 		// Through `unknown`, since a function that always succeeds overlaps with no overload.
 		refresh: ((options: Parameters<typeof client.refresh>[0]) =>
 			Effect.catch(passesSave ? client.refresh(options) : client.refresh({ tokens: options.tokens }), () =>
 				Effect.succeed(options.tokens),
-			)) as unknown as OAuthClient<E>["refresh"],
+			)) as unknown as OAuthClient.OAuthClient<E>["refresh"],
 	});
 	for (const passesSave of [true, false]) {
 		const how = `and ${passesSave ? "passes save on" : "drops save"}`;
@@ -1647,7 +1653,7 @@ describe("signOut", () => {
 				world.state.fails.clear = true;
 				yield* outcome(session.signOut);
 				world.state.fails.clear = false;
-				const newer = TokenSet.make({
+				const newer = TokenSet.TokenSet.make({
 					accessToken: Redacted.make("newer"),
 					refreshToken: Redacted.make("newer"),
 					[same]: tokens[same],

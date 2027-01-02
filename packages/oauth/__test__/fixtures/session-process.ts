@@ -9,7 +9,7 @@ import { Console, Effect, Exit, FileSystem, Layer, Redacted } from "effect";
 import { Digest } from "effect/crypto";
 import { Hex } from "effect/encoding";
 import { FetchHttpClient } from "effect/http";
-import { OAuthClient } from "../../src/index.js";
+import * as OAuthClient from "../../src/OAuthClient.js";
 import { Session, TokenStore } from "../../src/node.js";
 
 const [issuer = "", directory = ""] = process.argv.slice(2);

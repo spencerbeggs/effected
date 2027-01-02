@@ -3,7 +3,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
-import { OAuthRequestFailedError } from "../OAuthError.js";
+import { OAuthRequestFailedError } from "./oauthError.js";
 import type { Answer } from "./request.js";
 import { send } from "./request.js";
 

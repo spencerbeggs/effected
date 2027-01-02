@@ -2,9 +2,9 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 import type { Exit } from "effect";
 import { Cause, Context, Effect, Layer, Redacted, Schema } from "effect";
-import { OAuthClient, OAuthExpiredError, OAuthRequestFailedError } from "../src/index.js";
 import type { TokenStoreShape } from "../src/node.js";
 import { Session, TokenStore, TokenStoreError } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
 import { CLIENT_ID, ENDPOINTS, ISSUER } from "./support/client.js";
 import type { World } from "./support/session.js";
 import {
@@ -27,7 +27,8 @@ const otherCopy = Effect.promise(async () => {
 		import("../src/node.js"),
 		import("./support/store.js"),
 	]);
-	assert.notStrictEqual<unknown>(root.OAuthClient, OAuthClient);
+	assert.notStrictEqual<unknown>(root.OAuthClient.make, OAuthClient.make);
+	assert.notStrictEqual<unknown>(root.OAuthClient.OAuthExpiredError, OAuthClient.OAuthExpiredError);
 	assert.notStrictEqual<unknown>(node.Session, Session);
 	return { ...root, ...node, makeMachine: store.makeMachine };
 });
@@ -50,16 +51,18 @@ describe("with two copies of the package", () => {
 			const http = (yield* Effect.promise(() => import("../src/testing.js"))).TestAuthServer.make().layer;
 			const client = yield* OAuthClient.make(CLIENT).pipe(Effect.provide(http));
 			const theirClient = yield* other.OAuthClient.make(CLIENT).pipe(Effect.provide(http));
-			const make = (from: OAuthClient, store: TokenStoreShape) =>
+			const make = (from: OAuthClient.OAuthClient, store: TokenStoreShape) =>
 				Effect.map(
 					Effect.exit(Session.make({ client: from }).pipe(Effect.provideService(TokenStore, store))),
 					defectOf,
 				);
 			assert.isUndefined(yield* make(client, yield* theirs.store("layerFile")));
 			assert.include(yield* make(client, yield* theirs.store("layerFile", OTHER)), "They differ in: clientId.");
-			assert.isUndefined(yield* make(theirClient as unknown as OAuthClient, yield* made.store("layerFile")));
+			assert.isUndefined(
+				yield* make(theirClient as unknown as OAuthClient.OAuthClient, yield* made.store("layerFile")),
+			);
 			assert.include(
-				yield* make(theirClient as unknown as OAuthClient, yield* made.store("layerFile", OTHER)),
+				yield* make(theirClient as unknown as OAuthClient.OAuthClient, yield* made.store("layerFile", OTHER)),
 				"They differ in: clientId.",
 			);
 		}),
@@ -126,7 +129,7 @@ describe("a refresh that failed in another copy's client", () => {
 
 	inWorld("the control: this copy's not_sent leaves nothing pending, and the next call refreshes", {}, (world) =>
 		Effect.gen(function* () {
-			const { session, calls } = yield* failingOnce(world, OAuthRequestFailedError.make(request));
+			const { session, calls } = yield* failingOnce(world, OAuthClient.OAuthRequestFailedError.make(request));
 			assert.strictEqual(yield* outcome(session.accessToken), "refresh not_sent");
 			assertHolds(yield* world.stored, { refreshToken: refreshToken(1), pending: undefined });
 			assert.strictEqual(yield* outcome(session.accessToken), access(2));
@@ -136,7 +139,7 @@ describe("a refresh that failed in another copy's client", () => {
 
 	inWorld("the control: this copy's OAuthExpiredError empties the store", {}, (world) =>
 		Effect.gen(function* () {
-			const { session, calls } = yield* failingOnce(world, OAuthExpiredError.make({ message }));
+			const { session, calls } = yield* failingOnce(world, OAuthClient.OAuthExpiredError.make({ message }));
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError expired");
 			assert.isUndefined(yield* world.stored);
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");

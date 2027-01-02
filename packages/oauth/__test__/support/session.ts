@@ -5,10 +5,11 @@ import type { Duration, Scope } from "effect";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthClientOptions, OAuthExpiredError } from "../../src/index.js";
-import { OAuthClient, OAuthRequestFailedError, Pkce, TokenSet } from "../../src/index.js";
 import type { SignInRecord, TokenStoreShape } from "../../src/node.js";
 import { Session, TokenStore, TokenStoreError } from "../../src/node.js";
+import * as OAuthClient from "../../src/OAuthClient.js";
+import * as Pkce from "../../src/Pkce.js";
+import * as TokenSet from "../../src/TokenSet.js";
 import type { TestAuthServerOptions } from "../../src/testing.js";
 import { TestAuthServer } from "../../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI } from "./client.js";
@@ -81,8 +82,8 @@ export const faulty = (inner: TokenStoreShape) => {
 };
 
 export interface WorldOptions<E> extends Omit<TestAuthServerOptions, "endpoints"> {
-	readonly validate?: OAuthClientOptions<E, never>["validate"];
-	readonly endpoints?: OAuthClientOptions<E, never>["endpoints"];
+	readonly validate?: OAuthClient.Options<E, never>["validate"];
+	readonly endpoints?: OAuthClient.Options<E, never>["endpoints"];
 	/** How long a request may take. */
 	readonly timeout?: Duration.Input;
 }
@@ -168,25 +169,28 @@ export const inWorld = <E = never>(
 	);
 
 /** What a step ends with: its token in the clear, or its failure as one line. */
-export const outcome = <E, R>(step: Effect.Effect<Redacted.Redacted<string> | TokenSet | void, E, R>) =>
+export const outcome = <E, R>(step: Effect.Effect<Redacted.Redacted<string> | TokenSet.TokenSet | void, E, R>) =>
 	Effect.map(Effect.exit(step), (exit) => {
 		if (Exit.isSuccess(exit)) {
 			const { value } = exit;
 			if (value === undefined) return "done";
-			return Redacted.value(value instanceof TokenSet ? value.accessToken : value);
+			return Redacted.value(value instanceof TokenSet.TokenSet ? value.accessToken : value);
 		}
 		const [reason] = exit.cause.reasons;
 		if (reason === undefined || reason._tag !== "Fail") return reason?._tag ?? "empty";
-		const error = reason.error as string | OAuthExpiredError | { readonly _tag: string; readonly reason: string };
+		const error = reason.error as
+			| string
+			| OAuthClient.OAuthExpiredError
+			| { readonly _tag: string; readonly reason: string };
 		if (typeof error === "string") return error;
-		if (error instanceof OAuthRequestFailedError) {
+		if (error instanceof OAuthClient.OAuthRequestFailedError) {
 			return [error.operation, error.reason, error.status, error.code].filter((part) => part !== undefined).join(" ");
 		}
 		return "reason" in error ? `${error._tag} ${error.reason}` : error._tag;
 	});
 
 /** A record whose refresh was begun and not finished. */
-export const interruptedRecord = (tokens: TokenSet, sentAt: number, resent = false): SignInRecord => ({
+export const interruptedRecord = (tokens: TokenSet.TokenSet, sentAt: number, resent = false): SignInRecord => ({
 	tokens,
 	pending: { id: "refresh-of-a-crashed-program", sentAt, resent },
 });

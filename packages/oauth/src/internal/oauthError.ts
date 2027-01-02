@@ -1,17 +1,5 @@
+// The errors that `internal/` builds: `OAuthClient` and `OAuthMetadata` publish them by name.
 import * as Schema from "effect/Schema";
-import { TokenSet } from "./TokenSet.js";
-
-/**
- * The sign-in has ended, and the person signs in again: the issuer answered a
- * refresh with `invalid_grant` and a status from 400 to 499, or the token set
- * has no refresh token to spend.
- *
- * @public
- */
-export class OAuthExpiredError extends Schema.TaggedError<OAuthExpiredError>()("OAuthExpiredError", {
-	/** What happened, for a person. */
-	message: Schema.String,
-}) {}
 
 /**
  * The issuer did not do what a request asked.
@@ -63,30 +51,6 @@ export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFail
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}
-
-/**
- * The tokens were refreshed and could not be saved. They are good, and the
- * refresh token they replace may be spent: save or use `tokens`, or the
- * sign-in is lost.
- *
- * @typeParam E - What the caller's `save` fails with.
- *
- * @public
- */
-export class OAuthSaveFailedError<E = unknown> extends Schema.TaggedError<OAuthSaveFailedError<unknown>>()(
-	"OAuthSaveFailedError",
-	{
-		/** The new tokens, which nothing has stored. */
-		tokens: TokenSet,
-		/** What `save` failed with. */
-		cause: Schema.Unknown,
-		/** What happened, for a person. It holds no text of `cause`. */
-		message: Schema.String,
-	},
-) {
-	/** What `save` failed with. */
-	declare readonly cause: E;
-}
 
 /**
  * The issuer's addresses are not known, or are not safe to send a secret to.

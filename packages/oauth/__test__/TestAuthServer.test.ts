@@ -3,8 +3,9 @@ import { Cause, Clock, Effect, Exit, Fiber, Layer, Option, Redacted } from "effe
 import { Digest, SecureRandom, WebCrypto } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthExpiredError, OAuthRequestFailedError } from "../src/index.js";
-import { OAuthClient, Pkce, TokenSet } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import * as Pkce from "../src/Pkce.js";
+import * as TokenSet from "../src/TokenSet.js";
 import type { TestAuthBehaviour, TestAuthGrant, TestAuthRequest } from "../src/testing.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI, RESOURCE } from "./support/client.js";
@@ -22,7 +23,7 @@ const clientOf = (server: TestAuthServer, clientId: string = CLIENT_ID) =>
 	}).pipe(Effect.provide(server.layer));
 
 /** A person's consent, and what the exchange of its code needs. */
-const consent = (server: TestAuthServer, client: OAuthClient) =>
+const consent = (server: TestAuthServer, client: OAuthClient.OAuthClient) =>
 	Effect.gen(function* () {
 		const { verifier, challenge } = yield* Pkce.make;
 		const { code } = yield* server.authorize(
@@ -37,26 +38,27 @@ const signIn = (server: TestAuthServer) =>
 		return { client, tokens: yield* client.exchange(yield* consent(server, client)) };
 	});
 
-const refreshTokenOf = ({ refreshToken }: TokenSet): string => {
+const refreshTokenOf = ({ refreshToken }: TokenSet.TokenSet): string => {
 	assert.isDefined(refreshToken);
 	return Redacted.value(refreshToken);
 };
 
 /** A set that holds `token` as its only refresh token. */
 const holding = (token: string) =>
-	TokenSet.make({ accessToken: Redacted.make("test-other"), refreshToken: Redacted.make(token) });
+	TokenSet.TokenSet.make({ accessToken: Redacted.make("test-other"), refreshToken: Redacted.make(token) });
 
 const operations = (server: TestAuthServer) =>
 	Effect.map(server.requests, (requests) => requests.map(({ operation }) => operation));
 
 /** What a failed step says, its message aside. */
-const facts = (error: OAuthExpiredError | OAuthRequestFailedError) =>
+const facts = (error: OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError) =>
 	error._tag === "OAuthExpiredError"
 		? "expired"
 		: [error.reason, error.status, error.code].filter((fact) => fact !== undefined).join(" ");
 
-const failureOf = <A, R>(step: Effect.Effect<A, OAuthExpiredError | OAuthRequestFailedError, R>) =>
-	Effect.map(Effect.flip(step), facts);
+const failureOf = <A, R>(
+	step: Effect.Effect<A, OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError, R>,
+) => Effect.map(Effect.flip(step), facts);
 
 const ENDPOINT = { token: "https://issuer.example.com/oauth/token", revoke: "https://issuer.example.com/oauth/revoke" };
 
@@ -368,7 +370,7 @@ describe("TestAuthServer", () => {
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(exchangeWith(verifier));
 					assert.strictEqual(error._tag, "OAuthRequestFailedError");
-					assert.strictEqual(facts(error as OAuthRequestFailedError), "refused 400 invalid_request");
+					assert.strictEqual(facts(error as OAuthClient.OAuthRequestFailedError), "refused 400 invalid_request");
 				}),
 			);
 		}
@@ -597,7 +599,7 @@ describe("TestAuthServer", () => {
 				const server = TestAuthServer.make();
 				const { client, tokens } = yield* signIn(server);
 				yield* client.revoke({ tokens: holding("test-nobody") });
-				yield* client.revoke({ tokens: TokenSet.make({ accessToken: tokens.accessToken }) });
+				yield* client.revoke({ tokens: TokenSet.TokenSet.make({ accessToken: tokens.accessToken }) });
 				yield* client.refresh({ tokens });
 			}),
 		);
@@ -739,7 +741,7 @@ describe("TestAuthServer", () => {
 				/** Unsigned, and shaped as a JWT. */
 				const jwt = (claims: object) =>
 					["{}", JSON.stringify(claims), ""].map((part) => Buffer.from(part).toString("base64url")).join(".");
-				const claimsOf = ({ accessToken }: TokenSet) =>
+				const claimsOf = ({ accessToken }: TokenSet.TokenSet) =>
 					JSON.parse(Buffer.from(Redacted.value(accessToken).split(".")[1] ?? "", "base64url").toString());
 				const grants: Array<TestAuthGrant> = [];
 				const server = TestAuthServer.make({
@@ -765,7 +767,7 @@ describe("TestAuthServer", () => {
 					},
 				}).pipe(Effect.provide(server.layer));
 				yield* TestClock.adjust("10 seconds");
-				const tokens = yield* client.exchange(yield* consent(server, client as OAuthClient));
+				const tokens = yield* client.exchange(yield* consent(server, client as OAuthClient.OAuthClient));
 				yield* TestClock.adjust("1 minute");
 				const next = yield* client.refresh({ tokens });
 				yield* client.revoke({ tokens: next });
@@ -849,7 +851,7 @@ describe("TestAuthServer", () => {
 			const other = yield* signIn(server);
 			for (const { tokens } of [one, other]) assert.strictEqual(Redacted.value(tokens.accessToken), "always-the-same");
 			// By the text that both have: it is no refresh token, so it ends neither.
-			yield* one.client.revoke({ tokens: TokenSet.make({ accessToken: Redacted.make("always-the-same") }) });
+			yield* one.client.revoke({ tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("always-the-same") }) });
 			const next = yield* one.client.refresh({ tokens: one.tokens });
 			yield* one.client.revoke({ tokens: next });
 			assert.strictEqual(yield* failureOf(one.client.refresh({ tokens: next })), "expired");

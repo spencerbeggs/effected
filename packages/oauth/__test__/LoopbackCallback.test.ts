@@ -5,11 +5,10 @@ import type { Scope } from "effect";
 import { Cause, Effect, Exit, Fiber, Option, Redacted, Scope as Scopes } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import type { CallbackIssuer } from "../src/index.js";
-import { OAuthClient } from "../src/index.js";
 import { LastPageMillis } from "../src/internal/callbackServer.js";
 import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
 import { CallbackError, LoopbackCallback } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
 import { options as clientOptions, everyText, recordSpans, spanText } from "./support/client.js";
 import { fakeFetch, never } from "./support/fetch.js";
 import { ask, hold } from "./support/loopback.js";
@@ -249,7 +248,7 @@ describe("the issuer in a callback", () => {
 	}
 
 	it("is given as the pair of both fields, and as nothing less", () => {
-		const pair: CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
+		const pair: OAuthClient.CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
 		const found = Option.some(pair);
 		// None of these effects is run: `listen` is asked for its parameter's type alone.
 		listen({ issuer: pair });

@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Redacted, Schema } from "effect";
-import { TokenSet } from "../src/index.js";
+import * as TokenSet from "../src/TokenSet.js";
 import { assertNoSecret, everyText, held } from "./support/client.js";
 
-const Text = Schema.fromJsonString(TokenSet.Stored);
+const Text = Schema.fromJsonString(TokenSet.FromStored);
 
 describe("TokenSet", () => {
 	it("prints no secret", () => {
@@ -13,7 +13,7 @@ describe("TokenSet", () => {
 
 	it.effect("refuses plain JSON encoding, and says no secret in the refusal", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(Schema.encodeEffect(Schema.toCodecJson(TokenSet))(held));
+			const exit = yield* Effect.exit(Schema.encodeEffect(Schema.toCodecJson(TokenSet.TokenSet))(held));
 			if (Exit.isSuccess(exit)) return assert.fail("the secrets were encoded");
 			assert.include(Cause.pretty(exit.cause), "Cannot serialize Redacted");
 			assertNoSecret(everyText(exit));
@@ -22,7 +22,7 @@ describe("TokenSet", () => {
 
 	describe("isExpired", () => {
 		const at = (expiresAt?: number) =>
-			TokenSet.make({ accessToken: Redacted.make("a"), ...(expiresAt === undefined ? {} : { expiresAt }) });
+			TokenSet.TokenSet.make({ accessToken: Redacted.make("a"), ...(expiresAt === undefined ? {} : { expiresAt }) });
 
 		it("is never true of a set with no expiry", () => {
 			assert.isFalse(TokenSet.isExpired(at(), Number.MAX_SAFE_INTEGER));
@@ -42,7 +42,7 @@ describe("TokenSet", () => {
 	});
 });
 
-describe("TokenSet.Stored", () => {
+describe("TokenSet.FromStored", () => {
 	it.effect("writes the secrets and reads the same set back", () =>
 		Effect.gen(function* () {
 			const text = yield* Schema.encodeEffect(Text)(held);
@@ -53,7 +53,7 @@ describe("TokenSet.Stored", () => {
 				scope: "read",
 			});
 			const read = yield* Schema.decodeUnknownEffect(Text)(text);
-			assert.instanceOf(read, TokenSet);
+			assert.instanceOf(read, TokenSet.TokenSet);
 			assert.deepStrictEqual(read, held);
 			assert.strictEqual(Redacted.value(read.accessToken), "secret-old-access");
 		}),
@@ -61,17 +61,27 @@ describe("TokenSet.Stored", () => {
 
 	it.effect("goes through core's JSON codec too, which stores apply on their own", () =>
 		Effect.gen(function* () {
-			const codec = Schema.toCodecJson(TokenSet.Stored);
+			const codec = Schema.toCodecJson(TokenSet.FromStored);
 			const encoded = yield* Schema.encodeEffect(codec)(held);
 			assert.deepStrictEqual(yield* Schema.decodeUnknownEffect(codec)(encoded), held);
 		}),
 	);
 
+	it.effect("writes this very text, which stores already hold", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(
+				yield* Schema.encodeEffect(Text)(held),
+				'{"accessToken":"secret-old-access","refreshToken":"secret-old-refresh","expiresAt":1000,"scope":"read"}',
+			);
+			const bare = TokenSet.TokenSet.make({ accessToken: Redacted.make("only") });
+			assert.strictEqual(yield* Schema.encodeEffect(Text)(bare), '{"accessToken":"only"}');
+		}),
+	);
+
 	it.effect("round-trips a set of an access token alone", () =>
 		Effect.gen(function* () {
-			const bare = TokenSet.make({ accessToken: Redacted.make("only") });
+			const bare = TokenSet.TokenSet.make({ accessToken: Redacted.make("only") });
 			const text = yield* Schema.encodeEffect(Text)(bare);
-			assert.strictEqual(text, '{"accessToken":"only"}');
 			assert.deepStrictEqual(yield* Schema.decodeUnknownEffect(Text)(text), bare);
 		}),
 	);

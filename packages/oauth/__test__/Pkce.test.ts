@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
 import { Digest, SecureRandom } from "effect/crypto";
-import { Pkce } from "../src/index.js";
+import * as Pkce from "../src/Pkce.js";
 
 const WebCrypto = Layer.mergeAll(Digest.layerWebCrypto, SecureRandom.layerWebCrypto);
 
@@ -26,9 +26,9 @@ layer(WebCrypto)("Pkce", (it) => {
 
 	it.effect("makes a new state of 32 bytes each time", () =>
 		Effect.gen(function* () {
-			const first = yield* Pkce.state;
+			const first = yield* Pkce.makeState;
 			assert.match(first, /^[A-Za-z0-9_-]{43}$/);
-			assert.notStrictEqual(first, yield* Pkce.state);
+			assert.notStrictEqual(first, yield* Pkce.makeState);
 		}),
 	);
 });

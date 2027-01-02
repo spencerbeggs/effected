@@ -7,7 +7,7 @@ import type { HttpBody, HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effect/http";
 import * as Layer from "effect/Layer";
 import { addressesOf, isSecure, isSecureEndpoint } from "./internal/endpoints.js";
-import type { OAuthEndpoints } from "./OAuthClient.js";
+import type * as OAuthMetadata from "./OAuthMetadata.js";
 
 /**
  * One grant of a {@link TestAuthServer}, as its `accessToken` option gets it.
@@ -57,7 +57,7 @@ export interface TestAuthServerOptions {
 	 * tells their requests apart by address. `authorization` may equal either:
 	 * only the browser goes there.
 	 */
-	readonly endpoints?: OAuthEndpoints;
+	readonly endpoints?: OAuthMetadata.Endpoints;
 	/**
 	 * Whether the server names its issuer in each callback, as RFC 9207 has it.
 	 * Then `authorize` answers `iss` too, and the metadata says so, so a callback
@@ -170,7 +170,7 @@ interface IssuedToken {
 const ISSUER = "https://issuer.example.com";
 
 /** The endpoints of an issuer that is given none. */
-const endpointsBelow = (issuer: string): OAuthEndpoints => {
+const endpointsBelow = (issuer: string): OAuthMetadata.Endpoints => {
 	const { origin, pathname } = new URL(issuer);
 	const base = `${origin}${pathname.replace(/\/$/, "")}/oauth`;
 	return { authorization: `${base}/authorize`, token: `${base}/token`, revocation: `${base}/revoke` };
@@ -179,7 +179,7 @@ const endpointsBelow = (issuer: string): OAuthEndpoints => {
 /** An address without its query, by which a request is matched. */
 const placeOf = ({ origin, pathname }: URL): string => `${origin}${pathname}`;
 
-const metadata = (issuer: string, endpoints: OAuthEndpoints, issuerInCallback: boolean) =>
+const metadata = (issuer: string, endpoints: OAuthMetadata.Endpoints, issuerInCallback: boolean) =>
 	Response.json({
 		issuer,
 		authorization_endpoint: endpoints.authorization,
@@ -320,7 +320,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *
  *   const redirectUri = "http://127.0.0.1:50123/callback";
  *   const { verifier, challenge } = yield* Pkce.make;
- *   const state = yield* Pkce.state;
+ *   const state = yield* Pkce.makeState;
  *   const { code } = yield* server.authorize(client.authorizeUrl({ challenge, state, redirectUri }));
  *   const tokens = yield* client.exchange({ code: Redacted.make(code), verifier, redirectUri });
  *
@@ -346,8 +346,8 @@ export class TestAuthServer {
 	 * answers what the callback would bring.
 	 *
 	 * @remarks
-	 * A URL that is no request for a code with an `S256` challenge, from
-	 * `OAuthClient.authorizeUrl` of this issuer, is a defect that says what is
+	 * A URL that is no request for a code with an `S256` challenge, from the
+	 * `authorizeUrl` of a client for this issuer, is a defect that says what is
 	 * wrong with it.
 	 */
 	readonly authorize: (

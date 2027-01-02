@@ -1,8 +1,8 @@
 // No token, code, verifier or state in anything a whole life of a session can be read by.
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Logger, Redacted, References } from "effect";
-import type { TokenSet } from "../src/index.js";
 import { Session, TokenStore } from "../src/node.js";
+import type * as TokenSet from "../src/TokenSet.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 import { anHourLater, consentAt, faulty, makeWorld } from "./support/session.js";
 import { Crypto, DIRECTORY, makeMachine } from "./support/store.js";
@@ -27,7 +27,7 @@ const wholeLife = Effect.gen(function* () {
 	const signIn = session.signIn({ open }).pipe(Effect.provide(Crypto));
 	const exits: Array<unknown> = [];
 	/** Runs one step, and looks at every file it left. */
-	const step = <E>(effect: Effect.Effect<Redacted.Redacted<string> | TokenSet | void, E>) =>
+	const step = <E>(effect: Effect.Effect<Redacted.Redacted<string> | TokenSet.TokenSet | void, E>) =>
 		Effect.gen(function* () {
 			exits.push(yield* Effect.exit(effect));
 			for (const name of yield* machine.disk.fileSystem.readDirectory(DIRECTORY)) {

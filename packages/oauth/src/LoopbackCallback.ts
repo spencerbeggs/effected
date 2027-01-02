@@ -11,8 +11,8 @@ import type * as Scope from "effect/Scope";
 import { ERROR_CODE } from "./internal/answer.js";
 import type { Answer } from "./internal/callbackServer.js";
 import { serve } from "./internal/callbackServer.js";
-import type { CallbackIssuer } from "./OAuthClient.js";
-import { Pkce } from "./Pkce.js";
+import type * as OAuthClient from "./OAuthClient.js";
+import * as Pkce from "./Pkce.js";
 
 /**
  * No authorization code came.
@@ -60,7 +60,7 @@ export interface LoopbackCallbackOptions {
 	 * the pair in what `OAuthClient.callbackIssuer` answers for a client. Left
 	 * out, no callback's issuer is checked.
 	 */
-	readonly issuer?: CallbackIssuer;
+	readonly issuer?: OAuthClient.CallbackIssuer;
 	/**
 	 * The port, for an issuer that accepts no other. Defaults to a free one, as
 	 * `0` does. A number that is no port, such as 70000, is a defect.
@@ -137,7 +137,7 @@ const portTaken = (port: number): CallbackError =>
 	});
 
 /** Whether a callback that names these issuers comes from the expected one. */
-const isFrom = ({ issuer, issuerRequired }: CallbackIssuer, named: ReadonlyArray<string>): boolean =>
+const isFrom = ({ issuer, issuerRequired }: OAuthClient.CallbackIssuer, named: ReadonlyArray<string>): boolean =>
 	named.length === 0 ? !issuerRequired : named.length === 1 && named[0] === issuer;
 
 /** What the server says to each request, settling `code` on the way. */
@@ -185,7 +185,7 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 	if (URL.parse(`http://127.0.0.1${path}`)?.pathname !== path) {
 		return yield* Effect.die(new Error("LoopbackCallback.listen: path is not a URL path with a leading slash"));
 	}
-	const state = yield* Pkce.state;
+	const state = yield* Pkce.makeState;
 	const code = yield* Effect.acquireRelease(
 		Deferred.make<Redacted.Redacted<string>, CallbackError>(),
 		// Nothing can settle it any more, so nobody is left waiting.
@@ -257,7 +257,7 @@ export class LoopbackCallback {
 	 * import { Browser, LoopbackCallback } from "@effected/oauth/node";
 	 * import { Effect, Option } from "effect";
 	 *
-	 * const signIn = (client: OAuthClient) =>
+	 * const signIn = (client: OAuthClient.OAuthClient) =>
 	 *   Effect.gen(function* () {
 	 *     const { verifier, challenge } = yield* Pkce.make;
 	 *     const issuer = Option.getOrThrow(OAuthClient.callbackIssuer(client));

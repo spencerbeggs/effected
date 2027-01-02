@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { TokenSet } from "../TokenSet.js";
+import { FromStored } from "./tokenSet.js";
 
 /** The 32 hex digits that name a sign-in, or a place, without saying which it is. */
 export const shortDigest = (message: string): Effect.Effect<string, never, Digest.Digest> =>
@@ -20,7 +20,7 @@ const VERSION = Schema.Literal(1);
 export const MAX_BYTES = 1024 * 1024;
 
 const Record = Schema.Struct({
-	tokens: TokenSet.Stored,
+	tokens: FromStored,
 	pending: Schema.optionalKey(Schema.Struct({ id: Schema.String, sentAt: Schema.Finite, resent: Schema.Boolean })),
 });
 

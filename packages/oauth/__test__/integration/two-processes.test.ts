@@ -12,8 +12,8 @@ import { Deferred, Effect, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientRequest, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { NetAddress } from "effect/net";
 import { ChildProcessSpawner } from "effect/process";
-import { TokenSet } from "../../src/index.js";
 import { TokenStore } from "../../src/node.js";
+import * as TokenSet from "../../src/TokenSet.js";
 import { CLIENT_ID } from "../support/client.js";
 import { access, makeWorld, refreshToken } from "../support/session.js";
 import { Crypto } from "../support/store.js";
@@ -67,7 +67,7 @@ describe("two processes with one sign-in", () => {
 
 				const place = yield* directory;
 				const { accessToken, refreshToken: first } = yield* world.grant;
-				const tokens = TokenSet.make({
+				const tokens = TokenSet.TokenSet.make({
 					accessToken,
 					expiresAt: 0,
 					...(first === undefined ? {} : { refreshToken: first }),

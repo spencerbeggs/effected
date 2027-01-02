@@ -2,28 +2,28 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Redacted } from "effect";
-import type { OAuthClientOptions, OAuthEndpoints } from "../src/index.js";
-import { OAuthClient } from "../src/index.js";
 import type { TokenStoreShape } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import type * as OAuthMetadata from "../src/OAuthMetadata.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, ENDPOINTS, ISSUER, RESOURCE } from "./support/client.js";
 import type { FileLayer } from "./support/store.js";
 import { DIRECTORY, RECORD, makeMachine } from "./support/store.js";
 
-type Identity = Pick<OAuthClientOptions<never, never>, "issuer" | "clientId" | "resource">;
+type Identity = Pick<OAuthClient.Options<never, never>, "issuer" | "clientId" | "resource">;
 
 const PLAIN: Identity = { issuer: ISSUER, clientId: CLIENT_ID };
 const FULL: Identity = { ...PLAIN, resource: RESOURCE };
 /** An issuer whose address holds what no error may show. */
 const PRIVATE = "https://person:hunter2@issuer.example.com";
 
-const clientFor = (identity: Identity, endpoints?: OAuthEndpoints) =>
+const clientFor = (identity: Identity, endpoints?: OAuthMetadata.Endpoints) =>
 	OAuthClient.make({ ...identity, scopes: ["read"], ...(endpoints === undefined ? {} : { endpoints }) }).pipe(
 		Effect.provide(TestAuthServer.make({ issuer: identity.issuer }).layer),
 	);
 
-const makeWith = <E>(client: OAuthClient<E>, store: TokenStoreShape) =>
+const makeWith = <E>(client: OAuthClient.OAuthClient<E>, store: TokenStoreShape) =>
 	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore, store)));
 
 /** The defect's message, or `undefined` for a session that was made. */
@@ -84,13 +84,24 @@ describe("Session.make over a store in a file", () => {
 		Effect.gen(function* () {
 			const { store } = yield* makeMachine();
 			const other = { ...(yield* store("layerKeychain", FULL)) };
-			const client = { ...(yield* clientFor(PLAIN, ENDPOINTS)) } as OAuthClient;
+			const client = { ...(yield* clientFor(PLAIN, ENDPOINTS)) };
 			assert.include(defectOf(yield* makeWith(client, other)) ?? "", "They differ in: resource.");
 			const own = { ...(yield* store("layerFile", PLAIN)) };
 			assert.isUndefined(defectOf(yield* makeWith(client, own)));
 		}),
 	);
 });
+
+it.effect("a client with a refresh of its own is still told apart from a store for another client id", () =>
+	Effect.gen(function* () {
+		const { store } = yield* makeMachine();
+		const client = yield* clientFor(PLAIN, ENDPOINTS);
+		const wrapped: OAuthClient.OAuthClient = { ...client, refresh: client.refresh };
+		const other = yield* store("layerFile", { ...PLAIN, clientId: "other-client" });
+		assert.include(defectOf(yield* makeWith(wrapped, other)) ?? "", "They differ in: clientId.");
+		assert.isUndefined(defectOf(yield* makeWith(wrapped, yield* store("layerFile", PLAIN))));
+	}),
+);
 
 describe("Session.make over a store that is for no sign-in of its own", () => {
 	it.effect("layerMemory takes any client", () =>
@@ -119,13 +130,21 @@ describe("Session.make over a client with no issuer to check a callback against"
 	for (const [what, change] of [
 		[
 			"built member by member",
-			({ authorizeUrl, exchange, refresh, revoke }: OAuthClient) => ({ authorizeUrl, exchange, refresh, revoke }),
+			({ authorizeUrl, exchange, refresh, revoke }: OAuthClient.OAuthClient) => ({
+				authorizeUrl,
+				exchange,
+				refresh,
+				revoke,
+			}),
 		],
 		[
 			"whose issuer is of another shape",
-			(client: OAuthClient) => ({ ...client, [ISSUER_MARK]: Redacted.make([ISSUER]) }),
+			(client: OAuthClient.OAuthClient) => ({ ...client, [ISSUER_MARK]: Redacted.make([ISSUER]) }),
 		],
-		["whose issuer this copy of effect cannot open", (client: OAuthClient) => ({ ...client, [ISSUER_MARK]: wiped })],
+		[
+			"whose issuer this copy of effect cannot open",
+			(client: OAuthClient.OAuthClient) => ({ ...client, [ISSUER_MARK]: wiped }),
+		],
 	] as const) {
 		it.effect(`${what}: is a defect that says how to build one, before the store is used`, () =>
 			Effect.gen(function* () {

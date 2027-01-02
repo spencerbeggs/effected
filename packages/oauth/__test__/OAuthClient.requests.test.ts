@@ -6,18 +6,17 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthRequestFailedError } from "../src/index.js";
-import { OAuthClient } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
 import { ENDPOINTS, answer, exchange, options, plain, refresh, revoke } from "./support/client.js";
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
 /** The steps, each answering its failed request alone: `OAuthExpiredError` fails the test that meets it. */
 const only = <A, E>(step: Effect.Effect<A, E>) =>
-	step as Effect.Effect<unknown, unknown> as Effect.Effect<unknown, OAuthRequestFailedError>;
+	step as Effect.Effect<unknown, unknown> as Effect.Effect<unknown, OAuthClient.OAuthRequestFailedError>;
 const steps: ReadonlyArray<
 	readonly [
-		OAuthRequestFailedError["operation"],
-		(client: OAuthClient) => Effect.Effect<unknown, OAuthRequestFailedError>,
+		OAuthClient.OAuthRequestFailedError["operation"],
+		(client: OAuthClient.OAuthClient) => Effect.Effect<unknown, OAuthClient.OAuthRequestFailedError>,
 	]
 > = [
 	["exchange", (client) => only(exchange(client))],
@@ -141,7 +140,7 @@ describe("a request without an answer", () => {
 		});
 	const reasonOf = (error: unknown) =>
 		Effect.gen(function* () {
-			return (yield* Effect.flip(refresh(yield* plain))) as OAuthRequestFailedError;
+			return (yield* Effect.flip(refresh(yield* plain))) as OAuthClient.OAuthRequestFailedError;
 		}).pipe(
 			Effect.map(({ reason }) => reason),
 			Effect.provide(failing(error).layer),

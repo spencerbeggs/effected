@@ -5,10 +5,11 @@ import { Deferred, Effect, Fiber } from "effect";
 import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { OAuthRequestFailedError, TokenSet } from "../src/index.js";
 import { Platform } from "../src/internal/platform.js";
 import type { BrowserError, CallbackError, TokenStoreError } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
+import type * as OAuthClient from "../src/OAuthClient.js";
+import type * as TokenSet from "../src/TokenSet.js";
 import { TestAuthServer } from "../src/testing.js";
 import { ask } from "./support/loopback.js";
 import type { World } from "./support/session.js";
@@ -38,10 +39,10 @@ describe("the types", () => {
 	it("say who brings the person to the URL, and what that needs", () => {
 		const session = { signIn: () => undefined } as unknown as Session<"wrong account">;
 		const opened = session.signIn({ open: () => Effect.void });
-		type Common = CallbackError | OAuthRequestFailedError | TokenStoreError | "wrong account";
+		type Common = CallbackError | OAuthClient.OAuthRequestFailedError | TokenStoreError | "wrong account";
 		assertSame<Effect.Error<typeof opened>, Common>();
 		assertSame<Effect.Services<typeof opened>, SecureRandom.SecureRandom | Digest.Digest>();
-		assertSame<Effect.Success<typeof opened>, TokenSet>();
+		assertSame<Effect.Success<typeof opened>, TokenSet.TokenSet>();
 		const byBrowser = session.signIn({ timeout: "1 minute" });
 		assertSame<Effect.Error<typeof byBrowser>, Common | BrowserError>();
 		assertSame<

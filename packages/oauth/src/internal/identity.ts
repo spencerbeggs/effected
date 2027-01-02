@@ -1,4 +1,5 @@
 // Which sign-in a store or a client is for, so that `Session` can tell two that do not belong together.
+import * as Predicate from "effect/Predicate";
 import { markOf } from "./mark.js";
 
 /** What one sign-in is known by. The `resource` is absent where none is asked for. */
@@ -15,14 +16,12 @@ export const identityOf = ({ issuer, clientId, resource }: Named) => [issuer, cl
 
 type Identity = ReturnType<typeof identityOf>;
 
-const isText = (value: unknown): value is string => typeof value === "string";
-
 const isIdentity = (value: unknown): value is Identity =>
 	Array.isArray(value) &&
 	value.length === FIELDS.length &&
-	isText(value[0]) &&
-	isText(value[1]) &&
-	(value[2] === null || isText(value[2]));
+	Predicate.isString(value[0]) &&
+	Predicate.isString(value[1]) &&
+	(value[2] === null || Predicate.isString(value[2]));
 
 const identity = markOf("@effected/oauth/identity/1", isIdentity);
 

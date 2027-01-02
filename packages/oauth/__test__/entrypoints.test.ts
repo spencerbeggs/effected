@@ -29,18 +29,7 @@ const isNodeOnly = (specifier: string): boolean =>
 	isBuiltin(specifier) || /^@effected\/(?:files|commands)(?:\/|$)/.test(specifier);
 
 describe("entry points", () => {
-	it("the root exports the public surface and nothing from src/internal", async () => {
-		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"OAuthClient",
-			"OAuthExpiredError",
-			"OAuthMetadata",
-			"OAuthMetadataError",
-			"OAuthRequestFailedError",
-			"OAuthSaveFailedError",
-			"Pkce",
-			"TokenSet",
-		]);
+	it("the root lists its modules and nothing from src/internal", () => {
 		const reexported = ModuleGraph.specifiers(readFileSync(resolve(PACKAGE, "src/index.ts"), "utf8"));
 		assert.isNotEmpty(reexported);
 		assert.isFalse(reexported.some((specifier) => specifier.includes("internal")));

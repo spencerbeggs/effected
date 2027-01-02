@@ -3,8 +3,9 @@ import { assertSame } from "@effected/testing";
 import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthMetadataError, OAuthRequestFailedError } from "../src/index.js";
-import { OAuthClient, TokenSet } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import type * as OAuthMetadata from "../src/OAuthMetadata.js";
+import * as TokenSet from "../src/TokenSet.js";
 import {
 	CLIENT_ID,
 	ENDPOINTS,
@@ -22,7 +23,7 @@ import {
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
 /** What a failed request says, its message aside. */
-const facts = ({ operation, reason, status, code }: OAuthRequestFailedError) => ({
+const facts = ({ operation, reason, status, code }: OAuthClient.OAuthRequestFailedError) => ({
 	operation,
 	reason,
 	...(status === undefined ? {} : { status }),
@@ -67,10 +68,10 @@ describe("OAuthClient.make", () => {
 		const read = OAuthClient.make(without);
 		const validated = OAuthClient.make({ ...options, validate: () => Effect.fail("wrong account" as const) });
 		assertSame<Effect.Error<typeof given>["reason"], "insecure">();
-		assertSame<Effect.Success<typeof given>, OAuthClient>();
-		assertSame<Effect.Error<typeof read>, OAuthMetadataError>();
+		assertSame<Effect.Success<typeof given>, OAuthClient.OAuthClient>();
+		assertSame<Effect.Error<typeof read>, OAuthMetadata.OAuthMetadataError>();
 		assertSame<Effect.Error<typeof validated>["reason"], "insecure">();
-		assertSame<Effect.Success<typeof validated>, OAuthClient<"wrong account">>();
+		assertSame<Effect.Success<typeof validated>, OAuthClient.OAuthClient<"wrong account">>();
 	});
 
 	for (const host of ["127.0.0.1:8080", "localhost:8080", "[::1]:8080"]) {
@@ -152,7 +153,7 @@ describe("OAuthClient.exchange", () => {
 			const tokens = yield* exchange(yield* plain);
 			assert.deepStrictEqual(
 				tokens,
-				TokenSet.make({
+				TokenSet.TokenSet.make({
 					accessToken: Redacted.make("secret-new-access"),
 					refreshToken: Redacted.make("secret-new-refresh"),
 					expiresAt: 4_600_000,
@@ -211,6 +212,22 @@ describe("OAuthClient.exchange", () => {
 			assert.isTrue(fake.sent[0]?.signal?.aborted);
 		}).pipe(Effect.provide(fake.layer));
 	});
+});
+
+describe("a client", () => {
+	const fake = fakeFetch(() => json(answer()));
+	it.effect("is a plain object, so that a copy with a step of its own is a client too", () =>
+		Effect.gen(function* () {
+			const client = yield* plain;
+			assert.strictEqual(Object.getPrototypeOf(client), Object.prototype);
+			assert.deepStrictEqual(Object.keys(client), ["authorizeUrl", "exchange", "refresh", "revoke"]);
+			const copy: OAuthClient.OAuthClient = { ...client, refresh: client.refresh };
+			assert.deepStrictEqual(Object.keys(copy), Object.keys(client));
+			const issuer = OAuthClient.callbackIssuer(copy);
+			assert.isTrue(Option.isSome(issuer));
+			assert.deepStrictEqual(issuer, OAuthClient.callbackIssuer(client));
+		}).pipe(Effect.provide(fake.layer)),
+	);
 });
 
 describe("OAuthClient.callbackIssuer", () => {
@@ -305,7 +322,7 @@ describe("OAuthClient.refresh", () => {
 			const tokens = yield* refresh(yield* plain);
 			assert.deepStrictEqual(
 				tokens,
-				TokenSet.make({
+				TokenSet.TokenSet.make({
 					accessToken: Redacted.make("secret-new-access"),
 					refreshToken: Redacted.make("secret-old-refresh"),
 					scope: "read",
@@ -333,7 +350,7 @@ describe("OAuthClient.refresh", () => {
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const error = yield* Effect.flip(
-				client.refresh({ tokens: TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) }),
+				client.refresh({ tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) }),
 			);
 			assert.strictEqual(error._tag, "OAuthExpiredError");
 			assert.lengthOf(fake.sent, 0);
@@ -341,9 +358,9 @@ describe("OAuthClient.refresh", () => {
 	});
 
 	it.effect("hands the new tokens to `save`, whose services come from the caller", () => {
-		class Store extends Context.Service<Store, { readonly saved: Array<TokenSet> }>()("test/Store") {}
+		class Store extends Context.Service<Store, { readonly saved: Array<TokenSet.TokenSet> }>()("test/Store") {}
 		const fake = fakeFetch(() => json(answer()));
-		const saved: Array<TokenSet> = [];
+		const saved: Array<TokenSet.TokenSet> = [];
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const tokens = yield* client
@@ -369,7 +386,7 @@ describe("OAuthClient.refresh", () => {
 				}
 				return json(answer());
 			});
-			const saved: Array<TokenSet> = [];
+			const saved: Array<TokenSet.TokenSet> = [];
 			return Effect.gen(function* () {
 				const client = yield* OAuthClient.make({ ...options, validate: () => at("validate") });
 				const fiber = yield* Effect.forkChild(
@@ -427,7 +444,7 @@ describe("OAuthClient.revoke", () => {
 		const fake = fakeFetch(() => new Response(null, { status: 200 }));
 		return Effect.gen(function* () {
 			const client = yield* plain;
-			yield* client.revoke({ tokens: TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) });
+			yield* client.revoke({ tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) });
 			assert.strictEqual(fake.sent[0]?.form.token, "secret-old-access");
 			assert.strictEqual(fake.sent[0]?.form.token_type_hint, "access_token");
 		}).pipe(Effect.provide(fake.layer));
@@ -639,7 +656,7 @@ describe("validate", () => {
 		class Expected extends Context.Service<Expected, string>()("test/Expected") {}
 		const fake = fakeFetch(() => json(answer()));
 		return Effect.gen(function* () {
-			const seen: Array<TokenSet> = [];
+			const seen: Array<TokenSet.TokenSet> = [];
 			const client = yield* OAuthClient.make({
 				...options,
 				validate: (tokens) => Effect.map(Expected, () => void seen.push(tokens)),
@@ -671,7 +688,7 @@ describe("validate", () => {
 				});
 				return Effect.gen(function* () {
 					const client = yield* rejecting;
-					const step: Effect.Effect<TokenSet, unknown> = run(client);
+					const step: Effect.Effect<TokenSet.TokenSet, unknown> = run(client);
 					const fiber = yield* Effect.forkChild(Effect.flip(step));
 					yield* revoking.opened;
 					// Only a hanging revocation waits for its own limit.

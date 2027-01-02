@@ -22,13 +22,13 @@ import { TestClock } from "effect/testing";
 import { open } from "../src/internal/storeFile.js";
 import type { SignInRecord, TokenStoreShape } from "../src/node.js";
 import { TokenStore, TokenStoreError } from "../src/node.js";
-import { TokenSet } from "../src/TokenSet.js";
+import * as TokenSet from "../src/TokenSet.js";
 import { assertNoSecret, everyText, holdsSecret, recordSpans, spanText } from "./support/client.js";
 import { NOISE } from "./support/keychain.js";
 import type { FileLayer } from "./support/store.js";
 import { Crypto, DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
 
-const OTHER: SignInRecord = { tokens: TokenSet.make({ accessToken: Redacted.make("secret-new-access") }) };
+const OTHER: SignInRecord = { tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access") }) };
 
 const reasonOf = <A, R>(effect: Effect.Effect<A, TokenStoreError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => {
@@ -223,7 +223,7 @@ describe("the file", () => {
 				{ issuer: "https://other.example.com" },
 			];
 			const records = variants.map((_, index) => ({
-				tokens: TokenSet.make({ accessToken: Redacted.make(`token-${index}`) }),
+				tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make(`token-${index}`) }),
 			}));
 			const stores = yield* Effect.forEach(variants, (over) => store("layerFile", over));
 			yield* Effect.forEach(stores, (each, index) => each.write(records[index] ?? RECORD));
@@ -402,7 +402,7 @@ describe("the file", () => {
 			for (const layer of ["layerFile", "layerKeychain"] as const) {
 				const one = yield* store(layer);
 				yield* one.write(RECORD);
-				const tokens = TokenSet.make({ accessToken: Redacted.make("secret-new-access".repeat(65_000)) });
+				const tokens = TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access".repeat(65_000)) });
 				const exit = yield* Effect.exit(one.write({ tokens }));
 				assert.isTrue(Exit.hasDies(exit));
 				assert.isFalse(holdsSecret(everyText(exit)));

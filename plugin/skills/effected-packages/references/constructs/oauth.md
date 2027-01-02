@@ -8,32 +8,43 @@
 | `Browser` | Class | Opens the person's browser. | from `@effected/oauth/node` — open a url in the person's default browser, no shell, print the url when it fails |
 | `BrowserError` | Class | The browser was not opened, so the person needs the URL some other way: print it. | from `@effected/oauth/node` — handle a browser that did not open, show the person the url |
 | `CallbackError` | Class | No authorization code came. | from `@effected/oauth/node` — handle a sign-in the person refused, a taken callback port, a login timeout |
-| `CallbackIssuer` | Interface | The issuer that a callback must come from, as `OAuthClient.callbackIssuer` answers it and `LoopbackCallback.listen` takes it, as its `issuer`. | |
 | `LoopbackCallback` | Class | Receives the authorization code on this machine, as RFC 8252 describes for programs that open the system's browser. | from `@effected/oauth/node` — receive an oauth redirect on `127.0.0.1`, local callback server for a cli login, check state |
 | `LoopbackCallbackOptions` | Interface | How `LoopbackCallback.listen` listens, and with `issuer` which issuer the callback must come from. | from `@effected/oauth/node` |
 | `LoopbackListener` | Interface | A server that waits for one sign-in's callback. | from `@effected/oauth/node` |
-| `OAuthClient` | Class | Signs a person in to one issuer with the authorization-code flow, PKCE and no client secret. | exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret |
-| `OAuthClientOptions` | Interface | What `OAuthClient.make` takes. | |
-| `OAuthEndpoints` | Interface | Where an issuer answers. Each address is https, or http on a loopback host for an issuer that is itself http on one. | |
-| `OAuthExpiredError` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant` and a status from 400 to 499, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
-| `OAuthMetadata` | Class | Reads what an issuer publishes about itself. | discover an issuer's authorization, token and revocation endpoints, read `.well-known` server metadata |
-| `OAuthMetadataError` | Class | The issuer's addresses are not known, or are not safe to send a secret to. | handle an unreachable, insecure or mismatched issuer, missing S256 support |
-| `OAuthRequestFailedError` | Class | The issuer did not do what a request asked. | tell offline from refused, decide whether a refresh token may be sent again |
-| `OAuthSaveFailedError` | Class | The tokens were refreshed and could not be saved. They are good, and the refresh token they replace may be spent: save or use `tokens`, or the sign-in is lost. | recover new tokens that could not be saved after a refresh |
-| `Pkce` | Class | The random values of one sign-in: the PKCE pair of RFC 7636, whose `S256` method is the only one offered, and the `state` that ties the browser's callback to it. | make a code verifier and S256 challenge, random state for a login |
+| `OAuthClient` | Namespace | The client of one issuer: it builds the authorize URL, trades a code and a refresh token for tokens, and revokes them. | client of one oauth issuer, its callback check and the errors of its steps |
+| `OAuthClient.CallbackIssuer` | Interface | The issuer that a callback must come from, as `OAuthClient.callbackIssuer` answers it and `LoopbackCallback.listen` takes it, as its `issuer`. | |
+| `OAuthClient.OAuthClient` | Interface | Signs a person in to one issuer with the authorization-code flow, PKCE and no client secret. | exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret |
+| `OAuthClient.OAuthExpiredError` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant` and a status from 400 to 499, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
+| `OAuthClient.OAuthRequestFailedError` | Class | The issuer did not do what a request asked. | tell offline from refused, decide whether a refresh token may be sent again |
+| `OAuthClient.OAuthSaveFailedError` | Class | The tokens were refreshed and could not be saved. They are good, and the refresh token they replace may be spent: save or use `tokens`, or the sign-in is lost. | recover new tokens that could not be saved after a refresh |
+| `OAuthClient.Options` | Interface | What `OAuthClient.make` takes. | configure an oauth client: issuer, client id, scopes, resource, given endpoints, validate the account, request timeout |
+| `OAuthClient.callbackIssuer` | Function | The issuer that `client`'s callback must come from, to give to `LoopbackCallback.listen` or to a callback of your own. | check the `iss` of an oauth callback you receive yourself, mix-up protection of RFC 9207 |
+| `OAuthClient.make` | Variable | A client for one issuer, over the `HttpClient` provided here. | make an oauth client for one issuer, endpoints given or discovered |
+| `OAuthMetadata` | Namespace | Reads what an issuer publishes about itself. | discover an issuer's authorization, token and revocation endpoints |
+| `OAuthMetadata.Endpoints` | Interface | Where an issuer answers. Each address is https, or http on a loopback host for an issuer that is itself http on one. | give an oauth client its authorize, token and revocation addresses, keep discovered ones between runs |
+| `OAuthMetadata.OAuthMetadataError` | Class | The issuer's addresses are not known, or are not safe to send a secret to. | handle an unreachable, insecure or mismatched issuer, missing S256 support |
+| `OAuthMetadata.discover` | Function | The endpoints in the issuer's metadata document. | read `.well-known` authorization server or openid-configuration metadata of an issuer |
+| `Pkce` | Namespace | The random values of one sign-in: the PKCE pair of RFC 7636, whose `S256` method is the only one offered, and the `state` that ties the browser's callback to it. | pkce verifier, S256 challenge and state for a login |
+| `Pkce.Pair` | Interface | One sign-in's verifier and its challenge. | |
+| `Pkce.challengeOf` | Function | The `S256` challenge of a verifier: its SHA-256 digest in base64url. | S256 challenge of a code verifier you already hold |
+| `Pkce.make` | Variable | A new pair: the challenge goes into the authorize URL, the verifier to the exchange and nowhere else. | make a code verifier and S256 challenge for a login |
+| `Pkce.makeState` | Variable | A new `state`: 32 random bytes in base64url. Compare it with the one the callback brings back before the code is used. | random state for a login, csrf protection of an oauth callback |
 | `Session` | Class | One person's sign-in, shared by every process that uses the same `TokenStore`. | from `@effected/oauth/node` — log a person in and out of a cli or mcp server, get a valid access token, refresh across processes, handle a 401 |
 | `SessionOptions` | Interface | What `Session.make` takes. | from `@effected/oauth/node` |
 | `SignInOptions` | Interface | How `Session.signIn` receives the callback. | from `@effected/oauth/node` |
 | `SignInRecord` | Interface | What a `TokenStore` keeps for one sign-in. | from `@effected/oauth/node` |
 | `SignInRequiredError` | Class | There is no usable sign-in, and the person signs in again. | from `@effected/oauth/node` — tell the person to log in, nobody signed in, expired or uncertain sign-in |
 | `SignInWithOpenOptions` | Interface | `SignInOptions`, and the caller's own way to bring the person to the issuer. | from `@effected/oauth/node` |
-| `StoredTokenSet` | Interface | A token set as `TokenSet.Stored` writes it, secrets in the clear. | |
 | `TestAuthBehaviour` | TypeAlias | What a `TestAuthServer` does with one request instead of answering it normally. | from `@effected/oauth/testing` |
 | `TestAuthGrant` | Interface | One grant of a `TestAuthServer`, as its `accessToken` option gets it. | from `@effected/oauth/testing` |
 | `TestAuthRequest` | Interface | One request that arrived at the token or revocation endpoint of a `TestAuthServer`, whether or not it was a proper one. | from `@effected/oauth/testing` |
 | `TestAuthServer` | Class | An OAuth authorization server in memory, behind an `HttpClient`, for tests of a program that signs in with `OAuthClient`. | from `@effected/oauth/testing` — fake oauth authorization server for a test, rotate refresh tokens, simulate offline or a dropped answer |
 | `TestAuthServerOptions` | Interface | How a `TestAuthServer` answers sign-ins. | from `@effected/oauth/testing` |
-| `TokenSet` | Class | What an exchange or a refresh answers. Read a token with `Redacted.value` where it is sent, and nowhere else. | hold access and refresh tokens redacted, check expiry, encode tokens for a store |
+| `TokenSet` | Namespace | The tokens of a sign-in: the set an exchange or a refresh answers, whether it has expired, and the codec that writes it for a store. | access and refresh tokens, expiry check and the codec for a store |
+| `TokenSet.FromStored` | Variable | The codec for a store: a plain object with the secrets in the clear, back to a `TokenSet.TokenSet`. Write what it encodes only where no one else can read it. | encode tokens for a store of your own, write access and refresh token in the clear, read them back |
+| `TokenSet.Stored` | Interface | A token set as `TokenSet.FromStored` writes it, secrets in the clear. | plain json shape of a stored token set |
+| `TokenSet.TokenSet` | Class | What an exchange or a refresh answers. Read a token with `Redacted.value` where it is sent, and nowhere else. | hold access and refresh tokens redacted |
+| `TokenSet.isExpired` | Function | Whether the access token has ended at `now`, or will within `skew`. | check whether an access token has expired or is about to |
 | `TokenStore` | Class | Keeps one person's sign-in, for one issuer, client and resource, where several processes share it. | from `@effected/oauth/node` — store login tokens on disk privately, encrypt credentials with the system keychain, share a login between processes, lock |
 | `TokenStoreError` | Class | The store could not do what was asked. What it kept is as it was before, apart from a `clear`. | from `@effected/oauth/node` — handle a locked keychain, a damaged or newer credentials file, a busy lock |
 | `TokenStoreOptions` | Interface | Which sign-in a `TokenStore` keeps, and where. | from `@effected/oauth/node` |
