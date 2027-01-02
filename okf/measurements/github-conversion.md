@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/integration/built-package.int.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:24:21Z
+  at: 2027-01-02T11:39:34Z
 x-okfit-integrity:
   generated:
-    body: 730484f324b47bdd
+    body: 5c8b94b2e0e7c122
 ---
 
 # Converting github cut its token client bundle by 4,651 bytes under rolldown and 2,455 under esbuild
@@ -96,7 +96,8 @@ The built package is held by a test of six cases: the published `exports`, both 
 - **Moving test code off the main entry is the largest single saving.** The move alone took 2,315 bytes under rolldown and 2,308 under esbuild from a consumer that uses only a token.
 - **A subpath import still matters under esbuild after the conversion**, by 2,037 bytes here.
 - **The light split is real.** `RetryPolicy.none` is about 1.2 KB, and its budget line holds that it reaches neither the client nor the signer.
-- **The change of shape does not by itself shrink a large member.** The steps that added API before it grew the bundle by 485 bytes under esbuild.
+- **Converting modules moved the two bundlers differently.** Converting the error, GraphQL, route and grammar modules took 683 bytes under rolldown and 669 under esbuild. Converting the client and flipping the manifest took 1,911 under rolldown and added 37 under esbuild.
+- **The three steps before any conversion grew the member** by 258 bytes under rolldown and 485 under esbuild. They were an API change, its review fix, and new value modules with declarations moved to `internal/`.
 
 Not measured: the build time before the conversion, any size compressed, a consumer outside this repository, and bundlers other than rolldown and esbuild.
 

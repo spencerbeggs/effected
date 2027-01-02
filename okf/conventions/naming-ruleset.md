@@ -61,10 +61,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T11:24:21Z
+  at: 2027-01-02T11:39:34Z
 x-okfit-integrity:
   generated:
-    body: f55732396cafe6f0
+    body: c7730a43dce43ede
   verified:
     by: human:spencer
     at: 2027-01-02T02:42:40Z
@@ -453,7 +453,8 @@ Inside a namespace:[^owner-prefix-ruling]
   `CheckRun.Conclusion`, `.ReportedConclusion`, `.ReportedOutput`, `.Conclude` and
   `.GuardedUpdate`, `GitBranch.Outcome`, `GitHubApp.Credentials` and `.Identity`,
   `GitHubIssue.Info`, `.Label` and `.Linked`, `GitHubRelease.Info` and `.Asset`,
-  `PullRequest.Upserted`, and `GitHubUserAuth.ExpiringTokens`,
+  `PullRequest.Upserted`, `GitHubError.ValidationCode` and `.ValidationEntry`,
+  and `GitHubUserAuth.Tokens`, `.ExpiringTokens`,
   `.NonExpiringTokens`, `.ExchangeRequest`, `.RefreshRequest` and
   `.RevokeRequest`. The owner kept the long name of `CheckRun.CheckRunRef`,
   `Attestation.AttestationRecord`, `Repo.RepoRef` and
@@ -569,7 +570,7 @@ even when a schema and a type share it.
     `StructWithAdditional` keep their names.
 [^owner-github-ruling]: conversation with the repository owner, 2027-01-02: the
     names of the `github` conversion, its nine proposed names and the short and
-    kept names among them.
+    kept names of its name table.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a
