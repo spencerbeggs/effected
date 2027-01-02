@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
-import { GitHubRepository, RepositoryVisibility } from "../src/GitHubRepository.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";
 
@@ -10,7 +10,7 @@ const drive = (reply: Reply) =>
 	Effect.gen(function* () {
 		const { script, base } = harness([reply]);
 		const value = yield* Effect.provide(
-			Effect.flatMap(GitHubRepository, (repository) => repository.visibility),
+			Effect.flatMap(GitHubRepository.GitHubRepository, (repository) => repository.visibility),
 			GitHubRepository.layer.pipe(Layer.provideMerge(base)),
 		);
 		return { value, script };
@@ -21,7 +21,7 @@ const driveFailure = (reply: Reply) =>
 		const { base } = harness([reply]);
 		return yield* Effect.flip(
 			Effect.provide(
-				Effect.flatMap(GitHubRepository, (repository) => repository.visibility),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (repository) => repository.visibility),
 				GitHubRepository.layer.pipe(Layer.provideMerge(base)),
 			),
 		);
@@ -124,7 +124,7 @@ describe("GitHubRepository.visibility", () => {
 
 	it.effect("the makeTest double dies on an unstubbed read and answers a stub", () =>
 		Effect.gen(function* () {
-			const acme = Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }));
+			const acme = Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }));
 			const exit = yield* Effect.exit(Effect.provide(GitHubRepository.makeTest().visibility, acme));
 			assert.match(defectMessage(exit) ?? "", /visibility was read but not stubbed/);
 			const stubbed = GitHubRepository.makeTest({ visibility: Effect.succeed("internal") });
@@ -133,13 +133,13 @@ describe("GitHubRepository.visibility", () => {
 	);
 });
 
-describe("RepositoryVisibility", () => {
+describe("GitHubRepository.Visibility", () => {
 	it.effect("accepts the three visibilities and nothing else", () =>
 		Effect.gen(function* () {
 			for (const value of ["public", "private", "internal"]) {
-				assert.strictEqual(yield* Schema.decodeUnknownEffect(RepositoryVisibility)(value), value);
+				assert.strictEqual(yield* Schema.decodeUnknownEffect(GitHubRepository.Visibility)(value), value);
 			}
-			const error = yield* Effect.flip(Schema.decodeUnknownEffect(RepositoryVisibility)("enterprise"));
+			const error = yield* Effect.flip(Schema.decodeUnknownEffect(GitHubRepository.Visibility)("enterprise"));
 			assert.strictEqual(error._tag, "SchemaError");
 		}),
 	);

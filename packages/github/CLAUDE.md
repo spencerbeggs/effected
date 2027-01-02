@@ -16,7 +16,7 @@ Durable knowledge lives in the bundle, not here. Start at
   module topology, the per-call `Repo` coordinate, Actions decoupling, the
   test harnesses and the fixture client's contract.
 - `okf/interfaces/github-rest-client.md` — Load when: adding or changing a
-  REST call, the route table, `requestDecoded`, `repositoryPatch`, resource
+  REST call, the route table, `requestDecoded`, `RepositoryPatch`, resource
   id narrowing, or pagination.
 - `okf/interfaces/github-errors-and-retry.md` — Load when: touching the
   error taxonomy, classification or the retry policy.
@@ -47,10 +47,10 @@ Durable knowledge lives in the bundle, not here. Start at
 reads three dialects, and they stay apart because their producers differ: prose
 for GitHub's scanner, a generated region for humans.
 
-- **Inline-in-prose**, `harvestIssueReferences` and `harvestReferenceLists`:
+- **Inline-in-prose**, `harvest` and `harvestLists`:
   whitespace mandatory, **no colon**, offsets on each hit. Accepting the colon
   here harvests references GitHub will not link.
-- **Bare-line**, `parseBareLineReference`: the whole trimmed line, colon
+- **Bare-line**, `parseBareLine`: the whole trimmed line, colon
   optional, no offsets.
 - **List**, `parseReferenceList` and its closing-only view `parseClosingList`:
   one whole line naming several issues.
@@ -60,7 +60,7 @@ Rules that hold it:
 - It imports nothing but `effect`, and no other module of `src/` but the index
   imports it. `__test__/reachability.test.ts` pins both.
 - **`#` is mandatory in every dialect**, and duplicates are preserved.
-- `CLOSING_KEYWORDS` is GitHub's nine. `REFERENCE_KEYWORDS` is a separate,
+- `closingKeywords` is GitHub's nine. `referenceKeywords` is a separate,
   non-closing set: never merge them. Every keyword table derives from the two
   constants, and `keywordFamily` is a total `Record`, never a `startsWith`.
 - **The unsafe-integer asymmetry is deliberate.** Past
@@ -70,12 +70,31 @@ Rules that hold it:
   newline. The gap between an inline keyword and its first item takes any
   whitespace. The `and` separator is lowercase-only.
 - The inline and bare-line dialects are one regular expression each, built from
-  `CLOSING_KEYWORDS`. **The list functions use none**: one left-to-right scan,
+  `closingKeywords`. **The list functions use none**: one left-to-right scan,
   linear by construction. No dialect truncates its input; do not add a length
   cap.
 - `collectReferenceLists` tries the whole line first and harvests inline only
   when that fails. The other order counts a colon-less trailer line twice.
 - Out of scope: cross-repo and full-URL references, and an issue's state.
+
+## Spellings that stay
+
+The class and function names were shortened; these strings were not, and
+`__test__/surface.test.ts` pins them: the identifiers `GitHubValidationEntry`
+and `GraphQLErrorEntry`, the span `effected.github.RepoRef.parse`, and the
+`GraphQLDocument "<name>" may not set` refusal. An error factory that
+`internal/` calls is declared beside its class in `internal/githubError.ts` or
+`internal/graphqlError.ts`, and its public module re-exports it by name.
+
+A converted service module is reached as `<Module>.<Module>`, with `Shape`,
+`layer`, `makeTest` and `layerTest` beside the empty class
+(`InstallationTokenStore` has `layerMemory` and no `layer`). Its
+`"<Module>.makeTest"` defect text and `"<Module>.<method>"` operation text are
+strings, not paths: leave them as they are.
+
+The test clients `GitHubFixtures` and `TestArtifactServer` are in `src/testing/`
+and published by `@effected/github/testing` alone. Nothing the root lists may
+import them, and `src/testing.ts` holds `export * as` lines only.
 
 ## Operating rules
 
@@ -89,9 +108,10 @@ Rules that hold it:
   option; every service ships `makeTest` / `layerTest`.
 - Read `__test__/reachability.test.ts` before adding any import between
   `src/` modules or any dependency: it pins the import graph the bundle's
-  reachability table describes, that every `src/` module is re-exported from
-  `src/index.ts`, that `RepositorySecret` alone reaches the sealed-box
-  primitives, and that no `src/` module imports an `@octokit/*` package at
+  reachability table describes, that every `src/` module is listed in
+  `src/index.ts`, that no module of the root reaches `src/testing/`, that only
+  `GitHubApp` and `ActionsOidc` reach `@effected/jwt`, that
+  `RepositorySecret` alone reaches the sealed-box primitives, and that no `src/` module imports an `@octokit/*` package at
   runtime.
 - `@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest`
   are `devDependencies`: `__test__/endpoint.test.ts` pins route expansion
@@ -107,8 +127,9 @@ Rules that hold it:
   header) imported by `RepositorySecret` and nothing else; `tweetnacl`,
   `blakejs` and `libsodium-wrappers` are test oracles in `devDependencies`, never
   runtime imports; `crypto.libsodium.test.ts` is the authoritative cross-check.
-- Wrap a `static readonly layer` factory in an arrow; classify status codes
-  only through `GitHubError`'s shared `classify` (`fromResponse`) — the one exception is `GitHubUserAuth`, whose OAuth
+- Wrap a `layer` factory (`(client) => make(client)`) in an arrow, whether it
+  is a module constant or a static; classify status codes
+  only through `internal/githubError.ts`'s shared `classify` (`GitHubError.fromResponse`) — the one exception is `GitHubUserAuth`, whose OAuth
   final/temporary-with-`remedy` contract is not `GitHubError`'s `kind` and
   whose token endpoint refuses with HTTP 200, so it classifies its own
   replies (`okf/modules/github.md`); narrow ids only through

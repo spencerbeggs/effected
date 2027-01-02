@@ -1,3 +1,9 @@
+/**
+ * How a pull request is merged, in the kit's spelling and read from GitHub's.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
@@ -16,7 +22,7 @@ export type MergeMethod = (typeof MergeMethod.literals)[number];
 
 /**
  * GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into
- * {@link MergeMethod}.
+ * {@link MergeMethod.(MergeMethod:variable)}.
  *
  * @remarks
  * GitHub spells the method in capitals in GraphQL's `PullRequestMergeMethod`
@@ -26,7 +32,7 @@ export type MergeMethod = (typeof MergeMethod.literals)[number];
  *
  * @public
  */
-export const MergeMethodFromGitHub = Schema.Literals(["MERGE", "SQUASH", "REBASE"]).pipe(
+export const FromGitHub = Schema.Literals(["MERGE", "SQUASH", "REBASE"]).pipe(
 	Schema.decodeTo(
 		MergeMethod,
 		SchemaTransformation.transform({

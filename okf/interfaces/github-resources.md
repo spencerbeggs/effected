@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:42:21Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: a6d4896f26ab58d9
+    body: e12ca5f35bcc17ce
 ---
 
 # @effected/github resource services
@@ -126,8 +126,8 @@ members' documentation carries it.
   reports, so it is a real option rather than an optional key, and the
   projection constructs that option rather than decoding one.
 - **A pull request says where its head lives, who opened it and, when the
-  endpoint reports it, how many commits it holds.** `PullRequestInfo.headRepo`
-  is an option of `PullRequestHeadRepo` (`owner`, `name`, `fork`): none when
+  endpoint reports it, how many commits it holds.** `PullRequest.Info.headRepo`
+  is an option of `PullRequest.HeadRepo` (`owner`, `name`, `fork`): none when
   GitHub answers `head.repo: null`, which it does once a fork is deleted.
   `fork` is the head repository's id differing from the base repository's
   (GraphQL's `isCrossRepository`), not GitHub's `repository.fork`, which is
@@ -156,7 +156,7 @@ members' documentation carries it.
   from a call that had already succeeded.
 - **A merge method read from GitHub decodes into the kit's spelling.**
   GitHub writes `MERGE`, `SQUASH` and `REBASE` in GraphQL and in a
-  merge-queue rule; `MergeMethodFromGitHub` decodes them into the lowercase
+  merge-queue rule; `MergeMethod.FromGitHub` decodes them into the lowercase
   `MergeMethod` that `setAutoMerge` takes, so `AutoMergeRequest.mergeMethod`
   and `MergeQueueRule.mergeMethod` go straight back into a write.
   `setAutoMerge` encodes through the same codec, so the mapping is written
@@ -203,7 +203,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   classic branch protection**, which is a separate API this read does not
   call, and a summary built from them says nothing about it.
 - **The summary decides, and names what it counts.**
-  `BranchRulesSummary.fromRules(rules)` answers `mergeQueue`,
+  `Ruleset.summaryFromRules(rules)` answers `mergeQueue`,
   `signedCommits`, `pullRequest` (an `Option` of the largest approval count),
   `requiredChecks` (de-duplicated, in GitHub's order) and
   `directPushBlocked`. A direct push counts as blocked under `pull_request`,
@@ -215,9 +215,9 @@ pushes, and say "not checked" cleanly when it cannot ask.
 - **The repository comes from `Repo`, per call.** `branchRules` takes no
   repository, as no resource method does: a caller holding a
   `GitHubClient` provides `Ruleset.layer` over it once and
-  `Repo.provide(RepoRef.of(owner, repo))` per repository, and the method's
+  `Repo.provide(Repo.makeRef(owner, repo))` per repository, and the method's
   TSDoc example goes from a client to a `BranchRulesSummary` that way.
-  `RepoRef.of(owner, repo)` is `make({ owner, repo })` positionally; `slug`
+  `Repo.makeRef(owner, repo)` is `make({ owner, repo })` positionally; `slug`
   is a derived getter, never a constructor field, so only a plain object
   literal typed as `RepoRef` ever asks for one.
 - **A summary caches as JSON through `Schema.toCodecJson`.**
@@ -225,7 +225,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   is the `Option` itself, so a plain `Schema.fromJsonString` writes
   `{"_id":"Option",…}` and refuses to decode it back.
   `Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary))`
-  round-trips. `PullRequestMergeState` needs nothing: its absent parts are
+  round-trips. `PullRequest.MergeState` needs nothing: its absent parts are
   `OptionFromNullOr` and its encoded form is GitHub's own answer.
 - **"Not checked" is a kind, not a new error.** The rules read and the
   custom-property read fail `GitHubError` like every REST call: a 404 (no
@@ -242,7 +242,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
 - **Pull request merge state is a GraphQL read beside the REST `get`.**
   `PullRequest.mergeState(number)` reads `reviewDecision`,
   `autoMergeRequest`, `mergeQueueEntry` and `mergeStateStatus`, fields REST
-  does not carry, into `PullRequestMergeState`, whose literal unions match
+  does not carry, into `PullRequest.MergeState`, whose literal unions match
   GitHub's enums and whose absent parts are `Option`s.
   `PullRequest.listMergeStates({ head, base, page })` is the paginated REST
   `list` of open pull requests from `head` joined to one `nodes(ids:)` read
@@ -251,7 +251,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   through.
 - **The merge-commit fill is opt-in, and the overloads make the error
   channel honest.** The REST pull request object no longer carries
-  `merge_commit_sha`, so `PullRequestInfo.mergeCommitSha` comes from GraphQL
+  `merge_commit_sha`, so `PullRequest.Info.mergeCommitSha` comes from GraphQL
   `mergeCommit.oid`, and only when asked: `get`, `update`, `list` and
   `listAssociatedWithCommit` each take `mergeCommits?: boolean` and are typed
   as an overload pair. Without `mergeCommits: true` (absent, `undefined` or
@@ -288,12 +288,27 @@ Secrets, variables, rulesets, deployment environments, security features and
 CodeQL default setup write a repository's configuration, repeatedly, across
 a fleet — a different kind of surface from the read-and-report services.
 
+- **A read that takes no argument is an effect, not a function**, on every
+  service of the package: here `DeploymentEnvironment.list`,
+  `RepositoryVariable.list`, `Ruleset.list`, `CodeScanning.languages` and the
+  three `RepositorySecurity` reads, and elsewhere `AuthenticatedApp.get`,
+  `WorkflowDispatch.list` and the reads of `GitHubRepository`. Each run sends
+  its own request in its own span and reads `Repo` afresh, so a scoped
+  `Repo.provide` still applies; `packages/github/__test__/readValues.test.ts`
+  pins that. A read with an optional argument, such as
+  `RepositorySecret.list(scope?)`, stays a function.
 - **A repository-scoped write must never be able to reach an organization's
   object.** `GET /repos/{owner}/{repo}/rulesets` returns rulesets inherited
   from the organization alongside the repository's own, indistinguishable
   without `source_type`. `upsert` filters on `source_type` before matching:
   when a listing mixes scopes, the scope discriminant is not an optional
   field of the projection, it is the projection's reason for existing.
+- **A role the organization lacks is an answer, not a failure.** GitHub has
+  no read of an organization role by name, so `Ruleset.roleId` reads the
+  whole list and answers an `Option`, `none` when no role has the name. A 403
+  or a 404 for the list stays a `GitHubError`: absence and being unable to ask
+  never look alike. `teamId` is a by-slug read, so GitHub's own 404 is its
+  failure.
 - **A truncated list read is worse than a failed one, because it looks
   complete.** Secrets, variables, rulesets, environments and the workflow
   listing all paginate: a cleanup policy deleting undeclared resources
@@ -305,7 +320,7 @@ a fleet — a different kind of surface from the read-and-report services.
   `security_and_analysis` into the `{ status }` form GitHub requires, and
   drops merge keys whose owning strategy is being disabled — but it must
   also pass the already-typed `{ status: "enabled" }` form through
-  untouched, since `RepositoryPatch` is GitHub's own parameter type and a
+  untouched, since `RepositoryPatch.RepositoryPatch` is GitHub's own parameter type and a
   normaliser that only recognized the bare form silently discarded that
   block while the request still returned 200.
 - **A write reports what it sent, not what it was asked for.**
@@ -412,9 +427,9 @@ Outside the bracket, the run's surface is additive over the original
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
 - Every write (`create`, `update`, `updateIfOpen`, `complete`) takes `actions`, the run's buttons, and `conclude` passes them
-  through `withCheckRun` in `complete`'s options. `CheckRunAction` measures
+  through `withCheckRun` in `complete`'s options. `CheckRun.Action` measures
   GitHub's length limits (label 20, description 40, identifier 20), and
-  `CheckRunActions` is a union of tuples of zero to three, so a fourth button
+  `CheckRun.Actions` is a union of tuples of zero to three, so a fourth button
   is a compile error or a decode failure, never dropped as an over-long
   annotation list is. An omitted option sends no `actions` key and an empty
   list is sent as given. The webhook a click sends is the App's to receive.
@@ -530,7 +545,8 @@ than a generated response type, because the generated types describe another API
 version than the one the client sends, and two distinct statuses both meaning "no
 attestations", degraded to an empty list. The listing walks every page, and those
 two statuses mean none only before an entry has been read: after one, they fail
-the call like any other failure, so a listing is complete or a failure. A
+the call like any other failure, so a listing is complete or a failure. A 409
+fails on every page: the listing passes `firstPageConflict: "fail"`. A
 listed entry with neither a `bundle_url` nor an `id` fails `kind: "decode"`
 rather than being left out: a verifier that silently sees fewer attestations
 than exist is the unsafe direction. An

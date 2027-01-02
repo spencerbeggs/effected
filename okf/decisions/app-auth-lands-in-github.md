@@ -20,19 +20,21 @@ sources:
     title: "Core's precedent for reading globalThis.crypto.subtle and failing when it is absent"
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-10T00:53:24Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: bd31b82a5e714c9e
+    body: 4b699185c40e25c9
   verified:
     by: human:spencer
-    at: 2026-10-31T19:39:48Z
-    content: e9e5c185713e5179
+    at: 2027-01-02T16:26:30Z
+    content: ff208f8ec21528f7
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-10-31T19:39:48Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:30Z
 ---
 
 # App auth, OIDC verify and the token store land in @effected/github
@@ -43,7 +45,7 @@ The silk-app dogfood loop (savvy-web/silk-app, a Cloudflare Workers GitHub App) 
 
 ## Decision
 
-App auth (`GitHubApp`), OIDC verification (`ActionsOidc.verify` and `ActionsOidcClaims`) and the installation token store (`InstallationTokenStore`) go in [`@effected/github`](../modules/github.md). There is no `@effected/github-app` package. `github` takes a regular dependency on `@effected/jwt`, and its reachability table gains `ActionsOidc` beside `GitHubApp`. The token-only client must not reach `@effected/jwt`, and `InstallationTokenStore` must not reach it either, so a REST-only consumer pays no crypto cost. Every existing `github` export stays source-compatible, and `Installation.account` stays a login string so the new fields are additive.
+App auth (`GitHubApp`), OIDC verification (`ActionsOidc.verify` and `ActionsOidc.Claims`) and the installation token store (`InstallationTokenStore`) go in [`@effected/github`](../modules/github.md). There is no `@effected/github-app` package. `github` takes a regular dependency on `@effected/jwt`, and its reachability table gains `ActionsOidc` beside `GitHubApp`. The token-only client must not reach `@effected/jwt`, and `InstallationTokenStore` must not reach it either, so a REST-only consumer pays no crypto cost. Every existing `github` export stays source-compatible, and `Installation.account` stays a login string so the new fields are additive.
 
 ## Alternatives rejected
 

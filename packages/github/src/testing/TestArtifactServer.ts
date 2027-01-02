@@ -3,7 +3,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 
 /**
- * What a {@link TestArtifactServer} does with one request for an artifact.
+ * What a {@link TestArtifactServer.TestArtifactServer} does with one request for an artifact.
  *
  * @remarks
  * - `bytes`: the API redirects to storage, and storage answers these. It
@@ -23,7 +23,7 @@ export type TestArtifactAnswer =
 	| { readonly api: number; readonly headers?: Readonly<Record<string, string>>; readonly message?: string };
 
 /**
- * One request that arrived at a {@link TestArtifactServer}.
+ * One request that arrived at a {@link TestArtifactServer.TestArtifactServer}.
  *
  * @public
  */
@@ -39,11 +39,11 @@ export interface TestArtifactRequest {
 }
 
 /**
- * The artifacts a {@link TestArtifactServer} has.
+ * The artifacts a {@link TestArtifactServer.TestArtifactServer} has.
  *
  * @public
  */
-export interface TestArtifactServerOptions {
+export interface Options {
 	/**
 	 * For each artifact id, what happens to the requests for it, in order. The
 	 * last answer is repeated. An artifact that is not here is a 404.
@@ -74,13 +74,13 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
 /**
  * GitHub's API and the storage host of its workflow artifacts, in memory and
  * behind an `HttpClient`, for tests of a program that downloads one with
- * `WorkflowArtifact.download`.
+ * `WorkflowArtifact.download`. Build one with {@link TestArtifactServer.make}.
  *
  * @remarks
  * The program runs over the real `WorkflowArtifact.layer` and `GitHubClient`,
  * so the redirect, the retries, the size limit and the errors are theirs. The
- * other doubles do not go that far: `GitHubClient.makeTest` and `layerFixture`
- * have no download, and `WorkflowArtifact.makeTest` replaces the service.
+ * other doubles do not go that far: `GitHubClient.makeTest` and
+ * `GitHubFixtures.layer` have no download, and `WorkflowArtifact.makeTest` replaces the service.
  *
  * It answers one route, the download of an artifact's zip, for any repository.
  * A request for it needs an `authorization` header, whatever is in it, and is
@@ -92,7 +92,8 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
  *
  * @example
  * ```ts
- * import { GitHubClient, Repo, RepoRef, RetryPolicy, TestArtifactServer, WorkflowArtifact } from "@effected/github";
+ * import { GitHubClient, Repo, RetryPolicy, WorkflowArtifact } from "@effected/github";
+ * import { TestArtifactServer } from "@effected/github/testing";
  * import { Effect, Layer, Redacted } from "effect";
  *
  * const program = Effect.gen(function* () {
@@ -102,13 +103,13 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
  *   const client = GitHubClient.layerFromToken({ token: Redacted.make("test-token"), retry: RetryPolicy.none });
  *   const artifacts = WorkflowArtifact.layer.pipe(Layer.provide(client), Layer.provide(server.layer));
  *
- *   const download = Effect.flatMap(WorkflowArtifact, (service) => service.download(77, { maxBytes: 1024 }));
+ *   const download = Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (service) => service.download(77, { maxBytes: 1024 }));
  *   const error = yield* Effect.flip(download).pipe(Effect.provide(artifacts));
  *   const bytes = yield* download.pipe(Effect.provide(artifacts));
  *
  *   const toStorage = (yield* server.requests).filter(({ host }) => host === "storage");
  *   return { error, bytes, sentToken: toStorage.some(({ headers }) => "authorization" in headers) };
- * }).pipe(Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))));
+ * }).pipe(Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))));
  * // `error` is a `GitHubError` of the kind "transport", and `sentToken` is false.
  * ```
  *
@@ -124,76 +125,78 @@ export class TestArtifactServer {
 	 */
 	readonly requests: Effect.Effect<ReadonlyArray<TestArtifactRequest>>;
 
-	private constructor(members: Pick<TestArtifactServer, "layer" | "requests">) {
+	/** Use {@link TestArtifactServer.make}. */
+	constructor(members: Pick<TestArtifactServer, "layer" | "requests">) {
 		this.layer = members.layer;
 		this.requests = members.requests;
 	}
-
-	/**
-	 * A new server. It throws where an artifact has no answer or a status that
-	 * is no refusal, or `baseUrl` is no address, and says which.
-	 */
-	static readonly make = (options: TestArtifactServerOptions): TestArtifactServer => {
-		const unusable = (what: string) => new Error(`TestArtifactServer.make: ${what}`);
-		const { baseUrl = "https://api.github.com" } = options;
-		if (!URL.canParse(baseUrl)) throw unusable("`baseUrl` is not an absolute URL");
-		const base = new URL(baseUrl);
-		const root = base.pathname.replace(/\/+$/, "");
-
-		const scripts = new Map<number, Array<TestArtifactAnswer>>();
-		for (const [key, answers] of Object.entries(options.artifacts)) {
-			if (answers.length === 0) throw unusable(`artifact ${key} has no answer`);
-			for (const answer of answers) {
-				const status = "api" in answer ? answer.api : "storage" in answer ? answer.storage : 400;
-				if (!isRefusal(status))
-					throw unusable(`artifact ${key} is refused with ${status}, which is not from 400 to 599`);
-			}
-			// Copied, so that a change to the caller's bytes changes no answer. A Buffer's own `slice` would not copy.
-			scripts.set(
-				Number(key),
-				answers.map((answer) => ("bytes" in answer ? { ...answer, bytes: Uint8Array.from(answer.bytes) } : answer)),
-			);
-		}
-
-		const requests: Array<TestArtifactRequest> = [];
-		const addresses = new Map<string, { readonly artifactId: number; readonly reply: () => Response }>();
-
-		const respond = (url: URL, headers: Readonly<Record<string, string>>): Response => {
-			const arrived = (host: TestArtifactRequest["host"], artifactId: number) =>
-				requests.push({ host, artifactId, url: url.href, headers: { ...headers } });
-
-			const address = addresses.get(url.href);
-			if (address !== undefined) {
-				arrived("storage", address.artifactId);
-				return address.reply();
-			}
-			const path = url.pathname.startsWith(root) ? url.pathname.slice(root.length) : "";
-			const id = url.origin === base.origin ? ROUTE.exec(path)?.[1] : undefined;
-			if (id === undefined) return refusal(404, "Not Found");
-			const artifactId = Number(id);
-			arrived("api", artifactId);
-			if (headers.authorization === undefined) return refusal(401, "Requires authentication");
-			const script = scripts.get(artifactId);
-			const answer = script?.[0];
-			if (script === undefined || answer === undefined) return refusal(404, "Not Found");
-			if (script.length > 1) script.shift();
-			if ("api" in answer) return refusal(answer.api, answer.message ?? `refused (${answer.api})`, answer.headers);
-			const location = `${STORAGE}/${artifactId}/${addresses.size + 1}.zip?sig=test-signature`;
-			addresses.set(location, { artifactId, reply: () => stored(answer) });
-			return new Response(null, { status: 302, headers: { location } });
-		};
-
-		const client = HttpClient.make((request, url) =>
-			Effect.sync(() =>
-				HttpClientResponse.fromWeb(
-					request,
-					request.method === "GET" ? respond(url, request.headers) : refusal(404, "Not Found"),
-				),
-			),
-		);
-		return new TestArtifactServer({
-			layer: Layer.succeed(HttpClient.HttpClient, client),
-			requests: Effect.sync(() => [...requests]),
-		});
-	};
 }
+
+/**
+ * A new server. It throws where an artifact has no answer or a status that
+ * is no refusal, or `baseUrl` is no address, and says which.
+ *
+ * @public
+ */
+export const make = (options: Options): TestArtifactServer => {
+	const unusable = (what: string) => new Error(`TestArtifactServer.make: ${what}`);
+	const { baseUrl = "https://api.github.com" } = options;
+	if (!URL.canParse(baseUrl)) throw unusable("`baseUrl` is not an absolute URL");
+	const base = new URL(baseUrl);
+	const root = base.pathname.replace(/\/+$/, "");
+
+	const scripts = new Map<number, Array<TestArtifactAnswer>>();
+	for (const [key, answers] of Object.entries(options.artifacts)) {
+		if (answers.length === 0) throw unusable(`artifact ${key} has no answer`);
+		for (const answer of answers) {
+			const status = "api" in answer ? answer.api : "storage" in answer ? answer.storage : 400;
+			if (!isRefusal(status)) throw unusable(`artifact ${key} is refused with ${status}, which is not from 400 to 599`);
+		}
+		// Copied, so that a change to the caller's bytes changes no answer. A Buffer's own `slice` would not copy.
+		scripts.set(
+			Number(key),
+			answers.map((answer) => ("bytes" in answer ? { ...answer, bytes: Uint8Array.from(answer.bytes) } : answer)),
+		);
+	}
+
+	const requests: Array<TestArtifactRequest> = [];
+	const addresses = new Map<string, { readonly artifactId: number; readonly reply: () => Response }>();
+
+	const respond = (url: URL, headers: Readonly<Record<string, string>>): Response => {
+		const arrived = (host: TestArtifactRequest["host"], artifactId: number) =>
+			requests.push({ host, artifactId, url: url.href, headers: { ...headers } });
+
+		const address = addresses.get(url.href);
+		if (address !== undefined) {
+			arrived("storage", address.artifactId);
+			return address.reply();
+		}
+		const path = url.pathname.startsWith(root) ? url.pathname.slice(root.length) : "";
+		const id = url.origin === base.origin ? ROUTE.exec(path)?.[1] : undefined;
+		if (id === undefined) return refusal(404, "Not Found");
+		const artifactId = Number(id);
+		arrived("api", artifactId);
+		if (headers.authorization === undefined) return refusal(401, "Requires authentication");
+		const script = scripts.get(artifactId);
+		const answer = script?.[0];
+		if (script === undefined || answer === undefined) return refusal(404, "Not Found");
+		if (script.length > 1) script.shift();
+		if ("api" in answer) return refusal(answer.api, answer.message ?? `refused (${answer.api})`, answer.headers);
+		const location = `${STORAGE}/${artifactId}/${addresses.size + 1}.zip?sig=test-signature`;
+		addresses.set(location, { artifactId, reply: () => stored(answer) });
+		return new Response(null, { status: 302, headers: { location } });
+	};
+
+	const client = HttpClient.make((request, url) =>
+		Effect.sync(() =>
+			HttpClientResponse.fromWeb(
+				request,
+				request.method === "GET" ? respond(url, request.headers) : refusal(404, "Not Found"),
+			),
+		),
+	);
+	return new TestArtifactServer({
+		layer: Layer.succeed(HttpClient.HttpClient, client),
+		requests: Effect.sync(() => [...requests]),
+	});
+};

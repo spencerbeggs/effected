@@ -6,13 +6,16 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
+import { CommitFile, filesOf } from "./internal/commitFile.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
+
+export { CommitFile, FileStatus } from "./internal/commitFile.js";
 
 /**
  * A commit, projected to what callers read.
@@ -47,39 +50,6 @@ export class CommitSummary extends Schema.Class<CommitSummary>("CommitSummary")(
 }
 
 /**
- * How a file changed in a commit or a comparison.
- *
- * @public
- */
-export const FileStatus = Schema.Literals([
-	"added",
-	"removed",
-	"modified",
-	"renamed",
-	"copied",
-	"changed",
-	"unchanged",
-]);
-
-/**
- * One changed file.
- *
- * @public
- */
-export class CommitFile extends Schema.Class<CommitFile>("CommitFile")({
-	/** Repository-relative path, after any rename. */
-	path: Schema.String,
-	/** What happened to it. */
-	status: FileStatus,
-	/** Lines added. */
-	additions: Schema.Int,
-	/** Lines removed. */
-	deletions: Schema.Int,
-	/** The path before a rename or copy. */
-	previousPath: Schema.optionalKey(Schema.String),
-}) {}
-
-/**
  * The result of comparing two refs.
  *
  * @public
@@ -100,19 +70,29 @@ export class CommitComparison extends Schema.Class<CommitComparison>("CommitComp
 const isComparisonStatus = Schema.is(CommitComparison.fields.status);
 
 /**
+ * Options for {@link GitHubCommit.Shape.list}.
+ *
+ * @public
+ */
+export interface ListOptions {
+	/** The branch, tag or sha to start from. Unset, the default branch. */
+	readonly ref?: string | undefined;
+	/** Only commits that touch this path. */
+	readonly path?: string | undefined;
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
  * Read commits, list them, compare two refs and list the files a commit touched.
  *
  * @public
  */
-export interface GitHubCommitShape {
+export interface Shape {
 	/** Read one commit by sha or ref. */
-	readonly get: (ref: string) => Effect.Effect<CommitSummary, GitHubError, Repo>;
+	readonly get: (ref: string) => Effect.Effect<CommitSummary, GitHubError.GitHubError, Repo>;
 	/** List commits reachable from `ref` (the default branch when omitted), newest first, optionally limited to those touching `path`. */
-	readonly list: (options?: {
-		readonly ref?: string | undefined;
-		readonly path?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError, Repo>;
+	readonly list: (options?: ListOptions) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError.GitHubError, Repo>;
 	/**
 	 * Compare two refs.
 	 *
@@ -120,20 +100,20 @@ export interface GitHubCommitShape {
 	 * GitHub paginates this **by commit**, while the single-commit read paginates
 	 * **by file** at 300 per page — so a one-commit comparison is permanently
 	 * truncated at 300 files no matter what you pass. That is GitHub's
-	 * constraint; use {@link GitHubCommitShape.changedFiles} to page every file
+	 * constraint; use {@link GitHubCommit.Shape.changedFiles} to page every file
 	 * of one commit.
 	 *
 	 * Fails `decode` when GitHub reports a comparison status
-	 * {@link CommitComparison} does not list, or a file status {@link FileStatus}
-	 * does not, as {@link GitHubCommitShape.changedFiles} and
+	 * {@link GitHubCommit.CommitComparison} does not list, or a file status {@link GitHubCommit.FileStatus}
+	 * does not, as {@link GitHubCommit.Shape.changedFiles} and
 	 * `PullRequest.listFiles` do for the second.
 	 */
-	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError, Repo>;
+	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError.GitHubError, Repo>;
 	/** The files one commit touched, paginated by file. */
 	readonly changedFiles: (
 		ref: string,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -151,7 +131,7 @@ export interface GitHubCommitShape {
  * import { Effect } from "effect";
  *
  * const changedSinceMain = Effect.gen(function* () {
- *   const commits = yield* GitHubCommit;
+ *   const commits = yield* GitHubCommit.GitHubCommit;
  *   const comparison = yield* commits.compare("main", "feature");
  *   return comparison.files.map((file) => file.path);
  * });
@@ -159,25 +139,37 @@ export interface GitHubCommitShape {
  *
  * @public
  */
-export class GitHubCommit extends Context.Service<GitHubCommit, GitHubCommitShape>()("@effected/github/GitHubCommit") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitHubCommit, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitHubCommit extends Context.Service<GitHubCommit, Shape>()("@effected/github/GitHubCommit") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubCommitShape> = {}): GitHubCommitShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		list: overrides.list ?? (() => dies("list")),
-		compare: overrides.compare ?? (() => dies("compare")),
-		changedFiles: overrides.changedFiles ?? (() => dies("changedFiles")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubCommit, never, GitHubClient> = Layer.effect(
+	GitHubCommit,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitHubCommit.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubCommitShape> = {}): Layer.Layer<GitHubCommit> =>
-		Layer.succeed(GitHubCommit, GitHubCommit.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? (() => dies("get")),
+	list: overrides.list ?? (() => dies("list")),
+	compare: overrides.compare ?? (() => dies("compare")),
+	changedFiles: overrides.changedFiles ?? (() => dies("changedFiles")),
+});
+
+/**
+ * {@link GitHubCommit.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubCommit> =>
+	Layer.succeed(GitHubCommit, makeTest(overrides));
 
 const dies = unstubbed("GitHubCommit.makeTest");
 
@@ -207,48 +199,7 @@ const summarize = (raw: RawCommit): CommitSummary =>
 		parents: raw.parents.map((parent) => parent.sha),
 	});
 
-/**
- * The minimum of GitHub's `diff-entry` payload the {@link CommitFile}
- * projection reads. Exported for `PullRequest.listFiles`, whose files endpoint
- * answers with the same wire shape; not re-exported from the package
- * entrypoint.
- */
-export interface RawFile {
-	readonly filename: string;
-	readonly status: string;
-	readonly additions: number;
-	readonly deletions: number;
-	readonly previous_filename?: string | undefined;
-}
-
-const isFileStatus = Schema.is(FileStatus);
-
-/**
- * Project `diff-entry`s to {@link CommitFile}s, failing `decode` in
- * `operation`'s name on a status {@link FileStatus} does not list. Shared with
- * `PullRequest.listFiles`; not re-exported from the package entrypoint.
- */
-export const filesOf = (
-	operation: string,
-	files: ReadonlyArray<RawFile>,
-): Effect.Effect<ReadonlyArray<CommitFile>, GitHubError> =>
-	Effect.forEach(files, (raw) =>
-		isFileStatus(raw.status)
-			? Effect.succeed(
-					CommitFile.make({
-						path: raw.filename,
-						status: raw.status,
-						additions: raw.additions,
-						deletions: raw.deletions,
-						...(raw.previous_filename !== undefined ? { previousPath: raw.previous_filename } : {}),
-					}),
-				)
-			: Effect.fail(
-					GitHubError.decode(operation, `GitHub answered an unknown file status: ${JSON.stringify(raw.status)}`),
-				),
-	);
-
-const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	get: Effect.fn("effected.github.GitHubCommit.get")(function* (ref: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
@@ -256,11 +207,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		return summarize(commit);
 	}, SpanSeal.seal),
 
-	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: {
-		readonly ref?: string | undefined;
-		readonly path?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) {
+	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: ListOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: options?.ref ?? "" });
 		const commits = yield* client.paginate(
@@ -285,7 +232,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			basehead: `${base}...${head}`,
 		});
 		if (!isComparisonStatus(comparison.status)) {
-			return yield* GitHubError.decode(
+			return yield* GitHubError.decodeFailed(
 				"GitHubCommit.compare",
 				`GitHub answered an unknown comparison status: ${JSON.stringify(comparison.status)}`,
 			);

@@ -32,7 +32,7 @@ cut across packages.
   `SbomMetadataSource` inputs imports them from `@effected/sbom` directly
   instead of adding the `package-json` edge itself.
 - **GitHub's issue-reference grammar is in `@effected/github`**
-  (`harvestIssueReferences`, `parseClosingList`, `collectReferenceLists` and the
+  (`IssueReferences.harvest`, `.parseClosingList`, `.collectReferenceLists` and the
   functions beside them), as pure functions that need no client or layer. A
   commit-message rule or a changeset harvester that calls no API still installs
   `github`'s dependencies; its bundle links none of them.

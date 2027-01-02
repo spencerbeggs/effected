@@ -1,38 +1,37 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import * as Base64 from "effect/encoding/Base64";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
-import type { SecretScope } from "../src/RepositorySecret.js";
-import { RepositorySecret } from "../src/RepositorySecret.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
+import * as Repo from "../src/Repo.js";
+import * as RepositorySecret from "../src/RepositorySecret.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 /** A base64 Curve25519 public key, so the seal has something real to work against. */
 const PUBLIC_KEY = { key: Base64.encode(new Uint8Array(32).fill(7)), key_id: "key-123" };
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecret | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, RepositorySecret.RepositorySecret | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecret.layer),
-			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(GitHubFixtures.layer({ request, paginate, requested })),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.map((c) => c.route) };
 	});
 
-const SCOPES: ReadonlyArray<SecretScope> = ["actions", "dependabot", "codespaces"];
+const SCOPES: ReadonlyArray<RepositorySecret.SecretScope> = ["actions", "dependabot", "codespaces"];
 
 describe("RepositorySecret, per store", () => {
 	for (const scope of SCOPES) {
 		it.effect(`set (${scope}) reads that store's public key then PUTs the sealed value`, () =>
 			Effect.gen(function* () {
 				const { requested, routes } = yield* run(
-					Effect.flatMap(RepositorySecret, (s) => s.set("TOKEN", Redacted.make("plaintext"), scope)),
+					Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.set("TOKEN", Redacted.make("plaintext"), scope)),
 					{
 						[`GET /repos/{owner}/{repo}/${scope}/secrets/public-key`]: PUBLIC_KEY,
 						[`PUT /repos/{owner}/{repo}/${scope}/secrets/{secret_name}`]: {},
@@ -59,7 +58,7 @@ describe("RepositorySecret, per store", () => {
 		it.effect(`list (${scope}) reads that store's list route`, () =>
 			Effect.gen(function* () {
 				const { value, requested } = yield* run(
-					Effect.flatMap(RepositorySecret, (s) => s.list(scope)),
+					Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.list(scope)),
 					{},
 					{ [`GET /repos/{owner}/{repo}/${scope}/secrets`]: [{ name: "A" }, { name: "B" }] },
 				);
@@ -72,7 +71,7 @@ describe("RepositorySecret, per store", () => {
 		it.effect(`delete (${scope}) deletes on that store's route`, () =>
 			Effect.gen(function* () {
 				const { requested } = yield* run(
-					Effect.flatMap(RepositorySecret, (s) => s.delete("TOKEN", scope)),
+					Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.delete("TOKEN", scope)),
 					{ [`DELETE /repos/{owner}/{repo}/${scope}/secrets/{secret_name}`]: {} },
 				);
 
@@ -85,7 +84,7 @@ describe("RepositorySecret, per store", () => {
 	it.effect("defaults to the actions store", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(RepositorySecret, (s) => s.list()),
+				Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.list()),
 				{},
 				{ "GET /repos/{owner}/{repo}/actions/secrets": [] },
 			);
@@ -99,7 +98,9 @@ describe("RepositorySecret, per environment", () => {
 	it.effect("setForEnvironment uses the environment's own public key", () =>
 		Effect.gen(function* () {
 			const { requested, routes } = yield* run(
-				Effect.flatMap(RepositorySecret, (s) => s.setForEnvironment("prod", "TOKEN", Redacted.make("plaintext"))),
+				Effect.flatMap(RepositorySecret.RepositorySecret, (s) =>
+					s.setForEnvironment("prod", "TOKEN", Redacted.make("plaintext")),
+				),
 				{
 					"GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/public-key": PUBLIC_KEY,
 					"PUT /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}": {},
@@ -119,7 +120,7 @@ describe("RepositorySecret, per environment", () => {
 	it.effect("listForEnvironment and deleteForEnvironment hit the environment routes", () =>
 		Effect.gen(function* () {
 			const listed = yield* run(
-				Effect.flatMap(RepositorySecret, (s) => s.listForEnvironment("prod")),
+				Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.listForEnvironment("prod")),
 				{},
 				{ "GET /repos/{owner}/{repo}/environments/{environment_name}/secrets": [{ name: "A" }] },
 			);
@@ -127,7 +128,7 @@ describe("RepositorySecret, per environment", () => {
 			assert.deepStrictEqual(listed.requested[0]?.params, { owner: "acme", repo: "widget", environment_name: "prod" });
 
 			const deleted = yield* run(
-				Effect.flatMap(RepositorySecret, (s) => s.deleteForEnvironment("prod", "TOKEN")),
+				Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.deleteForEnvironment("prod", "TOKEN")),
 				{ "DELETE /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}": {} },
 			);
 			assert.deepStrictEqual(deleted.requested[0]?.params, {
@@ -144,7 +145,7 @@ describe("RepositorySecret, when the public key is unusable", () => {
 	it.effect("fails typed rather than throwing, naming the route it came from", () =>
 		Effect.gen(function* () {
 			const exit = yield* run(
-				Effect.flatMap(RepositorySecret, (s) => s.set("TOKEN", Redacted.make("plaintext"))),
+				Effect.flatMap(RepositorySecret.RepositorySecret, (s) => s.set("TOKEN", Redacted.make("plaintext"))),
 				{
 					// Garbage from the API is INPUT, so it fails typed. A throw here
 					// would be a defect escaping from the secrets path.

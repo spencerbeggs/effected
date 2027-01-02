@@ -8,22 +8,23 @@ provisioning a token in `pre`, reading it back in `main`, or revoking it in
 
 ```ts
 export class GitHubToken {
-  static readonly provision: (options?: ProvisionOptions) =>
-    Effect.Effect<InstallationToken, GitHubAppError | TokenPermissionError | ActionStateError | ConfigError,
-      ActionState | ActionOutputs | GitHubApp>;
-  static readonly read: (options?: ReadOptions) => Effect.Effect<InstallationToken, ActionStateError, ActionState>;
-  static readonly botIdentity: (options?: ReadOptions) => Effect.Effect<BotIdentity, ActionStateError, ActionState>;
+  static readonly provision: (options: ProvisionOptions) =>
+    Effect.Effect<GitHubApp.InstallationToken,
+      GitHubApp.GitHubAppError | TokenPermissions.TokenPermissionError | ActionStateError,
+      ActionState | ActionOutputs | GitHubApp.GitHubApp>;
+  static readonly read: (options?: ReadOptions) => Effect.Effect<GitHubApp.InstallationToken, ActionStateError | GitHubTokenError, ActionState>;
+  static readonly botIdentity: (options?: ReadOptions) => Effect.Effect<BotIdentity.BotIdentity, ActionStateError | GitHubTokenError, ActionState>;
   static readonly clientLayer: (options?: ClientLayerOptions) =>
-    Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState>;
+    Layer.Layer<GitHubClient.GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient.HttpClient>;
   static readonly dispose: (options?: ReadOptions) =>
-    Effect.Effect<void, GitHubAppError | ActionStateError, ActionState | GitHubApp>;
+    Effect.Effect<void, GitHubApp.GitHubAppError | ActionStateError, ActionState | GitHubApp.GitHubApp>;
 }
 ```
 
 All of them reach one dependency (`@effected/github`), so calling one adds no
 other engine to the bundle.
 
-**Why not `GitHubApp.scopedToken` or `GitHubApp.clientLayer` here.** Both
+**Why not `GitHubApp`'s `scopedToken` or `layerClient` here.** Both
 revoke when their `Scope` closes, and in an action the scope closes at the
 end of `pre` — before `main` has run a single request. `pre`, `main`, and
 `post` are three separate processes; nothing survives between them except
@@ -75,7 +76,7 @@ export interface ProvisionOptions {
   readonly privateKey: Redacted.Redacted<string>;                   // required
   readonly installationId?: number | undefined;
   readonly owner?: string | undefined;
-  readonly required?: Readonly<Record<string, PermissionLevel>> | undefined;
+  readonly required?: Readonly<Record<string, TokenPermissions.PermissionLevel>> | undefined;
   readonly stateKey?: string | undefined;
 }
 ```
@@ -87,10 +88,10 @@ issuer.
 
 **The scope-verification field is named `required`, not `permissions`.**
 `permissions` is the name of the field on the *minted token*
-(`InstallationToken.permissions`, what GitHub actually granted), and of the
-field on `@effected/github`'s `TokenRequest` that asks for a narrower token,
+(`GitHubApp.InstallationToken`'s `permissions`, what GitHub actually granted), and of the
+field on `@effected/github`'s `GitHubApp.TokenRequest` that asks for a narrower token,
 which `provision` does not take; `required`
-is what the caller asks `TokenPermissions.assertSufficient` to check the
+is what the caller asks the `assertSufficient` method of `TokenPermissions` to check the
 grant against. The two are compared, never conflated — a double or a
 migration script that writes `permissions` on `ProvisionOptions` compiles
 to nothing: the field is silently absent, `options.required` reads
@@ -153,7 +154,7 @@ at each composition site.
 ## `dispose`: revoke unless there is nothing to revoke, or nothing left to revoke
 
 ```ts
-const found = yield* state.getOptional(stateKey, InstallationToken);
+const found = yield* state.getOptional(stateKey, GitHubApp.InstallationToken);
 if (Option.isNone(found)) return; // pre never got as far as provisioning
 if (found.value.isExpired(now, Duration.zero)) return; // GitHub already stopped accepting it
 yield* app.revoke(found.value.token);
@@ -177,7 +178,7 @@ yourself, when the workflow's own runner-issued token already carries what
 the action needs.
 
 **What forces the App path instead** is a permission or an identity the
-runner token cannot provide — `TokenPermissions.assertSufficient` (via
+runner token cannot provide — `TokenPermissions`'s `assertSufficient` (via
 `GitHubToken.provision`'s `required` option) is how that gap is *discovered
 typed*, at `pre`, rather than as a 403 in the middle of `main`. Reach for
 `GitHubToken.provision` when the action needs permissions broader than what

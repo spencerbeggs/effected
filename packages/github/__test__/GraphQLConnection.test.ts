@@ -1,33 +1,33 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema, Stream } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
-import {
-	GitHubGraphQLError,
-	GraphQLDocument,
-	GraphQLPageInfo,
-	paginateConnection,
-	paginateConnectionStream,
-} from "../src/GraphQL.js";
-import { PageOptions } from "../src/Rest.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GraphQL from "../src/GraphQL.js";
+import * as PageOptions from "../src/PageOptions.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
-const Labels = GraphQLDocument.make({
+const Labels = GraphQL.makeDocument({
 	name: "repositoryLabels",
 	document: `query repositoryLabels($owner: String!, $repo: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     labels(first: $first, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		first: Schema.Int,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			labels: Schema.Struct({
 				nodes: Schema.Array(Schema.Struct({ name: Schema.String })),
-				pageInfo: GraphQLPageInfo,
+				pageInfo: GraphQL.PageInfo,
 			}),
 		}),
 	}),
-})<{ readonly owner: string; readonly repo: string; readonly first: number; readonly after: string | null }>();
+});
 
 const page = (names: ReadonlyArray<string>, endCursor: string | null, hasNextPage: boolean): Reply => ({
 	status: 200,
@@ -40,12 +40,12 @@ const labelsOf = (
 	data: (typeof Labels)["decode"] extends (raw: unknown) => Effect.Effect<infer A, infer _E> ? A : never,
 ) => data.repository.labels;
 
-const walk = (replies: ReadonlyArray<Reply>, options?: PageOptions) =>
+const walk = (replies: ReadonlyArray<Reply>, options?: PageOptions.PageOptions) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(GitHubClient, (client) =>
-				paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf, options),
+			Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+				GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf, options),
 			),
 			base,
 		);
@@ -58,8 +58,8 @@ const walkFailure = (replies: ReadonlyArray<Reply>) =>
 		const { base } = harness(replies);
 		return yield* Effect.flip(
 			Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
-					paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+					GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 				),
 				base,
 			),
@@ -90,7 +90,7 @@ describe("paginateConnection", () => {
 
 	it.effect("sends perPage as first", () =>
 		Effect.gen(function* () {
-			const { variables } = yield* walk([page(["a"], "c1", false)], PageOptions.make({ perPage: 25 }));
+			const { variables } = yield* walk([page(["a"], "c1", false)], PageOptions.PageOptions.make({ perPage: 25 }));
 			assert.strictEqual(variables[0]?.first, 25);
 		}),
 	);
@@ -99,7 +99,7 @@ describe("paginateConnection", () => {
 		Effect.gen(function* () {
 			const { value, script } = yield* walk(
 				[page(["a"], "c1", true), page(["b"], "c2", true), page(["c"], "c3", false)],
-				PageOptions.make({ perPage: 1, maxPages: 2 }),
+				PageOptions.PageOptions.make({ perPage: 1, maxPages: 2 }),
 			);
 			assert.deepStrictEqual(
 				value.map((label) => label.name),
@@ -113,8 +113,8 @@ describe("paginateConnection", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([page(["a"], "c1", true), page(["b"], "c2", false)]);
 			const stream = Stream.unwrap(
-				Effect.map(GitHubClient, (client) =>
-					paginateConnectionStream(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
+				Effect.map(GitHubClient.GitHubClient, (client) =>
+					GraphQL.paginateConnectionStream(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 				),
 			);
 			const first = yield* Effect.provide(Stream.runCollect(stream), base);
@@ -154,8 +154,8 @@ describe("paginateConnection", () => {
 			const { script, base } = harness(pages);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubClient, (client) =>
-						paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+						GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 					),
 					base,
 				),
@@ -181,7 +181,7 @@ describe("paginateConnection", () => {
 		Effect.gen(function* () {
 			const seen: Array<string | null> = [];
 			const double = GitHubClient.makeTest({
-				graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) => {
+				graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) => {
 					const after = typeof variables.after === "string" ? variables.after : null;
 					seen.push(after);
 					const body =
@@ -192,10 +192,10 @@ describe("paginateConnection", () => {
 								};
 					return document
 						.decode(body)
-						.pipe(Effect.mapError((error) => GitHubGraphQLError.decode(document.name, "double", error)));
+						.pipe(Effect.mapError((error) => GraphQL.errorDecodeFailed(document.name, "double", error)));
 				},
 			});
-			const value = yield* paginateConnection(double, Labels, { owner: "acme", repo: "widget" }, labelsOf);
+			const value = yield* GraphQL.paginateConnection(double, Labels, { owner: "acme", repo: "widget" }, labelsOf);
 			assert.deepStrictEqual(
 				value.map((label) => label.name),
 				["x", "y"],
@@ -205,19 +205,90 @@ describe("paginateConnection", () => {
 	);
 });
 
-const Preview = GraphQLDocument.make({
+const Subscribers = GraphQL.makeDocument({
+	name: "subscribers",
+	document: `query subscribers($first: Int!, $after: String) {
+  subscribers(first: $first, after: $after) { nodes { login } pageInfo { hasNextPage endCursor } }
+}`,
+	variables: Schema.Struct({ first: Schema.Int, after: Schema.NullOr(Schema.String) }),
+	response: Schema.Struct({
+		subscribers: Schema.Struct({
+			nodes: Schema.Array(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+			pageInfo: GraphQL.PageInfo,
+		}),
+	}),
+});
+
+const subscribers = (logins: ReadonlyArray<string | null>, endCursor: string | null): Reply => ({
+	status: 200,
+	body: {
+		data: {
+			subscribers: {
+				nodes: logins.map((login) => (login === null ? null : { login })),
+				pageInfo: { hasNextPage: endCursor !== null, endCursor },
+			},
+		},
+	},
+});
+
+describe("a node GitHub answers as null, because the token cannot see it", () => {
+	const cases: ReadonlyArray<readonly [string, ReadonlyArray<Reply>, ReadonlyArray<string>]> = [
+		["is dropped from among the others, in order", [subscribers([null, "a", null, "b", null], null)], ["a", "b"]],
+		[
+			"leaves a page of nothing else, and the walk goes on",
+			[subscribers([null, null], "c1"), subscribers(["c"], null)],
+			["c"],
+		],
+	];
+	for (const [title, replies, expected] of cases) {
+		it.effect(title, () =>
+			Effect.gen(function* () {
+				const collected = harness(replies);
+				const streamed = harness(replies);
+				const all = yield* Effect.provide(
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+						GraphQL.paginateConnection(client, Subscribers, {}, (data) => data.subscribers),
+					),
+					collected.base,
+				);
+				const pulled = yield* Effect.provide(
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+						Stream.runCollect(GraphQL.paginateConnectionStream(client, Subscribers, {}, (data) => data.subscribers)),
+					),
+					streamed.base,
+				);
+				assert.deepStrictEqual(
+					all.map((node) => node.login),
+					expected,
+				);
+				assert.deepStrictEqual(
+					pulled.map((node) => node.login),
+					expected,
+				);
+				for (const { script } of [collected, streamed]) {
+					assert.deepStrictEqual(
+						script.calls.map((call) => JSON.parse(call.body ?? "{}").variables.after),
+						replies.length === 1 ? [null] : [null, "c1"],
+					);
+				}
+			}),
+		);
+	}
+});
+
+const Preview = GraphQL.makeDocument({
 	name: "previewProbe",
 	document: "query previewProbe { viewer { login } }",
 	response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
 	headers: { Accept: "application/vnd.github.merge-info-preview+json", "X-Probe": "1" },
-})<Record<string, never>>();
+});
 
-describe("GraphQLDocument headers", () => {
+describe("a document's headers", () => {
 	it.effect("sends a document's headers, lowercased, beside the client's own credential", () =>
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: { data: { viewer: { login: "octo" } } } }]);
 			const value = yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) => client.graphql(Preview, {})),
+				Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(Preview, {})),
 				base,
 			);
 			assert.strictEqual(value.viewer.login, "octo");
@@ -237,7 +308,7 @@ describe("GraphQLDocument headers", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([page([], null, false)]);
 			yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 					client.graphql(Labels, { owner: "acme", repo: "widget", first: 1, after: null }),
 				),
 				base,
@@ -252,7 +323,7 @@ describe("GraphQLDocument headers", () => {
 			for (const header of ["Authorization", "authorization", "Content-Type", "content-length", "Host"]) {
 				assert.throws(
 					() =>
-						GraphQLDocument.make({
+						GraphQL.makeDocument({
 							name: "clobber",
 							document: "query { viewer { login } }",
 							response: Schema.Unknown,

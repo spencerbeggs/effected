@@ -7,16 +7,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import type { CommitFile } from "./GitHubCommit.js";
-import { filesOf } from "./GitHubCommit.js";
-import { GitHubError } from "./GitHubError.js";
-import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
+import { filesOf } from "./internal/commitFile.js";
 import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import type { MergeMethod } from "./MergeMethod.js";
-import { MergeMethodFromGitHub } from "./MergeMethod.js";
+import * as MergeMethod from "./MergeMethod.js";
+import { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import { PageOptions } from "./Rest.js";
 
 /**
  * The repository a pull request's head branch lives in.
@@ -33,7 +32,7 @@ import { PageOptions } from "./Rest.js";
  *
  * @public
  */
-export class PullRequestHeadRepo extends Schema.Class<PullRequestHeadRepo>("PullRequestHeadRepo")({
+export class HeadRepo extends Schema.Class<HeadRepo>("PullRequestHeadRepo")({
 	/** The login of the account that owns the head repository. */
 	owner: Schema.String,
 	/** The head repository's name, without the owner. */
@@ -53,7 +52,7 @@ export class PullRequestHeadRepo extends Schema.Class<PullRequestHeadRepo>("Pull
  *
  * @public
  */
-export class PullRequestInfo extends Schema.Class<PullRequestInfo>("PullRequestInfo")({
+export class Info extends Schema.Class<Info>("PullRequestInfo")({
 	/** The number in `#123`. */
 	number: Schema.Int,
 	/** The GraphQL node id, which the auto-merge mutations need. */
@@ -118,14 +117,14 @@ export class PullRequestInfo extends Schema.Class<PullRequestInfo>("PullRequestI
 	 * as "not the base repository".
 	 *
 	 * `head` alone is a branch name and says nothing about where the branch
-	 * lives; check {@link PullRequestHeadRepo.fork} before treating a head as a
+	 * lives; check {@link PullRequest.HeadRepo.fork} before treating a head as a
 	 * branch of the current repository.
 	 *
 	 * The constructor defaults it to none, so a test double that omits it reads
 	 * as a pull request whose head repository is gone. A double standing in for
 	 * a same-repository pull request must pass it.
 	 */
-	headRepo: Schema.Option(PullRequestHeadRepo).pipe(Schema.withConstructorDefault(Effect.succeed(Option.none()))),
+	headRepo: Schema.Option(HeadRepo).pipe(Schema.withConstructorDefault(Effect.succeed(Option.none()))),
 	/**
 	 * The login of the account that opened the pull request; none when GitHub
 	 * reports no user, as it does for a deleted account (the "ghost" author).
@@ -203,10 +202,10 @@ export const MergeQueueEntryState = Schema.Literals([
 export class AutoMergeRequest extends Schema.Class<AutoMergeRequest>("AutoMergeRequest")({
 	/**
 	 * How the pull request will merge, decoded from GitHub's capitals into the
-	 * kit's lowercase {@link MergeMethod}, so it goes straight into
-	 * {@link PullRequestShape.setAutoMerge}.
+	 * kit's lowercase {@link MergeMethod.(MergeMethod:type)}, so it goes straight into
+	 * {@link PullRequest.Shape.setAutoMerge}.
 	 */
-	mergeMethod: MergeMethodFromGitHub,
+	mergeMethod: MergeMethod.FromGitHub,
 	/** When auto-merge was enabled, when GitHub reports it. */
 	enabledAt: Schema.OptionFromNullOr(Schema.DateTimeUtcFromString),
 }) {}
@@ -230,26 +229,26 @@ export class MergeQueueEntry extends Schema.Class<MergeQueueEntry>("MergeQueueEn
  * auto-merge, the merge queue and GitHub's merge state.
  *
  * @remarks
- * These are GraphQL-only fields, so this is read beside {@link PullRequestInfo}
- * rather than on it: {@link PullRequestShape.mergeState} for one pull request,
- * {@link PullRequestShape.listMergeStates} for the open ones from a head.
+ * These are GraphQL-only fields, so this is read beside {@link PullRequest.Info}
+ * rather than on it: {@link PullRequest.Shape.mergeState} for one pull request,
+ * {@link PullRequest.Shape.listMergeStates} for the open ones from a head.
  * The class is its own wire schema, decoded straight from GitHub's answer.
  *
- * It caches as JSON through a plain `Schema.fromJsonString(PullRequestMergeState)`:
+ * It caches as JSON through a plain `Schema.fromJsonString(PullRequest.MergeState)`:
  * its absent parts are `Schema.OptionFromNullOr`, which encode as `null`, and
  * its timestamps as ISO strings, so the encoded form is GitHub's own answer and
- * decodes back unchanged. That is not true of {@link BranchRulesSummary},
+ * decodes back unchanged. That is not true of {@link Ruleset.BranchRulesSummary},
  * which needs `Schema.toCodecJson`.
  *
  * - `reviewDecision` is none when the base branch requires no review.
  * - `autoMergeRequest` is some exactly when auto-merge is enabled; turn it on
- *   or off with {@link PullRequestShape.setAutoMerge}.
+ *   or off with {@link PullRequest.Shape.setAutoMerge}.
  * - `mergeQueueEntry` is some exactly when the pull request is in a merge
  *   queue.
  *
  * @public
  */
-export class PullRequestMergeState extends Schema.Class<PullRequestMergeState>("PullRequestMergeState")({
+export class MergeState extends Schema.Class<MergeState>("PullRequestMergeState")({
 	/** The number in `#123`. */
 	number: Schema.Int,
 	/** What the required reviews say; none when no review is required. */
@@ -264,46 +263,48 @@ export class PullRequestMergeState extends Schema.Class<PullRequestMergeState>("
 
 /**
  * One open pull request and where it stands, as
- * {@link PullRequestShape.listMergeStates} answers.
+ * {@link PullRequest.Shape.listMergeStates} answers.
  *
  * @public
  */
-export interface PullRequestWithMergeState {
-	readonly pullRequest: PullRequestInfo;
-	readonly mergeState: PullRequestMergeState;
+export interface WithMergeState {
+	readonly pullRequest: Info;
+	readonly mergeState: MergeState;
 }
 
 /**
- * What {@link PullRequestShape.upsert} did.
+ * What {@link PullRequest.Shape.upsert} did.
  *
  * @public
  */
-export interface UpsertedPullRequest {
+export interface Upserted {
 	/** The pull request, as created or as updated. */
-	readonly pullRequest: PullRequestInfo;
+	readonly pullRequest: Info;
 	/** `true` when a new pull request was opened, `false` when an open one was updated. */
 	readonly created: boolean;
 }
 
 const AutoMergeResponse = Schema.Struct({});
 
-const EnableAutoMerge = GraphQLDocument.make({
+const EnableAutoMerge = GraphQL.makeDocument({
 	name: "enablePullRequestAutoMerge",
 	document: `mutation ($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
   enablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId, mergeMethod: $mergeMethod }) {
     clientMutationId
   }
 }`,
+	variables: Schema.Struct({ pullRequestId: Schema.String, mergeMethod: Schema.String }),
 	response: AutoMergeResponse,
-})<{ readonly pullRequestId: string; readonly mergeMethod: string }>();
+});
 
-const DisableAutoMerge = GraphQLDocument.make({
+const DisableAutoMerge = GraphQL.makeDocument({
 	name: "disablePullRequestAutoMerge",
 	document: `mutation ($pullRequestId: ID!) {
   disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) { clientMutationId }
 }`,
+	variables: Schema.Struct({ pullRequestId: Schema.String }),
 	response: AutoMergeResponse,
-})<{ readonly pullRequestId: string }>();
+});
 
 /**
  * One answer per requested id, **in request order**: a merged pull request
@@ -319,24 +320,25 @@ const MergeCommitsResponse = Schema.Struct({
 	),
 });
 
-const MergeCommits = GraphQLDocument.make({
+const MergeCommits = GraphQL.makeDocument({
 	name: "PullRequestMergeCommits",
 	document: `query PullRequestMergeCommits($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on PullRequest { mergeCommit { oid } }
   }
 }`,
+	variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
 	response: MergeCommitsResponse,
-})<{ readonly ids: ReadonlyArray<string> }>();
+});
 
-/** The fields {@link PullRequestMergeState} decodes, shared by both documents. */
+/** The fields {@link PullRequest.MergeState} decodes, shared by both documents. */
 const MERGE_STATE_FIELDS = `number
     reviewDecision
     mergeStateStatus
     autoMergeRequest { mergeMethod enabledAt }
     mergeQueueEntry { state position enqueuedAt }`;
 
-const MergeStateByNumber = GraphQLDocument.make({
+const MergeStateByNumber = GraphQL.makeDocument({
 	name: "PullRequestMergeState",
 	document: `query PullRequestMergeState($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
@@ -345,13 +347,14 @@ const MergeStateByNumber = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({ owner: Schema.String, repo: Schema.String, number: Schema.Number }),
 	response: Schema.Struct({
-		repository: Schema.NullOr(Schema.Struct({ pullRequest: Schema.NullOr(PullRequestMergeState) })),
+		repository: Schema.NullOr(Schema.Struct({ pullRequest: Schema.NullOr(MergeState) })),
 	}),
-})<{ readonly owner: string; readonly repo: string; readonly number: number }>();
+});
 
 /** One answer per requested pull request id, in request order. */
-const MergeStatesByIds = GraphQLDocument.make({
+const MergeStatesByIds = GraphQL.makeDocument({
 	name: "PullRequestMergeStates",
 	document: `query PullRequestMergeStates($ids: [ID!]!) {
   nodes(ids: $ids) {
@@ -360,21 +363,22 @@ const MergeStatesByIds = GraphQLDocument.make({
     }
   }
 }`,
-	response: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(PullRequestMergeState)) }),
-})<{ readonly ids: ReadonlyArray<string> }>();
+	variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+	response: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(MergeState)) }),
+});
 
 /** GraphQL's `nodes(ids:)` accepts at most this many ids per call. */
 const NODES_PER_QUERY = 100;
 
-/** GraphQL spells the merge methods in capitals: the encode side of {@link MergeMethodFromGitHub}. */
-const toGitHubMergeMethod = Schema.encodeSync(MergeMethodFromGitHub);
+/** GraphQL spells the merge methods in capitals: the encode side of {@link MergeMethod.FromGitHub}. */
+const toGitHubMergeMethod = Schema.encodeSync(MergeMethod.FromGitHub);
 
 /**
- * What {@link PullRequestShape.create} opens.
+ * What {@link PullRequest.Shape.create} opens.
  *
  * @public
  */
-export interface CreatePullRequestOptions {
+export interface CreateOptions {
 	/** The pull request's title. */
 	readonly title: string;
 	/** The branch with the changes: a name, or `owner:branch` for a fork's. */
@@ -388,11 +392,11 @@ export interface CreatePullRequestOptions {
 }
 
 /**
- * What {@link PullRequestShape.upsert} updates, or opens when there is none.
+ * What {@link PullRequest.Shape.upsert} updates, or opens when there is none.
  *
  * @public
  */
-export interface UpsertPullRequestOptions {
+export interface UpsertOptions {
 	/** The pull request's title. */
 	readonly title: string;
 	/** The branch with the changes: a name, or `owner:branch` for a fork's. */
@@ -406,11 +410,11 @@ export interface UpsertPullRequestOptions {
 }
 
 /**
- * The fields {@link PullRequestShape.update} changes; a field left out is not sent.
+ * The fields {@link PullRequest.Shape.update} changes; a field left out is not sent.
  *
  * @public
  */
-export interface PullRequestPatch {
+export interface Patch {
 	/** The new title. */
 	readonly title?: string | undefined;
 	/** The new description, in markdown. */
@@ -422,27 +426,81 @@ export interface PullRequestPatch {
 }
 
 /**
- * Options for {@link PullRequestShape.update}.
+ * Options for {@link PullRequest.Shape.update}.
  *
  * @public
  */
-export interface UpdatePullRequestOptions {
+export interface UpdateOptions {
 	/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
 	readonly mergeCommits?: boolean | undefined;
 }
 
 /**
- * Options for {@link PullRequestShape.merge}.
+ * Options for {@link PullRequest.Shape.merge}.
  *
  * @public
  */
-export interface MergePullRequestOptions {
+export interface MergeOptions {
 	/** How to merge. Unset, GitHub chooses. */
-	readonly method?: MergeMethod | undefined;
+	readonly method?: MergeMethod.MergeMethod | undefined;
 	/** The merge commit's title. Unset, GitHub writes one. */
 	readonly commitTitle?: string | undefined;
 	/** The merge commit's message, below the title. Unset, GitHub writes one. */
 	readonly commitMessage?: string | undefined;
+}
+
+/**
+ * Options for {@link PullRequest.Shape.get}.
+ *
+ * @public
+ */
+export interface GetOptions {
+	/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
+	readonly mergeCommits?: boolean | undefined;
+}
+
+/**
+ * Options for {@link PullRequest.Shape.list}.
+ *
+ * @public
+ */
+export interface ListOptions {
+	/** Only pull requests from this branch: a bare ref of this repository, or `owner:ref`. */
+	readonly head?: string | undefined;
+	/** Only pull requests into this branch. */
+	readonly base?: string | undefined;
+	/** Only pull requests in this state. Unset, GitHub lists the open ones. */
+	readonly state?: "open" | "closed" | "all" | undefined;
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+	/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
+	readonly mergeCommits?: boolean | undefined;
+}
+
+/**
+ * Options for {@link PullRequest.Shape.listAssociatedWithCommit}.
+ *
+ * @public
+ */
+export interface ListAssociatedWithCommitOptions {
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+	/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
+	readonly mergeCommits?: boolean | undefined;
+}
+
+/**
+ * Options for {@link PullRequest.Shape.listMergeStates}.
+ *
+ * @public
+ */
+export interface ListMergeStatesOptions {
+	/** The branch with the changes: a name, or `owner:branch` for a fork's. */
+	readonly head: string;
+	/** Only pull requests into this branch. */
+	readonly base?: string | undefined;
+	/** How far to page the pull requests. Unset, every page. */
+	readonly page?: PageOptions | undefined;
 }
 
 /**
@@ -451,7 +509,7 @@ export interface MergePullRequestOptions {
  *
  * @public
  */
-export interface PullRequestShape {
+export interface Shape {
 	/**
 	 * Read one pull request. Fails `notFound` when it does not exist.
 	 *
@@ -465,18 +523,12 @@ export interface PullRequestShape {
 	readonly get: {
 		(
 			number: number,
-			options?: {
-				/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: false | undefined;
-			},
-		): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+			options?: GetOptions & { readonly mergeCommits?: false | undefined },
+		): Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 		(
 			number: number,
-			options?: {
-				/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: boolean | undefined;
-			},
-		): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
+			options?: GetOptions,
+		): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	};
 	/**
 	 * Open, closed or all pull requests, optionally filtered.
@@ -485,14 +537,14 @@ export interface PullRequestShape {
 	 * `head` accepts **either** the qualified `owner:ref` GitHub's filter wants
 	 * or a bare `ref`, which is qualified with the current repo's owner on the
 	 * way out. So for a pull request opened **from the current repository**,
-	 * feeding this method `PullRequestInfo.head` (the bare branch name)
+	 * feeding this method `PullRequest.Info.head` (the bare branch name)
 	 * round-trips correctly; GitHub's own route ignores an unqualified ref.
 	 *
 	 * **The round trip does not hold for a fork-originated pull request.**
-	 * `PullRequestInfo.head` is only the ref, so qualifying it here prefixes the
+	 * `PullRequest.Info.head` is only the ref, so qualifying it here prefixes the
 	 * *current* repo's owner and names a branch in the wrong account — the filter
 	 * then matches nothing, silently. When the head may live in a fork, pass a
-	 * qualified `owner:ref` built from `PullRequestInfo.headRepo`'s owner.
+	 * qualified `owner:ref` built from `PullRequest.Info.headRepo`'s owner.
 	 *
 	 * **`mergeCommitSha` is absent on every result unless `mergeCommits` is
 	 * `true`.** The REST list no longer carries it, and filling it costs one
@@ -501,28 +553,18 @@ export interface PullRequestShape {
 	 * `GitHubGraphQLError`.
 	 */
 	readonly list: {
-		(options?: {
-			readonly head?: string | undefined;
-			readonly base?: string | undefined;
-			readonly state?: "open" | "closed" | "all" | undefined;
-			readonly page?: PageOptions | undefined;
-			/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
-			readonly mergeCommits?: false | undefined;
-		}): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError, Repo>;
-		(options?: {
-			readonly head?: string | undefined;
-			readonly base?: string | undefined;
-			readonly state?: "open" | "closed" | "all" | undefined;
-			readonly page?: PageOptions | undefined;
-			/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
-			readonly mergeCommits?: boolean | undefined;
-		}): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo>;
+		(
+			options?: ListOptions & { readonly mergeCommits?: false | undefined },
+		): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
+		(
+			options?: ListOptions,
+		): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	};
 	/**
 	 * The files a pull request changes.
 	 *
 	 * @remarks
-	 * Each entry is a full {@link CommitFile} — path **and** status, plus the
+	 * Each entry is a full {@link GitHubCommit.CommitFile} — path **and** status, plus the
 	 * line counts and any pre-rename path — the same projection
 	 * `GitHubCommit.changedFiles` returns, because GitHub answers both
 	 * endpoints with the same `diff-entry` shape. Fails `decode` on a file status
@@ -531,7 +573,7 @@ export interface PullRequestShape {
 	readonly listFiles: (
 		number: number,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The pull requests associated with a commit.
 	 *
@@ -546,43 +588,35 @@ export interface PullRequestShape {
 	readonly listAssociatedWithCommit: {
 		(
 			sha: string,
-			options?: {
-				readonly page?: PageOptions | undefined;
-				/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: false | undefined;
-			},
-		): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError, Repo>;
+			options?: ListAssociatedWithCommitOptions & { readonly mergeCommits?: false | undefined },
+		): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 		(
 			sha: string,
-			options?: {
-				readonly page?: PageOptions | undefined;
-				/** Fill `mergeCommitSha` on merged results from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: boolean | undefined;
-			},
-		): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo>;
+			options?: ListAssociatedWithCommitOptions,
+		): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	};
 	/** Open a pull request from `head` into `base`. */
-	readonly create: (input: CreatePullRequestOptions) => Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+	readonly create: (input: CreateOptions) => Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	/**
 	 * Patch a pull request; only the fields given are sent.
 	 *
 	 * @remarks
 	 * **`mergeCommitSha` is absent unless `mergeCommits` is `true`**, as on
-	 * {@link PullRequestShape.get}: only with the option does a merged answer
+	 * {@link PullRequest.Shape.get}: only with the option does a merged answer
 	 * cost a GraphQL call, and only with it can this fail with
 	 * `GitHubGraphQLError`.
 	 */
 	readonly update: {
 		(
 			number: number,
-			patch: PullRequestPatch,
-			options?: UpdatePullRequestOptions & { readonly mergeCommits?: false | undefined },
-		): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+			patch: Patch,
+			options?: UpdateOptions & { readonly mergeCommits?: false | undefined },
+		): Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 		(
 			number: number,
-			patch: PullRequestPatch,
-			options?: UpdatePullRequestOptions,
-		): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
+			patch: Patch,
+			options?: UpdateOptions,
+		): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	};
 	/**
 	 * Update the open pull request for `head`→`base`, or open one.
@@ -593,11 +627,14 @@ export interface PullRequestShape {
 	 * carries a GraphQL-filled `mergeCommitSha`: the pull request it touches is
 	 * open, so it has none to fill.
 	 */
-	readonly upsert: (input: UpsertPullRequestOptions) => Effect.Effect<UpsertedPullRequest, GitHubError, Repo>;
+	readonly upsert: (input: UpsertOptions) => Effect.Effect<Upserted, GitHubError.GitHubError, Repo>;
 	/** Merge a pull request and return the merge commit sha. `method` defaults to GitHub's choice. */
-	readonly merge: (number: number, options?: MergePullRequestOptions) => Effect.Effect<string, GitHubError, Repo>;
+	readonly merge: (number: number, options?: MergeOptions) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/** Add labels to a pull request (as an issue), keeping the ones already there. */
-	readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Effect.Effect<void, GitHubError, Repo>;
+	readonly addLabels: (
+		number: number,
+		labels: ReadonlyArray<string>,
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Request reviews from users and/or teams (team slugs). */
 	readonly requestReviewers: (
 		number: number,
@@ -605,33 +642,31 @@ export interface PullRequestShape {
 			readonly users?: ReadonlyArray<string> | undefined;
 			readonly teams?: ReadonlyArray<string> | undefined;
 		},
-	) => Effect.Effect<void, GitHubError, Repo>;
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Where one pull request stands on its way to merging.
 	 *
 	 * @remarks
 	 * One GraphQL read of `reviewDecision`, `autoMergeRequest`,
 	 * `mergeQueueEntry` and `mergeStateStatus`, which the REST
-	 * {@link PullRequestShape.get} does not carry. A number the repository does
+	 * {@link PullRequest.Shape.get} does not carry. A number the repository does
 	 * not have fails `GitHubGraphQLError` with `kind: "notFound"`.
 	 */
-	readonly mergeState: (number: number) => Effect.Effect<PullRequestMergeState, GitHubGraphQLError, Repo>;
+	readonly mergeState: (number: number) => Effect.Effect<MergeState, GraphQL.GitHubGraphQLError, Repo>;
 	/**
 	 * The open pull requests from `head`, each with where it stands.
 	 *
 	 * @remarks
-	 * The REST {@link PullRequestShape.list} filtered to open pull requests
+	 * The REST {@link PullRequest.Shape.list} filtered to open pull requests
 	 * from `head` (and `base`, when given), then one GraphQL `nodes(ids:)` read
-	 * per 100 of them for their {@link PullRequestMergeState}; no open pull
+	 * per 100 of them for their {@link PullRequest.MergeState}; no open pull
 	 * request costs no GraphQL read. `head` takes a bare ref or `owner:ref`,
 	 * qualified as `list` qualifies it, so a fork's head needs `owner:ref`.
 	 * `page` bounds the REST walk.
 	 */
-	readonly listMergeStates: (options: {
-		readonly head: string;
-		readonly base?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<PullRequestWithMergeState>, GitHubError | GitHubGraphQLError, Repo>;
+	readonly listMergeStates: (
+		options: ListMergeStatesOptions,
+	) => Effect.Effect<ReadonlyArray<WithMergeState>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	/**
 	 * Turn auto-merge on or off.
 	 *
@@ -641,9 +676,9 @@ export interface PullRequestShape {
 	 * `"off"` to disable it.
 	 */
 	readonly setAutoMerge: (
-		pullRequest: PullRequestInfo,
-		method: MergeMethod | "off",
-	) => Effect.Effect<void, GitHubGraphQLError, Repo>;
+		pullRequest: Info,
+		method: MergeMethod.MergeMethod | "off",
+	) => Effect.Effect<void, GraphQL.GitHubGraphQLError, Repo>;
 }
 
 /**
@@ -660,7 +695,7 @@ export interface PullRequestShape {
  * import { Effect } from "effect";
  *
  * const openOrUpdate = Effect.gen(function* () {
- *   const pulls = yield* PullRequest;
+ *   const pulls = yield* PullRequest.PullRequest;
  *   const { pullRequest, created } = yield* pulls.upsert({
  *     title: "chore: release",
  *     head: "changeset-release/main",
@@ -673,40 +708,52 @@ export interface PullRequestShape {
  *
  * @public
  */
-export class PullRequest extends Context.Service<PullRequest, PullRequestShape>()("@effected/github/PullRequest") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<PullRequest, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class PullRequest extends Context.Service<PullRequest, Shape>()("@effected/github/PullRequest") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<PullRequestShape> = {}): PullRequestShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		list: overrides.list ?? (() => dies("list")),
-		listFiles: overrides.listFiles ?? (() => dies("listFiles")),
-		listAssociatedWithCommit: overrides.listAssociatedWithCommit ?? (() => dies("listAssociatedWithCommit")),
-		create: overrides.create ?? (() => dies("create")),
-		update: overrides.update ?? (() => dies("update")),
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		merge: overrides.merge ?? (() => dies("merge")),
-		addLabels: overrides.addLabels ?? (() => dies("addLabels")),
-		requestReviewers: overrides.requestReviewers ?? (() => dies("requestReviewers")),
-		mergeState: overrides.mergeState ?? (() => dies("mergeState")),
-		listMergeStates: overrides.listMergeStates ?? (() => dies("listMergeStates")),
-		setAutoMerge: overrides.setAutoMerge ?? (() => dies("setAutoMerge")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<PullRequest, never, GitHubClient> = Layer.effect(
+	PullRequest,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link PullRequest.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<PullRequestShape> = {}): Layer.Layer<PullRequest> =>
-		Layer.succeed(PullRequest, PullRequest.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? (() => dies("get")),
+	list: overrides.list ?? (() => dies("list")),
+	listFiles: overrides.listFiles ?? (() => dies("listFiles")),
+	listAssociatedWithCommit: overrides.listAssociatedWithCommit ?? (() => dies("listAssociatedWithCommit")),
+	create: overrides.create ?? (() => dies("create")),
+	update: overrides.update ?? (() => dies("update")),
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	merge: overrides.merge ?? (() => dies("merge")),
+	addLabels: overrides.addLabels ?? (() => dies("addLabels")),
+	requestReviewers: overrides.requestReviewers ?? (() => dies("requestReviewers")),
+	mergeState: overrides.mergeState ?? (() => dies("mergeState")),
+	listMergeStates: overrides.listMergeStates ?? (() => dies("listMergeStates")),
+	setAutoMerge: overrides.setAutoMerge ?? (() => dies("setAutoMerge")),
+});
+
+/**
+ * {@link PullRequest.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<PullRequest> =>
+	Layer.succeed(PullRequest, makeTest(overrides));
 
 const dies = unstubbed("PullRequest.makeTest");
 
 /**
  * The raw REST wire shape, as GitHub answers it — **not** the domain type.
- * {@link PullRequestInfo} is what callers read; `project` below is the one
+ * {@link PullRequest.Info} is what callers read; `project` below is the one
  * conversion between them. Private on purpose: nothing outside this module
  * should hold a value of this shape.
  */
@@ -741,12 +788,12 @@ interface RawPull {
 	readonly merge_commit_sha?: string | null | undefined;
 }
 
-const project = (raw: RawPull): Effect.Effect<PullRequestInfo, GitHubError> =>
+const project = (raw: RawPull): Effect.Effect<Info, GitHubError.GitHubError> =>
 	Effect.try({
 		try: () => {
 			const merged = raw.merged ?? raw.merged_at != null;
 			const headRepo = raw.head.repo;
-			return PullRequestInfo.make({
+			return Info.make({
 				number: raw.number,
 				nodeId: raw.node_id,
 				url: raw.html_url,
@@ -772,7 +819,7 @@ const project = (raw: RawPull): Effect.Effect<PullRequestInfo, GitHubError> =>
 					headRepo == null
 						? Option.none()
 						: Option.some(
-								PullRequestHeadRepo.make({
+								HeadRepo.make({
 									owner: headRepo.owner.login,
 									name: headRepo.name,
 									// By id, not by name: a rename or a transfer changes the name
@@ -784,34 +831,13 @@ const project = (raw: RawPull): Effect.Effect<PullRequestInfo, GitHubError> =>
 				...(raw.commits !== undefined ? { commits: raw.commits } : {}),
 			});
 		},
-		catch: (error) => GitHubError.decode("PullRequest", "GitHub returned an unexpected pull request", error),
+		catch: (error) => GitHubError.decodeFailed("PullRequest", "GitHub returned an unexpected pull request", error),
 	});
 
 /** `owner:branch` is what GitHub's `head` filter wants for a cross-fork search. */
 const qualifyHead = (owner: string, head: string): string => (head.includes(":") ? head : `${owner}:${head}`);
 
-/*
- * The implementation's spellings of the option shapes {@link PullRequestShape}
- * inlines on its reads. Private: the public interface restates them so no declaration it
- * emits names a non-exported type. `M` narrows `mergeCommits` for the overload
- * that makes no GraphQL call.
- */
-interface MergeCommitsOption<M extends boolean | undefined = boolean | undefined> {
-	readonly mergeCommits?: M;
-}
-
-interface ListOptions<M extends boolean | undefined = boolean | undefined> extends MergeCommitsOption<M> {
-	readonly head?: string | undefined;
-	readonly base?: string | undefined;
-	readonly state?: "open" | "closed" | "all" | undefined;
-	readonly page?: PageOptions | undefined;
-}
-
-interface AssociatedOptions<M extends boolean | undefined = boolean | undefined> extends MergeCommitsOption<M> {
-	readonly page?: PageOptions | undefined;
-}
-
-const make = (client: GitHubClient["Service"]): PullRequestShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	/**
 	 * Answer a `nodes(ids:)` document for every id, in as few calls as the
 	 * batch limit allows, in id order.
@@ -823,9 +849,9 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	 * fails as a decode error rather than pairing answers with the wrong pulls.
 	 */
 	const nodesFor = <N>(
-		document: GraphQLDocument<{ readonly nodes: ReadonlyArray<N> }, { readonly ids: ReadonlyArray<string> }>,
+		document: GraphQL.Document<{ readonly nodes: ReadonlyArray<N> }, { readonly ids: ReadonlyArray<string> }>,
 		ids: ReadonlyArray<string>,
-	): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> => {
+	): Effect.Effect<ReadonlyArray<N>, GraphQL.GitHubGraphQLError> => {
 		const batches: Array<ReadonlyArray<string>> = [];
 		for (let i = 0; i < ids.length; i += NODES_PER_QUERY) batches.push(ids.slice(i, i + NODES_PER_QUERY));
 		return Effect.forEach(
@@ -835,7 +861,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 					answer.nodes.length === batch.length
 						? Effect.succeed(answer.nodes)
 						: Effect.fail(
-								GitHubGraphQLError.decode(
+								GraphQL.errorDecodeFailed(
 									document.name,
 									`nodes(ids:) answered ${answer.nodes.length} entries for ${batch.length} ids`,
 								),
@@ -856,8 +882,8 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	 * requested when no pull request in the batch needs it.
 	 */
 	const withMergeCommits = (
-		pulls: ReadonlyArray<PullRequestInfo>,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubGraphQLError> => {
+		pulls: ReadonlyArray<Info>,
+	): Effect.Effect<ReadonlyArray<Info>, GraphQL.GitHubGraphQLError> => {
 		const ids = pulls.filter((pull) => pull.merged && pull.mergeCommitSha === undefined).map((pull) => pull.nodeId);
 		if (ids.length === 0) return Effect.succeed(pulls);
 		return Effect.map(nodesFor(MergeCommits, ids), (nodes) => {
@@ -868,12 +894,12 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			});
 			return pulls.map((pull) => {
 				const oid = pull.mergeCommitSha === undefined ? oids.get(pull.nodeId) : undefined;
-				return oid === undefined ? pull : PullRequestInfo.make({ ...pull, mergeCommitSha: oid });
+				return oid === undefined ? pull : Info.make({ ...pull, mergeCommitSha: oid });
 			});
 		});
 	};
 
-	const withMergeCommit = (pull: PullRequestInfo): Effect.Effect<PullRequestInfo, GitHubGraphQLError> =>
+	const withMergeCommit = (pull: Info): Effect.Effect<Info, GraphQL.GitHubGraphQLError> =>
 		Effect.map(withMergeCommits([pull]), (pulls) => pulls[0] ?? pull);
 
 	/**
@@ -881,7 +907,8 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	 * the overloads type a call whose `mergeCommits` is not `true` as unable to
 	 * fail with `GitHubGraphQLError`, so nothing else may reach the fill.
 	 */
-	const fillAsked = (options: MergeCommitsOption | undefined): boolean => options?.mergeCommits === true;
+	const fillAsked = (options: { readonly mergeCommits?: boolean | undefined } | undefined): boolean =>
+		options?.mergeCommits === true;
 
 	const listFilled = Effect.fn("effected.github.PullRequest.list")(function* (options?: ListOptions) {
 		const { owner, repo } = yield* Repo;
@@ -904,18 +931,18 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 	// error channel is the wide one, and only `fillAsked` reaches the GraphQL
 	// fill, so the narrow signature is what the body does without it.
 	function list(
-		options?: ListOptions<false | undefined>,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError, Repo>;
+		options?: ListOptions & { readonly mergeCommits?: false | undefined },
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	function list(
 		options?: ListOptions,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo>;
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	function list(
 		options?: ListOptions,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo> {
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo> {
 		return listFilled(options);
 	}
 
-	const create = Effect.fn("effected.github.PullRequest.create")(function* (input: CreatePullRequestOptions) {
+	const create = Effect.fn("effected.github.PullRequest.create")(function* (input: CreateOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
 			[Attr.owner]: owner,
@@ -937,8 +964,8 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	const updateFilled = Effect.fn("effected.github.PullRequest.update")(function* (
 		number: number,
-		patch: PullRequestPatch,
-		options?: MergeCommitsOption,
+		patch: Patch,
+		options?: UpdateOptions,
 	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
@@ -960,26 +987,23 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	function update(
 		number: number,
-		patch: PullRequestPatch,
-		options?: MergeCommitsOption<false | undefined>,
-	): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+		patch: Patch,
+		options?: UpdateOptions & { readonly mergeCommits?: false | undefined },
+	): Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	function update(
 		number: number,
-		patch: PullRequestPatch,
-		options?: MergeCommitsOption,
-	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
+		patch: Patch,
+		options?: UpdateOptions,
+	): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	function update(
 		number: number,
-		patch: PullRequestPatch,
-		options?: MergeCommitsOption,
-	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo> {
+		patch: Patch,
+		options?: UpdateOptions,
+	): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo> {
 		return updateFilled(number, patch, options);
 	}
 
-	const getFilled = Effect.fn("effected.github.PullRequest.get")(function* (
-		number: number,
-		options?: MergeCommitsOption,
-	) {
+	const getFilled = Effect.fn("effected.github.PullRequest.get")(function* (number: number, options?: GetOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
@@ -993,22 +1017,22 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	function get(
 		number: number,
-		options?: MergeCommitsOption<false | undefined>,
-	): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+		options?: GetOptions & { readonly mergeCommits?: false | undefined },
+	): Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	function get(
 		number: number,
-		options?: MergeCommitsOption,
-	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
+		options?: GetOptions,
+	): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	function get(
 		number: number,
-		options?: MergeCommitsOption,
-	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo> {
+		options?: GetOptions,
+	): Effect.Effect<Info, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo> {
 		return getFilled(number, options);
 	}
 
 	const associatedFilled = Effect.fn("effected.github.PullRequest.listAssociatedWithCommit")(function* (
 		sha: string,
-		options?: AssociatedOptions,
+		options?: ListAssociatedWithCommitOptions,
 	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
@@ -1023,16 +1047,16 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	function listAssociatedWithCommit(
 		sha: string,
-		options?: AssociatedOptions<false | undefined>,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError, Repo>;
+		options?: ListAssociatedWithCommitOptions & { readonly mergeCommits?: false | undefined },
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	function listAssociatedWithCommit(
 		sha: string,
-		options?: AssociatedOptions,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo>;
+		options?: ListAssociatedWithCommitOptions,
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 	function listAssociatedWithCommit(
 		sha: string,
-		options?: AssociatedOptions,
-	): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo> {
+		options?: ListAssociatedWithCommitOptions,
+	): Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo> {
 		return associatedFilled(sha, options);
 	}
 
@@ -1058,7 +1082,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return yield* filesOf("PullRequest.listFiles", files);
 		}, SpanSeal.seal),
 
-		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: UpsertPullRequestOptions) {
+		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: UpsertOptions) {
 			const existing = yield* list({
 				head: input.head,
 				base: input.base,
@@ -1076,10 +1100,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return { pullRequest: yield* update(found.number, patch), created: false };
 		}, SpanSeal.seal),
 
-		merge: Effect.fn("effected.github.PullRequest.merge")(function* (
-			number: number,
-			options?: MergePullRequestOptions,
-		) {
+		merge: Effect.fn("effected.github.PullRequest.merge")(function* (number: number, options?: MergeOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
@@ -1143,7 +1164,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			if (state == null) {
 				// GitHub normally reports a missing pull request as a NOT_FOUND
 				// error entry; a bare null is the same answer without one.
-				return yield* new GitHubGraphQLError({
+				return yield* new GraphQL.GitHubGraphQLError({
 					kind: "notFound",
 					operation: MergeStateByNumber.name,
 					reason: `pull request #${number} in ${owner}/${repo} not found`,
@@ -1153,11 +1174,9 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			return state;
 		}, SpanSeal.seal),
 
-		listMergeStates: Effect.fn("effected.github.PullRequest.listMergeStates")(function* (options: {
-			readonly head: string;
-			readonly base?: string | undefined;
-			readonly page?: PageOptions | undefined;
-		}) {
+		listMergeStates: Effect.fn("effected.github.PullRequest.listMergeStates")(function* (
+			options: ListMergeStatesOptions,
+		) {
 			const pulls = yield* list({
 				head: options.head,
 				state: "open",
@@ -1169,11 +1188,11 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				MergeStatesByIds,
 				pulls.map((pull) => pull.nodeId),
 			);
-			const joined: Array<PullRequestWithMergeState> = [];
+			const joined: Array<WithMergeState> = [];
 			for (const [index, pullRequest] of pulls.entries()) {
 				const mergeState = states[index];
 				if (mergeState == null) {
-					return yield* GitHubGraphQLError.decode(
+					return yield* GraphQL.errorDecodeFailed(
 						MergeStatesByIds.name,
 						`nodes(ids:) answered null for pull request #${pullRequest.number}`,
 					);
@@ -1184,8 +1203,8 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		}, SpanSeal.seal),
 
 		setAutoMerge: Effect.fn("effected.github.PullRequest.setAutoMerge")(function* (
-			pullRequest: PullRequestInfo,
-			method: MergeMethod | "off",
+			pullRequest: Info,
+			method: MergeMethod.MergeMethod | "off",
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.pullNumber]: pullRequest.number, [Attr.mergeMethod]: method });
 			if (method === "off") {

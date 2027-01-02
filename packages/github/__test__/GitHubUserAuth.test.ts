@@ -3,15 +3,7 @@ import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Layer, Redacted, Schema
 import { Base64 } from "effect/encoding";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { GitHubUserAuthError, GitHubUserAuthOptions } from "../src/GitHubUserAuth.js";
-import {
-	ExpiringUserTokens,
-	GitHubUserAuth,
-	GitHubUserAuthFinalError,
-	GitHubUserAuthTemporaryError,
-	GitHubUserTokens,
-	NonExpiringUserTokens,
-} from "../src/GitHubUserAuth.js";
+import * as GitHubUserAuth from "../src/GitHubUserAuth.js";
 import * as Kit from "../src/index.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, scriptedFetch } from "./fixtures.js";
@@ -51,31 +43,35 @@ const tokenBody = {
 	token_type: "bearer",
 };
 
-const options = (extra: Partial<GitHubUserAuthOptions> = {}): GitHubUserAuthOptions => ({
+const options = (extra: Partial<GitHubUserAuth.Options> = {}): GitHubUserAuth.Options => ({
 	clientId: CLIENT_ID,
 	clientSecret: Redacted.make(CLIENT_SECRET),
 	...extra,
 });
 
 /** The live layer over a fetch-backed application client whose transport is `fetch`. */
-const layerOver = (fetch: typeof globalThis.fetch, extra: Partial<GitHubUserAuthOptions> = {}) =>
+const layerOver = (fetch: typeof globalThis.fetch, extra: Partial<GitHubUserAuth.Options> = {}) =>
 	GitHubUserAuth.layer(options(extra)).pipe(Layer.provide(fetchClient(fetch)));
 
 /** Run `body` against a layer over `replies`, handing it the recorder. */
 const withReplies = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	body: (recorder: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E, GitHubUserAuth>,
-	extra: Partial<GitHubUserAuthOptions> = {},
+	body: (recorder: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E, GitHubUserAuth.GitHubUserAuth>,
+	extra: Partial<GitHubUserAuth.Options> = {},
 ): Effect.Effect<A, E> => {
 	const recorder = scriptedFetch(replies);
 	return body(recorder).pipe(Effect.provide(layerOver(recorder.fetch, extra)));
 };
 
-const exchange = Effect.flatMap(GitHubUserAuth, (auth) =>
+const exchange = Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
 	auth.exchange({ code: CODE, codeVerifier: VERIFIER, redirectUri: "https://app.example/callback" }),
 );
-const refresh = Effect.flatMap(GitHubUserAuth, (auth) => auth.refresh({ refreshToken: Redacted.make(REFRESH) }));
-const revoke = Effect.flatMap(GitHubUserAuth, (auth) => auth.revokeGrant({ accessToken: Redacted.make(ACCESS) }));
+const refresh = Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+	auth.refresh({ refreshToken: Redacted.make(REFRESH) }),
+);
+const revoke = Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+	auth.revokeGrant({ accessToken: Redacted.make(ACCESS) }),
+);
 
 const formOf = (body: string | undefined): Record<string, string> =>
 	Object.fromEntries(new URLSearchParams(body ?? "").entries());
@@ -99,7 +95,7 @@ describe("GitHubUserAuth.exchange", () => {
 				code_verifier: VERIFIER,
 				redirect_uri: "https://app.example/callback",
 			});
-			assert.instanceOf(tokens, ExpiringUserTokens);
+			assert.instanceOf(tokens, GitHubUserAuth.ExpiringTokens);
 			if (tokens.expiry !== "expiring") return assert.fail("expected expiring tokens");
 			assert.strictEqual(Redacted.value(tokens.accessToken), ACCESS);
 			assert.strictEqual(Redacted.value(tokens.refreshToken), NEW_REFRESH);
@@ -116,7 +112,7 @@ describe("GitHubUserAuth.exchange", () => {
 	it.effect("omits code_verifier and redirect_uri when the request has none", () =>
 		withReplies([{ status: 200, body: tokenBody }], (recorder) =>
 			Effect.gen(function* () {
-				const auth = yield* GitHubUserAuth;
+				const auth = yield* GitHubUserAuth.GitHubUserAuth;
 				yield* auth.exchange({ code: CODE });
 				assert.deepStrictEqual(formOf(recorder.calls[0]?.body), {
 					client_id: CLIENT_ID,
@@ -131,7 +127,7 @@ describe("GitHubUserAuth.exchange", () => {
 		withReplies([{ status: 200, body: { access_token: ACCESS, token_type: "bearer", scope: "repo" } }], () =>
 			Effect.gen(function* () {
 				const tokens = yield* exchange;
-				assert.instanceOf(tokens, NonExpiringUserTokens);
+				assert.instanceOf(tokens, GitHubUserAuth.NonExpiringTokens);
 				assert.strictEqual(tokens.expiry, "non-expiring");
 				assert.strictEqual(tokens.scope, "repo");
 			}),
@@ -153,7 +149,7 @@ describe("GitHubUserAuth.exchange", () => {
 			() =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(exchange);
-					assert.instanceOf(error, GitHubUserAuthFinalError);
+					assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 					if (error._tag !== "GitHubUserAuthFinalError") return;
 					assert.strictEqual(error.operation, "exchange");
 					assert.strictEqual(error.code, "bad_verification_code");
@@ -263,7 +259,7 @@ describe("GitHubUserAuth.refresh", () => {
 		withReplies([{ status: 503, body: { error: "bad_refresh_token" } }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(refresh);
-				assert.instanceOf(error, GitHubUserAuthTemporaryError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError);
 				if (error._tag !== "GitHubUserAuthTemporaryError") return;
 				assert.strictEqual(error.kind, "status");
 				assert.strictEqual(error.status, 503);
@@ -285,7 +281,7 @@ describe("GitHubUserAuth.refresh", () => {
 			for (const message of [PRIMARY_RATE_LIMIT, SECONDARY_RATE_LIMIT]) {
 				for (const operation of [refresh, exchange]) {
 					const error = yield* withReplies([{ status: 403, body: { message } }], () => Effect.flip(operation));
-					assert.instanceOf(error, GitHubUserAuthTemporaryError, message);
+					assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError, message);
 					if (error._tag !== "GitHubUserAuthTemporaryError") return;
 					assert.strictEqual(error.kind, "status");
 					assert.strictEqual(error.status, 403);
@@ -298,7 +294,7 @@ describe("GitHubUserAuth.refresh", () => {
 		withReplies([{ status: 403, body: { message: "Forbidden" } }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(refresh);
-				assert.instanceOf(error, GitHubUserAuthFinalError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 				if (error._tag !== "GitHubUserAuthFinalError") return;
 				assert.strictEqual(error.code, "http_403");
 				assert.strictEqual(error.remedy, "reconfigure");
@@ -323,7 +319,7 @@ describe("GitHubUserAuth.refresh", () => {
 			() =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(refresh);
-					assert.instanceOf(error, GitHubUserAuthFinalError);
+					assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 					if (error._tag !== "GitHubUserAuthFinalError") return;
 					assert.strictEqual(error.code, "incorrect_client_credentials");
 					assert.strictEqual(error.remedy, "reconfigure");
@@ -335,7 +331,7 @@ describe("GitHubUserAuth.refresh", () => {
 		withReplies([{ status: 200, body: { message: PRIMARY_RATE_LIMIT } }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(refresh);
-				assert.instanceOf(error, GitHubUserAuthTemporaryError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError);
 				if (error._tag === "GitHubUserAuthTemporaryError") assert.strictEqual(error.kind, "malformed");
 			}),
 		),
@@ -358,7 +354,7 @@ describe("GitHubUserAuth.refresh", () => {
 			const original = new TypeError(`fetch failed for client_secret=${CLIENT_SECRET}&refresh_token=${REFRESH}`);
 			const fetch: typeof globalThis.fetch = () => Promise.reject(original);
 			const error = yield* Effect.flip(refresh.pipe(Effect.provide(layerOver(fetch))));
-			assert.instanceOf(error, GitHubUserAuthTemporaryError);
+			assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError);
 			if (error._tag !== "GitHubUserAuthTemporaryError") return;
 			assert.strictEqual(error.kind, "network");
 			assert.isUndefined(error.status);
@@ -387,7 +383,7 @@ describe("GitHubUserAuth.refresh", () => {
 					),
 				);
 			const error = yield* Effect.flip(refresh.pipe(Effect.provide(layerOver(fetch))));
-			assert.instanceOf(error, GitHubUserAuthTemporaryError);
+			assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError);
 			if (error._tag !== "GitHubUserAuthTemporaryError") return;
 			assert.strictEqual(error.kind, "network");
 			assert.strictEqual(error.status, 200);
@@ -503,7 +499,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 		Effect.gen(function* () {
 			for (const message of [PRIMARY_RATE_LIMIT, SECONDARY_RATE_LIMIT, "API RATE LIMIT EXCEEDED", ABUSE_DETECTION]) {
 				const error = yield* withReplies([{ status: 403, body: { message } }], () => Effect.flip(revoke));
-				assert.instanceOf(error, GitHubUserAuthTemporaryError, message);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError, message);
 				if (error._tag !== "GitHubUserAuthTemporaryError") return;
 				assert.strictEqual(error.operation, "revokeGrant");
 				assert.strictEqual(error.kind, "status");
@@ -516,7 +512,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 		withReplies([{ status: 403, body: { message: "Must have admin rights to Repository." } }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(revoke);
-				assert.instanceOf(error, GitHubUserAuthFinalError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 				if (error._tag !== "GitHubUserAuthFinalError") return;
 				assert.strictEqual(error.remedy, "reconfigure");
 				assert.strictEqual(error.code, "http_403");
@@ -531,7 +527,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 				const error = yield* withReplies([{ status, body: { message: PRIMARY_RATE_LIMIT } }], () =>
 					Effect.flip(revoke),
 				);
-				assert.instanceOf(error, GitHubUserAuthFinalError, String(status));
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError, String(status));
 				if (error._tag !== "GitHubUserAuthFinalError") return;
 				assert.strictEqual(error.code, `http_${status}`);
 				assert.strictEqual(error.remedy, "reconfigure");
@@ -539,7 +535,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 			const error = yield* withReplies([{ status: 422, body: { message: SECONDARY_RATE_LIMIT } }], () =>
 				Effect.flip(revoke),
 			);
-			assert.instanceOf(error, GitHubUserAuthFinalError);
+			assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 			if (error._tag !== "GitHubUserAuthFinalError") return;
 			assert.strictEqual(error.code, "validation_failed");
 			assert.strictEqual(error.remedy, "reconnect");
@@ -550,7 +546,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 		withReplies([{ status: 403, body: "rate limit, but not a REST body" }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(revoke);
-				assert.instanceOf(error, GitHubUserAuthFinalError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 				if (error._tag === "GitHubUserAuthFinalError") assert.strictEqual(error.remedy, "reconfigure");
 			}),
 		),
@@ -560,7 +556,7 @@ describe("GitHubUserAuth.revokeGrant", () => {
 		withReplies([{ status: 429, body: { message: "Too Many Requests" } }], () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(revoke);
-				assert.instanceOf(error, GitHubUserAuthTemporaryError);
+				assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthTemporaryError);
 				if (error._tag !== "GitHubUserAuthTemporaryError") return;
 				assert.strictEqual(error.kind, "status");
 				assert.strictEqual(error.status, 429);
@@ -581,7 +577,7 @@ describe("an application client that filters statuses", () => {
 			const error = yield* Effect.flip(
 				revoke.pipe(Effect.provide(GitHubUserAuth.layer(options()).pipe(Layer.provide(filtered)))),
 			);
-			assert.instanceOf(error, GitHubUserAuthFinalError);
+			assert.instanceOf(error, GitHubUserAuth.GitHubUserAuthFinalError);
 			if (error._tag !== "GitHubUserAuthFinalError") return;
 			assert.strictEqual(error.status, 422);
 			assert.strictEqual(error.remedy, "reconnect");
@@ -591,7 +587,7 @@ describe("an application client that filters statuses", () => {
 
 describe("no credential reaches an error", () => {
 	/** Every rendering a logger, a serializer or a failure report could produce. */
-	const renderings = (error: GitHubUserAuthError): ReadonlyArray<string> => [
+	const renderings = (error: GitHubUserAuth.GitHubUserAuthError): ReadonlyArray<string> => [
 		error.message,
 		String(error),
 		JSON.stringify(error),
@@ -618,19 +614,19 @@ describe("no credential reaches an error", () => {
 	 * GitHub-prefixed token, which is scrubbed whoever sent it. A refresh cannot
 	 * leak an authorization code it never held, so the code is not checked there.
 	 */
-	const forbidden: Record<GitHubUserAuthError["operation"], ReadonlyArray<string>> = {
+	const forbidden: Record<GitHubUserAuth.GitHubUserAuthError["operation"], ReadonlyArray<string>> = {
 		exchange: [CLIENT_SECRET, CODE, VERIFIER, ACCESS, REFRESH, NEW_REFRESH],
 		refresh: [CLIENT_SECRET, ACCESS, REFRESH, NEW_REFRESH],
 		revokeGrant: [CLIENT_SECRET, ACCESS, REFRESH, NEW_REFRESH, Base64.encode(`${CLIENT_ID}:${CLIENT_SECRET}`)],
 	};
 
-	const leaks = (error: GitHubUserAuthError): ReadonlyArray<string> =>
+	const leaks = (error: GitHubUserAuth.GitHubUserAuthError): ReadonlyArray<string> =>
 		forbidden[error.operation].filter((secret) => renderings(error).some((text) => text.includes(secret)));
 
 	it("control: the renderings do expose a secret placed in a field they read", () => {
 		// Proves the check can fail: a description that carried a secret
 		// unscrubbed would be found.
-		const unscrubbed = new GitHubUserAuthFinalError({
+		const unscrubbed = new GitHubUserAuth.GitHubUserAuthFinalError({
 			operation: "refresh",
 			remedy: "reconnect",
 			code: "bad_refresh_token",
@@ -674,7 +670,10 @@ describe("no credential reaches an error", () => {
 				const layer = layerOver(fetch);
 				for (const operation of [exchange, refresh, revoke] as const) {
 					const exit = yield* Effect.exit(
-						Effect.provide(operation as Effect.Effect<unknown, GitHubUserAuthError, GitHubUserAuth>, layer),
+						Effect.provide(
+							operation as Effect.Effect<unknown, GitHubUserAuth.GitHubUserAuthError, GitHubUserAuth.GitHubUserAuth>,
+							layer,
+						),
 					);
 					if (Exit.isSuccess(exit)) continue;
 					const error = Cause.findErrorOption(exit.cause);
@@ -692,9 +691,11 @@ describe("no credential reaches an error", () => {
 });
 
 describe("wiring and doubles", () => {
-	const dies = (extra: Partial<GitHubUserAuthOptions>, needle: string) =>
+	const dies = (extra: Partial<GitHubUserAuth.Options>, needle: string) =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(Effect.provide(GitHubUserAuth, layerOver(scriptedFetch([]).fetch, extra)));
+			const exit = yield* Effect.exit(
+				Effect.provide(GitHubUserAuth.GitHubUserAuth, layerOver(scriptedFetch([]).fetch, extra)),
+			);
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), `expected a defect for ${needle}`);
 			if (Exit.isFailure(exit)) assert.include(Cause.pretty(exit.cause), needle);
 		});
@@ -720,10 +721,17 @@ describe("wiring and doubles", () => {
 
 	it.effect("a stubbed makeTest member answers", () =>
 		Effect.gen(function* () {
-			const stub = NonExpiringUserTokens.make({ accessToken: Redacted.make(ACCESS), tokenType: "bearer", scope: "" });
+			const stub = GitHubUserAuth.NonExpiringTokens.make({
+				accessToken: Redacted.make(ACCESS),
+				tokenType: "bearer",
+				scope: "",
+			});
 			const tokens = yield* exchange.pipe(
 				Effect.provide(
-					Layer.succeed(GitHubUserAuth, GitHubUserAuth.makeTest({ exchange: () => Effect.succeed(stub) })),
+					Layer.succeed(
+						GitHubUserAuth.GitHubUserAuth,
+						GitHubUserAuth.makeTest({ exchange: () => Effect.succeed(stub) }),
+					),
 				),
 			);
 			assert.strictEqual(tokens, stub);
@@ -732,7 +740,7 @@ describe("wiring and doubles", () => {
 
 	it.effect("an expiring pair round-trips through the union schema as plain strings and ISO instants", () =>
 		Effect.gen(function* () {
-			const tokens = ExpiringUserTokens.make({
+			const tokens = GitHubUserAuth.ExpiringTokens.make({
 				accessToken: Redacted.make(ACCESS),
 				tokenType: "bearer",
 				scope: "",
@@ -740,7 +748,7 @@ describe("wiring and doubles", () => {
 				refreshToken: Redacted.make(REFRESH),
 				refreshTokenExpiresAt: DateTime.makeUnsafe(NOW + 1000),
 			});
-			const encoded = yield* Schema.encodeUnknownEffect(GitHubUserTokens)(tokens);
+			const encoded = yield* Schema.encodeUnknownEffect(GitHubUserAuth.Tokens)(tokens);
 			assert.deepStrictEqual<unknown>(encoded, {
 				expiry: "expiring",
 				accessToken: ACCESS,
@@ -750,28 +758,28 @@ describe("wiring and doubles", () => {
 				refreshToken: REFRESH,
 				refreshTokenExpiresAt: new Date(NOW + 1000).toISOString(),
 			});
-			const decoded = yield* Schema.decodeUnknownEffect(GitHubUserTokens)(encoded);
-			assert.instanceOf(decoded, ExpiringUserTokens);
+			const decoded = yield* Schema.decodeUnknownEffect(GitHubUserAuth.Tokens)(encoded);
+			assert.instanceOf(decoded, GitHubUserAuth.ExpiringTokens);
 		}),
 	);
 });
 
 describe("the error names", () => {
 	it("ends both in Error, class and _tag alike, and keeps no export under the names without it", () => {
-		const final = new GitHubUserAuthFinalError({
+		const final = new GitHubUserAuth.GitHubUserAuthFinalError({
 			operation: "refresh",
 			remedy: "reconnect",
 			code: "bad_refresh_token",
 			status: 200,
 		});
-		const temporary = new GitHubUserAuthTemporaryError({ operation: "refresh", kind: "network" });
+		const temporary = new GitHubUserAuth.GitHubUserAuthTemporaryError({ operation: "refresh", kind: "network" });
 		assert.strictEqual(final._tag, "GitHubUserAuthFinalError");
 		assert.strictEqual(final.name, "GitHubUserAuthFinalError");
 		assert.strictEqual(temporary._tag, "GitHubUserAuthTemporaryError");
 		assert.strictEqual(temporary.name, "GitHubUserAuthTemporaryError");
-		assert.property(Kit, "GitHubUserAuthFinalError");
-		assert.property(Kit, "GitHubUserAuthTemporaryError");
-		assert.notProperty(Kit, "GitHubUserAuthFinal");
-		assert.notProperty(Kit, "GitHubUserAuthTemporary");
+		assert.property(Kit.GitHubUserAuth, "GitHubUserAuthFinalError");
+		assert.property(Kit.GitHubUserAuth, "GitHubUserAuthTemporaryError");
+		assert.notProperty(Kit.GitHubUserAuth, "GitHubUserAuthFinal");
+		assert.notProperty(Kit.GitHubUserAuth, "GitHubUserAuthTemporary");
 	});
 });

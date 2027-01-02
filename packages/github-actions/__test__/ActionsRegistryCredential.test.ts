@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ActionsOidcClaims } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Redacted } from "effect";
 import { ActionOutputs, ActionsRegistryCredential, OidcTokenError, OidcTokenIssuer } from "../src/index.js";
 import { Attr } from "../src/internal/telemetry.js";
 
-const CLAIMS = ActionsOidcClaims.make({
+const CLAIMS = ActionsOidc.Claims.make({
 	iss: "https://token.actions.githubusercontent.com",
 	sub: "repo:acme/example:ref:refs/heads/main",
 	aud: "https://registry.example",

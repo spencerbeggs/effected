@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { repositoryPatch } from "../src/GitHubRepository.js";
+import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
 
 /** The text of each refusal of a request option, as a consumer reads it. */
@@ -10,7 +10,7 @@ describe("the refusal of a request option", () => {
 	const raw = (params: Record<string, unknown>) =>
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: {} }]);
-			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r", ...params } as never)),
 			).pipe(Effect.provide(base));
 			assert.strictEqual(script.count(), 0);
@@ -37,16 +37,16 @@ describe("the refusal of a request option", () => {
 
 	it("names the option in a repository patch", () => {
 		assert.throws(
-			() => repositoryPatch({}, { extra: { headers: {} } as never }),
-			RangeError,
-			'repositoryPatch: "headers" is a request option, not a repository setting; it is never sent',
+			() => RepositoryPatch.makeUnsafe({}, { extra: { headers: {} } as never }),
+			RepositoryPatch.RepositoryPatchError,
+			'RepositoryPatch: "headers" is a request option, not a repository setting; it is never sent',
 		);
 	});
 
 	it.effect("names the option in an environment's configuration", () =>
 		Effect.gen(function* () {
 			const { base } = harness([{ status: 200, body: {} }]);
-			const exit = yield* Effect.flatMap(DeploymentEnvironment, (environments) =>
+			const exit = yield* Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (environments) =>
 				Effect.exit(environments.upsert("production", { headers: {} })),
 			).pipe(Effect.provide(DeploymentEnvironment.layer.pipe(Layer.provideMerge(base))));
 			assert.strictEqual(

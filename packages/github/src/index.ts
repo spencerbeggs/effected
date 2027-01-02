@@ -13,308 +13,105 @@
  * deliveries, and `GitHubUserAuth` runs the OAuth web flow an app uses to act
  * as a user.
  *
- * {@link harvestIssueReferences}, {@link parseClosingList} and the functions
- * beside them read GitHub's issue references (`fixes #12`) out of text. They
- * are pure: no client, no layer and no Effect to run.
+ * {@link IssueReferences.harvest}, {@link IssueReferences.parseClosingList} and
+ * the functions beside them read GitHub's issue references (`fixes #12`) out of
+ * text. They are pure: no client, no layer and no Effect to run.
  *
  * @example
  * ```ts
  * import { GitHubClient } from "@effected/github";
- * import { Effect } from "effect";
+ * import { Effect, Layer } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const repo = yield* client.request("GET /repos/{owner}/{repo}", { owner: "effect-ts", repo: "effect" });
  *   return repo.default_branch;
  * });
  *
  * // GITHUB_TOKEN is read through the ambient ConfigProvider.
- * Effect.runPromise(program.pipe(Effect.provide(GitHubClient.layerFromConfig())));
+ * const layer = GitHubClient.layerFromConfig().pipe(Layer.provide(FetchHttpClient.layer));
+ * Effect.runPromise(program.pipe(Effect.provide(layer)));
  * ```
  *
  * @packageDocumentation
  */
 
-export {
-	ActionsOidc,
-	ActionsOidcClaims,
-	ActionsOidcClaimsFromWire,
-	type ActionsOidcVerifyOptions,
-} from "./ActionsOidc.js";
-export { ArtifactMetadata, type ArtifactMetadataShape, StorageRecordInput } from "./ArtifactMetadata.js";
-export { Attestation, AttestationListEntry, AttestationRecord, type AttestationShape } from "./Attestation.js";
-export {
-	AppInfo,
-	AuthenticatedApp,
-	type AuthenticatedAppShape,
-	type DeliveriesOptions,
-	DeliveryAttempt,
-} from "./AuthenticatedApp.js";
-export {
-	ChangelogInfo,
-	type ChangelogInfoShape,
-	CommitChangelogInfo,
-	InvalidChangelogRefError,
-	PullRequestChangelogInfo,
-} from "./ChangelogInfo.js";
-export {
-	Annotation,
-	AnnotationLevel,
-	CheckConclusion,
-	CheckRun,
-	CheckRunAction,
-	CheckRunActions,
-	CheckRunOutput,
-	CheckRunRef,
-	type CheckRunShape,
-	CheckRunStatus,
-	type CompleteCheckRunOptions,
-	type ConcludeCheckRun,
-	type CreateCheckRunOptions,
-	type GuardedCheckRunUpdate,
-	type ListCheckRunsOptions,
-	ReportedCheckConclusion,
-	ReportedCheckRunOutput,
-	type UpdateCheckRunOptions,
-} from "./CheckRun.js";
-export { CodeScanning, type CodeScanningSetup, type CodeScanningShape } from "./CodeScanning.js";
-export {
-	DeploymentEnvironment,
-	type DeploymentEnvironmentInfo,
-	type DeploymentEnvironmentShape,
-} from "./DeploymentEnvironment.js";
-export { type BranchOutcome, GitBranch, type GitBranchShape } from "./GitBranch.js";
-export {
-	type CommitFilesOptions,
-	CommitRef,
-	type CreateCommitOptions,
-	type CreateTreeOptions,
-	CreatedCommit,
-	FileChange,
-	FileContent,
-	FileDeletion,
-	FileMode,
-	GitCommit,
-	type GitCommitShape,
-	type ReadTreeOptions,
-	TreeEntry,
-	TreeTruncatedError,
-} from "./GitCommit.js";
-export {
-	type AppCredentials,
-	AppIdentity,
-	BotIdentity,
-	BotUser,
-	type BotUserRequest,
-	type CachedToken,
-	type CachedTokenRequest,
-	GitHubApp,
-	GitHubAppError,
-	type GitHubAppOptions,
-	type GitHubAppShape,
-	Installation,
-	InstallationToken,
-	type TokenRequest,
-} from "./GitHubApp.js";
-export {
-	GitHubClient,
-	type GitHubClientOptions,
-	type GitHubClientShape,
-	GitHubFixtures,
-	RawFailure,
-	type RecordedCall,
-} from "./GitHubClient.js";
-export {
-	CommitComparison,
-	CommitFile,
-	CommitSummary,
-	FileStatus,
-	GitHubCommit,
-	type GitHubCommitShape,
-} from "./GitHubCommit.js";
-export { GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
-export { GitHubError, GitHubErrorKind, GitHubValidationCode, GitHubValidationEntry } from "./GitHubError.js";
-export {
-	CommentOnceResult,
-	GitHubIssue,
-	type GitHubIssueShape,
-	IssueInfo,
-	LabelInfo,
-	LinkedIssue,
-} from "./GitHubIssue.js";
-export {
-	type CreateReleaseOptions,
-	GitHubRelease,
-	type GitHubReleaseShape,
-	ReleaseAsset,
-	ReleaseInfo,
-} from "./GitHubRelease.js";
-export {
-	type AppliedSettings,
-	type ApplySettingsOptions,
-	CustomPropertyValue,
-	GRAPHQL_ONLY_SETTINGS,
-	GitHubRepository,
-	type GitHubRepositoryShape,
-	type OwnerType,
-	type RepositoryPatch,
-	type RepositoryPatchDraft,
-	type RepositoryPatchExtra,
-	type RepositoryPatchOptions,
-	type RepositoryPatchReservedKey,
-	type RepositorySettings,
-	RepositoryVisibility,
-	SECURITY_ANALYSIS_STATUS_FIELDS,
-	repositoryPatch,
-	transformSecurityAndAnalysis,
-} from "./GitHubRepository.js";
-export {
-	ExpiringUserTokens,
-	GitHubUserAuth,
-	type GitHubUserAuthError,
-	GitHubUserAuthFinalError,
-	GitHubUserAuthOperation,
-	type GitHubUserAuthOptions,
-	type GitHubUserAuthShape,
-	GitHubUserAuthTemporaryError,
-	GitHubUserTokens,
-	NonExpiringUserTokens,
-	type UserAuthExchangeRequest,
-	type UserAuthRefreshRequest,
-	type UserAuthRevokeRequest,
-} from "./GitHubUserAuth.js";
-export {
-	GitTag,
-	type GitTagShape,
-	type LatestSemverOptions,
-	SemverTag,
-	TagRef,
-	type VersionFromTag,
-	versionFromTag,
-} from "./GitTag.js";
-export {
-	GitHubGraphQLError,
-	type GraphQLConnection,
-	type GraphQLConnectionVariables,
-	GraphQLDocument,
-	GraphQLErrorEntry,
-	GraphQLPageInfo,
-	paginateConnection,
-	paginateConnectionStream,
-} from "./GraphQL.js";
-export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
-export {
-	type BareLineReference,
-	CLOSING_KEYWORDS,
-	type ClosingKeyword,
-	type ClosingList,
-	type HarvestedReferenceList,
-	type IssueKeywordFamily,
-	type IssueReference,
-	REFERENCE_KEYWORDS,
-	type ReferenceKeyword,
-	type ReferenceList,
-	collectReferenceLists,
-	harvestIssueReferences,
-	harvestReferenceLists,
-	keywordFamily,
-	parseBareLineReference,
-	parseBareLines,
-	parseClosingList,
-	parseClosingLists,
-	parseReferenceList,
-	parseReferenceLists,
-} from "./IssueReferences.js";
-export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
-export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
-export {
-	AutoMergeRequest,
-	type CreatePullRequestOptions,
-	type MergePullRequestOptions,
-	MergeQueueEntry,
-	MergeQueueEntryState,
-	MergeStateStatus,
-	PullRequest,
-	PullRequestHeadRepo,
-	PullRequestInfo,
-	PullRequestMergeState,
-	type PullRequestPatch,
-	type PullRequestShape,
-	type PullRequestWithMergeState,
-	ReviewDecision,
-	type UpdatePullRequestOptions,
-	type UpsertPullRequestOptions,
-	type UpsertedPullRequest,
-} from "./PullRequest.js";
-export {
-	CommentMarker,
-	CommentRecord,
-	PullRequestComment,
-	type PullRequestCommentShape,
-} from "./PullRequestComment.js";
-export { InvalidRepoRefError, Repo, RepoRef } from "./Repo.js";
-export { RepositorySecret, type RepositorySecretShape, type SecretInfo, type SecretScope } from "./RepositorySecret.js";
-export { RepositorySecurity, type RepositorySecurityShape } from "./RepositorySecurity.js";
-export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
-export { RateLimitSnapshot, RetryPolicy, type RetryableFailure } from "./Resilience.js";
-export type {
-	Data as RestData,
-	Item as RestItem,
-	PaginatingRoute as RestPaginatingRoute,
-	Params as RestParams,
-	RequestExtras as RestExtras,
-	Response as RestResponse,
-	Route as RestRoute,
-} from "./Rest.js";
-export { PageOptions } from "./Rest.js";
-export {
-	type BranchRule,
-	BranchRulesSummary,
-	CreationRule,
-	DeletionRule,
-	MergeQueueRule,
-	NonFastForwardRule,
-	OtherBranchRule,
-	PullRequestRule,
-	RequiredDeploymentsRule,
-	RequiredLinearHistoryRule,
-	RequiredSignaturesRule,
-	RequiredStatusCheck,
-	RequiredStatusChecksRule,
-	RuleOrigin,
-	Ruleset,
-	type RulesetInfo,
-	type RulesetPayload,
-	type RulesetShape,
-	UpdateRule,
-} from "./Ruleset.js";
-export {
-	type TestArtifactAnswer,
-	type TestArtifactRequest,
-	TestArtifactServer,
-	type TestArtifactServerOptions,
-} from "./TestArtifactServer.js";
-export {
-	ExtraPermission,
-	PermissionGap,
-	PermissionLevel,
-	PermissionResult,
-	TokenPermissionError,
-	TokenPermissions,
-} from "./TokenPermissions.js";
-export {
-	ArtifactGoneError,
-	type DownloadArtifactOptions,
-	WorkflowArtifact,
-	type WorkflowArtifactShape,
-} from "./WorkflowArtifact.js";
-export {
-	DispatchedRun,
-	type PollOptions,
-	type RerunOptions,
-	RunTimeoutError,
-	WorkflowDispatch,
-	type WorkflowDispatchShape,
-	type WorkflowInfo,
-	WorkflowRunStatus,
-} from "./WorkflowDispatch.js";
+/** Verifying the OIDC token a GitHub Actions run mints, and the claims it carries. */
+export * as ActionsOidc from "./ActionsOidc.js";
+/** Where published artifacts are stored, recorded at the organization level. */
+export * as ArtifactMetadata from "./ArtifactMetadata.js";
+/** Signed attestation bundles stored against a repository, and what is attested about a digest. */
+export * as Attestation from "./Attestation.js";
+/** The GitHub App itself, its webhook deliveries and removing an installation. */
+export * as AuthenticatedApp from "./AuthenticatedApp.js";
+/** The git identity a bot commits as, and its sign-off trailer. */
+export * as BotIdentity from "./BotIdentity.js";
+/** The commit and pull request facts a changelog line credits. */
+export * as ChangelogInfo from "./ChangelogInfo.js";
+/** Check runs: what a job reports on a commit. */
+export * as CheckRun from "./CheckRun.js";
+/** CodeQL default setup, and the languages GitHub detects in a repository. */
+export * as CodeScanning from "./CodeScanning.js";
+/** A repository's deployment environments. */
+export * as DeploymentEnvironment from "./DeploymentEnvironment.js";
+/** Branch refs, through GitHub's Git Database API. */
+export * as GitBranch from "./GitBranch.js";
+/** Commits and trees as Git Database objects, including one call that commits files onto a branch. */
+export * as GitCommit from "./GitCommit.js";
+/** GitHub App authentication: installation tokens, their cache, and clients that hold them. */
+export * as GitHubApp from "./GitHubApp.js";
+/** The typed client every resource service runs on, for REST and GraphQL. */
+export * as GitHubClient from "./GitHubClient.js";
+/** Reading, listing and comparing commits, and the files a commit touched. */
+export * as GitHubCommit from "./GitHubCommit.js";
+/** A text file read out of a repository at a ref. */
+export * as GitHubContent from "./GitHubContent.js";
+/** The error every REST call fails with, the values it is read by, and the functions that build it and match on it. */
+export * as GitHubError from "./GitHubError.js";
+/** Issues, their labels and comments, and the issues a pull request closes. */
+export * as GitHubIssue from "./GitHubIssue.js";
+/** Releases and their assets. */
+export * as GitHubRelease from "./GitHubRelease.js";
+/** A repository's settings, topics, custom properties and visibility. */
+export * as GitHubRepository from "./GitHubRepository.js";
+/** The OAuth web flow an app uses to act as a user. */
+export * as GitHubUserAuth from "./GitHubUserAuth.js";
+/** Tag refs, and the newest version-shaped tag. */
+export * as GitTag from "./GitTag.js";
+/** Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. */
+export * as GraphQL from "./GraphQL.js";
+/** Where installation tokens are kept between request scopes. */
+export * as InstallationTokenStore from "./InstallationTokenStore.js";
+/** GitHub's issue references (`fixes #12`), read out of text by pure functions. */
+export * as IssueReferences from "./IssueReferences.js";
+/** How a pull request is merged, in the kit's spelling and read from GitHub's. */
+export * as MergeMethod from "./MergeMethod.js";
+/** How far a paginated read goes. */
+export * as PageOptions from "./PageOptions.js";
+/** Pull requests, their merge state and auto-merge. */
+export * as PullRequest from "./PullRequest.js";
+/** Comments on a pull request or issue, including one kept current through a marker. */
+export * as PullRequestComment from "./PullRequestComment.js";
+/** The repository a program acts on, as a value and as a service. */
+export * as Repo from "./Repo.js";
+/** The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. */
+export * as RepositoryPatch from "./RepositoryPatch.js";
+/** Actions, Dependabot and Codespaces secrets, encrypted before they are sent. */
+export * as RepositorySecret from "./RepositorySecret.js";
+/** Dependabot alerts, Dependabot security fixes and private vulnerability reporting. */
+export * as RepositorySecurity from "./RepositorySecurity.js";
+/** Actions variables on a repository and on its environments. */
+export * as RepositoryVariable from "./RepositoryVariable.js";
+/** The types a REST route literal carries: its parameters, its response and the payload it answers. */
+export * as Rest from "./Rest.js";
+/** How the client retries a failed request. */
+export * as RetryPolicy from "./RetryPolicy.js";
+/** Repository rulesets, and the rules in force on a branch. */
+export * as Ruleset from "./Ruleset.js";
+/** The permissions a token was granted, compared with the ones a task needs. */
+export * as TokenPermissions from "./TokenPermissions.js";
+/** The artifacts workflow runs uploaded, read from outside a run. */
+export * as WorkflowArtifact from "./WorkflowArtifact.js";
+/** Dispatching workflows and following the runs they start. */
+export * as WorkflowDispatch from "./WorkflowDispatch.js";

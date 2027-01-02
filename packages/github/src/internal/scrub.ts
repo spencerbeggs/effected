@@ -1,6 +1,6 @@
 // A credential-free copy of a failed call, for keeping as an error's `cause`.
 //
-// `GitHubGraphQLError.fromThrowable` is structural and public: what it is
+// `GraphQL.errorFromThrowable` is structural and public: what it is
 // handed may carry a whole request (body, every header, per-request options)
 // or a response (every header, `set-cookie` included, and the parsed body),
 // as an HTTP client's own error does. A logger or serializer that walks the

@@ -1,21 +1,22 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
-import { Ruleset } from "../src/Ruleset.js";
+import { Effect, Option } from "effect";
+import type * as GitHubClient from "../src/GitHubClient.js";
+import * as Repo from "../src/Repo.js";
+import * as Ruleset from "../src/Ruleset.js";
+import { GitHubFixtures } from "../src/testing.js";
+import { harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Ruleset | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, Ruleset.Ruleset | GitHubClient.GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(Ruleset.layer),
-			Effect.provide(GitHubClient.layerFixture({ request: fixtures, paginate, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(GitHubFixtures.layer({ request: fixtures, paginate, requested })),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
 	});
@@ -26,7 +27,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("PUTs against a ruleset the repository owns", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					"PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {},
 				},
@@ -44,7 +45,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("POSTs a new ruleset rather than writing to the ORGANIZATION'S ruleset of the same name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					// The repository's listing includes the org's. Matching on name
 					// alone would PUT at id 7 and rewrite policy for every repository
@@ -70,7 +71,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("prefers the repository's own ruleset when both exist under one name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					"PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {},
 				},
@@ -91,7 +92,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("omits conditions, rules and bypass_actors when the payload has none", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{ "POST /repos/{owner}/{repo}/rulesets": {} },
 				{ "GET /repos/{owner}/{repo}/rulesets": [] },
 			);
@@ -105,13 +106,29 @@ describe("Ruleset.upsert", () => {
 			});
 		}),
 	);
+
+	it.effect("sends the bypass actors as given", () =>
+		Effect.gen(function* () {
+			const bypass_actors: ReadonlyArray<Ruleset.BypassActor> = [
+				{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+				{ actor_id: null, actor_type: "DeployKey" },
+			];
+			const { requested } = yield* run(
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert({ ...PAYLOAD, bypass_actors })),
+				{ "POST /repos/{owner}/{repo}/rulesets": {} },
+				{ "GET /repos/{owner}/{repo}/rulesets": [] },
+			);
+
+			assert.deepStrictEqual(requested[1]?.params.bypass_actors, bypass_actors);
+		}),
+	);
 });
 
 describe("Ruleset.list and delete", () => {
 	it.effect("list carries source_type, so a caller can tell inherited from own", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.list()),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.list),
 				{},
 				{
 					"GET /repos/{owner}/{repo}/rulesets": [
@@ -131,7 +148,7 @@ describe("Ruleset.list and delete", () => {
 	it.effect("delete removes by id", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.delete(99)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.delete(99)),
 				{ "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}": {} },
 			);
 
@@ -144,7 +161,7 @@ describe("Ruleset bypass-actor lookups", () => {
 	it.effect("teamId sources the org from Repo.owner", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.teamId("platform")),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.teamId("platform")),
 				{ "GET /orgs/{org}/teams/{team_slug}": { id: 4242 } },
 			);
 
@@ -156,36 +173,46 @@ describe("Ruleset bypass-actor lookups", () => {
 	it.effect("roleId finds a role by name", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("security_manager")),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("security_manager")),
 				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "security_manager" }] } },
 			);
 
-			assert.strictEqual(value, 5);
+			assert.deepStrictEqual(value, Option.some(5));
 			assert.deepStrictEqual(requested[0]?.params, { org: "acme" });
 		}),
 	);
 
-	it.effect("roleId fails listing what WAS available, since role ids are per-org", () =>
+	it.effect.each([
+		["whose organization has other roles", { total_count: 1, roles: [{ id: 5, name: "other" }] }],
+		["that differs in case", { total_count: 1, roles: [{ id: 5, name: "Missing" }] }],
+		["whose organization has no roles", { total_count: 0, roles: [] }],
+		["when the answer names no roles at all", {}],
+	] as const)("roleId is none for a name %s", ([, body]) =>
 		Effect.gen(function* () {
-			const error = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
-				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "other" }] } },
-			).pipe(Effect.flip);
+			const { value, requested } = yield* run(
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("missing")),
+				{ "GET /orgs/{org}/organization-roles": body },
+			);
 
-			assert.strictEqual(error.reason, "organization role 'missing' in 'acme' (available: other) not found");
-			// GitHub answered the list, so no 404 of its own stands behind this.
-			assert.deepStrictEqual([error.kind, error.status], ["refused", undefined]);
+			assert.deepStrictEqual(value, Option.none());
+			assert.lengthOf(requested, 1);
 		}),
 	);
 
-	it.effect("roleId says 'none' rather than an empty parenthesis when there are no roles", () =>
+	it.effect.each([
+		[404, "notFound"],
+		[403, "unauthorized"],
+	] as const)("roleId fails when GitHub answers the role list with %i", ([status, kind]) =>
 		Effect.gen(function* () {
-			const exit = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
-				{ "GET /orgs/{org}/organization-roles": {} },
-			).pipe(Effect.exit);
+			const { script, base } = harness([{ status, body: { message: "no" } }]);
+			const error = yield* Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("security_manager")).pipe(
+				Effect.provide(Ruleset.layer),
+				Effect.provide(base),
+				Effect.flip,
+			);
 
-			assert.include(JSON.stringify(exit), "available: none");
+			assert.deepStrictEqual([error.kind, error.status], [kind, status]);
+			assert.strictEqual(script.calls[0]?.path, "/orgs/acme/organization-roles");
 		}),
 	);
 });

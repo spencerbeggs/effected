@@ -4,7 +4,7 @@ import { TestIssuer } from "@effected/jwt/testing";
 import { Duration, Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { ActionsOidc, ActionsOidcClaims, ActionsOidcClaimsFromWire } from "../src/ActionsOidc.js";
+import * as ActionsOidc from "../src/ActionsOidc.js";
 import { CryptoLive } from "./crypto.js";
 
 const NOW_MILLIS = 1_800_000_000_000;
@@ -15,7 +15,7 @@ const withActions = <A, E>(
 ) =>
 	Effect.gen(function* () {
 		yield* TestClock.setTime(NOW_MILLIS);
-		const actions = yield* TestIssuer.make({ issuer: ActionsOidc.issuer });
+		const actions = yield* TestIssuer.make({ issuer: ActionsOidc.ISSUER });
 		return yield* use(actions);
 	});
 
@@ -29,8 +29,8 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				const claims = yield* ActionsOidc.verify(token, { audience: "silk" }).pipe(
 					Effect.provide(actions.layerResolver),
 				);
-				assert.instanceOf(claims, ActionsOidcClaims);
-				assert.strictEqual(claims.iss, ActionsOidc.issuer);
+				assert.instanceOf(claims, ActionsOidc.Claims);
+				assert.strictEqual(claims.iss, ActionsOidc.ISSUER);
 				assert.strictEqual(typeof claims.runId, "number");
 				const wire = ActionsOidc.testClaims();
 				assert.strictEqual(claims.runId, Number(wire.run_id));
@@ -226,7 +226,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 					audience: "silk",
 					clockTolerance: Duration.minutes(5),
 				}).pipe(Effect.provide(actions.layerResolver));
-				assert.instanceOf(accepted, ActionsOidcClaims);
+				assert.instanceOf(accepted, ActionsOidc.Claims);
 			}),
 		),
 	);
@@ -238,15 +238,15 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.testClaims", (it) => {
 		assert.strictEqual(typeof claims.run_id, "string");
 		assert.strictEqual(typeof claims.repository_id, "string");
 		assert.isUndefined(claims.runId);
-		assert.strictEqual(claims.iss, ActionsOidc.issuer);
+		assert.strictEqual(claims.iss, ActionsOidc.ISSUER);
 	});
 
 	it("round-trips the ref claims through the wire codec, refProtected back to its string form", () => {
 		// testClaims leaves exp and iat to the issuer that signs it; a bare decode needs them.
 		const wire = ActionsOidc.testClaims({ ref_protected: "false", ref_type: "tag", exp: 2, iat: 1 });
-		const claims = Schema.decodeUnknownSync(ActionsOidcClaimsFromWire)(wire);
+		const claims = Schema.decodeUnknownSync(ActionsOidc.ClaimsFromWire)(wire);
 		assert.strictEqual(claims.refProtected, false);
-		const encoded = Schema.encodeSync(ActionsOidcClaimsFromWire)(claims);
+		const encoded = Schema.encodeSync(ActionsOidc.ClaimsFromWire)(claims);
 		assert.strictEqual(encoded.ref_protected, "false");
 		assert.strictEqual(encoded.ref_type, "tag");
 		assert.strictEqual(encoded.base_ref, "");

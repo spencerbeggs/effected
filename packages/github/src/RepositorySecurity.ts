@@ -5,8 +5,18 @@ import * as Layer from "effect/Layer";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
+
+/**
+ * What each setter of {@link RepositorySecurity.Shape} takes.
+ *
+ * @public
+ */
+export interface Options {
+	/** `true` turns the feature on, `false` off. */
+	readonly enabled: boolean;
+}
 
 /**
  * Read and toggle the three repository security features that have their own
@@ -15,25 +25,21 @@ import { Repo } from "./Repo.js";
  *
  * @public
  */
-export interface RepositorySecurityShape {
+export interface Shape {
 	/** Whether Dependabot vulnerability alerts are on. */
-	readonly vulnerabilityAlerts: () => Effect.Effect<boolean, GitHubError, Repo>;
+	readonly vulnerabilityAlerts: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn Dependabot vulnerability alerts on (`enabled: true`) or off. */
-	readonly setVulnerabilityAlerts: (options: { readonly enabled: boolean }) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setVulnerabilityAlerts: (options: Options) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** Whether Dependabot security pull requests are on. */
-	readonly automatedSecurityFixes: () => Effect.Effect<boolean, GitHubError, Repo>;
+	readonly automatedSecurityFixes: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn Dependabot security pull requests on (`enabled: true`) or off. */
-	readonly setAutomatedSecurityFixes: (options: {
-		readonly enabled: boolean;
-	}) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setAutomatedSecurityFixes: (options: Options) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** Whether the private vulnerability reporting inbox is on. */
-	readonly privateVulnerabilityReporting: () => Effect.Effect<boolean, GitHubError, Repo>;
+	readonly privateVulnerabilityReporting: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn the private vulnerability reporting inbox on (`enabled: true`) or off. */
-	readonly setPrivateVulnerabilityReporting: (options: {
-		readonly enabled: boolean;
-	}) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setPrivateVulnerabilityReporting: (options: Options) => Effect.Effect<void, GitHubError, Repo>;
 }
 
 /** What the automated-fixes and private-reporting reads answer with. */
@@ -67,7 +73,8 @@ interface EnabledFlag {
  * and stays one, which is why the mapping is not applied uniformly.
  *
  * Provide it with {@link RepositorySecurity.layer}, which needs a
- * `GitHubClient`; each method also needs a `Repo` in `R`.
+ * `GitHubClient`; each member also needs a `Repo` in `R`. The three reads
+ * are `Effect` values, not functions.
  *
  * @example
  * ```ts
@@ -75,52 +82,62 @@ interface EnabledFlag {
  * import { Effect } from "effect";
  *
  * const harden = Effect.gen(function* () {
- *   const security = yield* RepositorySecurity;
+ *   const security = yield* RepositorySecurity.RepositorySecurity;
  *   yield* security.setVulnerabilityAlerts({ enabled: true });
  *   yield* security.setPrivateVulnerabilityReporting({ enabled: true });
- *   return yield* security.vulnerabilityAlerts(); // true
+ *   return yield* security.vulnerabilityAlerts; // true
  * });
  * ```
  *
  * @public
  */
-export class RepositorySecurity extends Context.Service<RepositorySecurity, RepositorySecurityShape>()(
+export class RepositorySecurity extends Context.Service<RepositorySecurity, Shape>()(
 	"@effected/github/RepositorySecurity",
-) {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * `(client) => make(client)` rather than `make`: a static initializer runs
-	 * while the module body is still evaluating, so naming a `const` declared
-	 * further down throws at import time with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<RepositorySecurity, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+) {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<RepositorySecurityShape> = {}): RepositorySecurityShape => ({
-		vulnerabilityAlerts: overrides.vulnerabilityAlerts ?? (() => dies("vulnerabilityAlerts")),
-		setVulnerabilityAlerts: overrides.setVulnerabilityAlerts ?? (() => dies("setVulnerabilityAlerts")),
-		automatedSecurityFixes: overrides.automatedSecurityFixes ?? (() => dies("automatedSecurityFixes")),
-		setAutomatedSecurityFixes: overrides.setAutomatedSecurityFixes ?? (() => dies("setAutomatedSecurityFixes")),
-		privateVulnerabilityReporting:
-			overrides.privateVulnerabilityReporting ?? (() => dies("privateVulnerabilityReporting")),
-		setPrivateVulnerabilityReporting:
-			overrides.setPrivateVulnerabilityReporting ?? (() => dies("setPrivateVulnerabilityReporting")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<RepositorySecurity, never, GitHubClient> = Layer.effect(
+	RepositorySecurity,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link RepositorySecurity.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<RepositorySecurityShape> = {}): Layer.Layer<RepositorySecurity> =>
-		Layer.succeed(RepositorySecurity, RepositorySecurity.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	vulnerabilityAlerts: overrides.vulnerabilityAlerts ?? unread("vulnerabilityAlerts"),
+	setVulnerabilityAlerts: overrides.setVulnerabilityAlerts ?? (() => dies("setVulnerabilityAlerts")),
+	automatedSecurityFixes: overrides.automatedSecurityFixes ?? unread("automatedSecurityFixes"),
+	setAutomatedSecurityFixes: overrides.setAutomatedSecurityFixes ?? (() => dies("setAutomatedSecurityFixes")),
+	privateVulnerabilityReporting: overrides.privateVulnerabilityReporting ?? unread("privateVulnerabilityReporting"),
+	setPrivateVulnerabilityReporting:
+		overrides.setPrivateVulnerabilityReporting ?? (() => dies("setPrivateVulnerabilityReporting")),
+});
+
+/**
+ * {@link RepositorySecurity.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<RepositorySecurity> =>
+	Layer.succeed(RepositorySecurity, makeTest(overrides));
 
 const dies = unstubbed("RepositorySecurity.makeTest");
+const unread = unstubbedRead("RepositorySecurity.makeTest");
 
-const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
-	const vulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.vulnerabilityAlerts")(function* () {
+const make = (client: GitHubClient["Service"]): Shape => {
+	const vulnerabilityAlerts = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
@@ -134,13 +151,11 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 				() => Effect.succeed(false),
 			),
 		);
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositorySecurity.vulnerabilityAlerts"));
 
 	const setVulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.setVulnerabilityAlerts")(function* ({
 		enabled,
-	}: {
-		readonly enabled: boolean;
-	}) {
+	}: Options) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 
@@ -149,16 +164,16 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 			: client.request("DELETE /repos/{owner}/{repo}/vulnerability-alerts", { owner, repo });
 	}, SpanSeal.seal);
 
-	const automatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.automatedSecurityFixes")(function* () {
+	const automatedSecurityFixes = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const data = yield* client.request("GET /repos/{owner}/{repo}/automated-security-fixes", { owner, repo });
 		return Boolean((data as EnabledFlag).enabled);
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositorySecurity.automatedSecurityFixes"));
 
 	const setAutomatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.setAutomatedSecurityFixes")(
-		function* ({ enabled }: { readonly enabled: boolean }) {
+		function* ({ enabled }: Options) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 
@@ -169,20 +184,17 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 		SpanSeal.seal,
 	);
 
-	const privateVulnerabilityReporting = Effect.fn("effected.github.RepositorySecurity.privateVulnerabilityReporting")(
-		function* () {
-			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
+	const privateVulnerabilityReporting = Effect.gen(function* () {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
-			const data = yield* client.request("GET /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
-			return Boolean((data as EnabledFlag).enabled);
-		},
-		SpanSeal.seal,
-	);
+		const data = yield* client.request("GET /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
+		return Boolean((data as EnabledFlag).enabled);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositorySecurity.privateVulnerabilityReporting"));
 
 	const setPrivateVulnerabilityReporting = Effect.fn(
 		"effected.github.RepositorySecurity.setPrivateVulnerabilityReporting",
-	)(function* ({ enabled }: { readonly enabled: boolean }) {
+	)(function* ({ enabled }: Options) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 

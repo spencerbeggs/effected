@@ -136,7 +136,7 @@ default is a real answer or a fabrication wearing a real answer's shape.
   `runner.issuer.layerResolver`. Its route checks the bearer (401 otherwise),
   mints for the request's `audience` (the repository owner's URL when none is
   named) and gives every token its own `jti`; its issuer is made under
-  `ActionsOidc.issuer`, the one issuer `ActionsOidc.verify` accepts. Making it
+  `ActionsOidc.ISSUER`, the one issuer `ActionsOidc.verify` accepts. Making it
   and verifying both need core's `Signature`. Leave `ACTIONS_ID_TOKEN_REQUEST_URL`
   out of the environment to test the issuer's `unavailable` failure. It is a
   free-standing export, so an action that imports the issuer bundles none of it.

@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -18,11 +18,21 @@ import { Repo } from "./Repo.js";
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
+ * Options for {@link GitHubContent.Shape.getFile} and {@link GitHubContent.Shape.getFileOption}.
+ *
+ * @public
+ */
+export interface GetFileOptions {
+	/** The branch, tag or commit to read the file at. Unset, the default branch. */
+	readonly ref?: string | undefined;
+}
+
+/**
  * Read a text file out of a repository at a ref.
  *
  * @public
  */
-export interface GitHubContentShape {
+export interface Shape {
 	/**
 	 * A text file's contents at `ref`, or the default branch when `ref` is
 	 * omitted.
@@ -38,15 +48,12 @@ export interface GitHubContentShape {
 	 * (`-`/`_`) input is rejected rather than guessed at. The bytes decode as
 	 * UTF-8, keeping a leading BOM as content.
 	 */
-	readonly getFile: (
-		path: string,
-		options?: { readonly ref?: string | undefined },
-	) => Effect.Effect<string, GitHubError, Repo>;
-	/** As {@link GitHubContentShape.getFile}, with absence as `Option.none`. */
+	readonly getFile: (path: string, options?: GetFileOptions) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
+	/** As {@link GitHubContent.Shape.getFile}, with absence as `Option.none`. */
 	readonly getFileOption: (
 		path: string,
-		options?: { readonly ref?: string | undefined },
-	) => Effect.Effect<Option.Option<string>, GitHubError, Repo>;
+		options?: GetFileOptions,
+	) => Effect.Effect<Option.Option<string>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -63,7 +70,7 @@ export interface GitHubContentShape {
  * import { Effect, Option } from "effect";
  *
  * const readme = Effect.gen(function* () {
- *   const content = yield* GitHubContent;
+ *   const content = yield* GitHubContent.GitHubContent;
  *   const file = yield* content.getFileOption("README.md", { ref: "main" });
  *   return Option.getOrElse(file, () => "");
  * });
@@ -71,32 +78,42 @@ export interface GitHubContentShape {
  *
  * @public
  */
-export class GitHubContent extends Context.Service<GitHubContent, GitHubContentShape>()(
-	"@effected/github/GitHubContent",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitHubContent, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitHubContent extends Context.Service<GitHubContent, Shape>()("@effected/github/GitHubContent") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubContentShape> = {}): GitHubContentShape => ({
-		getFile: overrides.getFile ?? (() => dies("getFile")),
-		getFileOption: overrides.getFileOption ?? (() => dies("getFileOption")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubContent, never, GitHubClient> = Layer.effect(
+	GitHubContent,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitHubContent.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubContentShape> = {}): Layer.Layer<GitHubContent> =>
-		Layer.succeed(GitHubContent, GitHubContent.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	getFile: overrides.getFile ?? (() => dies("getFile")),
+	getFileOption: overrides.getFileOption ?? (() => dies("getFileOption")),
+});
+
+/**
+ * {@link GitHubContent.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubContent> =>
+	Layer.succeed(GitHubContent, makeTest(overrides));
 
 const dies = unstubbed("GitHubContent.makeTest");
 
-const make = (client: GitHubClient["Service"]): GitHubContentShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const getFile = Effect.fn("effected.github.GitHubContent.getFile")(function* (
 		path: string,
-		options?: { readonly ref?: string | undefined },
+		options?: GetFileOptions,
 	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
@@ -137,7 +154,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		const bytes = Base64.decode(content.content.replace(/\s/g, ""));
 		if (Result.isFailure(bytes)) {
 			return yield* Effect.fail(
-				GitHubError.decode("GitHubContent.getFile", `${path} did not come back as valid base64`, bytes.failure),
+				GitHubError.decodeFailed("GitHubContent.getFile", `${path} did not come back as valid base64`, bytes.failure),
 			);
 		}
 		return utf8.decode(bytes.success);
@@ -147,7 +164,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		getFile,
 		getFileOption: Effect.fn("effected.github.GitHubContent.getFileOption")(function* (
 			path: string,
-			options?: { readonly ref?: string | undefined },
+			options?: GetFileOptions,
 		) {
 			return yield* getFile(path, options).pipe(
 				Effect.map(Option.some),

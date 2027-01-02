@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GitHubError, readRateLimitHeaders } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
+import { readRateLimitHeaders } from "../src/internal/headers.js";
 
 /** A failed response as the live client hands it to the classifier: a status, its headers and its JSON body. */
 const failed = (options: {
@@ -291,14 +292,14 @@ describe("GitHubError statics", () => {
 
 	it("decode records the underlying schema failure", () => {
 		const cause = new Error("expected string");
-		const error = GitHubError.decode("Attestation.listForSubject", "bad payload", cause);
+		const error = GitHubError.decodeFailed("Attestation.listForSubject", "bad payload", cause);
 		assert.strictEqual(error.kind, "decode");
 		assert.strictEqual(error.cause, cause);
 		assert.strictEqual(error.status, undefined);
 	});
 
 	it("message omits the status when there is none", () => {
-		const error = GitHubError.decode("x", "nope");
+		const error = GitHubError.decodeFailed("x", "nope");
 		assert.strictEqual(error.message, "x failed: nope");
 	});
 
@@ -480,6 +481,6 @@ describe("GitHubError.isBadCredentials", () => {
 		assert.strictEqual(limited.kind, "rateLimited");
 		assert.isFalse(GitHubError.isBadCredentials(limited));
 		assert.isFalse(GitHubError.isBadCredentials(GitHubError.notFound("read", "repo")));
-		assert.isFalse(GitHubError.isBadCredentials(GitHubError.decode("read", "bad")));
+		assert.isFalse(GitHubError.isBadCredentials(GitHubError.decodeFailed("read", "bad")));
 	});
 });

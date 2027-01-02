@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { GitBranch } from "../src/GitBranch.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as GitBranch from "../src/GitBranch.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
@@ -12,10 +12,16 @@ const alreadyExists: Reply = {
 	body: { message: "Reference already exists", errors: [{ message: "Reference already exists" }] },
 };
 
-const run = <A, E>(replies: ReadonlyArray<Reply>, use: (branch: GitBranch["Service"]) => Effect.Effect<A, E, Repo>) =>
+const run = <A, E>(
+	replies: ReadonlyArray<Reply>,
+	use: (branch: GitBranch.GitBranch["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
-		const value = yield* Effect.provide(Effect.flatMap(GitBranch, use), GitBranch.layer.pipe(Layer.provideMerge(base)));
+		const value = yield* Effect.provide(
+			Effect.flatMap(GitBranch.GitBranch, use),
+			GitBranch.layer.pipe(Layer.provideMerge(base)),
+		);
 		return { value, script };
 	});
 
@@ -46,7 +52,7 @@ describe("GitBranch.create", () => {
 			const { script, base } = harness([alreadyExists]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.create("main", "abc")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.create("main", "abc")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -60,7 +66,7 @@ describe("GitBranch.create", () => {
 			const { script, base } = harness([]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.create("   ", "abc")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.create("   ", "abc")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -121,7 +127,7 @@ describe("GitBranch.upsert", () => {
 			const { script, base } = harness([{ status: 422, body: { message: "Object does not exist" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.upsert("main", "abc")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.upsert("main", "abc")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -135,7 +141,7 @@ describe("GitBranch.upsert", () => {
 			const { base } = harness([alreadyExists, { status: 403, body: { message: "protected branch" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.upsert("main", "abc")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.upsert("main", "abc")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -158,7 +164,7 @@ describe("GitBranch reads", () => {
 			const { base } = harness([notFound]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.sha("gone")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.sha("gone")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -193,7 +199,7 @@ describe("GitBranch reads", () => {
 			const { base } = harness([{ status: 500, body: { message: "boom" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitBranch, (branch) => branch.exists("main")),
+					Effect.flatMap(GitBranch.GitBranch, (branch) => branch.exists("main")),
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -238,9 +244,9 @@ describe("Repo", () => {
 	it.effect("Repo.provide redirects a program at another repository", () =>
 		Effect.gen(function* () {
 			const { script, base } = harness([ref("abc")]);
-			const other = RepoRef.make({ owner: "other", repo: "thing" });
+			const other = Repo.RepoRef.make({ owner: "other", repo: "thing" });
 			yield* Effect.provide(
-				Effect.flatMap(GitBranch, (branch) => branch.sha("main")).pipe(Repo.provide(other)),
+				Effect.flatMap(GitBranch.GitBranch, (branch) => branch.sha("main")).pipe(Repo.provide(other)),
 				GitBranch.layer.pipe(Layer.provideMerge(base)),
 			);
 			// The multi-repository case silk-sync-action loops over.

@@ -5,11 +5,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
-import type { PageOptions } from "./Rest.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 
 /**
  * The GitHub App itself, as `GET /app` reports it.
@@ -56,7 +56,7 @@ export class AppInfo extends Schema.Class<AppInfo>("AppInfo")({
  * @public
  */
 export class DeliveryAttempt extends Schema.Class<DeliveryAttempt>("DeliveryAttempt")({
-	/** The delivery's id; pass it to {@link AuthenticatedAppShape.redeliver}. */
+	/** The delivery's id; pass it to {@link AuthenticatedApp.Shape.redeliver}. */
 	id: Schema.Int,
 	/**
 	 * The event's GUID (the `X-GitHub-Delivery` header). Shared by a delivery
@@ -87,7 +87,7 @@ export class DeliveryAttempt extends Schema.Class<DeliveryAttempt>("DeliveryAtte
 }) {}
 
 /**
- * Options for {@link AuthenticatedAppShape.deliveries}.
+ * Options for {@link AuthenticatedApp.Shape.deliveries}.
  *
  * @public
  */
@@ -107,14 +107,14 @@ export interface DeliveriesOptions {
  *
  * @remarks
  * Every member needs a `GitHubClient` authenticated **as the app** (an App
- * JWT), which is what {@link GitHubApp.appClientLayer} provides; an
+ * JWT), which is what {@link GitHubApp.layerAppClient} provides; an
  * installation token answers these routes with 401. No member needs a `Repo`.
  *
  * @public
  */
-export interface AuthenticatedAppShape {
+export interface Shape {
 	/** The app itself (`GET /app`). */
-	readonly get: () => Effect.Effect<AppInfo, GitHubError>;
+	readonly get: Effect.Effect<AppInfo, GitHubError.GitHubError>;
 	/**
 	 * The app's webhook deliveries, newest first (`GET /app/hook/deliveries`).
 	 *
@@ -127,26 +127,26 @@ export interface AuthenticatedAppShape {
 	 * Each delivery is decoded as it arrives; a malformed one fails the stream
 	 * with a `decode` `GitHubError`.
 	 */
-	readonly deliveries: (options?: DeliveriesOptions) => Stream.Stream<DeliveryAttempt, GitHubError>;
+	readonly deliveries: (options?: DeliveriesOptions) => Stream.Stream<DeliveryAttempt, GitHubError.GitHubError>;
 	/**
 	 * One delivery attempt (`GET /app/hook/deliveries/{delivery_id}`).
 	 *
 	 * @remarks
-	 * Projected onto the same {@link DeliveryAttempt} the listing answers; the
+	 * Projected onto the same {@link AuthenticatedApp.DeliveryAttempt} the listing answers; the
 	 * request and response payloads GitHub also returns are not kept. Read them
 	 * through the typed request surface when you need them.
 	 */
-	readonly delivery: (deliveryId: number) => Effect.Effect<DeliveryAttempt, GitHubError>;
+	readonly delivery: (deliveryId: number) => Effect.Effect<DeliveryAttempt, GitHubError.GitHubError>;
 	/**
 	 * Ask GitHub to deliver an attempt's event again
 	 * (`POST /app/hook/deliveries/{delivery_id}/attempts`).
 	 *
 	 * @remarks
 	 * GitHub answers 202: the redelivery is queued, not done, and appears in
-	 * {@link AuthenticatedAppShape.deliveries} as a new attempt with the same
+	 * {@link AuthenticatedApp.Shape.deliveries} as a new attempt with the same
 	 * `guid` and `redelivery: true`.
 	 */
-	readonly redeliver: (deliveryId: number) => Effect.Effect<void, GitHubError>;
+	readonly redeliver: (deliveryId: number) => Effect.Effect<void, GitHubError.GitHubError>;
 	/**
 	 * Uninstall the app from an account
 	 * (`DELETE /app/installations/{installation_id}`).
@@ -157,7 +157,7 @@ export interface AuthenticatedAppShape {
 	 * may still be listed briefly after this returns. An installation that does not exist (or is already gone) fails with
 	 * `GitHubError { kind: "notFound" }`.
 	 */
-	readonly uninstall: (installationId: number) => Effect.Effect<void, GitHubError>;
+	readonly uninstall: (installationId: number) => Effect.Effect<void, GitHubError.GitHubError>;
 }
 
 /**
@@ -166,17 +166,21 @@ export interface AuthenticatedAppShape {
  *
  * @remarks
  * Provide {@link AuthenticatedApp.layer} over an App-JWT client from
- * {@link GitHubApp.appClientLayer}. This module imports no JWT signer: the
+ * {@link GitHubApp.layerAppClient}. This module imports no JWT signer: the
  * credential is the client's business, so a test drives it with any client.
+ *
+ * `get` is an `Effect` value, not a function.
  *
  * @example
  * ```ts
+ * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
  * import { AuthenticatedApp, GitHubApp } from "@effected/github";
  * import { DateTime, Effect, Layer, Redacted, Stream } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * // Redeliver every failed delivery from the last hour.
  * const sweep = Effect.gen(function* () {
- *   const app = yield* AuthenticatedApp;
+ *   const app = yield* AuthenticatedApp.AuthenticatedApp;
  *   const since = DateTime.subtract(yield* DateTime.now, { hours: 1 });
  *   yield* app.deliveries({ status: "failure" }).pipe(
  *     Stream.takeWhile((delivery) => DateTime.isGreaterThan(DateTime.makeUnsafe(delivery.deliveredAt), since)),
@@ -186,11 +190,12 @@ export interface AuthenticatedAppShape {
  *
  * const layer = AuthenticatedApp.layer.pipe(
  *   Layer.provide(
- *     GitHubApp.appClientLayer({
+ *     GitHubApp.layerAppClient({
  *       appId: "12345",
  *       privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
  *     }),
  *   ),
+ *   Layer.provide([NodeCrypto.layer, FetchHttpClient.layer]),
  * );
  *
  * Effect.runPromise(Effect.provide(sweep, layer));
@@ -198,30 +203,41 @@ export interface AuthenticatedAppShape {
  *
  * @public
  */
-export class AuthenticatedApp extends Context.Service<AuthenticatedApp, AuthenticatedAppShape>()(
-	"@effected/github/AuthenticatedApp",
-) {
-	/** The live service, built over an App-JWT `GitHubClient`. */
-	static readonly layer: Layer.Layer<AuthenticatedApp, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class AuthenticatedApp extends Context.Service<AuthenticatedApp, Shape>()("@effected/github/AuthenticatedApp") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<AuthenticatedAppShape> = {}): AuthenticatedAppShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		deliveries: overrides.deliveries ?? (() => Stream.fromEffect(dies("deliveries"))),
-		delivery: overrides.delivery ?? (() => dies("delivery")),
-		redeliver: overrides.redeliver ?? (() => dies("redeliver")),
-		uninstall: overrides.uninstall ?? (() => dies("uninstall")),
-	});
+/**
+ * The live service, built over an App-JWT `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<AuthenticatedApp, never, GitHubClient> = Layer.effect(
+	AuthenticatedApp,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link AuthenticatedApp.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<AuthenticatedAppShape> = {}): Layer.Layer<AuthenticatedApp> =>
-		Layer.succeed(AuthenticatedApp, AuthenticatedApp.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? unread("get"),
+	deliveries: overrides.deliveries ?? (() => Stream.fromEffect(dies("deliveries"))),
+	delivery: overrides.delivery ?? (() => dies("delivery")),
+	redeliver: overrides.redeliver ?? (() => dies("redeliver")),
+	uninstall: overrides.uninstall ?? (() => dies("uninstall")),
+});
+
+/**
+ * {@link AuthenticatedApp.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<AuthenticatedApp> =>
+	Layer.succeed(AuthenticatedApp, makeTest(overrides));
 
 const dies = unstubbed("AuthenticatedApp.makeTest");
+const unread = unstubbedRead("AuthenticatedApp.makeTest");
 
 /** The fields of GitHub's delivery payload this package projects. */
 interface RawDelivery {
@@ -245,7 +261,7 @@ const decodeApp = Schema.decodeUnknownEffect(AppInfo);
 /** A nullable int64 id, narrowed like every other id. */
 const nullableId = (id: number | bigint | null): number | null => (id === null ? null : numericId(id));
 
-const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<DeliveryAttempt, GitHubError> =>
+const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<DeliveryAttempt, GitHubError.GitHubError> =>
 	// A delivery that is not an object goes to the decoder as it is, so it fails
 	// typed rather than throwing while its fields are read.
 	decodeDelivery(
@@ -267,15 +283,15 @@ const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<Delivery
 				},
 	).pipe(
 		Effect.catchTag("SchemaError", (error) =>
-			Effect.fail(GitHubError.decode(operation, "GitHub returned an unexpected webhook delivery", error)),
+			Effect.fail(GitHubError.decodeFailed(operation, "GitHub returned an unexpected webhook delivery", error)),
 		),
 	);
 
-const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
-	get: Effect.fn("effected.github.AuthenticatedApp.get")(function* () {
+const make = (client: GitHubClient["Service"]): Shape => ({
+	get: Effect.gen(function* () {
 		const app = yield* client.request("GET /app", {});
 		if (app === null) {
-			return yield* GitHubError.decode("AuthenticatedApp.get", "GET /app returned no app");
+			return yield* GitHubError.decodeFailed("AuthenticatedApp.get", "GET /app returned no app");
 		}
 		return yield* decodeApp({
 			id: numericId(app.id),
@@ -286,10 +302,10 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 			htmlUrl: app.html_url,
 		}).pipe(
 			Effect.catchTag("SchemaError", (error) =>
-				Effect.fail(GitHubError.decode("AuthenticatedApp.get", "GitHub returned an unexpected app", error)),
+				Effect.fail(GitHubError.decodeFailed("AuthenticatedApp.get", "GitHub returned an unexpected app", error)),
 			),
 		);
-	}, SpanSeal.seal),
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.AuthenticatedApp.get")),
 
 	deliveries: (options) =>
 		client

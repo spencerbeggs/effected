@@ -16,19 +16,17 @@ import {
 	Schema,
 } from "effect";
 import { TestClock } from "effect/testing";
-import type { CachedTokenRequest, TokenRequest } from "../src/GitHubApp.js";
-import { GitHubApp, GitHubAppError, InstallationToken } from "../src/GitHubApp.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import type { InstallationTokenStoreShape } from "../src/InstallationTokenStore.js";
-import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import type { PermissionLevel } from "../src/TokenPermissions.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as InstallationTokenStore from "../src/InstallationTokenStore.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
+import type * as TokenPermissions from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 const NOW_MILLIS = 1_800_000_000_000;
 
-const REQUEST: CachedTokenRequest = {
+const REQUEST: GitHubApp.CachedTokenRequest = {
 	appId: "Iv1.cache",
 	privateKey: Redacted.make("unused: GitHubApp is a double here"),
 	installationId: 42,
@@ -43,7 +41,7 @@ const countingApp = (lifetime: Duration.Duration = Duration.minutes(60)) =>
 				Effect.gen(function* () {
 					const n = yield* Ref.updateAndGet(minted, (count) => count + 1);
 					const now = yield* DateTime.now;
-					return InstallationToken.make({
+					return GitHubApp.InstallationToken.make({
 						token: Redacted.make(`ghs_${n}`),
 						expiresAt: DateTime.addDuration(now, lifetime),
 						installationId: request.installationId ?? 0,
@@ -62,7 +60,7 @@ const recordingStore = (seed: ReadonlyMap<string, string> = new Map(), slot: (ke
 	Effect.gen(function* () {
 		const entries = yield* Ref.make(new Map(seed));
 		const writes = yield* Ref.make<ReadonlyArray<{ key: string; encoded: string; ttl: Duration.Duration }>>([]);
-		const shape: InstallationTokenStoreShape = {
+		const shape: InstallationTokenStore.Shape = {
 			get: (key) => Effect.map(Ref.get(entries), (map) => Option.fromUndefinedOr(map.get(slot(key)))),
 			set: (key, encoded, ttl) =>
 				Effect.andThen(
@@ -70,7 +68,7 @@ const recordingStore = (seed: ReadonlyMap<string, string> = new Map(), slot: (ke
 					Ref.update(writes, (all) => [...all, { key, encoded, ttl }]),
 				),
 		};
-		return { entries, writes, layer: Layer.succeed(InstallationTokenStore, shape) };
+		return { entries, writes, layer: Layer.succeed(InstallationTokenStore.InstallationTokenStore, shape) };
 	});
 
 layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
@@ -125,7 +123,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
 			const result = yield* Effect.provide(GitHubApp.cachedToken(REQUEST), Layer.mergeAll(app.layer, store.layer));
 			assert.strictEqual(result.source, "minted");
 			const overwritten = (yield* Ref.get(store.entries)).get("42") ?? "";
-			const decoded = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(InstallationToken))(overwritten);
+			const decoded = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GitHubApp.InstallationToken))(
+				overwritten,
+			);
 			assert.strictEqual(Redacted.value(decoded.token), "ghs_1");
 		}),
 	);
@@ -213,7 +213,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW_MILLIS);
 			const app = yield* countingApp();
-			const interrupting = Layer.succeed(InstallationTokenStore, {
+			const interrupting = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 				get: () => Effect.interrupt,
 				set: () => Effect.void,
 			});
@@ -230,13 +230,13 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
 /** A GitHubApp double that mints a token naming the request it was minted for, and records the requests. */
 const labellingApp = () =>
 	Effect.gen(function* () {
-		const requests = yield* Ref.make<ReadonlyArray<TokenRequest>>([]);
+		const requests = yield* Ref.make<ReadonlyArray<GitHubApp.TokenRequest>>([]);
 		const layer = GitHubApp.layerTest({
 			token: (request) =>
 				Effect.gen(function* () {
 					const n = (yield* Ref.updateAndGet(requests, (all) => [...all, request])).length;
 					const now = yield* DateTime.now;
-					return InstallationToken.make({
+					return GitHubApp.InstallationToken.make({
 						token: Redacted.make(`ghs_${n}_${labelOf(request)}`),
 						expiresAt: DateTime.addDuration(now, Duration.minutes(60)),
 						installationId: request.installationId ?? 0,
@@ -247,23 +247,23 @@ const labellingApp = () =>
 		return { requests, layer };
 	});
 
-const labelOf = ({ permissions, repositories, repositoryIds }: TokenRequest): string =>
+const labelOf = ({ permissions, repositories, repositoryIds }: GitHubApp.TokenRequest): string =>
 	JSON.stringify({ permissions, repositories, repositoryIds });
 
-const READ: CachedTokenRequest = { ...REQUEST, permissions: { contents: "read" } };
-const WRITE: CachedTokenRequest = { ...REQUEST, permissions: { contents: "write" } };
+const READ: GitHubApp.CachedTokenRequest = { ...REQUEST, permissions: { contents: "read" } };
+const WRITE: GitHubApp.CachedTokenRequest = { ...REQUEST, permissions: { contents: "write" } };
 
 /**
  * Two scopes with one store key. The names were searched for: the key's digits are a 62-bit hash that is not a
  * cryptographic one. The tests check that the keys are still equal, so a change of the hash shows as a failed control.
  */
-const COLLIDING: readonly [CachedTokenRequest, CachedTokenRequest] = [
+const COLLIDING: readonly [GitHubApp.CachedTokenRequest, GitHubApp.CachedTokenRequest] = [
 	{ ...REQUEST, repositories: ["rcvgrcvgrcvg0avg0avgrcvgrcvgrcvg0avdrc"] },
 	{ ...REQUEST, repositories: ["rcvgrcvg0avgrcvgrcvgrcvg0avg0avgrcvdrc"] },
 ];
 
 /** Every ordered pair of different scopes the cache must keep apart. */
-const PAIRS: ReadonlyArray<readonly [string, CachedTokenRequest, CachedTokenRequest]> = [
+const PAIRS: ReadonlyArray<readonly [string, GitHubApp.CachedTokenRequest, GitHubApp.CachedTokenRequest]> = [
 	["read then write", READ, WRITE],
 	["write then read", WRITE, READ],
 	["unscoped then scoped", REQUEST, READ],
@@ -359,7 +359,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 		appId: string;
 		privateKey: Redacted.Redacted<string>;
 		installationId: number;
-		permissions?: Record<string, PermissionLevel> | undefined;
+		permissions?: Record<string, TokenPermissions.PermissionLevel> | undefined;
 		repositories?: Array<string> | undefined;
 	}
 	const mutable = (): MutableRequest => ({
@@ -385,8 +385,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 				const reads = yield* Ref.make(0);
 				// The first and the third read, a miss and a hit, change the request before they answer.
 				const changing = Layer.effect(
-					InstallationTokenStore,
-					Effect.map(Effect.service(InstallationTokenStore), (base) => ({
+					InstallationTokenStore.InstallationTokenStore,
+					Effect.map(Effect.service(InstallationTokenStore.InstallationTokenStore), (base) => ({
 						...base,
 						get: (key: string) =>
 							Effect.gen(function* () {
@@ -442,7 +442,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 
 	it.effect("order, duplicates and the case of a repository name do not make another scope", () =>
 		Effect.gen(function* () {
-			const same: ReadonlyArray<readonly [CachedTokenRequest, CachedTokenRequest]> = [
+			const same: ReadonlyArray<readonly [GitHubApp.CachedTokenRequest, GitHubApp.CachedTokenRequest]> = [
 				[
 					{ ...REQUEST, permissions: { contents: "read", issues: "write" } },
 					{ ...REQUEST, permissions: { issues: "write", contents: "read" } },
@@ -503,7 +503,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 			const store = yield* recordingStore();
 			const cached = yield* Effect.provide(GitHubApp.cachedToken(REQUEST), Layer.mergeAll(app.layer, store.layer));
 			const entries = [...(yield* Ref.get(store.entries))];
-			const encoded = yield* Schema.encodeUnknownEffect(Schema.fromJsonString(InstallationToken))(cached.token);
+			const encoded = yield* Schema.encodeUnknownEffect(Schema.fromJsonString(GitHubApp.InstallationToken))(
+				cached.token,
+			);
 			assert.deepStrictEqual(entries, [["42", encoded]]);
 		}),
 	);
@@ -513,7 +515,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 			yield* TestClock.setTime(NOW_MILLIS);
 			const app = yield* labellingApp();
 			const store = yield* recordingStore();
-			const scopes: ReadonlyArray<Partial<TokenRequest>> = [
+			const scopes: ReadonlyArray<Partial<GitHubApp.TokenRequest>> = [
 				{},
 				{ permissions: { contents: "read" } },
 				{ repositories: ["a:b"] },
@@ -522,7 +524,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 			];
 			// The digits of the second id begin with those of the first.
 			const requests = [42, 421].flatMap((installationId) =>
-				scopes.map((scope): CachedTokenRequest => ({ ...REQUEST, ...scope, installationId })),
+				scopes.map((scope): GitHubApp.CachedTokenRequest => ({ ...REQUEST, ...scope, installationId })),
 			);
 			yield* Effect.provide(
 				Effect.forEach(requests, (request) => GitHubApp.cachedToken(request)),
@@ -592,7 +594,7 @@ const coldStore = () =>
 	Effect.gen(function* () {
 		const gets = yield* Ref.make(0);
 		const sets = yield* Ref.make(0);
-		const layer = Layer.succeed(InstallationTokenStore, {
+		const layer = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 			get: () =>
 				Effect.as(
 					Ref.update(gets, (n) => n + 1),
@@ -608,7 +610,7 @@ const coldStore = () =>
  * first, then holds every call at `gate` and answers with `outcome` once it
  * opens.
  */
-const gatedApp = (outcome: Effect.Effect<InstallationToken, GitHubAppError>) =>
+const gatedApp = (outcome: Effect.Effect<GitHubApp.InstallationToken, GitHubApp.GitHubAppError>) =>
 	Effect.gen(function* () {
 		const minted = yield* Ref.make(0);
 		const entered = yield* Latch.make(false);
@@ -627,7 +629,7 @@ const gatedApp = (outcome: Effect.Effect<InstallationToken, GitHubAppError>) =>
 
 const freshToken = (text: string, installationId = REQUEST.installationId) =>
 	Effect.map(DateTime.now, (now) =>
-		InstallationToken.make({
+		GitHubApp.InstallationToken.make({
 			token: Redacted.make(text),
 			expiresAt: DateTime.addDuration(now, Duration.minutes(60)),
 			installationId,
@@ -681,7 +683,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 	it.effect("fails every waiter with the leader's error and releases the key for the next call", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW_MILLIS);
-			const failure = GitHubAppError.of("token", "GitHub said no");
+			const failure = new GitHubApp.GitHubAppError({ kind: "token", reason: "GitHub said no" });
 			const app = yield* gatedApp(Effect.fail(failure));
 			const store = yield* coldStore();
 			const layers = Layer.mergeAll(app.layer, store.layer);
@@ -768,7 +770,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 					}),
 			});
 			const store = yield* coldStore();
-			const requests: ReadonlyArray<CachedTokenRequest> = [
+			const requests: ReadonlyArray<GitHubApp.CachedTokenRequest> = [
 				{ ...READ, repositories: ["Widgets", "gadgets"] },
 				{ ...READ, repositories: ["gadgets", "widgets"] },
 				{ ...WRITE, repositories: ["gadgets", "widgets"] },
@@ -815,7 +817,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 			});
 			const store = yield* coldStore();
 			let answers = 0;
-			const shifting: CachedTokenRequest = {
+			const shifting: GitHubApp.CachedTokenRequest = {
 				appId: REQUEST.appId,
 				privateKey: REQUEST.privateKey,
 				get installationId() {
@@ -859,7 +861,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 				{ ...credentials, owner: "a" },
 				{ ...credentials, owner: "b" },
 				...[null, "42", 0, -1, 1.5, Number.NaN, 2 ** 53].map((installationId) => ({ ...credentials, installationId })),
-			] as ReadonlyArray<unknown> as ReadonlyArray<CachedTokenRequest>;
+			] as ReadonlyArray<unknown> as ReadonlyArray<GitHubApp.CachedTokenRequest>;
 			const outcomes = yield* Effect.provide(
 				Effect.forEach(requests, (request) => Effect.result(GitHubApp.cachedToken(request)), {
 					concurrency: "unbounded",
@@ -919,7 +921,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 			// pending exactly when the leader would register its key and fork the mint.
 			const leaderRef = yield* Ref.make(Option.none<Fiber.Fiber<unknown, unknown>>());
 			const gets = yield* Ref.make(0);
-			const store = Layer.succeed(InstallationTokenStore, {
+			const store = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 				get: () =>
 					Effect.gen(function* () {
 						const n = yield* Ref.updateAndGet(gets, (count) => count + 1);
@@ -970,7 +972,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 	);
 });
 
-layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedClientLayer", (it) => {
+layer(CryptoLive, { buildPerTest: true })("GitHubApp.layerCachedClient", (it) => {
 	const { privateKey } = generateKeyPairSync("rsa", {
 		modulusLength: 2048,
 		privateKeyEncoding: { type: "pkcs8", format: "pem" },
@@ -994,14 +996,14 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedClientLayer", (it) =>
 			const appLayer = GitHubApp.layerWith(options);
 			// The application's client, provided once at the edge for the mint and both request scopes.
 			const shared = Layer.mergeAll(appLayer, InstallationTokenStore.layerMemory).pipe(Layer.provideMerge(http));
-			const call = Effect.flatMap(GitHubClient, (client) =>
+			const call = Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			);
 			yield* Effect.provide(
 				Effect.gen(function* () {
 					// Two request scopes over one store: the second reuses the token.
-					yield* Effect.provide(call, GitHubApp.cachedClientLayer(request, options));
-					yield* Effect.provide(call, GitHubApp.cachedClientLayer(request, options));
+					yield* Effect.provide(call, GitHubApp.layerCachedClient(request, options));
+					yield* Effect.provide(call, GitHubApp.layerCachedClient(request, options));
 				}),
 				shared,
 			);
@@ -1021,7 +1023,7 @@ layer(CryptoLive, { buildPerTest: true })("InstallationTokenStore.layerMemory", 
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const store = yield* InstallationTokenStore;
+					const store = yield* InstallationTokenStore.InstallationTokenStore;
 					yield* store.set("1", "encoded", Duration.minutes(1));
 					assert.deepStrictEqual(yield* store.get("1"), Option.some("encoded"));
 					assert.isTrue(Option.isNone(yield* store.get("2")), "one entry per key");
@@ -1038,7 +1040,7 @@ layer(CryptoLive, { buildPerTest: true })("InstallationTokenStore.layerMemory", 
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const store = yield* InstallationTokenStore;
+					const store = yield* InstallationTokenStore.InstallationTokenStore;
 					yield* store.set("1:old", "expired", Duration.minutes(1));
 					yield* store.set("1:live", "live", Duration.minutes(10));
 					yield* TestClock.adjust(Duration.minutes(2));

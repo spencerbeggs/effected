@@ -1,3 +1,9 @@
+/**
+ * GitHub's issue-reference grammar: `fixes #12` and its kin, read out of text by pure functions.
+ *
+ * @packageDocumentation
+ */
+
 import * as Option from "effect/Option";
 
 // GitHub's issue-reference grammar, as pure functions: no service, no layer,
@@ -7,12 +13,12 @@ import * as Option from "effect/Option";
 // `<keyword> #<number>` for one of nine documented keywords. Its producers
 // write it in three dialects, and each has its own functions:
 //
-// - **Inline-in-prose** (`harvestIssueReferences`): a reference may appear anywhere in
+// - **Inline-in-prose** (`harvest`): a reference may appear anywhere in
 //   running text — `"fixes #12 and closes #13"` — with mandatory whitespace
 //   and **no colon**, because that is the spelling GitHub itself scans PR
 //   bodies for. This is the dialect a release pipeline harvests from commit
 //   subjects and PR descriptions.
-// - **Bare-line** (`parseBareLineReference`): the whole line, after trimming, *is*
+// - **Bare-line** (`parseBareLine`): the whole line, after trimming, *is*
 //   the reference — `"Closes: #12"` — with an **optional colon**, because a
 //   generated references region writes one reference per line and a colon
 //   reads better there. GitHub does not require the colon; the region format
@@ -36,7 +42,7 @@ import * as Option from "effect/Option";
  *
  * @public
  */
-export const CLOSING_KEYWORDS = [
+export const closingKeywords = [
 	"close",
 	"closes",
 	"closed",
@@ -53,10 +59,10 @@ export const CLOSING_KEYWORDS = [
  *
  * @public
  */
-export type ClosingKeyword = (typeof CLOSING_KEYWORDS)[number];
+export type ClosingKeyword = (typeof closingKeywords)[number];
 
 /**
- * One closing reference found in prose by {@link harvestIssueReferences}.
+ * One closing reference found in prose by {@link IssueReferences.harvest}.
  *
  * @public
  */
@@ -72,7 +78,7 @@ export interface IssueReference {
 }
 
 /**
- * The closing reference a bare line carries, per {@link parseBareLineReference}.
+ * The closing reference a bare line carries, per {@link IssueReferences.parseBareLine}.
  *
  * @remarks
  * No offsets: in the bare-line dialect the whole line is the reference, so
@@ -88,12 +94,12 @@ export interface BareLineReference {
 }
 
 /**
- * Both patterns derive from {@link CLOSING_KEYWORDS} so the constant and the
+ * Both patterns derive from {@link IssueReferences.closingKeywords} so the constant and the
  * grammar cannot drift. Alternation order is safe: the regex engine backtracks
  * through alternatives, so `close` matching inside `closes` fails at the
  * mandatory `#`-introducer and retries the longer keyword.
  */
-const KEYWORDS = CLOSING_KEYWORDS.join("|");
+const KEYWORDS = closingKeywords.join("|");
 
 /** Inline-in-prose: mandatory whitespace, no colon. */
 const INLINE_PATTERN = new RegExp(`\\b(${KEYWORDS})\\s+#(\\d+)`, "gi");
@@ -121,7 +127,7 @@ const safeIssueNumber = (digits: string): number | undefined => {
  * @remarks
  * The **inline-in-prose** dialect: case-insensitive `<keyword> #<number>`
  * anywhere in the text, whitespace mandatory, colon not accepted — a colon
- * spelling belongs to the bare-line dialect and {@link parseBareLineReference}.
+ * spelling belongs to the bare-line dialect and {@link IssueReferences.parseBareLine}.
  * Duplicates are preserved: whether `fixes #1, fixes #1` means one reference
  * or two is the caller's business, not a parser's.
  *
@@ -131,9 +137,9 @@ const safeIssueNumber = (digits: string): number | undefined => {
  *
  * @example
  * ```ts
- * import { harvestIssueReferences } from "@effected/github";
+ * import { IssueReferences } from "@effected/github";
  *
- * harvestIssueReferences("fixes #12 and closes #13");
+ * IssueReferences.harvest("fixes #12 and closes #13");
  * // => [
  * //   { issueNumber: 12, keyword: "fixes", start: 0, end: 9 },
  * //   { issueNumber: 13, keyword: "closes", start: 14, end: 24 },
@@ -142,7 +148,7 @@ const safeIssueNumber = (digits: string): number | undefined => {
  *
  * @public
  */
-export const harvestIssueReferences = (text: string): ReadonlyArray<IssueReference> => {
+export const harvest = (text: string): ReadonlyArray<IssueReference> => {
 	const references: Array<IssueReference> = [];
 	for (const match of text.matchAll(INLINE_PATTERN)) {
 		const issueNumber = safeIssueNumber(match[2] ?? "");
@@ -166,19 +172,19 @@ export const harvestIssueReferences = (text: string): ReadonlyArray<IssueReferen
  * whitespace before the `#` mandatory. Trailing prose, a missing keyword, or
  * anything else at all is a rejection, never a partial parse; a line carries
  * one reference or none. Digits past `Number.MAX_SAFE_INTEGER` reject too,
- * for the same reason {@link harvestIssueReferences} skips them.
+ * for the same reason {@link IssueReferences.harvest} skips them.
  *
  * @example
  * ```ts
- * import { parseBareLineReference } from "@effected/github";
+ * import { IssueReferences } from "@effected/github";
  *
- * parseBareLineReference("Closes: #12");
+ * IssueReferences.parseBareLine("Closes: #12");
  * // => Option.some({ issueNumber: 12, keyword: "closes" })
  * ```
  *
  * @public
  */
-export const parseBareLineReference = (line: string): Option.Option<BareLineReference> => {
+export const parseBareLine = (line: string): Option.Option<BareLineReference> => {
 	const match = BARE_LINE_PATTERN.exec(line.trim());
 	if (match === null) return Option.none();
 	const issueNumber = safeIssueNumber(match[2] ?? "");
@@ -190,11 +196,11 @@ export const parseBareLineReference = (line: string): Option.Option<BareLineRefe
  * Every bare-line reference a whole text carries, one per line.
  *
  * @remarks
- * The per-line convenience over {@link parseBareLineReference}: split on
+ * The per-line convenience over {@link IssueReferences.parseBareLine}: split on
  * `"\n"` (the parser's own trim absorbs a `"\r"`, so CRLF input needs no
  * special case), parse each line, and collect the accepted references in
  * line order. Rejected lines simply contribute nothing. The results carry
- * **no line numbers** — deliberately, because {@link BareLineReference} has
+ * **no line numbers** — deliberately, because {@link IssueReferences.BareLineReference} has
  * none and most consumers only aggregate the references; a consumer that
  * needs positions keeps its own split loop.
  *
@@ -203,16 +209,14 @@ export const parseBareLineReference = (line: string): Option.Option<BareLineRefe
 export const parseBareLines = (text: string): ReadonlyArray<BareLineReference> => {
 	const references: Array<BareLineReference> = [];
 	for (const line of text.split("\n")) {
-		const parsed = parseBareLineReference(line);
+		const parsed = parseBareLine(line);
 		if (Option.isSome(parsed)) references.push(parsed.value);
 	}
 	return references;
 };
 
-// The closing-list dialect: one whole line naming several issues at once.
-//
-// The list dialect, alongside the two above: after trimming,
-// the **entire** line must be `<keyword>[:] <list>` — keyword
+// The list dialect, alongside the two above: one whole line naming several
+// issues at once. After trimming, the **entire** line must be `<keyword>[:] <list>` — keyword
 // case-insensitive (lowercased to canonical form in the result), colon
 // optional, and the list one or more `#<digits>` items separated by `,`,
 // `and`, or the Oxford `, and`. Whitespace inside the line is `[ \t]` only,
@@ -223,12 +227,12 @@ export const parseBareLines = (text: string): ReadonlyArray<BareLineReference> =
 //
 // Two keyword sets play here. `parseClosingList` accepts only the nine
 // closing keywords and yields a `ClosingList`; `parseReferenceList`
-// additionally accepts the non-closing `REFERENCE_KEYWORDS` (`ref`,
+// additionally accepts the non-closing `referenceKeywords` (`ref`,
 // `refs`, `references`) and reports which set matched via
 // `ReferenceList`'s `closing` flag.
 //
 // An item whose digits exceed `Number.MAX_SAFE_INTEGER` rejects the **whole
-// line**, where `harvestIssueReferences` merely skips the one match. The
+// line**, where `harvest` merely skips the one match. The
 // asymmetry is deliberate: a harvest drops one reference out of running
 // prose, but a list line is a single claim about a set of issues, and
 // returning the parseable subset would misrepresent the line as claiming
@@ -240,7 +244,7 @@ export const parseBareLines = (text: string): ReadonlyArray<BareLineReference> =
 // backtracking engine to feed, no polynomial blow-up for a scanner to flag,
 // and therefore no input truncation.
 //
-// Beyond the whole-line parsers, `harvestReferenceLists` generalizes
+// Beyond the whole-line parsers, `harvestLists` generalizes
 // the same list grammar to the inline-in-prose posture — several lists on
 // one line of running text — and `parseClosingLists` /
 // `parseReferenceLists` apply the whole-line parsers per line of a
@@ -256,17 +260,17 @@ export const parseBareLines = (text: string): ReadonlyArray<BareLineReference> =
  *
  * @public
  */
-export const REFERENCE_KEYWORDS = ["ref", "refs", "references"] as const;
+export const referenceKeywords = ["ref", "refs", "references"] as const;
 
 /**
  * One of the non-closing reference keywords, in canonical lowercase form.
  *
  * @public
  */
-export type ReferenceKeyword = (typeof REFERENCE_KEYWORDS)[number];
+export type ReferenceKeyword = (typeof referenceKeywords)[number];
 
 /**
- * The issues a closing-list line names, per {@link parseClosingList}.
+ * The issues a closing-list line names, per {@link IssueReferences.parseClosingList}.
  *
  * @public
  */
@@ -278,7 +282,7 @@ export interface ClosingList {
 }
 
 /**
- * The issues a reference-list line names, per {@link parseReferenceList}.
+ * The issues a reference-list line names, per {@link IssueReferences.parseReferenceList}.
  *
  * @public
  */
@@ -295,10 +299,10 @@ export interface ReferenceList {
  * Both keyword tables ARE the exported constants — membership sets built from
  * them once — so the constants and the grammar cannot drift.
  */
-const ALL_KEYWORDS: ReadonlySet<string> = new Set([...CLOSING_KEYWORDS, ...REFERENCE_KEYWORDS]);
+const ALL_KEYWORDS: ReadonlySet<string> = new Set([...closingKeywords, ...referenceKeywords]);
 
 /** Membership test for reporting `closing`, widened once so no call casts. */
-const CLOSING_SET: ReadonlySet<string> = new Set(CLOSING_KEYWORDS);
+const CLOSING_SET: ReadonlySet<string> = new Set(closingKeywords);
 
 const HASH = 0x23; // #
 const COLON = 0x3a; // :
@@ -323,7 +327,7 @@ const skipSpaceTab = (line: string, from: number): number => {
  * Digits exceeding `Number.MAX_SAFE_INTEGER` report `"unsafe"` rather than a
  * silently rounded issue number, still carrying the index one past the digit
  * run so a caller can skip the item's extent; the whole-line parsers reject
- * on it and {@link harvestReferenceLists} abandons the entire candidate —
+ * on it and {@link IssueReferences.harvestLists} abandons the entire candidate —
  * a list never yields a partial reading.
  * Anything that is not `#<digits>` at all is `undefined`.
  */
@@ -394,7 +398,7 @@ const parseItems = (line: string, from: number): ReadonlyArray<number> | undefin
  * `Option.none()`.
  *
  * @remarks
- * Accepts the nine closing keywords plus {@link REFERENCE_KEYWORDS}, and
+ * Accepts the nine closing keywords plus {@link IssueReferences.referenceKeywords}, and
  * reports which set matched in the result's `closing` flag.
  *
  * After trimming, the **entire** line must be `<keyword>[:] <list>`: the
@@ -406,7 +410,7 @@ const parseItems = (line: string, from: number): ReadonlyArray<number> | undefin
  * whether `#1, #1` means one issue or two is the caller's business.
  *
  * An item whose digits exceed `Number.MAX_SAFE_INTEGER` rejects the **whole
- * line**, where {@link harvestIssueReferences} merely skips the one match: a
+ * line**, where {@link IssueReferences.harvest} merely skips the one match: a
  * list line is a single claim about a set of issues, and returning the
  * parseable subset would misrepresent it. Parsing is a single left-to-right
  * scan with no regular expressions, so time is linear in the line length and
@@ -414,12 +418,12 @@ const parseItems = (line: string, from: number): ReadonlyArray<number> | undefin
  *
  * @example
  * ```ts
- * import { parseReferenceList } from "@effected/github";
+ * import { IssueReferences } from "@effected/github";
  * import { Option } from "effect";
  *
- * const list = parseReferenceList("Closes #247, #248 and #251");
+ * const list = IssueReferences.parseReferenceList("Closes #247, #248 and #251");
  * // => Option.some({ keyword: "closes", closing: true, issueNumbers: [247, 248, 251] })
- * Option.isNone(parseReferenceList("Closes #1 for the rest"));
+ * Option.isNone(IssueReferences.parseReferenceList("Closes #1 for the rest"));
  * // => true
  * ```
  *
@@ -451,15 +455,15 @@ export const parseReferenceList = (line: string): Option.Option<ReferenceList> =
  *
  * @remarks
  * Handles a commit body that interleaves trailer lines with prose: each line is
- * tried as a whole-line reference list first ({@link parseReferenceList} —
+ * tried as a whole-line reference list first ({@link IssueReferences.parseReferenceList} —
  * colon-tolerant, per the line dialect), and only a line that is not one is
- * harvested inline ({@link harvestReferenceLists} — no colon, per the inline
+ * harvested inline ({@link IssueReferences.harvestLists} — no colon, per the inline
  * dialect). The preference means a colon-less trailer line contributes its
  * list exactly once, never once per posture.
  *
  * Results carry no offsets, deliberately: this is the line-granular
  * composition, and a consumer that needs spans uses
- * {@link harvestReferenceLists} directly. Duplicates are preserved, in
+ * {@link IssueReferences.harvestLists} directly. Duplicates are preserved, in
  * document order.
  *
  * @public
@@ -472,7 +476,7 @@ export const collectReferenceLists = (text: string): ReadonlyArray<ReferenceList
 			lists.push(whole.value);
 			continue;
 		}
-		for (const harvested of harvestReferenceLists(line)) {
+		for (const harvested of harvestLists(line)) {
 			lists.push({ keyword: harvested.keyword, closing: harvested.closing, issueNumbers: harvested.issueNumbers });
 		}
 	}
@@ -480,20 +484,20 @@ export const collectReferenceLists = (text: string): ReadonlyArray<ReferenceList
 };
 
 /**
- * The closing-only view of {@link parseReferenceList}: the list a whole line
+ * The closing-only view of {@link IssueReferences.parseReferenceList}: the list a whole line
  * carries under one of the nine closing keywords, or `Option.none()`.
  *
  * @remarks
  * A `Refs:` line is a valid reference list but not a closing one, so it
  * returns `Option.none()` here and `closing: false` from
- * {@link parseReferenceList}.
+ * {@link IssueReferences.parseReferenceList}.
  *
  * @public
  */
 export const parseClosingList = (line: string): Option.Option<ClosingList> =>
 	Option.flatMap(parseReferenceList(line), (list) =>
 		list.closing
-			? // Safe: `closing` is exactly membership in CLOSING_KEYWORDS.
+			? // Safe: `closing` is exactly membership in closingKeywords.
 				Option.some({ keyword: list.keyword as ClosingKeyword, issueNumbers: list.issueNumbers })
 			: Option.none(),
 	);
@@ -502,7 +506,7 @@ export const parseClosingList = (line: string): Option.Option<ClosingList> =>
  * Every reference list a whole text carries, one whole-line list per line.
  *
  * @remarks
- * The per-line convenience over {@link parseReferenceList}: split on `"\n"`
+ * The per-line convenience over {@link IssueReferences.parseReferenceList}: split on `"\n"`
  * (the parser's own trim absorbs a `"\r"`, so CRLF input needs no special
  * case), parse each line, and collect the accepted lists in line order.
  * Rejected lines simply contribute nothing. The results carry **no line
@@ -524,8 +528,8 @@ export const parseReferenceLists = (text: string): ReadonlyArray<ReferenceList> 
  * Every closing list a whole text carries, one whole-line list per line.
  *
  * @remarks
- * The per-line convenience over {@link parseClosingList} — the closing-only
- * view of {@link parseReferenceLists}, with the same split-on-`"\n"`,
+ * The per-line convenience over {@link IssueReferences.parseClosingList} — the closing-only
+ * view of {@link IssueReferences.parseReferenceLists}, with the same split-on-`"\n"`,
  * collect-the-accepted shape and the same deliberate absence of line
  * numbers: a consumer that needs positions keeps its own split loop.
  *
@@ -547,7 +551,7 @@ const isWordChar = (code: number): boolean => isAsciiLetter(code) || isDigit(cod
  * The full JavaScript `\s` set, spelled as a predicate so the list
  * dialect keeps its no-regex promise: ASCII whitespace, NEL-adjacent controls, and the
  * Unicode space separators. Only the keyword→first-item gap of
- * {@link harvestReferenceLists} admits this set — everything inside a list
+ * {@link IssueReferences.harvestLists} admits this set — everything inside a list
  * stays `[ \t]`, per the header comment.
  */
 const isAnyWhitespace = (code: number): boolean =>
@@ -565,7 +569,7 @@ const isAnyWhitespace = (code: number): boolean =>
 
 /**
  * A reference list harvested out of running text by
- * {@link harvestReferenceLists}, with the offsets a prose harvest needs.
+ * {@link IssueReferences.harvestLists}, with the offsets a prose harvest needs.
  *
  * @public
  */
@@ -583,7 +587,7 @@ export interface HarvestedReferenceList extends ReferenceList {
  * The inline-in-prose posture generalized to lists:
  * `Closes #123, Fixes #456` in one line of a commit body yields two
  * single-item lists, where
- * `harvestIssueReferences` reads only the first reference of each and the
+ * `harvest` reads only the first reference of each and the
  * whole-line parsers read neither. The grammar per candidate:
  *
  * - The keyword is case-insensitive, drawn from either keyword set,
@@ -591,8 +595,8 @@ export interface HarvestedReferenceList extends ReferenceList {
  *   set membership. Word boundaries hold on both sides: the characters
  *   immediately before and after the keyword's letter run must not be
  *   `[A-Za-z0-9_]`, so `recloses #1` and `1closes #1` do not match.
- * - **No colon** — exactly like `harvestIssueReferences`, the colon spelling
- *   belongs to the line dialects ({@link parseReferenceList} and the
+ * - **No colon** — exactly like `harvest`, the colon spelling
+ *   belongs to the line dialects ({@link IssueReferences.parseReferenceList} and the
  *   bare-line parser), so `closes: #1` inline yields nothing.
  * - The keyword→first-item gap is any run of whitespace **including
  *   newlines**, mirroring the inline dialect's `\s+`.
@@ -606,7 +610,7 @@ export interface HarvestedReferenceList extends ReferenceList {
  * `#`, so the text yields `closes: [1]` then `fixes: [2]`. An item past
  * `Number.MAX_SAFE_INTEGER` anywhere in a candidate skips the **entire**
  * candidate — never a partial list, for the same reason
- * {@link parseReferenceList} rejects the whole line — and scanning resumes
+ * {@link IssueReferences.parseReferenceList} rejects the whole line — and scanning resumes
  * after the candidate's scanned extent.
  *
  * Like every list function, the harvest is a single left-to-right character
@@ -615,7 +619,7 @@ export interface HarvestedReferenceList extends ReferenceList {
  *
  * @public
  */
-export const harvestReferenceLists = (text: string): ReadonlyArray<HarvestedReferenceList> => {
+export const harvestLists = (text: string): ReadonlyArray<HarvestedReferenceList> => {
 	const lists: Array<HarvestedReferenceList> = [];
 	let index = 0;
 	while (index < text.length) {
@@ -701,14 +705,14 @@ export const harvestReferenceLists = (text: string): ReadonlyArray<HarvestedRefe
  *
  * @public
  */
-export type IssueKeywordFamily = "close" | "fix" | "resolve" | "ref";
+export type KeywordFamily = "close" | "fix" | "resolve" | "ref";
 
 /**
  * The projection table IS the totality proof: `Record` over the union of
  * both keyword types makes a keyword added to either constant without an
  * entry here fail to compile.
  */
-const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, IssueKeywordFamily> = {
+const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, KeywordFamily> = {
 	close: "close",
 	closes: "close",
 	closed: "close",
@@ -735,12 +739,12 @@ const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, IssueKeywordFamily> = 
  *
  * @example
  * ```ts
- * import { keywordFamily } from "@effected/github";
+ * import { IssueReferences } from "@effected/github";
  *
- * keywordFamily("closed");     // "close"
- * keywordFamily("references"); // "ref"
+ * IssueReferences.keywordFamily("closed");     // "close"
+ * IssueReferences.keywordFamily("references"); // "ref"
  * ```
  *
  * @public
  */
-export const keywordFamily = (keyword: ClosingKeyword | ReferenceKeyword): IssueKeywordFamily => FAMILIES[keyword];
+export const keywordFamily = (keyword: ClosingKeyword | ReferenceKeyword): KeywordFamily => FAMILIES[keyword];

@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:01:34Z
+  at: 2027-01-02T15:39:57Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -22,20 +22,24 @@ verified:
     at: 2026-12-02T00:23:24Z
   - by: human:spencer
     at: 2026-12-14T20:14:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:39Z
 x-okfit-integrity:
   generated:
-    body: 093d51b56a53d6fa
+    body: 118c7fb49d952220
   verified:
     by: human:spencer
-    at: 2026-12-14T20:14:50Z
-    content: 4805c839701e28ac
+    at: 2027-01-02T16:26:39Z
+    content: 43b5faa178b99cf1
+    resources:
+      '../../packages/github/src/GraphQL.ts': 489b3c49a0082ed5
 ---
 
 # @effected/github GraphQL
 
-GraphQL is the package's second transport: a `GraphQLDocument`
-(`packages/github/src/GraphQL.ts`) carrying a name, the document text and a
-response schema, executed through the same client, the same
+GraphQL is the package's second transport: a `GraphQL.Document`
+(`packages/github/src/GraphQL.ts`) carrying a name, the document text, a
+variables schema and a response schema, executed through the same client, the same
 [error taxonomy](github-errors-and-retry.md) and the same span conventions
 as a REST call. There is no separate GraphQL service. Package-wide framing
 is in [the `github` module](../modules/github.md).
@@ -47,17 +51,47 @@ GraphQL document here is one the kit chose to write — see
 
 ## Typed documents, decoded responses
 
-A document is built from a name, the document text and a response schema;
-the variables type is stated separately, with an optional encoder onto the
-wire object. The constructor is curried: TypeScript takes explicit type
-arguments all-or-nothing, so a single call would force the caller to spell
-out the decoded type too, and the encoder exists so the variables type is
-genuinely load-bearing rather than structurally interchangeable. The client
-encodes the variables, posts the document and decodes the response through
-the schema, so a GraphQL result is a domain value rather than an `unknown`
-the caller casts, and a decode failure becomes
-[the decode kind](github-errors-and-retry.md#four-errors-and-classification-happens-once)
+One call builds a document: `GraphQL.makeDocument({ name, document,
+variables?, response, headers? })`. Both types are inferred, the variables
+from a `Schema.Codec<V, Record<string, unknown>>` and the answer from
+`response`, so no call spells a type argument. Core's `effect/graphql` builds
+its operations the same way. Neither schema may need a service, because the
+client runs them itself.
+
+The client encodes the variables, posts the document and decodes the
+response, so a GraphQL result is a domain value rather than an `unknown` the
+caller casts, and a decode failure becomes
+[the decode kind](github-errors-and-retry.md#seven-errors-and-classification-happens-once)
 with the schema error carried structurally.
+
+- **The variables schema decides what is sent.** A struct drops a key it does
+  not declare, in silence at runtime, so a document declares every variable its
+  text does, the `first` and `after` of a connection included. An open `input`
+  is a `Schema.Record(Schema.String, Schema.Unknown)`, as
+  `GitHubRepository.applySettings` needs. `__test__/GraphQLWire.test.ts` pins
+  the whole JSON body of every document the package owns, so a dropped key
+  fails there.
+- **Encoding is synchronous.** `encodeVariables` answers a `Result`, and
+  `graphqlBody` in `internal/wireBody.ts` turns it into the body or a refusal.
+  The live client and the shipped doubles both call it, so a value the schema
+  refuses fails `kind: "refused"` with the same reason on each, before any
+  request. The reason names the expected type and the path and not the value,
+  which may be a secret.
+- **`V` is invariant** (`in out V` on the class). Inferred variance would be
+  contravariant, and a document that declares fewer variables would then pass
+  for one that declares more, whose extra variables its schema would drop.
+- **Without `variables`, `V` is `Record<string, never>`** and the call takes
+  `{}`. Core answers `Schema.Struct<{}>` there, whose type `{}` accepts any
+  object and whose encoder passes any key through, so a stray variable would
+  compile and be sent. The schema behind the default is a record of `Never`,
+  which refuses a key at runtime too. It is an overload of its own, not a
+  default type parameter, so an annotation or a type argument cannot claim
+  variables that no schema encodes.
+- **A walk takes its type from the document.** `paginateConnection` infers `V`
+  from the document and asks for `Omit<V, "first" | "after">`. Inferring it from
+  the variables argument would make an invariant document match that argument
+  exactly, and refuse `"x"` for a nullable variable. A bound on the document's
+  encoder requires that `V` admits the cursor the walk sends, `null` included.
 
 The name is not decoration: it names the span and the error's operation
 field, rather than a literal `"graphql"` standing in for every call.
@@ -94,14 +128,14 @@ the transport's own, never a caller's.
 
 GitHub answers a GraphQL failure with HTTP 200 and an `errors` array. The
 transport hands that array with the response headers to
-`GitHubGraphQLError.fromThrowable`, which reads it structurally, so a failure
+`errorFromThrowable` (published by `GraphQL`), which reads it structurally, so a failure
 classifies the same way it did through `@octokit/graphql`; an HTTP failure's
 reason is the body's `message` (or `HTTP <status>`), without a
 documentation URL.
 
 ## A document owns its headers
 
-`GraphQLDocument.make` takes `headers`, sent with every call of that
+`GraphQL.makeDocument` takes `headers`, sent with every call of that
 document: what a header unlocks, a preview media type in `accept` for
 instance, is a property of the fields the document selects, so the
 document carries it rather than each call. Because the document is what
@@ -109,7 +143,7 @@ every client receives, the App layers' rotating facade and the shipped
 doubles need no change to carry it. Names are lowercased when the document
 is built. `authorization`, `content-type`, `content-length` and `host` are
 refused there with a `RangeError`, a wiring bug raised where it was
-written, as `repositoryPatch` raises one: the client owns the credential
+written, as `RepositoryPatch.makeUnsafe` raises one: the client owns the credential
 and the JSON body. The transport sets `authorization` after every other
 header when a token is configured, but an unauthenticated client would
 have sent the document's.
@@ -118,7 +152,7 @@ have sent the document's.
 
 `paginateConnection` and `paginateConnectionStream` walk a connection by
 its `pageInfo { hasNextPage endCursor }` cursor, decoded with
-`GraphQLPageInfo`. They take the client (anything with its `graphql`
+`GraphQL.PageInfo`. They take the client (anything with its `graphql`
 member), a document that declares `$first` and `$after`, the other
 variables, and a function that picks the connection out of the answer.
 The walk is a page source handed to the same engine every REST list read
@@ -132,6 +166,14 @@ it. The cursor advances only on a decoded page. A page claiming
 for, however many pages back, fails `kind: "decode"`, because ending early would return a
 truncated collection as complete and following it would loop.
 
+GitHub answers `null` for a node the token cannot see. The walk drops it and
+emits `NonNullable` of the node's type, so a document declares its nodes as
+`Schema.NullOr(...)` and no caller filters. A page of `null` alone still counts
+as a page and moves the cursor. A document that does not admit `null` fails
+`kind: "decode"` on such a page. An answer that also carries `errors` still
+fails the call: `readGraphQLAnswer` in `internal/transport.ts` refuses it before
+any node is read.
+
 The package's own connection reads go through it too. `GitHubIssue.linkedIssues`
 and `ChangelogInfo.commit` take the first page in the query they already send,
 and walk the connection from its start only when that page says there is more, so
@@ -140,7 +182,9 @@ timeline from its start and stops at the first match, which is the pull request
 of that number in the issue's own repository: the source's `nameWithOwner` is
 compared, without case, with the name GitHub answers for the repository asked
 for, so a renamed repository still matches. None of them returns a
-truncated list as a complete one.
+truncated list as a complete one. Each passes over a `null` node, on the first
+page as in the walk: the issue reads filter it, `isCrossReferencedBy` inside the
+function that picks the connection, which runs before the walk drops anything.
 
 They are free functions over the client rather than client members, since
 they need nothing from the transport, so no client shape gained a member.
@@ -153,13 +197,13 @@ fork's same-named branch into the answer; REST's `head` filter is exact.
 
 ## A response class can be its own wire schema
 
-`PullRequestMergeState` is decoded straight from GraphQL's answer: its
+`PullRequest.MergeState` is decoded straight from GraphQL's answer: its
 nullable fields are `Schema.OptionFromNullOr` and its timestamps
 `Schema.DateTimeUtcFromString`, so the class is the document's response
 schema and no projection sits between them. GitHub's enums are literal
 unions spelled as GitHub spells them, and a value outside them fails
 `kind: "decode"`; the one exception is the merge method, which
-`MergeMethodFromGitHub` decodes from GitHub's capitals into the kit's
+`MergeMethod.FromGitHub` decodes from GitHub's capitals into the kit's
 lowercase `MergeMethod` so it round-trips into `setAutoMerge`.
 
 A read over many pull requests uses `nodes(ids:)`, which answers

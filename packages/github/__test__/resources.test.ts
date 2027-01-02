@@ -1,15 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Option } from "effect";
-import { FileContent, FileDeletion, GitCommit } from "../src/GitCommit.js";
-import type { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubCommit } from "../src/GitHubCommit.js";
-import { GitHubContent } from "../src/GitHubContent.js";
-import { GitHubRepository } from "../src/GitHubRepository.js";
-import { GitTag, versionFromTag } from "../src/GitTag.js";
+import * as GitCommit from "../src/GitCommit.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubCommit from "../src/GitHubCommit.js";
+import * as GitHubContent from "../src/GitHubContent.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
+import * as GitTag from "../src/GitTag.js";
 import { Attr } from "../src/internal/telemetry.js";
-import type { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
+import * as PageOptions from "../src/PageOptions.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { harness } from "./harness.js";
@@ -24,9 +24,9 @@ import { harness } from "./harness.js";
  */
 const drive = <I, S, A, E>(
 	replies: ReadonlyArray<Reply>,
-	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
+	service: { readonly layer: Layer.Layer<I, never, GitHubClient.GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
-	use: (resource: S) => Effect.Effect<A, E, Repo>,
+	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
@@ -40,7 +40,7 @@ describe("GitCommit", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: { sha: "c1", tree: { sha: "t1" }, parents: [{ sha: "p1" }, { sha: "p2" }] } }],
 				GitCommit,
-				GitCommit,
+				GitCommit.GitCommit,
 				(commit) => commit.get("c1"),
 			);
 			// The treeSha two consumers each wrote eight lines of cast to reach.
@@ -55,7 +55,7 @@ describe("GitCommit", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: { sha: "c1", tree: { sha: "t1" }, parents: [] } }],
 				GitCommit,
-				GitCommit,
+				GitCommit.GitCommit,
 				(commit) => SpanCapture.run(commit.get("c1")),
 			);
 			const span = value.spans.find((s) => s.name === "effected.github.GitCommit.get");
@@ -67,15 +67,19 @@ describe("GitCommit", () => {
 
 	it.effect("builds a tree with contents and deletions", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 201, body: { sha: "t2" } }], GitCommit, GitCommit, (commit) =>
-				commit.createTree({
-					changes: [
-						FileContent.make({ path: "a.txt", content: "hello" }),
-						FileDeletion.make({ path: "gone.txt" }),
-						FileContent.make({ path: "run.sh", content: "#!/bin/sh", mode: "100755" }),
-					],
-					baseTree: "t1",
-				}),
+			const { script } = yield* drive(
+				[{ status: 201, body: { sha: "t2" } }],
+				GitCommit,
+				GitCommit.GitCommit,
+				(commit) =>
+					commit.createTree({
+						changes: [
+							GitCommit.FileContent.make({ path: "a.txt", content: "hello" }),
+							GitCommit.FileDeletion.make({ path: "gone.txt" }),
+							GitCommit.FileContent.make({ path: "run.sh", content: "#!/bin/sh", mode: "100755" }),
+						],
+						baseTree: "t1",
+					}),
 			);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
 			assert.strictEqual(body.base_tree, "t1");
@@ -99,12 +103,12 @@ describe("GitCommit", () => {
 					{ status: 200, body: {} },
 				],
 				GitCommit,
-				GitCommit,
+				GitCommit.GitCommit,
 				(commit) =>
 					commit.commitFiles({
 						branch: "main",
 						message: "chore: update",
-						changes: [FileContent.make({ path: "a.txt", content: "x" })],
+						changes: [GitCommit.FileContent.make({ path: "a.txt", content: "x" })],
 					}),
 			);
 			assert.strictEqual(value.sha, "newcommit");
@@ -126,7 +130,7 @@ describe("GitTag", () => {
 
 	it.effect("lists tags and filters by prefix client-side", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([tags(["pkg-a@v1.0.0", "pkg-b@v2.0.0"])], GitTag, GitTag, (tag) =>
+			const { value } = yield* drive([tags(["pkg-a@v1.0.0", "pkg-b@v2.0.0"])], GitTag, GitTag.GitTag, (tag) =>
 				tag.list({ prefix: "pkg-a" }),
 			);
 			assert.lengthOf(value, 1);
@@ -143,7 +147,7 @@ describe("GitTag", () => {
 					{ status: 200, body: {} },
 				],
 				GitTag,
-				GitTag,
+				GitTag.GitTag,
 				(tag) => tag.upsert("v1.0.0", "abc"),
 			);
 			assert.strictEqual(script.calls[1]?.method, "PATCH");
@@ -165,7 +169,7 @@ describe("GitTag", () => {
 					{ status: 200, body: {} },
 				],
 				GitTag,
-				GitTag,
+				GitTag.GitTag,
 				(tag) => tag.upsert("v1.0.0", "abc"),
 			);
 			assert.strictEqual(script.calls[1]?.method, "PATCH");
@@ -181,7 +185,7 @@ describe("GitTag", () => {
 					{ status: 200, body: { object: { sha: "commit1", type: "commit" } } },
 				],
 				GitTag,
-				GitTag,
+				GitTag.GitTag,
 				(tag) => tag.resolve("v1.0.0"),
 			);
 			assert.strictEqual(value, "commit1");
@@ -193,7 +197,7 @@ describe("GitTag", () => {
 			const { script, base } = harness([{ status: 200, body: { object: { sha: "t", type: "tag" } } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitTag, (tag) => tag.resolve("v1.0.0")),
+					Effect.flatMap(GitTag.GitTag, (tag) => tag.resolve("v1.0.0")),
 					GitTag.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -211,7 +215,7 @@ describe("GitTag", () => {
 					tags(["v1.9.0", "not-a-version"]),
 				],
 				GitTag,
-				GitTag,
+				GitTag.GitTag,
 				(tag) => tag.latestSemver(),
 			);
 			// 1.10.0 > 1.9.0 — the comparison is semver's, not the string's.
@@ -221,14 +225,16 @@ describe("GitTag", () => {
 
 	it.effect("latestSemver skips prereleases by default", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([tags(["v1.0.0", "v2.0.0-rc.1"])], GitTag, GitTag, (tag) => tag.latestSemver());
+			const { value } = yield* drive([tags(["v1.0.0", "v2.0.0-rc.1"])], GitTag, GitTag.GitTag, (tag) =>
+				tag.latestSemver(),
+			);
 			assert.strictEqual(Option.getOrThrow(value).tag, "v1.0.0");
 		}),
 	);
 
 	it.effect("latestSemver can include prereleases", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([tags(["v1.0.0", "v2.0.0-rc.1"])], GitTag, GitTag, (tag) =>
+			const { value } = yield* drive([tags(["v1.0.0", "v2.0.0-rc.1"])], GitTag, GitTag.GitTag, (tag) =>
 				tag.latestSemver({ includePrerelease: true }),
 			);
 			assert.strictEqual(Option.getOrThrow(value).tag, "v2.0.0-rc.1");
@@ -237,7 +243,7 @@ describe("GitTag", () => {
 
 	it.effect("latestSemver reads scoped package tags", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([tags(["@scope/pkg@1.2.3", "@scope/pkg@1.3.0"])], GitTag, GitTag, (tag) =>
+			const { value } = yield* drive([tags(["@scope/pkg@1.2.3", "@scope/pkg@1.3.0"])], GitTag, GitTag.GitTag, (tag) =>
 				tag.latestSemver({ prefix: "@scope/pkg@" }),
 			);
 			assert.strictEqual(Option.getOrThrow(value).version.minor, 3);
@@ -246,7 +252,7 @@ describe("GitTag", () => {
 
 	it.effect("latestSemver is none when nothing is version-shaped", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([tags(["nightly", "latest"])], GitTag, GitTag, (tag) => tag.latestSemver());
+			const { value } = yield* drive([tags(["nightly", "latest"])], GitTag, GitTag.GitTag, (tag) => tag.latestSemver());
 			assert.isTrue(Option.isNone(value));
 		}),
 	);
@@ -254,17 +260,17 @@ describe("GitTag", () => {
 
 describe("versionFromTag", () => {
 	it("reads the three tag shapes the kit cuts", () => {
-		assert.deepStrictEqual(versionFromTag("v1.2.3"), Option.some("1.2.3"));
-		assert.deepStrictEqual(versionFromTag("pkg@v1.2.3"), Option.some("1.2.3"));
-		assert.deepStrictEqual(versionFromTag("@scope/pkg@1.2.3"), Option.some("1.2.3"));
+		assert.deepStrictEqual(GitTag.versionFromTag("v1.2.3"), Option.some("1.2.3"));
+		assert.deepStrictEqual(GitTag.versionFromTag("pkg@v1.2.3"), Option.some("1.2.3"));
+		assert.deepStrictEqual(GitTag.versionFromTag("@scope/pkg@1.2.3"), Option.some("1.2.3"));
 	});
 
 	it("takes the LAST @, so a scope does not confuse it", () => {
-		assert.deepStrictEqual(versionFromTag("@a/b@2.0.0"), Option.some("2.0.0"));
+		assert.deepStrictEqual(GitTag.versionFromTag("@a/b@2.0.0"), Option.some("2.0.0"));
 	});
 
 	it("has nothing to say about an empty name", () => {
-		assert.isTrue(Option.isNone(versionFromTag("v")));
+		assert.isTrue(Option.isNone(GitTag.versionFromTag("v")));
 	});
 });
 
@@ -278,21 +284,36 @@ describe("GitHubRepository", () => {
 		Effect.gen(function* () {
 			// Before: an eight-line hand-written octokit interface plus eleven lines
 			// of code, to read one string.
-			const { value } = yield* drive([repository], GitHubRepository, GitHubRepository, (repo) => repo.defaultBranch);
+			const { value } = yield* drive(
+				[repository],
+				GitHubRepository,
+				GitHubRepository.GitHubRepository,
+				(repo) => repo.defaultBranch,
+			);
 			assert.strictEqual(value, "trunk");
 		}),
 	);
 
 	it.effect("nodeId reads the GraphQL id the mutations need", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([repository], GitHubRepository, GitHubRepository, (repo) => repo.nodeId);
+			const { value } = yield* drive(
+				[repository],
+				GitHubRepository,
+				GitHubRepository.GitHubRepository,
+				(repo) => repo.nodeId,
+			);
 			assert.strictEqual(value, "R_kg1");
 		}),
 	);
 
 	it.effect("settings hands back the faithful payload, not a re-declaration", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([repository], GitHubRepository, GitHubRepository, (repo) => repo.settings);
+			const { value } = yield* drive(
+				[repository],
+				GitHubRepository,
+				GitHubRepository.GitHubRepository,
+				(repo) => repo.settings,
+			);
 			// Typed straight off the OpenAPI description — the sixteen fields one
 			// consumer re-declared by hand are all here already.
 			assert.strictEqual(value.allow_auto_merge, true);
@@ -302,7 +323,7 @@ describe("GitHubRepository", () => {
 
 	it.effect("updateSettings PATCHes the coordinate in", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([repository], GitHubRepository, GitHubRepository, (repo) =>
+			const { script } = yield* drive([repository], GitHubRepository, GitHubRepository.GitHubRepository, (repo) =>
 				repo.updateSettings({ allow_auto_merge: false }),
 			);
 			assert.strictEqual(script.calls[0]?.method, "PATCH");
@@ -319,7 +340,7 @@ describe("GitHubContent", () => {
 
 	it.effect("decodes a base64 file", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([file("hello\n")], GitHubContent, GitHubContent, (content) =>
+			const { value } = yield* drive([file("hello\n")], GitHubContent, GitHubContent.GitHubContent, (content) =>
 				content.getFile("README.md"),
 			);
 			assert.strictEqual(value, "hello\n");
@@ -338,7 +359,7 @@ describe("GitHubContent", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: { type: "file", encoding: "base64", content: wrapped, name: "f", path: "f" } }],
 				GitHubContent,
-				GitHubContent,
+				GitHubContent.GitHubContent,
 				(content) => content.getFile("README.md"),
 			);
 			assert.strictEqual(value, text, "the BOM is file content, not something to strip");
@@ -354,7 +375,7 @@ describe("GitHubContent", () => {
 				]);
 				const error = yield* Effect.flip(
 					Effect.provide(
-						Effect.flatMap(GitHubContent, (files) => files.getFile("f")),
+						Effect.flatMap(GitHubContent.GitHubContent, (files) => files.getFile("f")),
 						GitHubContent.layer.pipe(Layer.provideMerge(base)),
 					),
 				);
@@ -365,7 +386,7 @@ describe("GitHubContent", () => {
 
 	it.effect("passes a ref through", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([file("x")], GitHubContent, GitHubContent, (content) =>
+			const { script } = yield* drive([file("x")], GitHubContent, GitHubContent.GitHubContent, (content) =>
 				content.getFile("a.txt", { ref: "v1.0.0" }),
 			);
 			assert.strictEqual(script.queryOf(0).get("ref"), "v1.0.0");
@@ -377,7 +398,7 @@ describe("GitHubContent", () => {
 			const { base } = harness([{ status: 200, body: [{ type: "file", name: "a" }] }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubContent, (content) => content.getFile("src")),
+					Effect.flatMap(GitHubContent.GitHubContent, (content) => content.getFile("src")),
 					GitHubContent.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -392,7 +413,7 @@ describe("GitHubContent", () => {
 			const { base } = harness([{ status: 200, body: { type: "file", encoding: "none", content: "" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubContent, (content) => content.getFile("big.bin")),
+					Effect.flatMap(GitHubContent.GitHubContent, (content) => content.getFile("big.bin")),
 					GitHubContent.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -405,7 +426,7 @@ describe("GitHubContent", () => {
 			const { value } = yield* drive(
 				[{ status: 404, body: { message: "Not Found" } }],
 				GitHubContent,
-				GitHubContent,
+				GitHubContent.GitHubContent,
 				(content) => content.getFileOption("missing.md"),
 			);
 			assert.isTrue(Option.isNone(value));
@@ -425,8 +446,11 @@ describe("GitHubCommit", () => {
 
 	it.effect("projects a commit to the fields callers read", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([{ status: 200, body: commit("c1") }], GitHubCommit, GitHubCommit, (commits) =>
-				commits.get("c1"),
+			const { value } = yield* drive(
+				[{ status: 200, body: commit("c1") }],
+				GitHubCommit,
+				GitHubCommit.GitHubCommit,
+				(commits) => commits.get("c1"),
 			);
 			assert.strictEqual(value.sha, "c1");
 			assert.strictEqual(value.author, "Ada");
@@ -441,7 +465,7 @@ describe("GitHubCommit", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: commit("m1", { parents: [{ sha: "p1" }, { sha: "p2" }] }) }],
 				GitHubCommit,
-				GitHubCommit,
+				GitHubCommit.GitHubCommit,
 				(commits) => commits.get("m1"),
 			);
 			assert.deepStrictEqual([...value.parents], ["p1", "p2"]);
@@ -454,7 +478,7 @@ describe("GitHubCommit", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: { ...commit("c1"), author: {}, commit: { message: "m", author: null } } }],
 				GitHubCommit,
-				GitHubCommit,
+				GitHubCommit.GitHubCommit,
 				(commits) => commits.get("c1"),
 			);
 			assert.strictEqual(value.author, "Unknown");
@@ -481,7 +505,7 @@ describe("GitHubCommit", () => {
 					},
 				],
 				GitHubCommit,
-				GitHubCommit,
+				GitHubCommit.GitHubCommit,
 				(commits) => commits.compare("main", "feature"),
 			);
 			assert.strictEqual(value.aheadBy, 2);
@@ -500,8 +524,11 @@ describe("GitHubCommit", () => {
 					files: names.map((filename) => ({ filename, status: "modified", additions: 1, deletions: 0 })),
 				},
 			});
-			const { value, script } = yield* drive([page(["a", "b"]), page(["c"])], GitHubCommit, GitHubCommit, (commits) =>
-				commits.changedFiles("c1", { page: PageOptions.make({ perPage: 2 }) }),
+			const { value, script } = yield* drive(
+				[page(["a", "b"]), page(["c"])],
+				GitHubCommit,
+				GitHubCommit.GitHubCommit,
+				(commits) => commits.changedFiles("c1", { page: PageOptions.PageOptions.make({ perPage: 2 }) }),
 			);
 			assert.deepStrictEqual(
 				value.map((file) => file.path),
@@ -524,8 +551,8 @@ describe("GitHubCommit", () => {
 			const { value, script } = yield* drive(
 				[page(["a", "b"]), page(["c", "d"])],
 				GitHubCommit,
-				GitHubCommit,
-				(commits) => commits.changedFiles("c1", { page: PageOptions.make({ perPage: 2, maxPages: 1 }) }),
+				GitHubCommit.GitHubCommit,
+				(commits) => commits.changedFiles("c1", { page: PageOptions.PageOptions.make({ perPage: 2, maxPages: 1 }) }),
 			);
 			assert.lengthOf(value, 2);
 			assert.strictEqual(script.count(), 1);

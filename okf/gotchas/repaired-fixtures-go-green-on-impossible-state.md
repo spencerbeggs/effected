@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/github/__test__/GitHubClient.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-22T01:21:07Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: e2ed083690c46ea6
+    body: 6342d0774ca5e32a
 ---
 
 # A mechanically repaired fixture set goes green while describing a state GitHub cannot produce
@@ -27,7 +27,7 @@ x-okfit-integrity:
 
 A source change moves a resource method's call from one route to another —
 a listing read becomes a by-name read, say. Every suite that stubbed the old
-route through `GitHubClient.layerFixture` now dies with `no fixture for`
+route through `GitHubFixtures.layer` now dies with `no fixture for`
 naming the new route, because an unstubbed route defaults to `unstubbed:
 "die"`[^github-client-fixtures]. The cheapest repair is one edit: stub the
 new route with whatever value turns the suite green — a `notFound` for every
@@ -65,5 +65,5 @@ behaviour, so its only way to lie is through the table it is handed. See
 [the `github` module's testing section](../modules/github.md#testing) for the
 fixture client's contract.
 
-[^github-client-fixtures]: `packages/github/src/GitHubClient.ts` — the `GitHubFixtures.unstubbed` modes and the reason `"die"` is the default.
+[^github-client-fixtures]: `packages/github/src/testing/GitHubFixtures.ts` — the `unstubbed` modes and the reason `"die"` is the default.
 [^github-client-test]: `packages/github/__test__/GitHubClient.test.ts` — pins that an unstubbed route dies by default and that a recorded failure is distinguishable from a call never made.

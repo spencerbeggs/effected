@@ -196,7 +196,7 @@ and altitude, and say in your report that it ran inline.
 - **The route is the key.** `client.request("GET /repos/{owner}/{repo}", …)`
   types params and response from the literal. No cast, no `operation: string`,
   no callback. A cast in GitHub API code is a defect, not a shortcut.
-- **One error per surface.** `GitHubError` with a `kind` discriminant, not a
+- **One error per surface.** `GitHubError.GitHubError` with a `kind` discriminant, not a
   per-resource tag; `kind: "alreadyExists"` is why you call `GitBranch.upsert`
   instead of writing an existence check.
 - **`Repo` is resolved per call.** Capturing it at layer construction makes

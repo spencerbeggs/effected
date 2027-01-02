@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Ref, Stream } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import type { PageSource } from "../src/internal/paginate.js";
 import { fromArray, paginate } from "../src/internal/paginate.js";
 

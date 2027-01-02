@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { OUTPUT, checkRemovals, extract, generate, render } from "../lib/scripts/generate-rest-setting-keys.js";
-import { GRAPHQL_ONLY_SETTINGS } from "../src/GitHubRepository.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
 import { DEFAULT_API_VERSION } from "../src/internal/apiVersion.js";
 import { REMOVED_BY_PINNED_VERSION, REPOSITORY_REST_SETTING_KEYS } from "../src/internal/repositoryRestSettingKeys.js";
 
@@ -36,7 +36,7 @@ describe("repositoryRestSettingKeys", () => {
 		assert.isTrue(REPOSITORY_REST_SETTING_KEYS.has("use_squash_pr_title_as_default"));
 		assert.deepStrictEqual({ ...REMOVED_BY_PINNED_VERSION }, { use_squash_pr_title_as_default: "2026-03-10" });
 		for (const key of Object.keys(REMOVED_BY_PINNED_VERSION)) assert.isTrue(REPOSITORY_REST_SETTING_KEYS.has(key), key);
-		assert.isAbove(Object.keys(GRAPHQL_ONLY_SETTINGS).length, 0);
+		assert.isAbove(Object.keys(GitHubRepository.graphqlOnlySettings).length, 0);
 	});
 
 	it("extracts only top-level body keys, quoted or bare, sorted and deduplicated", () => {

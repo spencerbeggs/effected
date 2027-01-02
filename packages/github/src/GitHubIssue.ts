@@ -3,26 +3,26 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
-import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument, GraphQLPageInfo, paginateConnection, paginateConnectionStream } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import type { CommentMarker } from "./PullRequestComment.js";
 import { CommentRecord } from "./PullRequestComment.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /**
  * An issue, projected to what callers read.
  *
  * @public
  */
-export class IssueInfo extends Schema.Class<IssueInfo>("IssueInfo")({
+export class Info extends Schema.Class<Info>("IssueInfo")({
 	number: Schema.Int,
 	title: Schema.String,
 	state: Schema.Literals(["open", "closed"]),
@@ -38,7 +38,7 @@ export class IssueInfo extends Schema.Class<IssueInfo>("IssueInfo")({
  *
  * @public
  */
-export class LinkedIssue extends Schema.Class<LinkedIssue>("LinkedIssue")({
+export class Linked extends Schema.Class<Linked>("LinkedIssue")({
 	number: Schema.Int,
 	title: Schema.String,
 	state: Schema.String,
@@ -56,7 +56,7 @@ export class LinkedIssue extends Schema.Class<LinkedIssue>("LinkedIssue")({
 }) {}
 
 /**
- * What {@link GitHubIssueShape.commentOnce} found or wrote.
+ * What {@link GitHubIssue.Shape.commentOnce} found or wrote.
  *
  * @remarks
  * `wrote` is the field the caller branches on: `true` means this call created
@@ -82,7 +82,7 @@ const IssueNodes = Schema.Struct({
 
 /** The first page of both lists, in one request. */
 const LinkedIssuesPage = Schema.Struct({
-	nodes: Schema.Array(IssueNodes),
+	nodes: Schema.Array(Schema.NullOr(IssueNodes)),
 	pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean }),
 });
 
@@ -92,7 +92,7 @@ const LinkedIssuesResponse = Schema.Struct({
 	}),
 });
 
-const LinkedIssuesDocument = GraphQLDocument.make({
+const LinkedIssuesDocument = GraphQL.makeDocument({
 	name: "linkedIssues",
 	document: `query ($owner: String!, $repo: String!, $prNumber: Int!) {
   repository(owner: $owner, name: $repo) {
@@ -102,11 +102,12 @@ const LinkedIssuesDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({ owner: Schema.String, repo: Schema.String, prNumber: Schema.Number }),
 	response: LinkedIssuesResponse,
-})<{ readonly owner: string; readonly repo: string; readonly prNumber: number }>();
+});
 
 /** One of the two lists, page by page: asked for only when it did not fit in {@link LinkedIssuesDocument}'s answer. */
-const LinkedIssuesPagesDocument = GraphQLDocument.make({
+const LinkedIssuesPagesDocument = GraphQL.makeDocument({
 	name: "linkedIssuesPages",
 	document: `query ($owner: String!, $repo: String!, $prNumber: Int!, $userLinkedOnly: Boolean!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
@@ -118,19 +119,22 @@ const LinkedIssuesPagesDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		prNumber: Schema.Number,
+		userLinkedOnly: Schema.Boolean,
+		first: Schema.Number,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			pullRequest: Schema.Struct({
-				linked: Schema.Struct({ nodes: Schema.Array(IssueNodes), pageInfo: GraphQLPageInfo }),
+				linked: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(IssueNodes)), pageInfo: GraphQL.PageInfo }),
 			}),
 		}),
 	}),
-})<{
-	readonly owner: string;
-	readonly repo: string;
-	readonly prNumber: number;
-	readonly userLinkedOnly: boolean;
-}>();
+});
 
 const CrossReferencedResponse = Schema.Struct({
 	repository: Schema.Struct({
@@ -138,23 +142,25 @@ const CrossReferencedResponse = Schema.Struct({
 		issue: Schema.Struct({
 			timelineItems: Schema.Struct({
 				nodes: Schema.Array(
-					Schema.Struct({
-						source: Schema.optionalKey(
-							Schema.Struct({
-								__typename: Schema.optionalKey(Schema.String),
-								number: Schema.optionalKey(Schema.Int),
-								repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
-							}),
-						),
-					}),
+					Schema.NullOr(
+						Schema.Struct({
+							source: Schema.optionalKey(
+								Schema.Struct({
+									__typename: Schema.optionalKey(Schema.String),
+									number: Schema.optionalKey(Schema.Int),
+									repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
+								}),
+							),
+						}),
+					),
 				),
-				pageInfo: GraphQLPageInfo,
+				pageInfo: GraphQL.PageInfo,
 			}),
 		}),
 	}),
 });
 
-const CrossReferencedDocument = GraphQLDocument.make({
+const CrossReferencedDocument = GraphQL.makeDocument({
 	name: "issueCrossReferences",
 	document: `query ($owner: String!, $repo: String!, $issueNumber: Int!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
@@ -170,21 +176,22 @@ const CrossReferencedDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		issueNumber: Schema.Number,
+		first: Schema.Number,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: CrossReferencedResponse,
-})<{
-	readonly owner: string;
-	readonly repo: string;
-	readonly issueNumber: number;
-	readonly first: number;
-	readonly after: string | null;
-}>();
+});
 
 /**
  * A label a repository defines.
  *
  * @public
  */
-export class LabelInfo extends Schema.Class<LabelInfo>("LabelInfo")({
+export class Label extends Schema.Class<Label>("LabelInfo")({
 	/** The name, as the repository spells it. */
 	name: Schema.String,
 	/** Six hexadecimal digits, without a `#`. */
@@ -194,27 +201,40 @@ export class LabelInfo extends Schema.Class<LabelInfo>("LabelInfo")({
 }) {}
 
 /**
+ * Options for {@link GitHubIssue.Shape.list}.
+ *
+ * @public
+ */
+export interface ListOptions {
+	/** Only issues in this state. Unset, GitHub lists the open ones. */
+	readonly state?: "open" | "closed" | "all" | undefined;
+	/** Only issues that have all of these labels. */
+	readonly labels?: ReadonlyArray<string> | undefined;
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
  * Read, list, close and comment on issues, and resolve the issues a pull
  * request closes.
  *
  * @public
  */
-export interface GitHubIssueShape {
+export interface Shape {
 	/** Read one issue. Fails `notFound` when it does not exist. */
-	readonly get: (number: number) => Effect.Effect<IssueInfo, GitHubError, Repo>;
+	readonly get: (number: number) => Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	/**
 	 * List issues, paginated. `state` is omitted from the request when unset, so GitHub's default applies.
 	 *
 	 * @remarks
 	 * GitHub's issues endpoint also returns pull requests; this does not filter them out.
 	 */
-	readonly list: (options?: {
-		readonly state?: "open" | "closed" | "all" | undefined;
-		readonly labels?: ReadonlyArray<string> | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<IssueInfo>, GitHubError, Repo>;
+	readonly list: (options?: ListOptions) => Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	/** Close an issue. `reason` is sent as `state_reason` when given; unset, GitHub chooses. */
-	readonly close: (number: number, reason?: "completed" | "not_planned") => Effect.Effect<void, GitHubError, Repo>;
+	readonly close: (
+		number: number,
+		reason?: "completed" | "not_planned",
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Read one label of the repository by name, or `Option.none()` when it has none of that name.
 	 *
@@ -225,9 +245,9 @@ export interface GitHubIssueShape {
 	 * a missing label, so that reads as `none` too. An empty name, `.` and `..`
 	 * fail `kind: "refused"` with nothing sent.
 	 */
-	readonly label: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
+	readonly label: (name: string) => Effect.Effect<Option.Option<Label>, GitHubError.GitHubError, Repo>;
 	/** Post a comment and return its id. */
-	readonly comment: (number: number, body: string) => Effect.Effect<number, GitHubError, Repo>;
+	readonly comment: (number: number, body: string) => Effect.Effect<number, GitHubError.GitHubError, Repo>;
 	/**
 	 * Post a marked comment once: create it, or skip if it already exists.
 	 *
@@ -245,7 +265,7 @@ export interface GitHubIssueShape {
 	 *
 	 * The existence check is the comment itself: the issue's comments are
 	 * paginated and the first body carrying the marker means skip. That is the
-	 * guard {@link GitHubIssueShape.isCrossReferencedBy}'s docstring tells you
+	 * guard {@link GitHubIssue.Shape.isCrossReferencedBy}'s docstring tells you
 	 * to build — an issue reached via `linkedIssues` is cross-referenced from
 	 * the outset, so only the marker answers "have I commented yet?".
 	 */
@@ -253,9 +273,14 @@ export interface GitHubIssueShape {
 		issueNumber: number,
 		marker: CommentMarker,
 		body: string,
-	) => Effect.Effect<CommentOnceResult, GitHubError, Repo>;
-	/** Every issue a pull request closes, however many, with `userLinked` telling you who linked them. */
-	readonly linkedIssues: (prNumber: number) => Effect.Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError, Repo>;
+	) => Effect.Effect<CommentOnceResult, GitHubError.GitHubError, Repo>;
+	/**
+	 * Every issue a pull request closes, however many, with `userLinked` telling you who linked them.
+	 *
+	 * @remarks
+	 * An issue GitHub answers as `null` is left out.
+	 */
+	readonly linkedIssues: (prNumber: number) => Effect.Effect<ReadonlyArray<Linked>, GraphQL.GitHubGraphQLError, Repo>;
 	/**
 	 * Has this repository's pull request `prNumber` already been cross-referenced on this issue?
 	 *
@@ -265,7 +290,8 @@ export interface GitHubIssueShape {
 	 *
 	 * An idempotence guard over the issue's timeline, so that re-running a
 	 * workflow does not comment twice. It reads the timeline from its start and
-	 * stops at the first match, so `false` means the whole timeline was read.
+	 * stops at the first match, so `false` means the whole timeline was read. An
+	 * entry GitHub answers as `null` is passed over, and is no match.
 	 *
 	 * Two hazards before building on it:
 	 *
@@ -283,7 +309,7 @@ export interface GitHubIssueShape {
 	readonly isCrossReferencedBy: (
 		issueNumber: number,
 		prNumber: number,
-	) => Effect.Effect<boolean, GitHubGraphQLError, Repo>;
+	) => Effect.Effect<boolean, GraphQL.GitHubGraphQLError, Repo>;
 }
 
 /**
@@ -301,7 +327,7 @@ export interface GitHubIssueShape {
  *
  * const closeWontFix = (number: number) =>
  *   Effect.gen(function* () {
- *     const issues = yield* GitHubIssue;
+ *     const issues = yield* GitHubIssue.GitHubIssue;
  *     yield* issues.comment(number, "Closing as not planned.");
  *     yield* issues.close(number, "not_planned");
  *   });
@@ -309,29 +335,41 @@ export interface GitHubIssueShape {
  *
  * @public
  */
-export class GitHubIssue extends Context.Service<GitHubIssue, GitHubIssueShape>()("@effected/github/GitHubIssue") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitHubIssue, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitHubIssue extends Context.Service<GitHubIssue, Shape>()("@effected/github/GitHubIssue") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubIssueShape> = {}): GitHubIssueShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		list: overrides.list ?? (() => dies("list")),
-		close: overrides.close ?? (() => dies("close")),
-		label: overrides.label ?? (() => dies("label")),
-		comment: overrides.comment ?? (() => dies("comment")),
-		commentOnce: overrides.commentOnce ?? (() => dies("commentOnce")),
-		linkedIssues: overrides.linkedIssues ?? (() => dies("linkedIssues")),
-		isCrossReferencedBy: overrides.isCrossReferencedBy ?? (() => dies("isCrossReferencedBy")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubIssue, never, GitHubClient> = Layer.effect(
+	GitHubIssue,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitHubIssue.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubIssueShape> = {}): Layer.Layer<GitHubIssue> =>
-		Layer.succeed(GitHubIssue, GitHubIssue.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? (() => dies("get")),
+	list: overrides.list ?? (() => dies("list")),
+	close: overrides.close ?? (() => dies("close")),
+	label: overrides.label ?? (() => dies("label")),
+	comment: overrides.comment ?? (() => dies("comment")),
+	commentOnce: overrides.commentOnce ?? (() => dies("commentOnce")),
+	linkedIssues: overrides.linkedIssues ?? (() => dies("linkedIssues")),
+	isCrossReferencedBy: overrides.isCrossReferencedBy ?? (() => dies("isCrossReferencedBy")),
+});
+
+/**
+ * {@link GitHubIssue.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubIssue> =>
+	Layer.succeed(GitHubIssue, makeTest(overrides));
 
 const dies = unstubbed("GitHubIssue.makeTest");
 
@@ -354,8 +392,8 @@ interface RawIssue {
 	readonly node_id: string;
 }
 
-const project = (raw: RawIssue): IssueInfo =>
-	IssueInfo.make({
+const project = (raw: RawIssue): Info =>
+	Info.make({
 		number: raw.number,
 		title: raw.title,
 		state: raw.state === "closed" ? "closed" : "open",
@@ -364,7 +402,7 @@ const project = (raw: RawIssue): IssueInfo =>
 		nodeId: raw.node_id,
 	});
 
-const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	get: Effect.fn("effected.github.GitHubIssue.get")(function* (number: number) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: number });
@@ -376,11 +414,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return project(raw);
 	}, SpanSeal.seal),
 
-	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: {
-		readonly state?: "open" | "closed" | "all" | undefined;
-		readonly labels?: ReadonlyArray<string> | undefined;
-		readonly page?: PageOptions | undefined;
-	}) {
+	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: ListOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const raw = yield* client.paginate(
@@ -422,9 +456,9 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			.requestDecoded("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }, LabelResponse)
 			.pipe(
 				Effect.map(({ description, ...label }) =>
-					Option.some(LabelInfo.make({ ...label, description: description ?? "" })),
+					Option.some(Label.make({ ...label, description: description ?? "" })),
 				),
-				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<LabelInfo>())),
+				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<Label>())),
 			);
 	}, SpanSeal.seal),
 
@@ -483,17 +517,17 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		const { allLinked, manuallyLinked } = result.repository.pullRequest;
 		const every = (page: typeof LinkedIssuesPage.Type, userLinkedOnly: boolean) =>
 			page.pageInfo.hasNextPage
-				? paginateConnection(
+				? GraphQL.paginateConnection(
 						client,
 						LinkedIssuesPagesDocument,
 						{ owner, repo, prNumber, userLinkedOnly },
 						(data) => data.repository.pullRequest.linked,
 					)
-				: Effect.succeed(page.nodes);
+				: Effect.succeed(page.nodes.filter(Predicate.isNotNullish));
 		const all = yield* every(allLinked, false);
 		const manual = new Set((yield* every(manuallyLinked, true)).map((node) => node.number));
 		return all.map((node) =>
-			LinkedIssue.make({
+			Linked.make({
 				number: node.number,
 				title: node.title,
 				state: node.state,
@@ -515,7 +549,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			[Attr.issueNumber]: issueNumber,
 			[Attr.pullNumber]: prNumber,
 		});
-		const found = yield* paginateConnectionStream(
+		const found = yield* GraphQL.paginateConnectionStream(
 			client,
 			CrossReferencedDocument,
 			{ owner, repo, issueNumber },
@@ -524,12 +558,14 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 				const own = (repository.nameWithOwner ?? `${owner}/${repo}`).toLowerCase();
 				const { nodes, pageInfo } = repository.issue.timelineItems;
 				return {
-					nodes: nodes.filter(
-						({ source }) =>
+					nodes: nodes.filter((node) => {
+						const source = node?.source;
+						return (
 							source?.__typename === "PullRequest" &&
 							source.number === prNumber &&
-							source.repository?.nameWithOwner.toLowerCase() === own,
-					),
+							source.repository?.nameWithOwner.toLowerCase() === own
+						);
+					}),
 					pageInfo,
 				};
 			},

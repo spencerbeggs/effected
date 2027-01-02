@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { GitHubIssue } from "../src/GitHubIssue.js";
-import { Repo } from "../src/Repo.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
 const read = (reply: Reply, name: string) => {
 	const { script, base } = harness([reply]);
-	return Effect.flatMap(GitHubIssue, (issues) => issues.label(name)).pipe(
+	return Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.label(name)).pipe(
 		Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 		Effect.map((label) => ({ label, script })),
 	);
@@ -45,7 +45,7 @@ describe("GitHubIssue.label", () => {
 		Effect.gen(function* () {
 			for (const name of ["", ".", ".."]) {
 				const { script, base } = harness([{ status: 200, body: [] }]);
-				const error = yield* Effect.flatMap(GitHubIssue, (issues) => issues.label(name)).pipe(
+				const error = yield* Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.label(name)).pipe(
 					Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 					Effect.flip,
 				);

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
+import { transform } from "esbuild";
 import { afterAll, assert, beforeAll, describe, it } from "vitest";
 import type { Budget, Measurement } from "../lib/scripts/bundle-budgets.js";
 import {
@@ -34,20 +35,48 @@ const budgets = readBudgets();
 
 const run = (budget: Budget, root?: string): Promise<Measurement> => Effect.runPromise(measure(budget, root));
 
-/** Each `absent` string of `budget` that no `.js` file of its built package holds, so no bundle could ever hold it. */
-const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
-	const built = join(packageDir(budget.package, ROOT), "dist", "prod", "npm", "pkg");
-	const code = readdirSync(built, { recursive: true, encoding: "utf8" })
+/** The path and the text of each `.js` file in the built package `name`. */
+const builtSources = (name: string): ReadonlyArray<{ readonly path: string; readonly text: string }> => {
+	const built = join(packageDir(name, ROOT), "dist", "prod", "npm", "pkg");
+	return readdirSync(built, { recursive: true, encoding: "utf8" })
 		.filter((file) => file.endsWith(".js"))
-		.map((file) => readFileSync(join(built, file), "utf8"));
+		.map((file) => join(built, file))
+		.map((path) => ({ path, text: readFileSync(path, "utf8") }));
+};
+
+const printed = new Map<string, Promise<ReadonlyArray<string>>>();
+
+/**
+ * The same files as esbuild prints them without their comments, which no minified bundle holds. Dropping the whitespace
+ * is what drops a comment inside an expression, and the charset keeps a string's characters unescaped. `sourcefile` makes
+ * a parse failure name the built file instead of `<stdin>`.
+ */
+const builtCode = (name: string): Promise<ReadonlyArray<string>> => {
+	const known = printed.get(name);
+	if (known !== undefined) return known;
+	const code = Promise.all(
+		builtSources(name).map(
+			async ({ path, text }) =>
+				(await transform(text, { sourcefile: path, minifyWhitespace: true, legalComments: "none", charset: "utf8" }))
+					.code,
+		),
+	);
+	printed.set(name, code);
+	return code;
+};
+
+/** Each `absent` string of `budget` that the code of its built package does not hold, so no bundle could ever hold it. */
+const absentNowhere = async (budget: Budget): Promise<ReadonlyArray<string>> => {
 	const markers = new Set(BUNDLERS.flatMap((bundler) => budget.absent?.[bundler] ?? []));
+	if (markers.size === 0) return [];
+	const code = await builtCode(budget.package);
 	return [...markers].filter((marker) => !code.some((text) => text.includes(marker)));
 };
 
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the seventy-five one-member consumers, each with a number per bundler", () => {
+	it("cover the seventy-seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -126,6 +155,8 @@ describe("the budgets", () => {
 				"@effected/schemastore CanonicalJson.serializeResult",
 				"@effected/schemastore/CanonicalJson serializeResult",
 				"@effected/github GitHubClient.layerFromToken",
+				"@effected/github/GitHubClient layerFromToken",
+				"@effected/github/RetryPolicy none",
 			],
 		);
 		for (const budget of budgets) {
@@ -211,22 +242,36 @@ describe("a budget the gate must judge", () => {
 		]);
 	});
 
-	it("lists no absent marker the built package does not hold, which no bundle could fail on", () => {
+	it("lists no absent marker the built package does not hold, which no bundle could fail on", async () => {
 		assert.isTrue(
 			budgets.some((budget) => budget.absent !== undefined),
 			"no budget lists an absent marker",
 		);
-		assert.deepStrictEqual(
-			budgets.flatMap((budget) => absentNowhere(budget).map((marker) => `${budget.package} ${marker}`)),
-			[],
-			"a renamed span or message leaves its old text here; write the new one",
+		const nowhere = await Promise.all(
+			budgets.map(async (budget) => (await absentNowhere(budget)).map((marker) => `${budget.package} ${marker}`)),
 		);
+		assert.deepStrictEqual(nowhere.flat(), [], "a renamed span or message leaves its old text here; write the new one");
 	});
 
-	it("names an absent marker the built package does not hold (positive control)", () => {
+	it("names an absent marker the built package does not hold (positive control)", async () => {
 		const renamed = "effected.semver.SemVer.renamedAway";
 		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", renamed], esbuild: [renamed] } };
-		assert.deepStrictEqual(absentNowhere(listed), [renamed]);
+		assert.deepStrictEqual(await absentNowhere(listed), [renamed]);
+	});
+
+	it("names an absent marker the built package holds in a comment alone, which no bundle keeps (positive control)", async () => {
+		// Each comment is inside an expression, on a field of an object passed to a call: esbuild prints that kind again
+		// unless it drops the whitespace, and drops a comment between statements either way.
+		const commented = ["The version the operator is applied against.", "The version that was not found."];
+		const sources = builtSources(semver.package);
+		for (const comment of commented) {
+			assert.isTrue(
+				sources.some(({ text }) => text.includes(comment)),
+				`the build keeps "${comment}", which this control reads; name another comment it keeps`,
+			);
+		}
+		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", ...commented] } };
+		assert.deepStrictEqual(await absentNowhere(listed), commented);
 	});
 
 	it("refuse an absent key that names no bundler", () => {
@@ -304,6 +349,8 @@ describe("a budget the gate must judge", () => {
 			"@effected/schemastore": "SchemastoreVersion.get",
 			"@effected/schemastore/CanonicalJson": "JsonDepthExceededError",
 			"@effected/github": "GitHubError",
+			"@effected/github/GitHubClient": "RateLimitSnapshot",
+			"@effected/github/RetryPolicy": "standard",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.

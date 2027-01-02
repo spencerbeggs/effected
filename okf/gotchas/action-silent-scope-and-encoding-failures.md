@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: 887857fff3784460
+    body: fa7838e16e9eabde
 ---
 
 # A scope-qualified filter, a version-only sort, and a plain Redacted all fail silently
@@ -37,14 +37,14 @@ reading it back preserves the secret it wrapped.
 Each is a real trap with a real fix, not a hypothetical:
 
 - **`PullRequest.list({ head })` wants a qualified `owner:ref`.**
-  `PullRequestInfo.head` — the bare ref this method's own return type
+  `PullRequest.Info.head` — the bare ref this method's own return type
   hands back — round-trips correctly only for a pull request opened from
   the *current* repository. For a fork-originated pull request, qualifying
   a bare ref with the current repo's owner names a branch in the wrong
   account, so the filter matches nothing and the call returns an empty
   list rather than an error.[^pr-list] When the head may live in a fork,
   build the qualified `owner:ref` from the source owner, never from
-  `PullRequestInfo.head` alone.
+  `PullRequest.Info.head` alone.
 - **A tag list sorted purely by SemVer ignores recency.** Ordering release
   tags by version number, with no tie-break on creation time, silently
   picks a "latest" that can be older than a tag it outranks numerically —

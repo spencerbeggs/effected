@@ -104,7 +104,7 @@
 			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "colon-spacing"]
 		},
 		"rolldown": 94500,
-		"esbuild": 110500
+		"esbuild": 111000
 	},
 	{
 		"package": "@effected/yaml",
@@ -334,8 +334,8 @@
 		"entry": ".",
 		"member": "SourceEdit.applyAll",
 		"marker": "received overlapping edits at offsets",
-		"rolldown": 1000,
-		"esbuild": 1000
+		"rolldown": 1500,
+		"esbuild": 1500
 	},
 	{
 		"package": "@effected/source",
@@ -1210,10 +1210,74 @@
 		"member": "GitHubClient.layerFromToken",
 		"marker": "effected.github.GitHubClient.request",
 		"absent": {
-			"rolldown": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"],
-			"esbuild": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"]
+			"rolldown": [
+				"effected.github.GitHubApp.token",
+				"effected.github.CheckRun.create",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			],
+			"esbuild": [
+				"effected.github.GitHubApp.token",
+				"effected.github.CheckRun.create",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			]
 		},
-		"rolldown": 44500,
-		"esbuild": 45500
+		"rolldown": 40000,
+		"esbuild": 43000
+	},
+	{
+		"package": "@effected/github",
+		"entry": "./GitHubClient",
+		"member": "layerFromToken",
+		"marker": "effected.github.GitHubClient.request",
+		"absent": {
+			"rolldown": [
+				"effected.github.GitHubApp.token",
+				"effected.github.CheckRun.create",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			],
+			"esbuild": [
+				"effected.github.GitHubApp.token",
+				"effected.github.CheckRun.create",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			]
+		},
+		"rolldown": 40000,
+		"esbuild": 41000
+	},
+	{
+		"package": "@effected/github",
+		"entry": "./RetryPolicy",
+		"member": "none",
+		"marker": "maxRetries:0",
+		"absent": {
+			"rolldown": [
+				"effected.github.GitHubClient.request",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			],
+			"esbuild": [
+				"effected.github.GitHubClient.request",
+				"SealedBox",
+				"RS256",
+				"GitHubFixtures.layer: no graphql fixture for ",
+				"may not set"
+			]
+		},
+		"rolldown": 2000,
+		"esbuild": 2000
 	}
 ]

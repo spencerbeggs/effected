@@ -2,16 +2,16 @@
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Schema } from "effect";
-import { CheckRunOutput } from "../src/CheckRun.js";
+import * as CheckRun from "../src/CheckRun.js";
 
 describe("CheckRunOutput byte budgeting, generated", () => {
 	/** The cut the Buffer implementation makes, which `resources2.test.ts` pins case by case. */
 	const bufferCap = (value: string): string => {
-		if (Buffer.byteLength(value, "utf8") <= CheckRunOutput.LIMIT_BYTES) return value;
-		const budget = CheckRunOutput.LIMIT_BYTES - Buffer.byteLength(CheckRunOutput.NOTICE, "utf8");
+		if (Buffer.byteLength(value, "utf8") <= CheckRun.LIMIT_BYTES) return value;
+		const budget = CheckRun.LIMIT_BYTES - Buffer.byteLength(CheckRun.TRUNCATION_NOTICE, "utf8");
 		let cut = Buffer.from(value, "utf8").subarray(0, budget).toString("utf8");
 		while (cut.endsWith("�")) cut = cut.slice(0, -1);
-		return `${cut}${CheckRunOutput.NOTICE}`;
+		return `${cut}${CheckRun.TRUNCATION_NOTICE}`;
 	};
 
 	// Every scalar value — the whole plane minus the surrogate block, so the
@@ -32,8 +32,8 @@ describe("CheckRunOutput byte budgeting, generated", () => {
 		"stays valid UTF-8 within budget for any input",
 		[binaryText],
 		([summary]) => {
-			const cut = CheckRunOutput.make({ title: "t", summary }).truncated().summary;
-			const withinBudget = Buffer.byteLength(cut, "utf8") <= CheckRunOutput.LIMIT_BYTES;
+			const cut = CheckRun.Output.make({ title: "t", summary }).truncated().summary;
+			const withinBudget = Buffer.byteLength(cut, "utf8") <= CheckRun.LIMIT_BYTES;
 			// Round-tripping through UTF-8 is lossless exactly when nothing is broken
 			// beyond what the input already contained.
 			const noNewDamage = (cut.match(/�/g) ?? []).length <= (summary.match(/�/g) ?? []).length + 1;

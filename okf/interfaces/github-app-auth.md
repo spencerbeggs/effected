@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:42:21Z
+  at: 2027-01-02T10:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,13 +28,17 @@ verified:
     at: 2026-12-14T20:14:50Z
   - by: human:spencer
     at: 2026-12-23T19:01:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:35Z
 x-okfit-integrity:
   generated:
-    body: 22036a1f8282d75f
+    body: 43ea1719f844d1b9
   verified:
     by: human:spencer
-    at: 2026-12-23T19:01:50Z
-    content: a5c52aaf060895ce
+    at: 2027-01-02T16:26:35Z
+    content: 3db9e96ef2dbd9e8
+    resources:
+      '../../packages/github/src/GitHubApp.ts': 9e817c1f2215ebe9
 ---
 
 # @effected/github App authentication
@@ -57,25 +61,24 @@ Actions-side.
 
 ## Where the App client layer lives
 
-The house convention is a `layer` static on the service class, with variants
-as suffixed statics. That convention and the reachability invariant collide
+The house convention is a module that exports its service class with `layer`
+beside it, and variants as suffixed exports. That convention and the reachability invariant collide
 exactly once: the client has five constructors, three of which need the JWT
-signer (installation, app-itself and cached-token), and statics on one class
-must share one module. Putting the
-App-authenticated client layer on the client class would make every
-token-only consumer's import reach the signer.
+signer (installation, app-itself and cached-token), and the exports of one
+module share its imports. Putting the App-authenticated client layer in the
+client module would make every token-only consumer's import reach the signer.
 
 Resolution: the module that owns the heavy edge owns the layer.
 `packages/github/src/GitHubApp.ts` exports both its own service layer and a
-client layer — a `layer`-family static producing another service's layer.
-The naming rule that generalizes: a cross-service layer static belongs to
-the module that owns the dependency the layer needs, not to the module that
-declares the service, because a static cannot cross a module boundary and a
-heavy dependency must not.
+client layers — `layer`-family exports producing another service's layer.
+The naming rule that generalizes: a cross-service layer belongs to the
+module that owns the dependency the layer needs, not to the module that
+declares the service, because a heavy dependency must not follow the service
+into every import of it.
 
 ## The private key
 
-`AppCredentials.privateKey` is a `Redacted` PEM, read only at the import call
+`GitHubApp.Credentials.privateKey` is a `Redacted` PEM, read only at the import call
 inside `@effected/jwt`. PKCS#1 (`BEGIN RSA PRIVATE KEY`, what github.com
 hands out) and PKCS#8 are both accepted on every runtime with WebCrypto,
 Cloudflare workerd included: core's `KeyFormat.pkcs1` reads a PKCS#1 key and
@@ -87,26 +90,26 @@ failure carrying the `JwtError` as its cause.
 
 ## The Signature requirement
 
-`GitHubApp.layer`, `GitHubApp.layerWith`, `GitHubApp.clientLayer` and
-`GitHubApp.appClientLayer` require core's `Signature` service in `R`; the
+`GitHubApp.layer`, `GitHubApp.layerWith`, `GitHubApp.layerClient` and
+`GitHubApp.layerAppClient` require core's `Signature` service in `R`; the
 application provides `Signature.layerWebCrypto` over
 `SecureRandom.layerWebCrypto` once at its edge. The layer captures the
 service when it is built, so the `GitHubApp` methods and the client's
 re-signing keep `R = never`. The same four, and
-`GitHubApp.cachedClientLayer`,
+`GitHubApp.layerCachedClient`,
 also require the application's `HttpClient.HttpClient`: every request,
 token mints included, goes through it (see
 [github sends through HttpClient](../decisions/github-httpclient-transport.md)),
-and `GitHubAppOptions` has no `fetch` option. The App JWT's wire shape is
+and `GitHubApp.Options` has no `fetch` option. The App JWT's wire shape is
 pinned by test:
 header `{"alg":"RS256","typ":"JWT"}`, claims `iat`, `exp`, `iss` in that order.
 
 ## Three client layers
 
-- **As an installation** (`GitHubApp.clientLayer`): mints on build, so a
+- **As an installation** (`GitHubApp.layerClient`): mints on build, so a
   misconfigured app fails construction; re-mints a minute before expiry and
   revokes the token it replaces; revokes the last on release.
-- **As the app itself** (`GitHubApp.appClientLayer`): an App JWT, signed
+- **As the app itself** (`GitHubApp.layerAppClient`): an App JWT, signed
   locally (building the layer makes no request), lives nine minutes and is
   re-signed a minute before expiry; nothing to revoke. It reads the caller's
   credentials again for each signature, on purpose: a changed key is used from
@@ -117,7 +120,7 @@ header `{"alg":"RS256","typ":"JWT"}`, claims `iat`, `exp`, `iss` in that order.
   `/users/{username}/installation`); installation-scoped routes answer 401.
   The motivating consumer is a webhook redelivery sweep, which the
   `AuthenticatedApp` resource service types over this layer.
-- **From a cached token** (`GitHubApp.cachedClientLayer`, over
+- **From a cached token** (`GitHubApp.layerCachedClient`, over
   `GitHubApp.cachedToken`): see below.
 
 Both rotating layers share one engine, and concurrent requests that find the
@@ -149,7 +152,7 @@ handling a webhook — would mint a fresh installation token every time.
   installation and scope are single-flight: one mint, and the waiters get
   `source: "joined"`. Across isolates two misses may still both mint; the
   store may span isolates, so the kit cannot lock it, and that is accepted.
-- `cachedClientLayer`'s transport options configure the client, not the
+- `layerCachedClient`'s transport options configure the client, not the
   mint: the edge's `GitHubApp` layer mints, so on GHES it must be built with
   the same `baseUrl`.
 
@@ -160,7 +163,7 @@ handling a webhook — would mint a fresh installation token every time.
 `repositoryIds`. They go to GitHub's token route as `permissions`,
 `repositories` and `repository_ids`; with none of them the request has no
 body. Every member that takes a `TokenRequest` narrows, a rotating
-`clientLayer` with the same scope each time it mints.
+`layerClient` with the same scope each time it mints.
 
 - **Refused before anything is sent**, as `kind: "token"`: an empty
   permission map, an empty repository list or name, a repository or
@@ -186,10 +189,10 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
   success the package could not use. The message does not have it.
 - **The request is copied once**, lists and permissions map included, at the
   start of each run of `token`, `scopedToken` and `cachedToken`, and when
-  `clientLayer` builds. Discovery, the key, the flight, the comparison, the
+  `layerClient` builds. Discovery, the key, the flight, the comparison, the
   mint and every rotation read the copy. A caller that changes its request
   during a call would otherwise put a token of one scope in the store under
-  another. A run that starts later sees the change. A built `clientLayer`
+  another. A run that starts later sees the change. A built `layerClient`
   does not: its copy has the credentials too, so a changed key needs a new
   layer.
 - **What GitHub granted is not compared with what was asked.** GitHub adds
@@ -292,8 +295,9 @@ Six deliberate shapes:
   first one got through.
 - **Bot identity is not on the service shape.** A synchronous member on a
   service forces every mock to a full implementation, so it is a pure class
-  with statics instead — one for an App's identity, one for the well-known
-  Actions bot — plus an instance projection off the token. It is not
+  in a module of its own, with `BotIdentity.fromApp` for an App's identity and
+  `BotIdentity.githubActions` for the well-known Actions bot, plus an instance
+  projection off the token. It is not
   wrapped in `Effect.succeed`.
 - **Installation discovery is environment-free and not hand-paged.** It
   matches installations against the repo coordinate when one is provided or

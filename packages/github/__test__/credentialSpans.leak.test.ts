@@ -5,9 +5,9 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Logger, Option, Redacted, References } from "effect";
 import { Base64 } from "effect/encoding";
 import type { HttpClient } from "effect/http";
-import { GitHubApp } from "../src/GitHubApp.js";
-import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubUserAuth from "../src/GitHubUserAuth.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -103,17 +103,23 @@ const tokenBody = {
 const operations = [
 	{
 		operation: "exchange",
-		program: Effect.flatMap(GitHubUserAuth, (auth) => auth.exchange({ code: CODE, codeVerifier: VERIFIER })),
+		program: Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+			auth.exchange({ code: CODE, codeVerifier: VERIFIER }),
+		),
 		sent: [CODE, VERIFIER, CLIENT_SECRET],
 	},
 	{
 		operation: "refresh",
-		program: Effect.flatMap(GitHubUserAuth, (auth) => auth.refresh({ refreshToken: Redacted.make(REFRESH) })),
+		program: Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+			auth.refresh({ refreshToken: Redacted.make(REFRESH) }),
+		),
 		sent: [CLIENT_SECRET, REFRESH],
 	},
 	{
 		operation: "revokeGrant",
-		program: Effect.flatMap(GitHubUserAuth, (auth) => auth.revokeGrant({ accessToken: Redacted.make(ACCESS) })),
+		program: Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+			auth.revokeGrant({ accessToken: Redacted.make(ACCESS) }),
+		),
 		sent: [CLIENT_SECRET, BASIC, ACCESS],
 	},
 ] as const;
@@ -188,7 +194,7 @@ describe("GitHubApp.revoke spans hold no credential", () => {
 			Effect.gen(function* () {
 				const script = scriptedFetch([reply]);
 				const { spans } = yield* record(
-					Effect.flatMap(GitHubApp, (app) => app.revoke(Redacted.make(INSTALLATION))).pipe(
+					Effect.flatMap(GitHubApp.GitHubApp, (app) => app.revoke(Redacted.make(INSTALLATION))).pipe(
 						Effect.provide(
 							GitHubApp.layerWith({ retry: RetryPolicy.none }).pipe(
 								Layer.provide([fetchClient(script.fetch), CryptoLive]),

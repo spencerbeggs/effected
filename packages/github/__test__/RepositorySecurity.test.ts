@@ -1,20 +1,21 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { RecordedCall } from "../src/index.js";
-import { GitHubClient, GitHubError } from "../src/index.js";
-import { Repo, RepoRef } from "../src/Repo.js";
-import { RepositorySecurity } from "../src/RepositorySecurity.js";
+import type { GitHubClient } from "../src/index.js";
+import { GitHubError } from "../src/index.js";
+import * as Repo from "../src/Repo.js";
+import * as RepositorySecurity from "../src/RepositorySecurity.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecurity | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, RepositorySecurity.RepositorySecurity | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecurity.layer),
-			Effect.provide(GitHubClient.layerFixture({ request, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(GitHubFixtures.layer({ request, requested })),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
 	});
@@ -31,14 +32,14 @@ describe("RepositorySecurity setters", () => {
 			Effect.gen(function* () {
 				// The HTTP verb IS the value; there is no body either way.
 				const on = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[setter]({ enabled: true })),
+					Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s[setter]({ enabled: true })),
 					{ [`PUT /repos/{owner}/{repo}/${segment}`]: {} },
 				);
 				assert.strictEqual(on.requested[0]?.route, `PUT /repos/{owner}/{repo}/${segment}`);
 				assert.deepStrictEqual(on.requested[0]?.params, { owner: "acme", repo: "widget" });
 
 				const off = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[setter]({ enabled: false })),
+					Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s[setter]({ enabled: false })),
 					{ [`DELETE /repos/{owner}/{repo}/${segment}`]: {} },
 				);
 				assert.strictEqual(off.requested[0]?.route, `DELETE /repos/{owner}/{repo}/${segment}`);
@@ -52,7 +53,7 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 	it.effect("reports true when the read succeeds", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(RepositorySecurity, (s) => s.vulnerabilityAlerts()),
+				Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s.vulnerabilityAlerts),
 				{ "GET /repos/{owner}/{repo}/vulnerability-alerts": {} },
 			);
 
@@ -65,7 +66,7 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 	it.effect("reports false on 404, because that is how GitHub says disabled", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(RepositorySecurity, (s) => s.vulnerabilityAlerts()),
+				Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s.vulnerabilityAlerts),
 				{
 					"GET /repos/{owner}/{repo}/vulnerability-alerts": GitHubError.notFound("test", "vulnerability alerts"),
 				},
@@ -78,12 +79,12 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 	it.effect("does NOT absorb any other failure", () =>
 		Effect.gen(function* () {
 			const error = yield* run(
-				Effect.flatMap(RepositorySecurity, (s) => s.vulnerabilityAlerts()),
+				Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s.vulnerabilityAlerts),
 				{
 					// A mis-scoped token is not "disabled". A blanket catch here would
 					// report a permissions problem as a feature being off, and the sync
 					// that follows would try to turn it "on" forever.
-					"GET /repos/{owner}/{repo}/vulnerability-alerts": new GitHubError({
+					"GET /repos/{owner}/{repo}/vulnerability-alerts": new GitHubError.GitHubError({
 						kind: "unauthorized",
 						operation: "test",
 						reason: "the token lacks the required scope",
@@ -97,7 +98,7 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 			// "unauthorized" appears in the fixture too — so it would pass even if
 			// the error surfaced with a different kind, which is the whole subject
 			// of this test.
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "unauthorized");
 		}),
 	);
@@ -114,20 +115,20 @@ describe("RepositorySecurity flag reads", () => {
 				// vulnerability-alerts, and the reason the 404 mapping is not applied
 				// uniformly.
 				const on = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[method]()),
+					Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s[method]),
 					{ [`GET /repos/{owner}/{repo}/${segment}`]: { enabled: true } },
 				);
 				assert.strictEqual(on.value, true);
 
 				const off = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[method]()),
+					Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s[method]),
 					{ [`GET /repos/{owner}/{repo}/${segment}`]: { enabled: false } },
 				);
 				assert.strictEqual(off.value, false);
 
 				// A response with no flag at all is not "enabled".
 				const missing = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[method]()),
+					Effect.flatMap(RepositorySecurity.RepositorySecurity, (s) => s[method]),
 					{ [`GET /repos/{owner}/{repo}/${segment}`]: {} },
 				);
 				assert.strictEqual(missing.value, false);

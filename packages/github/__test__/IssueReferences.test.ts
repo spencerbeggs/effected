@@ -1,28 +1,23 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import {
-	CLOSING_KEYWORDS,
-	harvestIssueReferences,
-	parseBareLineReference,
-	parseBareLines,
-} from "../src/IssueReferences.js";
+import * as IssueReferences from "../src/IssueReferences.js";
 
 // Pure classes get pure tests, with no layer at all.
 
 const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
-describe("IssueReferences.harvestIssueReferences", () => {
+describe("IssueReferences.harvest", () => {
 	it("exports exactly the nine documented keywords", () => {
 		assert.deepStrictEqual(
-			[...CLOSING_KEYWORDS],
+			[...IssueReferences.closingKeywords],
 			["close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved"],
 		);
 	});
 
 	it("finds every documented keyword, whatever the case, lowercased to canonical form", () => {
-		for (const keyword of CLOSING_KEYWORDS) {
+		for (const keyword of IssueReferences.closingKeywords) {
 			for (const spelled of [keyword, keyword.toUpperCase(), capitalized(keyword)]) {
-				const found = harvestIssueReferences(`This ${spelled} #12 today`);
+				const found = IssueReferences.harvest(`This ${spelled} #12 today`);
 				assert.lengthOf(found, 1, spelled);
 				assert.strictEqual(found[0]?.keyword, keyword, spelled);
 				assert.strictEqual(found[0]?.issueNumber, 12, spelled);
@@ -32,14 +27,14 @@ describe("IssueReferences.harvestIssueReferences", () => {
 
 	it("offsets span the whole match, keyword through digits", () => {
 		const text = "chore: Fixes #12 and closes #345 done";
-		const found = harvestIssueReferences(text);
+		const found = IssueReferences.harvest(text);
 		assert.lengthOf(found, 2);
 		assert.strictEqual(text.slice(found[0]?.start, found[0]?.end), "Fixes #12");
 		assert.strictEqual(text.slice(found[1]?.start, found[1]?.end), "closes #345");
 	});
 
 	it("keeps duplicates, in document order — dedup is the caller's business", () => {
-		const found = harvestIssueReferences("fixes #1, fixes #1 and closes #2");
+		const found = IssueReferences.harvest("fixes #1, fixes #1 and closes #2");
 		assert.deepStrictEqual(
 			found.map((reference) => reference.issueNumber),
 			[1, 1, 2],
@@ -47,8 +42,8 @@ describe("IssueReferences.harvestIssueReferences", () => {
 	});
 
 	it("any run of whitespace separates keyword and number, per the prose dialect", () => {
-		assert.strictEqual(harvestIssueReferences("fixes  #7")[0]?.issueNumber, 7);
-		assert.strictEqual(harvestIssueReferences("fixes\n#7")[0]?.issueNumber, 7);
+		assert.strictEqual(IssueReferences.harvest("fixes  #7")[0]?.issueNumber, 7);
+		assert.strictEqual(IssueReferences.harvest("fixes\n#7")[0]?.issueNumber, 7);
 	});
 
 	it("rejects what the inline dialect does not say", () => {
@@ -60,13 +55,13 @@ describe("IssueReferences.harvestIssueReferences", () => {
 			"fixes owner/repo#3", // cross-repo is out of scope this round
 			"fixes: #12", // the colon belongs to the bare-line dialect
 		];
-		for (const text of negatives) assert.lengthOf(harvestIssueReferences(text), 0, text);
+		for (const text of negatives) assert.lengthOf(IssueReferences.harvest(text), 0, text);
 	});
 
 	it("skips a number too big to represent rather than misparsing it", () => {
 		// 2^53 + 1 rounds under Number; a silently-wrong issue number is worse
 		// than a skipped match, so the match is dropped and its neighbours kept.
-		const found = harvestIssueReferences("fixes #9007199254740993 and closes #2");
+		const found = IssueReferences.harvest("fixes #9007199254740993 and closes #2");
 		assert.deepStrictEqual(
 			found.map((reference) => reference.issueNumber),
 			[2],
@@ -75,22 +70,22 @@ describe("IssueReferences.harvestIssueReferences", () => {
 
 	it("keeps Number.MAX_SAFE_INTEGER itself — the guard is strict, not fuzzy", () => {
 		assert.strictEqual(
-			harvestIssueReferences(`fixes #${Number.MAX_SAFE_INTEGER}`)[0]?.issueNumber,
+			IssueReferences.harvest(`fixes #${Number.MAX_SAFE_INTEGER}`)[0]?.issueNumber,
 			Number.MAX_SAFE_INTEGER,
 		);
 	});
 });
 
-describe("IssueReferences.parseBareLineReference", () => {
+describe("IssueReferences.parseBareLine", () => {
 	it("accepts every keyword, with and without the colon, whatever the case", () => {
-		for (const keyword of CLOSING_KEYWORDS) {
+		for (const keyword of IssueReferences.closingKeywords) {
 			for (const line of [
 				`${keyword} #7`,
 				`${keyword}: #7`,
 				`${capitalized(keyword)}: #7`,
 				`${keyword.toUpperCase()} #7`,
 			]) {
-				const parsed = parseBareLineReference(line);
+				const parsed = IssueReferences.parseBareLine(line);
 				assert.isTrue(Option.isSome(parsed), line);
 				const reference = Option.getOrThrow(parsed);
 				assert.strictEqual(reference.keyword, keyword, line);
@@ -100,7 +95,7 @@ describe("IssueReferences.parseBareLineReference", () => {
 	});
 
 	it("trims surrounding whitespace before parsing", () => {
-		const parsed = parseBareLineReference("   Closes: #12\t ");
+		const parsed = IssueReferences.parseBareLine("   Closes: #12\t ");
 		assert.strictEqual(Option.getOrThrow(parsed).issueNumber, 12);
 	});
 
@@ -117,12 +112,12 @@ describe("IssueReferences.parseBareLineReference", () => {
 			"fixes\n#12", // an embedded newline means this was never one line
 			"", // an empty line carries nothing
 		];
-		for (const line of negatives) assert.isTrue(Option.isNone(parseBareLineReference(line)), line);
+		for (const line of negatives) assert.isTrue(Option.isNone(IssueReferences.parseBareLine(line)), line);
 	});
 
 	it("rejects a number past Number.MAX_SAFE_INTEGER rather than rounding it", () => {
-		assert.isTrue(Option.isNone(parseBareLineReference("fixes #9007199254740993")));
-		assert.isTrue(Option.isSome(parseBareLineReference(`fixes #${Number.MAX_SAFE_INTEGER}`)));
+		assert.isTrue(Option.isNone(IssueReferences.parseBareLine("fixes #9007199254740993")));
+		assert.isTrue(Option.isSome(IssueReferences.parseBareLine(`fixes #${Number.MAX_SAFE_INTEGER}`)));
 	});
 });
 
@@ -131,7 +126,7 @@ describe("IssueReferences.parseBareLines", () => {
 		const text = ["Closes: #12", "some prose between", "fixes #7", "", "fixes #1 trailing prose", "Resolved #9"].join(
 			"\n",
 		);
-		assert.deepStrictEqual(parseBareLines(text), [
+		assert.deepStrictEqual(IssueReferences.parseBareLines(text), [
 			{ issueNumber: 12, keyword: "closes" },
 			{ issueNumber: 7, keyword: "fixes" },
 			{ issueNumber: 9, keyword: "resolved" },
@@ -140,19 +135,19 @@ describe("IssueReferences.parseBareLines", () => {
 
 	it("handles CRLF input — the per-line trim absorbs the carriage return", () => {
 		const text = "Closes: #1\r\nfixes #2\r\n";
-		assert.deepStrictEqual(parseBareLines(text), [
+		assert.deepStrictEqual(IssueReferences.parseBareLines(text), [
 			{ issueNumber: 1, keyword: "closes" },
 			{ issueNumber: 2, keyword: "fixes" },
 		]);
 	});
 
 	it("returns an empty array for empty text and for text with no references", () => {
-		assert.deepStrictEqual(parseBareLines(""), []);
-		assert.deepStrictEqual(parseBareLines("just prose\nacross lines\n"), []);
+		assert.deepStrictEqual(IssueReferences.parseBareLines(""), []);
+		assert.deepStrictEqual(IssueReferences.parseBareLines("just prose\nacross lines\n"), []);
 	});
 
 	it("keeps duplicate lines — dedup is the caller's business", () => {
-		assert.deepStrictEqual(parseBareLines("fixes #1\nfixes #1"), [
+		assert.deepStrictEqual(IssueReferences.parseBareLines("fixes #1\nfixes #1"), [
 			{ issueNumber: 1, keyword: "fixes" },
 			{ issueNumber: 1, keyword: "fixes" },
 		]);

@@ -1,6 +1,13 @@
+/**
+ * The types a REST route literal carries: its parameters, its response and the payload it answers.
+ *
+ * @packageDocumentation
+ */
+
 import type { Endpoints, RequestHeaders } from "@octokit/types";
-import * as Schema from "effect/Schema";
 import type { PaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
+
+export type { PaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 
 /**
  * Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for
@@ -85,7 +92,7 @@ export type Data<R extends Route> = [Endpoints[R]["response"]["data"]] extends [
  * Handing a non-paginating route to a paginating call is a **compile** error.
  *
  * The set is generated from GitHub's OpenAPI description into
- * `RestPaginatingRouteNamespaces`, and intersected with `Rest.Route`, so a
+ * `Rest.PaginatingRouteNamespaces`, and intersected with `Rest.Route`, so a
  * route the installed `@octokit/types` no longer indexes cannot survive here.
  *
  * @public
@@ -110,38 +117,3 @@ export type Item<R extends PaginatingRoute> = [PaginatingRouteNamespaces[R]] ext
 	: PaginatingRouteNamespaces[R] extends keyof Endpoints[R]["response"]["data"]
 		? Extract<Endpoints[R]["response"]["data"][PaginatingRouteNamespaces[R]], ReadonlyArray<unknown>>[number]
 		: never;
-
-/**
- * How far a paginated read should go.
- *
- * @remarks
- * Both fields are honored by every paginating method in this package. Unset,
- * a read requests 100-item pages and walks until GitHub stops.
- *
- * `perPage` is **validated, not clamped**: GitHub caps a page at 100 and
- * silently ignores anything larger, so a caller asking for 250 has a bug whose
- * arithmetic is already wrong. Failing at the boundary is cheaper than
- * discovering it in production.
- *
- * @public
- */
-export class PageOptions extends Schema.Class<PageOptions>("PageOptions")({
-	/** Items requested per page. GitHub's ceiling is 100. */
-	perPage: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
-	/** Stop after this many pages. Absent means "until GitHub stops". */
-	maxPages: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-}) {
-	/** Reads every page, 100 at a time — GitHub's maximum page size. */
-	static readonly all: PageOptions = PageOptions.make({ perPage: 100 });
-
-	/**
-	 * Reads at most one page of `perPage` items.
-	 *
-	 * @remarks
-	 * The shape a "is there any?" or "give me the newest few" read wants, where
-	 * walking every page is waste.
-	 */
-	static first(perPage: number): PageOptions {
-		return PageOptions.make({ perPage, maxPages: 1 });
-	}
-}

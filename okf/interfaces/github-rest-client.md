@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:40:45Z
+  at: 2027-01-02T15:12:28Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -22,13 +22,17 @@ verified:
     at: 2026-12-10T01:35:52Z
   - by: human:spencer
     at: 2026-12-14T20:14:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:42Z
 x-okfit-integrity:
   generated:
-    body: 61f76f54d457532a
+    body: 7f287e63db3becd0
   verified:
     by: human:spencer
-    at: 2026-12-14T20:14:50Z
-    content: 9aa709d1ee9b1020
+    at: 2027-01-02T16:26:42Z
+    content: ebcfd865b9df08ae
+    resources:
+      '../../packages/github/src/Rest.ts': 43d92c2a88ad898e
 ---
 
 # @effected/github REST client
@@ -73,36 +77,40 @@ Two narrowings against octokit's own surface are deliberate:
 There is no `operation: string` parameter: the route names the endpoint and
 the span carries it.
 
-### `repositoryPatch` owns the cast consumers were writing
+### `RepositoryPatch` owns the cast consumers would write
 
-`RepositoryPatch` is octokit's generated parameter type, and octokit spells
+`RepositoryPatch.RepositoryPatch` is octokit's generated parameter type, and octokit spells
 an optional field as `has_issues?: boolean` — not `has_issues?: boolean |
 undefined`. Under `exactOptionalPropertyTypes` (on in this repo's tsconfig
 base), a `Partial<T>` assembled from a consumer's own settings schema does
-not assign to `RepositoryPatch` at all, so every consumer applying "only
-what the user configured" was writing the same `as`.
+not assign to it at all, so every consumer applying "only what the user
+configured" would write the same `as`.
 
-`RepositoryPatchDraft` is a shape with every field optional and explicitly
-`undefined`-able, and `repositoryPatch(draft)` narrows it by dropping keys
+`RepositoryPatch.Draft` is a shape with every field optional and explicitly
+`undefined`-able, and `RepositoryPatch.makeUnsafe(draft)` narrows it by dropping keys
 whose value is `undefined` — `PATCH` reads an absent field as "leave it
 alone," while an explicit `null` or `undefined` is a value. A key-by-key loop
 still defeats TypeScript's correlation between two indexed accesses over a
 union key, so this residual limitation is recorded rather than fixed: build
 the draft as a literal where possible.
 
-`repositoryPatch(draft, { extra })` is the typed escape hatch for a setting
+`makeUnsafe(draft, { extra })` is the typed escape hatch for a setting
 GitHub accepts before octokit's generated types declare it (effected#1115).
-`RepositoryPatchExtra` is an open map minus every key `RepositoryPatch`
+`RepositoryPatch.Extra` is an open map minus every key the patch type
 declares, so a known key in a literal `extra` is a compile error and has to
 go in the draft, where its value is checked; only what octokit has not caught
 up with travels unchecked. Because a value already typed `Record<string,
 unknown>` assigns to that type anyway (an index signature does not meet an
-optional property), `repositoryPatch` checks again at runtime and throws a
-`RangeError` for a key in the generated REST key list or in
-`GRAPHQL_ONLY_SETTINGS` — a wiring bug, raised where it was written. The
-result is still typed `RepositoryPatch`; `updateSettings` sends every key it
+optional property), the builder checks again at runtime and refuses a key in
+the generated REST key list or in `graphqlOnlySettings`. The
+result is still typed as the patch; `updateSettings` sends every key it
 carries, and GitHub may ignore an extra silently, since the `PATCH` answers
 200 for a field it does not recognise.
+
+A refusal is a `RepositoryPatchError` with the `key`, a `kind` (`"reserved"`,
+`"graphqlOnly"`, `"declared"`) and a `reason`. `makeUnsafe` throws it, a wiring
+bug raised where it was written, and `makeResult` answers the same failure in a
+`Result` for keys that come from data, such as a settings file.
 
 For an open map, the matching switch is on the applicator:
 `applySettings(settings, { unknownKeys: "send" })` forwards a key neither API
@@ -134,13 +142,13 @@ So `updateSettings` and `applySettings` send `{ owner, repo, data: body }`
 (`patchParams` in `GitHubRepository.ts`): no key inside `data` is ever read
 as an option, and confinement holds by construction. The reserved names
 (`src/internal/requestOptions.ts`) are refused as
-well, as defence in depth: `repositoryPatch` throws a `RangeError` for one in
-the draft or the extra (`RepositoryPatchReservedKey`, typed `never` in
-`RepositoryPatchExtra`), and `applySettings` reports one in `ignored` under
+well, as defence in depth: `RepositoryPatch` refuses one in
+the draft or the extra (`RepositoryPatch.ReservedKey`, typed `never` in
+`RepositoryPatch.Extra`), and `applySettings` reports one in `ignored` under
 either `unknownKeys` mode, so `rest` and `unverified` name only keys that went
-into the body. `RepositoryPatch` omits `Rest.RequestExtras` (`headers`,
+into the body. The patch type omits `Rest.RequestExtras` (`headers`,
 `mediaType`, `baseUrl`): in a body they would be fields, not the options they
-are named after. A `GitHubClient.layerFixture` records the PATCH's params as
+are named after. A `GitHubFixtures.layer` records the PATCH's params as
 `{ owner, repo, data }`.
 
 ### Every open map the kit sends is a `data` body or an allowlist
@@ -166,7 +174,7 @@ same way:
   (`internal/transport.ts`) therefore sends `POST /graphql` with
   `data: { query, variables }`, rewriting a GHES `/api/v3` base to
   `/api/graphql` as `@octokit/graphql` did, and hands an answer's `errors`
-  with its headers to `GitHubGraphQLError.fromThrowable`, which classifies
+  with its headers to `errorFromThrowable`, which classifies
   them as it did through octokit. No variable name is refused: GraphQL
   variable names are the document's own namespace, and inside `data` none is
   ever read as an option.
@@ -222,12 +230,13 @@ URL. A refused page fails the walk rather than ending it, because a walk that
 stopped early would return a truncated collection as if it were complete.
 
 The shipped doubles, `GitHubClient.makeTest` (and `layerTest`) and
-`GitHubClient.layerFixture`, apply the same functions in front of their four
+`GitHubFixtures.layer`, apply the same functions in front of their four
 raw members, so a consumer's suite on a double sees the refusal production
 would raise. They also run `internal/wireBody.ts`, the one place a method and a
 body become what is sent: a body JSON cannot hold (a `bigint`, a cycle) and a
 method that is not HTTP's are `refused` on a double as on the live client, and
-so are such variables of a double's `graphql`. A page carries no body, so a
+so are such variables of a double's `graphql`, and variables the document's
+schema refuses. A page carries no body, so a
 paged route is checked for its method alone. A double has no configured base, so it is held to github.com's
 REST root (`expandOnDotcom` in `internal/transport.ts`, the route expansion
 over github.com's defaults, which never sends): an absolute-URL route on a double must name
@@ -299,8 +308,8 @@ is what refuses a GHES release reached through an unmarked client, rather
 than sending the GHES token to github.com.
 
 A shape built from another shape must carry a channel of its own, because a
-fresh literal reads as "not built here". `GitHubApp.clientLayer` and
-`GitHubApp.appClientLayer` build their client as a rotating facade over a
+fresh literal reads as "not built here". `GitHubApp.layerClient` and
+`GitHubApp.layerAppClient` build their client as a rotating facade over a
 live inner client, and the facade once omitted the channel: under App auth
 an upload went to `api.github.com/repos/…/releases/{id}/assets`, where GitHub
 serves no uploads, and a GHES App's upload was refused because the expected
@@ -393,14 +402,14 @@ Four rules:
    paginating routes, and the envelope key each one's items sit under, is
    `src/internal/paginatingRoutes.ts`, generated from
    `@octokit/openapi-types` (a devDependency) and exported
-   as the type `RestPaginatingRouteNamespaces`. A `GET` paginates when it
+   as the type `Rest.PaginatingRouteNamespaces`. A `GET` paginates when it
    takes `per_page` and answers a list, or answers a linked array and takes a
    cursor; a route with several arrays in its envelope is named by hand in the
    generator, which fails on one it does not know. A route GitHub has retired
    declares no `200` and drops out.
    `__test__/paginatingRoutes.test.ts` fails on drift, checks the envelope
    keys against `@octokit/plugin-paginate-rest`'s own map, and checks that
-   every `RestPaginatingRoute` has a `RestItem`.
+   every `Rest.PaginatingRoute` has a `Rest.Item`.
 
 The live page source is the transport's `Link`-header walk (`pageSource`
 in `src/internal/transport.ts`, over core's `Headers.parseLink`), a port of
@@ -410,9 +419,17 @@ and it carries a compare endpoint's `page` continuation (until
 `page * per_page` reaches `total_commits`), the envelope normalization (an
 envelope yields its one array, a comparison its `commits`, and an envelope of
 counts alone an empty page), and the empty-repository 409, which ends
-the walk empty. Only a first page's 409 does so, and never an attestation
-listing's: anywhere else it fails the walk, because a cut list would read as a
-whole one. Unlike the plugin, it fails `decode` when a page names as next one
+the walk empty. Only a first page's 409 does so, and the caller can refuse
+even that: `PageOptions.firstPageConflict` is `"empty"` when absent, and
+`"fail"` makes the 409 fail the read. `PageOptions.failOnConflict(options)`
+sets it and keeps the other fields. The transport knows no route, so the
+default holds on every one, a raw read of an attestation route included;
+`Attestation.listForSubject` passes `"fail"`, because its caller must not read
+"I do not know" as "there are none". The fixture client reads the same field,
+and `__test__/firstPageConflict.test.ts` runs each case over both. On a later
+page a 409 always fails the walk, because a cut list would read as a whole
+one. A GraphQL connection walk and `GitHubCommit.changedFiles` have page
+sources of their own and do not read the field: there a 409 always fails. Unlike the plugin, it fails `decode` when a page names as next one
 the walk has already read, which would loop. Also unlike the plugin, it fails `decode` on a success reply that
 holds no list, which would otherwise read as an empty one.
 `__test__/pageWalk.test.ts` pins each. The page bound and

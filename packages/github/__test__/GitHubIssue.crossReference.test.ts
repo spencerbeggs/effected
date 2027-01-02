@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { GitHubIssue } from "../src/GitHubIssue.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
 import { harness } from "./harness.js";
 
 /** Is acme/widget's issue 1 referenced by its pull request 42, when `sources` are what its timeline names? */
@@ -12,7 +12,7 @@ const referenced = (sources: ReadonlyArray<object>, nameWithOwner?: string) => {
 	const { script, base } = harness([
 		{ status: 200, body: { data: { repository: { nameWithOwner, issue: { timelineItems } } } } },
 	]);
-	return Effect.flatMap(GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 42)).pipe(
+	return Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 42)).pipe(
 		Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 		Effect.map((answer) => ({ answer, query: String(JSON.parse(script.calls[0]?.body ?? "{}").query) })),
 	);

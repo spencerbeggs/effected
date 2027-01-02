@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { ModuleGraph } from "@effected/testing";
@@ -28,60 +28,35 @@ import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
-/** Every `from "..."` specifier in a module, ignoring type-only imports. */
-const runtimeSpecifiers = (source: string): ReadonlyArray<string> => {
-	const specifiers: Array<string> = [];
-	// Doc comments carry `@example` blocks with real import statements in them.
-	// Stripping comments first is what stops this walker from "finding" an edge
-	// that only exists in prose — which it did, on the first run.
-	//
-	// LINE comments must go FIRST, and the ordering is load-bearing rather than
-	// stylistic. Prose containing a `/*`-bearing token — a glob like `src/*`, or
-	// a scope like `@octokit/*` — opens a block comment as far as a regex is
-	// concerned. Stripping blocks first therefore deletes everything from that
-	// word to the end of the NEXT doc comment, imports included, and reports a
-	// module as importing less than it does. That fails SILENTLY in the
-	// permissive direction, which for a confinement test means passing for the
-	// wrong reason. Blocks cannot nest, so once the fake openers are gone a real
-	// `/*` inside a real block comment is harmless.
-	const code = source.replace(/(^|\n)\s*\/\/.*/g, "$1").replace(/\/\*[\s\S]*?\*\//g, "");
-	const pattern = /(?:^|\n)\s*(?:import|export)\b([^;]*?)\bfrom\s*["']([^"']+)["']/g;
-	for (const match of code.matchAll(pattern)) {
-		const clause = match[1] ?? "";
-		const specifier = match[2];
-		if (specifier === undefined) continue;
-		// `import type { X } from "y"` and `export type { X } from "y"` are erased.
-		if (/^\s*type\b/.test(clause)) continue;
-		specifiers.push(specifier);
-	}
-	return specifiers;
-};
+/**
+ * Every specifier a module loads at run time: `from "..."`, a bare `import "..."` and a literal `import("...")`.
+ * A statement the compiler erases, `import type` or `export type`, is none.
+ */
+const runtimeSpecifiers = (source: string): ReadonlyArray<string> =>
+	ModuleGraph.specifiers(source, { typeImports: false });
+
+const graphOf = (entry: string) => ModuleGraph.walk(resolve(SRC, entry), { extension: ".ts", typeImports: false });
 
 /** Every `src` file reachable at runtime from `entry`, `entry` included. */
-const walk = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [resolve(SRC, entry)];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of runtimeSpecifiers(readFileSync(file, "utf8"))) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-		}
-	}
-	return seen;
-};
+const walk = (entry: string): ReadonlySet<string> => new Set(graphOf(entry).modules);
 
-/** Every bare (non-relative) specifier reachable at runtime from `entry`. */
-const reachableBareImports = (entry: string): ReadonlySet<string> => {
-	const bare = new Set<string>();
-	for (const file of walk(entry)) {
-		for (const specifier of runtimeSpecifiers(readFileSync(file, "utf8"))) {
-			if (!specifier.startsWith(".")) bare.add(ModuleGraph.foldCoreModule(specifier));
-		}
-	}
-	return bare;
-};
+/**
+ * Every bare (non-relative) specifier reachable at runtime from `entry`, as written. A core module keeps its own
+ * name, so a light module that took up `effect/FileSystem` would show.
+ */
+const reachableBareImports = (entry: string): ReadonlySet<string> =>
+	new Set([...graphOf(entry).imports.values()].flat().filter((specifier) => !specifier.startsWith(".")));
+
+/** The modules a consumer can import, by file name: the files directly in `src/`, no index or entry file. */
+const MODULES = readdirSync(SRC)
+	.filter((name) => name.endsWith(".ts") && name !== "index.ts" && name !== "testing.ts")
+	.sort();
+
+/** The modules that hold a test double apart from its service, behind `./testing`. */
+const reachesTesting = (entry: string): ReadonlyArray<string> =>
+	[...walk(entry)]
+		.map((file) => relative(SRC, file))
+		.filter((file) => file === "testing.ts" || file.startsWith(`testing${sep}`));
 
 // The signer is `@effected/jwt`, whose modules are reached by subpath: any of them counts.
 const SIGNER = "@effected/jwt";
@@ -115,6 +90,33 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...runtimeSpecifiers(fixture)], ["@octokit/core", "universal-github-app-jwt"]);
 	});
 
+	it("the walker follows each of the three ways a module loads another", () => {
+		// Every confinement below says "does not reach", so a form the walker missed would pass it. A type-only
+		// statement is the counter-control: it is erased, and reading it as an edge would fail the octokit test.
+		const read = ModuleGraph.files({
+			"/p/entry.ts": [
+				'import { a } from "./from.js";',
+				'import "./effect-only.js";',
+				'export const late = () => import("./late.js");',
+				'import type { T } from "./erased.js";',
+				'import { type U } from "./kept.js";',
+			].join("\n"),
+			"/p/from.ts": 'export { a } from "by-from";',
+			"/p/effect-only.ts": 'import "by-side-effect";',
+			"/p/late.ts": 'export const more = import("by-dynamic");',
+			"/p/erased.ts": 'import "by-type-only";',
+			"/p/kept.ts": 'import * as FileSystem from "effect/FileSystem";',
+		});
+		const { imports } = ModuleGraph.walk("/p/entry.ts", { read, extension: ".ts", typeImports: false });
+		assert.deepStrictEqual(
+			[...imports.values()]
+				.flat()
+				.filter((specifier) => !specifier.startsWith("."))
+				.sort(),
+			["by-dynamic", "by-from", "by-side-effect", "effect/FileSystem"],
+		);
+	});
+
 	it("the App module DOES reach the JWT signer", () => {
 		// The control. Without it, the assertion below could pass because the
 		// walker is broken rather than because the edge is absent.
@@ -137,9 +139,7 @@ describe("bundle reachability", () => {
 		// imports the crypto would otherwise pass this test until someone
 		// remembered to add it to a list, which is the failure mode a
 		// confinement assertion exists to remove.
-		const others = readdirSync(SRC)
-			.filter((name) => name.endsWith(".ts") && name !== "index.ts" && name !== "RepositorySecret.ts")
-			.sort();
+		const others = MODULES.filter((name) => name !== "RepositorySecret.ts");
 		for (const entry of others) {
 			assert.deepStrictEqual(
 				reachesSealedBox(entry),
@@ -172,6 +172,26 @@ describe("bundle reachability", () => {
 		for (const oracle of ["tweetnacl", "blakejs"]) {
 			assert.isUndefined(manifest.dependencies?.[oracle], `${oracle} must not be a runtime dependency`);
 			assert.isDefined(manifest.devDependencies?.[oracle], `${oracle} is the test oracle`);
+		}
+	});
+
+	it("only the App module and the OIDC verifier reach @effected/jwt", () => {
+		// Read from the directory, so a new module that takes up the signer fails here.
+		assert.deepStrictEqual(MODULES.filter(reachesSigner), ["ActionsOidc.ts", "GitHubApp.ts"]);
+		// The verifier reads keys and checks a signature; the one that signs is the App module.
+		assert.isTrue(reachableBareImports("GitHubApp.ts").has("@effected/jwt/Jwt"), "control: GitHubApp signs");
+		assert.isFalse(reachableBareImports("ActionsOidc.ts").has("@effected/jwt/Jwt"), "ActionsOidc reaches the signer");
+	});
+
+	it("nothing in the main entry reaches the test clients", () => {
+		// The control: the entry that publishes them does, so an empty answer below is not a blind walk.
+		assert.deepStrictEqual(reachesTesting("testing.ts"), [
+			"testing.ts",
+			join("testing", "GitHubFixtures.ts"),
+			join("testing", "TestArtifactServer.ts"),
+		]);
+		for (const entry of ["index.ts", ...MODULES]) {
+			assert.deepStrictEqual(reachesTesting(entry), [], `${entry} reaches a test client`);
 		}
 	});
 
@@ -248,7 +268,13 @@ describe("bundle reachability", () => {
 			[...reachable].some((specifier) => /^@effected\/http(?:\/|$)/.test(specifier)),
 			"ActionsOidc reaches the REST transport",
 		);
-		assert.deepStrictEqual([...reachable].sort(), ["@effected/jwt/Oidc", "@effected/telemetry/SpanSeal", "effect"]);
+		assert.deepStrictEqual([...reachable].sort(), [
+			"@effected/jwt/Oidc",
+			"@effected/telemetry/SpanSeal",
+			"effect/Effect",
+			"effect/Schema",
+			"effect/SchemaTransformation",
+		]);
 	});
 
 	it("the installation token store reaches neither the JWT signer nor the App module", () => {
@@ -266,7 +292,15 @@ describe("bundle reachability", () => {
 			[...reached].some((file) => file.endsWith("GitHubApp.ts")),
 			"InstallationTokenStore reaches GitHubApp.ts",
 		);
-		assert.deepStrictEqual([...reachableBareImports("InstallationTokenStore.ts")].sort(), ["effect"]);
+		assert.deepStrictEqual([...reachableBareImports("InstallationTokenStore.ts")].sort(), [
+			"effect/Clock",
+			"effect/Context",
+			"effect/Duration",
+			"effect/Effect",
+			"effect/Layer",
+			"effect/Option",
+			"effect/Ref",
+		]);
 	});
 
 	it("the OAuth user flow reaches neither the REST transport nor the JWT signer", () => {
@@ -294,7 +328,18 @@ describe("bundle reachability", () => {
 				"@effected/http/HttpTracing",
 				"@effected/http/ResponseBody",
 				"@effected/telemetry/SpanSeal",
-				"effect",
+				"effect/Cause",
+				"effect/Clock",
+				"effect/Context",
+				"effect/DateTime",
+				"effect/Duration",
+				"effect/Effect",
+				"effect/Exit",
+				"effect/Layer",
+				"effect/Metric",
+				"effect/Option",
+				"effect/Redacted",
+				"effect/Schema",
 				"effect/encoding",
 				"effect/http",
 			],
@@ -307,24 +352,70 @@ describe("bundle reachability", () => {
 		// generated from `plugin-paginate-rest` is an interface. Leaning on them
 		// costs zero runtime bytes, which is why this package types every endpoint
 		// rather than none.
-		const reachable = reachableBareImports("Rest.ts");
-		assert.deepStrictEqual([...reachable].sort(), ["effect"]);
+		// `Rest.ts` holds types alone, so nothing of it is left at run time.
+		const source = readFileSync(resolve(SRC, "Rest.ts"), "utf8");
+		assert.include(source, 'from "@octokit/types"', "control: the module does name the package");
+		assert.deepStrictEqual([...reachableBareImports("Rest.ts")], []);
+	});
+
+	it("the light modules reach exactly these core modules, and no sibling", () => {
+		// Each holds values a consumer builds or reads without a client, so importing one must bring no sibling and
+		// nothing of core beyond what its own schema and functions use. The client reaching the policy is the
+		// control that the walk follows an edge to such a module.
+		assert.include([...walk("GitHubClient.ts")], resolve(SRC, "RetryPolicy.ts"), "control: the client reaches it");
+		const light: Readonly<Record<string, ReadonlyArray<string>>> = {
+			"BotIdentity.ts": ["effect/Schema"],
+			"IssueReferences.ts": ["effect/Option"],
+			"MergeMethod.ts": ["effect/Schema", "effect/SchemaTransformation"],
+			"PageOptions.ts": ["effect/Schema"],
+			"RetryPolicy.ts": ["effect/Duration", "effect/Effect", "effect/Random", "effect/Schedule", "effect/Schema"],
+			"TokenPermissions.ts": ["effect/Effect", "effect/Schema"],
+		};
+		for (const [entry, core] of Object.entries(light)) {
+			assert.deepStrictEqual([...walk(entry)], [resolve(SRC, entry)], `${entry} reaches a sibling`);
+			assert.deepStrictEqual([...reachableBareImports(entry)].sort(), core, entry);
+		}
+	});
+
+	it("the repository patch builder reaches effect alone, and never the repository service", () => {
+		// The service sends the patch and its module publishes the GraphQL-only
+		// settings the builder refuses; an import back to it would be a cycle, and
+		// would link the client into a module that only builds a value. The
+		// service reaching the shared record is the control.
+		const settings = resolve(SRC, "internal", "graphqlOnlySettings.ts");
+		assert.include([...walk("GitHubRepository.ts")], settings, "control: the service reaches the record");
+		const reached = [...walk("RepositoryPatch.ts")];
+		assert.include(reached, settings);
+		assert.deepStrictEqual(
+			reached.filter((file) => !file.startsWith(join(SRC, "internal"))),
+			[resolve(SRC, "RepositoryPatch.ts")],
+		);
+		assert.deepStrictEqual([...reachableBareImports("RepositoryPatch.ts")].sort(), ["effect/Result", "effect/Schema"]);
 	});
 
 	it("the pure classes reach nothing but effect", () => {
-		assert.deepStrictEqual([...reachableBareImports("Resilience.ts")].sort(), ["effect"], "Resilience.ts");
 		// `effect/http/Headers` reads a `retry-after` date. Core's own `Schema`
 		// imports it, so a module that declares a schema carries it already.
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubError.ts")].sort(),
-			["effect", "effect/http/Headers"],
+			["effect/Duration", "effect/Option", "effect/Result", "effect/Schema", "effect/http/Headers"],
 			"GitHubError.ts",
 		);
 		// `@effected/crypto` for `HttpRedaction`, which the kept-cause scrubber
 		// builds on; it is pure, with an `effect` peer and nothing else.
 		assert.deepStrictEqual(
 			[...reachableBareImports("GraphQL.ts")].sort(),
-			["@effected/crypto/HttpRedaction", "effect", "effect/http/Headers"],
+			[
+				"@effected/crypto/HttpRedaction",
+				"effect/Duration",
+				"effect/Effect",
+				"effect/Option",
+				"effect/Predicate",
+				"effect/Result",
+				"effect/Schema",
+				"effect/Stream",
+				"effect/http/Headers",
+			],
 			"GraphQL.ts",
 		);
 	});
@@ -339,9 +430,9 @@ describe("bundle reachability", () => {
 		// `import "..."` and a dynamic `import(...)` count too.
 		const named = ModuleGraph.specifiers(readFileSync(resolve(SRC, "IssueReferences.ts"), "utf8"));
 		assert.isNotEmpty(named, "control: the scan finds the module's imports");
-		assert.deepStrictEqual([...new Set(named.map(ModuleGraph.foldCoreModule))], ["effect"]);
+		assert.deepStrictEqual([...new Set(named)], ["effect/Option"]);
 		assert.deepStrictEqual([...walk("IssueReferences.ts")], [resolve(SRC, "IssueReferences.ts")]);
-		assert.deepStrictEqual([...reachableBareImports("IssueReferences.ts")], ["effect"]);
+		assert.deepStrictEqual([...reachableBareImports("IssueReferences.ts")], ["effect/Option"]);
 	});
 
 	it("no module but the entrypoint imports the issue reference grammar", () => {
@@ -355,47 +446,6 @@ describe("bundle reachability", () => {
 				),
 			);
 		assert.deepStrictEqual(importers, ["index.ts"]);
-	});
-
-	it("the entrypoint exports every name of the issue reference grammar", async () => {
-		const values = [
-			"CLOSING_KEYWORDS",
-			"REFERENCE_KEYWORDS",
-			"collectReferenceLists",
-			"harvestIssueReferences",
-			"harvestReferenceLists",
-			"keywordFamily",
-			"parseBareLineReference",
-			"parseBareLines",
-			"parseClosingList",
-			"parseClosingLists",
-			"parseReferenceList",
-			"parseReferenceLists",
-		];
-		const types = [
-			"BareLineReference",
-			"ClosingKeyword",
-			"ClosingList",
-			"HarvestedReferenceList",
-			"IssueKeywordFamily",
-			"IssueReference",
-			"ReferenceKeyword",
-			"ReferenceList",
-		];
-		const entry: Record<string, unknown> = await import("../src/index.js");
-		assert.deepStrictEqual(
-			values.filter((name) => entry[name] === undefined),
-			[],
-			"value(s) the entrypoint does not export",
-		);
-		// A type leaves nothing to look up at run time, so the export clause is read instead.
-		const [, clause = ""] =
-			/export \{([^}]*)\} from "\.\/IssueReferences\.js"/.exec(readFileSync(resolve(SRC, "index.ts"), "utf8")) ?? [];
-		const named = clause.split(",").map((name) => name.trim());
-		assert.sameMembers(
-			named.filter((name) => name !== ""),
-			[...values, ...types.map((name) => `type ${name}`)],
-		);
 	});
 
 	it("the package declares itself side-effect free", () => {
@@ -459,10 +509,7 @@ describe("bundle reachability", () => {
 		// all said nothing, since a valid export with that name existed. Ten green
 		// tests, zero warnings, unreachable. Found by @spencerbeggs/reposets,
 		// 2026-08-13, only by trying to consume it.
-		const modules = readdirSync(SRC)
-			.filter((name) => name.endsWith(".ts") && name !== "index.ts")
-			.map((name) => name.replace(/\.ts$/, ""))
-			.sort();
+		const modules = MODULES.map((name) => name.replace(/\.ts$/, ""));
 		const entry = readFileSync(resolve(SRC, "index.ts"), "utf8");
 		const unreachable = modules.filter((name) => !entry.includes(`"./${name}.js"`));
 		assert.deepStrictEqual(unreachable, [], "module(s) in src/ that the entrypoint never re-exports");

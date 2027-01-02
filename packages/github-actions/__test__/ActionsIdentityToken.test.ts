@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ActionsOidcClaims } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { Cause, Effect, Equal, Exit, Layer, Redacted } from "effect";
 import { ActionsIdentityToken, OidcTokenError, OidcTokenIssuer } from "../src/index.js";
 
-const CLAIMS = ActionsOidcClaims.make({
+const CLAIMS = ActionsOidc.Claims.make({
 	iss: "https://token.actions.githubusercontent.com",
 	sub: "repo:owner/repo:ref:refs/heads/main",
 	aud: "sigstore",

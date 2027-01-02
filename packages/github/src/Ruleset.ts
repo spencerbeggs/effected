@@ -5,13 +5,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
-import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
+import * as MergeMethod from "./MergeMethod.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
-import type { PageOptions } from "./Rest.js";
 
 /**
  * A ruleset, as listing returns it.
@@ -24,7 +24,7 @@ import type { PageOptions } from "./Rest.js";
  *
  * @public
  */
-export interface RulesetInfo {
+export interface Info {
 	/** The ruleset's numeric id. */
 	readonly id: number;
 	/** The ruleset's name. */
@@ -34,16 +34,46 @@ export interface RulesetInfo {
 }
 
 /**
- * What a ruleset write sends.
- *
- * @remarks
- * `conditions`, `rules` and `bypass_actors` are open records: GitHub's rule
- * vocabulary is large, versioned and expanding, and pinning it here would date
- * the package rather than protect the caller.
+ * One actor allowed to bypass a ruleset.
  *
  * @public
  */
-export interface RulesetPayload {
+export interface BypassActor {
+	/**
+	 * The actor's numeric id, such as one from {@link Ruleset.Shape.teamId} or
+	 * {@link Ruleset.Shape.roleId}.
+	 *
+	 * @remarks
+	 * GitHub requires it for an `Integration`, a `RepositoryRole`, a `Team` and
+	 * a `User`, wants `null` for a `DeployKey`, and ignores it for an
+	 * `OrganizationAdmin`.
+	 */
+	readonly actor_id?: number | null | undefined;
+	/** What kind of actor it is. */
+	readonly actor_type: "Integration" | "OrganizationAdmin" | "RepositoryRole" | "Team" | "DeployKey" | "User";
+	/**
+	 * When it may bypass the ruleset; GitHub's default is `"always"`.
+	 *
+	 * @remarks
+	 * `"pull_request"` is for pull requests only, and applies to branch rulesets
+	 * and never to a `DeployKey`. `"exempt"` does not run the rules for the actor
+	 * at all, and creates no bypass audit entry.
+	 */
+	readonly bypass_mode?: "always" | "pull_request" | "exempt" | undefined;
+}
+
+/**
+ * What a ruleset write sends.
+ *
+ * @remarks
+ * `conditions` and `rules` are open records: GitHub's rule vocabulary is
+ * large, versioned and expanding, and pinning it here would date the package
+ * rather than protect the caller. `bypass_actors` is typed, because its ids are
+ * looked up, and a value that is not an id must not reach GitHub.
+ *
+ * @public
+ */
+export interface Payload {
 	/** The ruleset's name, which `upsert` matches on. */
 	readonly name: string;
 	/** What it applies to: `"branch"`, `"tag"` or `"push"`. */
@@ -55,7 +85,7 @@ export interface RulesetPayload {
 	/** The rules it enforces. Passed to GitHub as given. */
 	readonly rules?: unknown;
 	/** Actors allowed to bypass it. Passed to GitHub as given. */
-	readonly bypass_actors?: unknown;
+	readonly bypass_actors?: ReadonlyArray<BypassActor> | undefined;
 }
 
 /**
@@ -127,15 +157,15 @@ export class RequiredLinearHistoryRule extends Schema.TaggedClass<RequiredLinear
  * @remarks
  * Every setting is optional because GitHub's description makes the rule's
  * `parameters` optional. The merge method is the kit's lowercase
- * {@link MergeMethod}; the grouping strategy keeps GitHub's capitals.
+ * {@link MergeMethod.(MergeMethod:type)}; the grouping strategy keeps GitHub's capitals.
  *
  * @public
  */
 export class MergeQueueRule extends Schema.TaggedClass<MergeQueueRule>()("MergeQueueRule", {
 	type: Schema.Literal("merge_queue"),
 	origin: RuleOrigin,
-	/** How the queue merges each group, decoded from GitHub's capitals into the kit's lowercase {@link MergeMethod}. */
-	mergeMethod: Schema.optionalKey(MergeMethod),
+	/** How the queue merges each group, decoded from GitHub's capitals into the kit's lowercase {@link MergeMethod.(MergeMethod:type)}. */
+	mergeMethod: Schema.optionalKey(MergeMethod.MergeMethod),
 	/** `ALLGREEN`: every entry's merge commit must pass; `HEADGREEN`: only the group's head. */
 	groupingStrategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	/** Minutes a required check may take before it counts as failed. */
@@ -197,7 +227,7 @@ export class PullRequestRule extends Schema.TaggedClass<PullRequestRule>()("Pull
 	/** Every review thread must be resolved before the pull request can merge. */
 	requiredReviewThreadResolution: Schema.Boolean,
 	/** The merge methods allowed, when the rule restricts them. */
-	allowedMergeMethods: Schema.optionalKey(Schema.Array(MergeMethod)),
+	allowedMergeMethods: Schema.optionalKey(Schema.Array(MergeMethod.MergeMethod)),
 }) {}
 
 /**
@@ -281,8 +311,8 @@ export type BranchRule =
  * What a branch's rules mean for someone about to push or open a pull request.
  *
  * @remarks
- * Built from {@link RulesetShape.branchRules}'s answer with
- * {@link BranchRulesSummary.fromRules}. It speaks for an actor **without**
+ * Built from {@link Ruleset.Shape.branchRules}'s answer with
+ * {@link Ruleset.summaryFromRules}. It speaks for an actor **without**
  * bypass permission: the read does not say whether the caller can bypass a
  * ruleset. It also covers rulesets only; classic branch protection is a
  * separate API and does not appear here.
@@ -322,73 +352,75 @@ export class BranchRulesSummary extends Schema.Class<BranchRulesSummary>("Branch
 	 *
 	 * `non_fast_forward`, `required_signatures`, `required_linear_history`,
 	 * `creation` and `deletion` constrain a push without refusing every one, and
-	 * an {@link OtherBranchRule} is never counted.
+	 * an {@link Ruleset.OtherBranchRule} is never counted.
 	 */
 	directPushBlocked: Schema.Boolean,
-}) {
-	/**
-	 * Summarize a branch's rules.
-	 *
-	 * @remarks
-	 * **To cache a summary as JSON, encode it through `Schema.toCodecJson`.**
-	 * `pullRequest` is a `Schema.Option`, whose encoded side is the `Option`
-	 * value itself, so a plain `Schema.fromJsonString(BranchRulesSummary)`
-	 * writes it as `{"_id":"Option",…}` and then refuses to decode what it
-	 * wrote. `Schema.toCodecJson(BranchRulesSummary)` derives the canonical
-	 * JSON form, `{"_tag":"Some","value":{…}}` or `{"_tag":"None"}`, which
-	 * round-trips back to an equal `BranchRulesSummary`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { BranchRulesSummary } from "@effected/github";
-	 * import { Effect, Schema } from "effect";
-	 *
-	 * const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary));
-	 *
-	 * const roundTrip = Effect.gen(function* () {
-	 *   const text = yield* Schema.encodeEffect(SummaryJson)(BranchRulesSummary.fromRules([]));
-	 *   return yield* Schema.decodeEffect(SummaryJson)(text); // a BranchRulesSummary again
-	 * });
-	 * ```
-	 */
-	static fromRules(rules: ReadonlyArray<BranchRule>): BranchRulesSummary {
-		let approvals: number | undefined;
-		const checks = new Set<string>();
-		let mergeQueue = false;
-		let signedCommits = false;
-		let directPushBlocked = false;
-		for (const rule of rules) {
-			switch (rule._tag) {
-				case "MergeQueueRule":
-					mergeQueue = true;
-					directPushBlocked = true;
-					break;
-				case "RequiredSignaturesRule":
-					signedCommits = true;
-					break;
-				case "PullRequestRule":
-					approvals = Math.max(approvals ?? 0, rule.requiredApprovingReviewCount);
-					directPushBlocked = true;
-					break;
-				case "RequiredStatusChecksRule":
-					for (const check of rule.checks) checks.add(check.context);
-					directPushBlocked = true;
-					break;
-				case "RequiredDeploymentsRule":
-				case "UpdateRule":
-					directPushBlocked = true;
-					break;
-			}
+}) {}
+
+/**
+ * Summarize a branch's rules.
+ *
+ * @remarks
+ * **To cache a summary as JSON, encode it through `Schema.toCodecJson`.**
+ * `pullRequest` is a `Schema.Option`, whose encoded side is the `Option`
+ * value itself, so a plain `Schema.fromJsonString(Ruleset.BranchRulesSummary)`
+ * writes it as `{"_id":"Option",…}` and then refuses to decode what it
+ * wrote. `Schema.toCodecJson(Ruleset.BranchRulesSummary)` derives the canonical
+ * JSON form, `{"_tag":"Some","value":{…}}` or `{"_tag":"None"}`, which
+ * round-trips back to an equal `Ruleset.BranchRulesSummary`.
+ *
+ * @example
+ * ```ts
+ * import { Ruleset } from "@effected/github";
+ * import { Effect, Schema } from "effect";
+ *
+ * const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(Ruleset.BranchRulesSummary));
+ *
+ * const roundTrip = Effect.gen(function* () {
+ *   const text = yield* Schema.encodeEffect(SummaryJson)(Ruleset.summaryFromRules([]));
+ *   return yield* Schema.decodeEffect(SummaryJson)(text); // a Ruleset.BranchRulesSummary again
+ * });
+ * ```
+ *
+ * @public
+ */
+export const summaryFromRules = (rules: ReadonlyArray<BranchRule>): BranchRulesSummary => {
+	let approvals: number | undefined;
+	const checks = new Set<string>();
+	let mergeQueue = false;
+	let signedCommits = false;
+	let directPushBlocked = false;
+	for (const rule of rules) {
+		switch (rule._tag) {
+			case "MergeQueueRule":
+				mergeQueue = true;
+				directPushBlocked = true;
+				break;
+			case "RequiredSignaturesRule":
+				signedCommits = true;
+				break;
+			case "PullRequestRule":
+				approvals = Math.max(approvals ?? 0, rule.requiredApprovingReviewCount);
+				directPushBlocked = true;
+				break;
+			case "RequiredStatusChecksRule":
+				for (const check of rule.checks) checks.add(check.context);
+				directPushBlocked = true;
+				break;
+			case "RequiredDeploymentsRule":
+			case "UpdateRule":
+				directPushBlocked = true;
+				break;
 		}
-		return BranchRulesSummary.make({
-			mergeQueue,
-			signedCommits,
-			pullRequest: approvals === undefined ? Option.none() : Option.some({ approvals }),
-			requiredChecks: [...checks],
-			directPushBlocked,
-		});
 	}
-}
+	return BranchRulesSummary.make({
+		mergeQueue,
+		signedCommits,
+		pullRequest: approvals === undefined ? Option.none() : Option.some({ approvals }),
+		requiredChecks: [...checks],
+		directPushBlocked,
+	});
+};
 
 /**
  * Create or update, list and delete repository rulesets, and look up the team
@@ -396,7 +428,7 @@ export class BranchRulesSummary extends Schema.Class<BranchRulesSummary>("Branch
  *
  * @public
  */
-export interface RulesetShape {
+export interface Shape {
 	/**
 	 * Create or update a ruleset, matched by name.
 	 *
@@ -406,11 +438,11 @@ export interface RulesetShape {
 	 * caller's configuration therefore creates a second one rather than renaming
 	 * the first; removing the orphan is the caller's cleanup pass.
 	 */
-	readonly upsert: (payload: RulesetPayload) => Effect.Effect<void, GitHubError, Repo>;
+	readonly upsert: (payload: Payload) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Every ruleset the repository sees, its own and the organization's. */
-	readonly list: () => Effect.Effect<ReadonlyArray<RulesetInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	/** Remove one ruleset by id. */
-	readonly delete: (rulesetId: number) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (rulesetId: number) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * A team's numeric id, for a bypass actor.
@@ -420,16 +452,26 @@ export interface RulesetShape {
 	 * repository. A team in a *different* organization is not reachable here and
 	 * should not be: `Repo` would be lying about the scope.
 	 */
-	readonly teamId: (slug: string) => Effect.Effect<number, GitHubError, Repo>;
+	readonly teamId: (slug: string) => Effect.Effect<number, GitHubError.GitHubError, Repo>;
 	/**
 	 * An organization role's numeric id, for a bypass actor.
 	 *
 	 * @remarks
-	 * GitHub has no read by name, so this looks `name` up in the organization's
-	 * roles. A name none of them has fails `kind: "refused"`, with the names
-	 * there are in its `reason`.
+	 * GitHub has no read by name, so this looks `name` up, exactly as GitHub
+	 * spells it, in the roles of the organization that owns the repository.
+	 * `Option.none()` means the organization has no role of that name. A list
+	 * that cannot be read is a failure, never `none`: GitHub's 404 for it, such
+	 * as for an owner that is no organization, is `kind: "notFound"`, and a 403
+	 * for a missing permission is `kind: "unauthorized"`.
+	 *
+	 * Ids belong to one organization, predefined roles included, so never carry
+	 * one to another. To show which names there are, read the list yourself:
+	 * `GET /orgs/{org}/organization-roles`, with `GitHubClient.requestDecoded`.
+	 *
+	 * Unwrap the `Option` before the id goes into a {@link Ruleset.BypassActor}:
+	 * its `actor_id` takes the number alone.
 	 */
-	readonly roleId: (name: string) => Effect.Effect<number, GitHubError, Repo>;
+	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Every rule in force on a branch, from every active ruleset that applies.
@@ -437,12 +479,12 @@ export interface RulesetShape {
 	 * @remarks
 	 * Reads `GET /repos/{owner}/{repo}/rules/branches/{branch}`, paginated, and
 	 * decodes each entry into its rule class; a type this package does not
-	 * model is kept as an {@link OtherBranchRule}. Rulesets in `evaluate` or
+	 * model is kept as an {@link Ruleset.OtherBranchRule}. Rulesets in `evaluate` or
 	 * `disabled` enforcement are not included, nor is classic branch
 	 * protection. An empty array means no active rule applies. A branch that
 	 * does not exist yet answers the rules whose conditions match its name, as
 	 * GitHub reports them, so it is not always empty. Summarize the answer with
-	 * {@link BranchRulesSummary.fromRules}.
+	 * {@link Ruleset.summaryFromRules}.
 	 *
 	 * **"Rules not checked" is a typed failure, not a transport one.** GitHub
 	 * answers 404 when the token cannot see the repository and 403 when it may
@@ -459,22 +501,22 @@ export interface RulesetShape {
 	 *
 	 * @example
 	 * ```ts
-	 * import { BranchRulesSummary, GitHubClient, GitHubError, Repo, RepoRef, Ruleset } from "@effected/github";
+	 * import { GitHubClient, GitHubError, Repo, Ruleset } from "@effected/github";
 	 * import { Effect, Option } from "effect";
 	 *
 	 * // From a GitHubClient to a summary, or none when the rules could not be read.
-	 * const summaryOf = (ref: RepoRef, branch: string) =>
+	 * const summaryOf = (ref: Repo.RepoRef, branch: string) =>
 	 *   Effect.gen(function* () {
-	 *     const rulesets = yield* Ruleset;
+	 *     const rulesets = yield* Ruleset.Ruleset;
 	 *     const rules = yield* rulesets.branchRules(branch);
-	 *     return Option.some(BranchRulesSummary.fromRules(rules));
+	 *     return Option.some(Ruleset.summaryFromRules(rules));
 	 *   }).pipe(
 	 *     Repo.provide(ref),
 	 *     Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), () => Effect.succeed(Option.none())),
 	 *     Effect.provide(Ruleset.layer),
 	 *   );
 	 *
-	 * const program = summaryOf(RepoRef.of("effect-ts", "effect"), "main").pipe(
+	 * const program = summaryOf(Repo.makeRef("effect-ts", "effect"), "main").pipe(
 	 *   Effect.provide(GitHubClient.layerFromConfig()),
 	 * );
 	 * ```
@@ -482,7 +524,7 @@ export interface RulesetShape {
 	readonly branchRules: (
 		branch: string,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<BranchRule>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<BranchRule>, GitHubError.GitHubError, Repo>;
 }
 
 /** The organization-roles response, which the generated route types do not describe. */
@@ -503,11 +545,11 @@ interface OrganizationRoles {
  * rewriting policy for **every repository the organization owns**, from a caller
  * that never mentioned the organization.
  *
- * {@link RulesetShape.upsert} filters on `source_type` before matching, so an
+ * {@link Ruleset.Shape.upsert} filters on `source_type` before matching, so an
  * inherited ruleset can never be the target of a write.
  *
  * Provide it with {@link Ruleset.layer}, which needs a `GitHubClient`; each
- * method also needs a `Repo` in `R`.
+ * member also needs a `Repo` in `R`. `list` is an `Effect` value, not a function.
  *
  * @example
  * ```ts
@@ -515,7 +557,7 @@ interface OrganizationRoles {
  * import { Effect } from "effect";
  *
  * const protectMain = Effect.gen(function* () {
- *   const rulesets = yield* Ruleset;
+ *   const rulesets = yield* Ruleset.Ruleset;
  *   yield* rulesets.upsert({
  *     name: "protect-main",
  *     target: "branch",
@@ -528,36 +570,47 @@ interface OrganizationRoles {
  *
  * @public
  */
-export class Ruleset extends Context.Service<Ruleset, RulesetShape>()("@effected/github/Ruleset") {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * `(client) => make(client)` rather than `make`: a static initializer runs
-	 * while the module body is still evaluating, so naming a `const` declared
-	 * further down throws at import time with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<Ruleset, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class Ruleset extends Context.Service<Ruleset, Shape>()("@effected/github/Ruleset") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<RulesetShape> = {}): RulesetShape => ({
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		list: overrides.list ?? (() => dies("list")),
-		delete: overrides.delete ?? (() => dies("delete")),
-		teamId: overrides.teamId ?? (() => dies("teamId")),
-		roleId: overrides.roleId ?? (() => dies("roleId")),
-		branchRules: overrides.branchRules ?? (() => dies("branchRules")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<Ruleset, never, GitHubClient> = Layer.effect(
+	Ruleset,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link Ruleset.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<RulesetShape> = {}): Layer.Layer<Ruleset> =>
-		Layer.succeed(Ruleset, Ruleset.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	list: overrides.list ?? unread("list"),
+	delete: overrides.delete ?? (() => dies("delete")),
+	teamId: overrides.teamId ?? (() => dies("teamId")),
+	roleId: overrides.roleId ?? (() => dies("roleId")),
+	branchRules: overrides.branchRules ?? (() => dies("branchRules")),
+});
+
+/**
+ * {@link Ruleset.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<Ruleset> =>
+	Layer.succeed(Ruleset, makeTest(overrides));
 
 const dies = unstubbed("Ruleset.makeTest");
+const unread = unstubbedRead("Ruleset.makeTest");
 
 /** An inherited ruleset belongs to the organization and is not this repository's to write. */
 const isOwnedByRepository = (ruleset: { readonly source_type?: string | undefined }): boolean =>
@@ -575,7 +628,7 @@ const WireBranchRule = Schema.Struct({
 const UpdateParameters = Schema.Struct({ update_allows_fetch_and_merge: Schema.Boolean });
 
 const MergeQueueParameters = Schema.Struct({
-	merge_method: Schema.optionalKey(MergeMethodFromGitHub),
+	merge_method: Schema.optionalKey(MergeMethod.FromGitHub),
 	grouping_strategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	check_response_timeout_minutes: Schema.optionalKey(Schema.Int),
 	max_entries_to_build: Schema.optionalKey(Schema.Int),
@@ -594,7 +647,7 @@ const PullRequestParameters = Schema.Struct({
 	require_code_owner_review: Schema.Boolean,
 	require_last_push_approval: Schema.Boolean,
 	required_review_thread_resolution: Schema.Boolean,
-	allowed_merge_methods: Schema.optionalKey(Schema.Array(MergeMethod)),
+	allowed_merge_methods: Schema.optionalKey(Schema.Array(MergeMethod.MergeMethod)),
 });
 
 const RequiredStatusChecksParameters = Schema.Struct({
@@ -616,20 +669,22 @@ const decodeWire = Schema.decodeUnknownEffect(WireBranchRule);
 const parametersOf = <A, I>(
 	schema: Schema.Codec<A, I>,
 	rule: typeof WireBranchRule.Type,
-): Effect.Effect<A | undefined, GitHubError> =>
+): Effect.Effect<A | undefined, GitHubError.GitHubError> =>
 	rule.parameters === undefined
 		? Effect.succeed(undefined)
 		: Schema.decodeUnknownEffect(schema)(rule.parameters).pipe(
 				Effect.mapError((error) =>
-					GitHubError.decode(BRANCH_RULES, `GitHub returned unexpected ${rule.type} rule parameters`, error),
+					GitHubError.decodeFailed(BRANCH_RULES, `GitHub returned unexpected ${rule.type} rule parameters`, error),
 				),
 			);
 
-/** The one conversion from GitHub's wire entry to a {@link BranchRule}. */
-const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError> =>
+/** The one conversion from GitHub's wire entry to a {@link Ruleset.BranchRule}. */
+const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError.GitHubError> =>
 	Effect.gen(function* () {
 		const rule = yield* decodeWire(raw).pipe(
-			Effect.mapError((error) => GitHubError.decode(BRANCH_RULES, "GitHub returned an unexpected branch rule", error)),
+			Effect.mapError((error) =>
+				GitHubError.decodeFailed(BRANCH_RULES, "GitHub returned an unexpected branch rule", error),
+			),
 		);
 		const origin = RuleOrigin.make({
 			...(rule.ruleset_id !== undefined ? { rulesetId: rule.ruleset_id } : {}),
@@ -718,8 +773,8 @@ const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError> =>
 		}
 	});
 
-const make = (client: GitHubClient["Service"]): RulesetShape => {
-	const upsert = Effect.fn("effected.github.Ruleset.upsert")(function* (payload: RulesetPayload) {
+const make = (client: GitHubClient["Service"]): Shape => {
+	const upsert = Effect.fn("effected.github.Ruleset.upsert")(function* (payload: Payload) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.rulesetName]: payload.name });
 
@@ -760,15 +815,13 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		} as Rest.Params<"POST /repos/{owner}/{repo}/rulesets">);
 	}, SpanSeal.seal);
 
-	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
+	const list = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const rulesets = yield* client.paginate("GET /repos/{owner}/{repo}/rulesets", { owner, repo });
-		return rulesets.map(
-			(ruleset): RulesetInfo => ({ id: ruleset.id, name: ruleset.name, source_type: ruleset.source_type }),
-		);
-	}, SpanSeal.seal);
+		return rulesets.map((ruleset): Info => ({ id: ruleset.id, name: ruleset.name, source_type: ruleset.source_type }));
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.Ruleset.list"));
 
 	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;
@@ -796,21 +849,8 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		yield* Effect.annotateCurrentSpan({ [Attr.org]: owner, [Attr.roleName]: name });
 
 		const data = yield* client.request("GET /orgs/{org}/organization-roles", { org: owner });
-		const roles = (data as OrganizationRoles).roles ?? [];
-		const role = roles.find((candidate) => candidate.name === name);
-
-		if (role === undefined) {
-			const available = roles.map((candidate) => candidate.name).join(", ");
-			// Listing what WAS available is the difference between a user fixing a
-			// typo and a user guessing. Role ids are per-organization even for
-			// predefined roles, so the list cannot be hardcoded.
-			return yield* GitHubError.refused(
-				"Ruleset.roleId",
-				`organization role '${name}' in '${owner}' (available: ${available || "none"}) not found`,
-			);
-		}
-
-		return role.id;
+		const role = ((data as OrganizationRoles).roles ?? []).find((candidate) => candidate.name === name);
+		return Option.map(Option.fromUndefinedOr(role), ({ id }) => id);
 	}, SpanSeal.seal);
 
 	const branchRules = Effect.fn("effected.github.Ruleset.branchRules")(function* (

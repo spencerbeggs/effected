@@ -49,6 +49,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2027-01-02T00:00:00Z"
+  - id: owner-github-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2027-01-02T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -57,14 +61,16 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T02:19:41Z
+  at: 2027-01-02T15:14:27Z
 x-okfit-integrity:
   generated:
-    body: 8c754568c744b9ed
+    body: dd2a0bfa1b212bee
   verified:
     by: human:spencer
-    at: 2027-01-02T02:42:40Z
-    content: 238ba267929a03fd
+    at: 2027-01-02T16:26:25Z
+    content: 3012081b192b8bf6
+    resources:
+      '../../packages/git/src/GitCommand.ts': f2be6fd813732f37
 verified:
   - by: human:spencer
     at: 2026-12-28T21:58:33Z
@@ -90,6 +96,8 @@ verified:
     at: 2027-01-02T02:06:53Z
   - by: human:spencer
     at: 2027-01-02T02:42:40Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:25Z
 ---
 
 # One name per concept across the kit
@@ -185,7 +193,7 @@ missing here follows from its row in the tables.
 | `SemVer.of`, `License.of`, `LicenseException.of`, `InTotoStatement.of`, `JwtError.of`, `WebhookVerificationError.of` | `make` in the same module |
 | `MemoryFileSystem.recorder`, `gate`, `marker`, `interleave` | `makeRecorder`, `makeGate`, `makeMarker`, `makeInterleave` in the same module |
 | `RepoRef.of` | `Repo.makeRef` |
-| `GitHubAppError.of` | `GitHubApp.makeError` |
+| `GitHubAppError.of` | none: it was internal, and is now a `makeError` private to the `GitHubApp` module, not exported |
 | `CacheKey.of` | `CacheKey.fromSegmentsUnsafe(segments)`, which takes one array as `fromSegments` does |
 | `MarkdownOutline.of`, `MarkdownProse.of`, `NtiaReport.of` | `fromDocument` in the same module |
 | `PositionMapping.of` | `PositionMapping.fromSource` |
@@ -235,7 +243,18 @@ missing here follows from its row in the tables.
 | Types `DetachedLive`, `DetachedLiveOptions` | `DetachedMount`, `DetachedMountOptions` |
 | Type `CliUiTestLive` | `CliUiTestMount` |
 | Module file `ui/CliUiLive` | `ui/CliUiMount` |
-| `GitHubError.decode`, `GitHubGraphQLError.decode` | `GitHubError.decodeFailed`, `GraphQL.decodeFailed`, beside `notFound` and `rejected` |
+| `GitHubError.decode` | `GitHubError.decodeFailed`, beside `notFound` and `rejected` |
+| `GitHubGraphQLError.refused`, `.decode`, `.fromThrowable` | `GraphQL.errorRefused`, `GraphQL.errorDecodeFailed`, `GraphQL.errorFromThrowable`: each builds the error, which is not the module's main value[^owner-github-ruling] |
+| `GitHubClient.layerFixture` | `GitHubFixtures.layer`, in `@effected/github/testing`[^owner-github-ruling] |
+| `CheckRunOutput.NOTICE` | `CheckRun.TRUNCATION_NOTICE`[^owner-github-ruling] |
+| `BranchRulesSummary.fromRules` | `Ruleset.summaryFromRules`[^owner-github-ruling] |
+| `BotIdentity.forApp` | `BotIdentity.fromApp` |
+| `RetryPolicy.default` | `RetryPolicy.standard` |
+| `repositoryPatch` and the `RangeError` it threw | `RepositoryPatch.makeUnsafe`, beside `makeResult`, both with `RepositoryPatch.RepositoryPatchError`[^owner-github-ruling] |
+| Types `SecretInfo`, `VariableInfo` | `RepositorySecret.Info`, `RepositoryVariable.Info`[^owner-github-ruling] |
+| Types `RepositorySettings`, `RepositoryVisibility` | `GitHubRepository.Settings`, `GitHubRepository.Visibility`[^owner-github-ruling] |
+| Type `IssueKeywordFamily` | `IssueReferences.KeywordFamily`[^owner-github-ruling] |
+| The unnamed types of a release's patch and of an uploaded asset | `GitHubRelease.Patch`, `GitHubRelease.AssetInput`[^owner-github-ruling] |
 
 ## Choices
 
@@ -434,6 +453,17 @@ Inside a namespace:[^owner-prefix-ruling]
   `ToolDiscovery.ResolvedTool`, `ConfineByRegion.RegionPath` and
   `ConfineByRegion.RegionEscapeReason`. A new case goes to the owner as a
   proposal.
+  The owner approved these in `github` on 2027-01-02:[^owner-github-ruling]
+  `CheckRun.Conclusion`, `.ReportedConclusion`, `.ReportedOutput`, `.Conclude` and
+  `.GuardedUpdate`, `GitBranch.Outcome`, `GitHubApp.Credentials` and `.Identity`,
+  `GitHubIssue.Info`, `.Label` and `.Linked`, `GitHubRelease.Info` and `.Asset`,
+  `PullRequest.Upserted`, `GitHubError.ValidationCode` and `.ValidationEntry`,
+  and `GitHubUserAuth.Tokens`, `.ExpiringTokens`,
+  `.NonExpiringTokens`, `.ExchangeRequest`, `.RefreshRequest` and
+  `.RevokeRequest`. The owner kept the long name of `CheckRun.CheckRunRef`,
+  `Attestation.AttestationRecord`, `Repo.RepoRef` and
+  `TestArtifactServer.TestArtifactRequest`, and `ActionsOidc.testClaims` stays as
+  the owner named it.
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
@@ -542,6 +572,10 @@ even when a schema and a type share it.
     `ConfineByRegion.confine` and `confineSync`, and the short names of the
     types and findings of `commands` and `schemastore`. `Descend.descend` and
     `StructWithAdditional` keep their names.
+[^owner-github-ruling]: conversation with the repository owner, 2027-01-02: the
+    names of the `github` conversion, its nine proposed names, the short and
+    kept names of its name table, and the `error` prefix of the factories in
+    `GraphQL`.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a

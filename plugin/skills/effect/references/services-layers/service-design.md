@@ -117,7 +117,7 @@ Three uses in the kit, each with the confinement it buys:
 
 | Layer | Declared in | Confines |
 | --- | --- | --- |
-| `GitHubApp.clientLayer` | `@effected/github`'s `GitHubApp.ts` | the JWT signer. Declared beside `GitHubClient`, it would make every token-only consumer link it. |
+| `GitHubApp.layerClient` | `@effected/github`'s `GitHubApp.ts` | the JWT signer. Declared beside `GitHubClient`, it would make every token-only consumer link it. |
 | `Workspaces.localExecLayer` | `@effected/workspaces` | builds `@effected/commands`' `LocalExec` service, so `commands` takes no edge to `@effected/workspaces`; `@effected/source` is its one `@effected` dependency. |
 | `GitHubCacheBlobStore.layer` | a module of its own in `@effected/github-actions` | The Twirp cache protocol and blob transport. Declared beside `BlobStore`, it would make them reachable from every module that reads a blob. |
 

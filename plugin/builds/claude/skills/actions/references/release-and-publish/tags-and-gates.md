@@ -53,8 +53,8 @@ import { GitHubRelease, GitTag } from "@effected/github";
 import { Effect } from "effect";
 
 const cut = Effect.gen(function* () {
-  const tag = yield* GitTag;
-  const releases = yield* GitHubRelease;
+  const tag = yield* GitTag.GitTag;
+  const releases = yield* GitHubRelease.GitHubRelease;
   yield* tag.upsert("v1.2.3", headSha); // one call, common case; two, raced case
   yield* releases.create({ tag: "v1.2.3", name: "v1.2.3", generateReleaseNotes: true });
 });
@@ -65,7 +65,7 @@ than failing — the same create-then-recover shape as `GitBranch.upsert`
 (see [GitHub API](../github-api.md)). `GitHubRelease.create` takes `{ tag, name?, body?,
 draft?, prerelease?, generateReleaseNotes? }`.
 
-`GitTag.latestSemver(options?)` returns `Option<SemverTag>` in a single
+`GitTag.latestSemver(options?)` returns `Option<GitTag.SemverTag>` in a single
 pass over the tag stream, possible only because `@effected/semver` exposes
 its parse and compare primitives as synchronous — no `Effect` round trip
 per candidate:

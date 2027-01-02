@@ -3,7 +3,7 @@
 
 import { Buffer } from "node:buffer";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionsOidc } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import { Cause, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
@@ -32,7 +32,7 @@ describe("TestOidcRunner", () => {
 			const token = yield* OidcTokenIssuer.use((oidc) => oidc.token("https://bot.example")).pipe(Effect.provide(layer));
 			const claims = yield* verify(runner, token, "https://bot.example");
 			assert.strictEqual(claims.aud, "https://bot.example");
-			assert.strictEqual(claims.iss, ActionsOidc.issuer);
+			assert.strictEqual(claims.iss, ActionsOidc.ISSUER);
 			assert.strictEqual(claims.repository, "octo-org/octo-repo");
 			assert.deepStrictEqual(runner.audiences(), ["https://bot.example"]);
 			// The live issuer masked what it was issued.

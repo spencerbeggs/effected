@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ActionsOidcClaims } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SlsaProvenance } from "@effected/sbom";
 import { Effect, Layer } from "effect";
@@ -11,7 +11,7 @@ import { ActionEnvironment, ActionsProvenance, OidcTokenError, OidcTokenIssuer }
 // the other, and a constructor that confuses them passes everything when they
 // are equal. A survived mutant found exactly that; do not collapse them here
 // either.
-const CLAIMS = ActionsOidcClaims.make({
+const CLAIMS = ActionsOidc.Claims.make({
 	iss: "https://token.actions.githubusercontent.com",
 	sub: "repo:acme/widgets:ref:refs/heads/release",
 	aud: "sigstore",

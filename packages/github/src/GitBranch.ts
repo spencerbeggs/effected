@@ -5,34 +5,50 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
-import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
-const CreateLinkedBranch = GraphQLDocument.make({
+const CreateLinkedBranch = GraphQL.makeDocument({
 	name: "createLinkedBranch",
 	document: `mutation ($issueId: ID!, $name: String!, $oid: GitObjectID!, $repositoryId: ID!) {
   createLinkedBranch(input: { issueId: $issueId, name: $name, oid: $oid, repositoryId: $repositoryId }) {
     linkedBranch { id }
   }
 }`,
+	variables: Schema.Struct({
+		issueId: Schema.String,
+		repositoryId: Schema.String,
+		name: Schema.String,
+		oid: Schema.String,
+	}),
 	response: Schema.Struct({}),
-})<{
-	readonly issueId: string;
-	readonly name: string;
-	readonly oid: string;
-	readonly repositoryId: string;
-}>();
+});
 
 /**
- * What {@link GitBranchShape.upsert} did.
+ * What {@link GitBranch.Shape.upsert} did.
  *
  * @public
  */
-export type BranchOutcome = "created" | "reset";
+export type Outcome = "created" | "reset";
+
+/**
+ * The branch {@link GitBranch.Shape.createLinked} creates, and the issue it links to.
+ *
+ * @public
+ */
+export interface CreateLinkedOptions {
+	/** The issue's GraphQL node id. */
+	readonly issueNodeId: string;
+	/** The GraphQL node id of the repository that gets the branch. */
+	readonly repositoryNodeId: string;
+	/** The branch's name. */
+	readonly name: string;
+	/** The commit the branch starts at. */
+	readonly sha: string;
+}
 
 /**
  * Branch refs in GitHub's Git Database API.
@@ -44,7 +60,7 @@ export type BranchOutcome = "created" | "reset";
  *
  * @public
  */
-export interface GitBranchShape {
+export interface Shape {
 	/**
 	 * Create a branch at `sha`. Fails `alreadyExists` when it is already there.
 	 *
@@ -52,7 +68,7 @@ export interface GitBranchShape {
 	 * Every member but `createLinked` fails `refused`, with nothing sent, for an
 	 * empty branch name.
 	 */
-	readonly create: (name: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly create: (name: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Point `name` at `sha`, creating it if needed.
 	 *
@@ -75,17 +91,17 @@ export interface GitBranchShape {
 	 * and upsert **once**, straight to the finished sha, so the ref never rests
 	 * on the bare target head.
 	 */
-	readonly upsert: (name: string, sha: string) => Effect.Effect<BranchOutcome, GitHubError, Repo>;
+	readonly upsert: (name: string, sha: string) => Effect.Effect<Outcome, GitHubError.GitHubError, Repo>;
 	/** Is the branch there? A 404 is `false`, not an error. */
-	readonly exists: (name: string) => Effect.Effect<boolean, GitHubError, Repo>;
+	readonly exists: (name: string) => Effect.Effect<boolean, GitHubError.GitHubError, Repo>;
 	/** The commit the branch points at. Fails `notFound` when it does not exist. */
-	readonly sha: (name: string) => Effect.Effect<string, GitHubError, Repo>;
-	/** As {@link GitBranchShape.sha}, with absence as `Option.none`. */
-	readonly shaOption: (name: string) => Effect.Effect<Option.Option<string>, GitHubError, Repo>;
+	readonly sha: (name: string) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
+	/** As {@link GitBranch.Shape.sha}, with absence as `Option.none`. */
+	readonly shaOption: (name: string) => Effect.Effect<Option.Option<string>, GitHubError.GitHubError, Repo>;
 	/** Force the branch to `sha`. Fails `notFound` when it does not exist. */
-	readonly reset: (name: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly reset: (name: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Delete the branch. */
-	readonly delete: (name: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (name: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Create a branch **linked to an issue**, as the GitHub UI's "create a branch"
 	 * button does.
@@ -95,14 +111,9 @@ export interface GitBranchShape {
 	 * exposes `createLinkedBranch` only through GraphQL, which is why the document
 	 * is owned here rather than left in a consumer. A linked branch shows up on the
 	 * issue and closes it when the branch's pull request merges; a branch created
-	 * with {@link GitBranchShape.create} does neither.
+	 * with {@link GitBranch.Shape.create} does neither.
 	 */
-	readonly createLinked: (input: {
-		readonly issueNodeId: string;
-		readonly repositoryNodeId: string;
-		readonly name: string;
-		readonly sha: string;
-	}) => Effect.Effect<void, GitHubGraphQLError, Repo>;
+	readonly createLinked: (input: CreateLinkedOptions) => Effect.Effect<void, GraphQL.GitHubGraphQLError, Repo>;
 }
 
 /**
@@ -121,46 +132,53 @@ export interface GitBranchShape {
  *
  * const ensureBranch = (name: string, sha: string) =>
  *   Effect.gen(function* () {
- *     const branches = yield* GitBranch;
+ *     const branches = yield* GitBranch.GitBranch;
  *     return yield* branches.upsert(name, sha); // "created" | "reset"
  *   });
  * ```
  *
  * @public
  */
-export class GitBranch extends Context.Service<GitBranch, GitBranchShape>()("@effected/github/GitBranch") {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * The callback is written `(client) => make(client)` rather than passed as
-	 * `make` directly, and that is load-bearing: a static initializer runs while
-	 * the module body is still evaluating, so naming a `const` declared further
-	 * down throws `Cannot access 'make' before initialization` **at import time**,
-	 * with a clean typecheck. Wrapping it in an arrow defers the read to when the
-	 * layer is built.
-	 */
-	static readonly layer: Layer.Layer<GitBranch, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitBranch extends Context.Service<GitBranch, Shape>()("@effected/github/GitBranch") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitBranchShape> = {}): GitBranchShape => ({
-		create: overrides.create ?? (() => dies("create")),
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		exists: overrides.exists ?? (() => dies("exists")),
-		sha: overrides.sha ?? (() => dies("sha")),
-		shaOption: overrides.shaOption ?? (() => dies("shaOption")),
-		reset: overrides.reset ?? (() => dies("reset")),
-		delete: overrides.delete ?? (() => dies("delete")),
-		createLinked: overrides.createLinked ?? (() => dies("createLinked")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitBranch, never, GitHubClient> = Layer.effect(
+	GitBranch,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitBranch.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitBranchShape> = {}): Layer.Layer<GitBranch> =>
-		Layer.succeed(GitBranch, GitBranch.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	create: overrides.create ?? (() => dies("create")),
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	exists: overrides.exists ?? (() => dies("exists")),
+	sha: overrides.sha ?? (() => dies("sha")),
+	shaOption: overrides.shaOption ?? (() => dies("shaOption")),
+	reset: overrides.reset ?? (() => dies("reset")),
+	delete: overrides.delete ?? (() => dies("delete")),
+	createLinked: overrides.createLinked ?? (() => dies("createLinked")),
+});
+
+/**
+ * {@link GitBranch.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitBranch> =>
+	Layer.succeed(GitBranch, makeTest(overrides));
 
 const dies = unstubbed("GitBranch.makeTest");
 
@@ -175,7 +193,7 @@ const dies = unstubbed("GitBranch.makeTest");
  */
 const shortName = (name: string): string => name.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
 
-const refuseEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError> => {
+const refuseEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError.GitHubError> => {
 	const short = shortName(name).trim();
 	return short === ""
 		? Effect.fail(GitHubError.refused(operation, "a branch name is required"))
@@ -183,7 +201,7 @@ const refuseEmpty = (operation: string, name: string): Effect.Effect<string, Git
 };
 
 /**
- * Every method resolves {@link Repo} per call rather than once at layer
+ * Every method resolves {@link Repo.Repo} per call rather than once at layer
  * construction.
  *
  * @remarks
@@ -197,7 +215,7 @@ const refuseEmpty = (operation: string, name: string): Effect.Effect<string, Git
  * The client stays resolved at construction, so this costs one context read per
  * call and nothing else.
  */
-const make = (client: GitHubClient["Service"]): GitBranchShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const create = Effect.fn("effected.github.GitBranch.create")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* refuseEmpty("GitBranch.create", branch);
@@ -227,7 +245,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		const short = yield* refuseEmpty("GitBranch.upsert", branch);
 		yield* Effect.annotateCurrentSpan({ [Attr.branch]: short });
 		return yield* create(short, sha).pipe(
-			Effect.as<BranchOutcome>("created"),
+			Effect.as<Outcome>("created"),
 			// The whole point of a structural `alreadyExists`: a concurrent creator
 			// is recognized by the error's shape, not by matching its prose, and the
 			// recovery needs no second existence check to tell the cases apart.

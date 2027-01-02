@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Layer, Random, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { retryAfterMillisFrom } from "../src/internal/headers.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -71,7 +71,7 @@ describe("retry-after", () => {
 			for (const status of [403, 429]) {
 				for (const error of [
 					GitHubError.fromResponse("op", { status, headers }, NOW),
-					GitHubGraphQLError.fromThrowable("op", { status, response: { headers } }, NOW),
+					GraphQL.errorFromThrowable("op", { status, response: { headers } }, NOW),
 				]) {
 					assert.strictEqual(error.kind, "rateLimited", `${what}, ${status}`);
 					assert.isUndefined(error.retryAfterMillis, `${what}, ${status}`);
@@ -94,7 +94,7 @@ describe("retry-after", () => {
 					Layer.provide(fetchClient(script.fetch)),
 				);
 				const fiber = yield* Effect.forkChild(
-					Effect.flatMap(GitHubClient, (client) =>
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
 					).pipe(Effect.provide(layer), Effect.exit, Random.withSeed("backoff")),
 				);
@@ -112,7 +112,7 @@ describe("retry-after", () => {
 		const rest = GitHubError.fromResponse("op", { status: 403, headers }, NOW);
 		assert.strictEqual(rest.kind, "rateLimited");
 		assert.strictEqual(rest.retryAfterMillis, 40_000);
-		const graphql = GitHubGraphQLError.fromThrowable("op", { status: 403, response: { headers } }, NOW);
+		const graphql = GraphQL.errorFromThrowable("op", { status: 403, response: { headers } }, NOW);
 		assert.strictEqual(graphql.kind, "rateLimited");
 		assert.strictEqual(graphql.retryAfterMillis, 40_000);
 	});
@@ -121,20 +121,20 @@ describe("retry-after", () => {
 		[
 			"REST",
 			{ id: 1 },
-			(client: (typeof GitHubClient)["Service"]) =>
+			(client: (typeof GitHubClient.GitHubClient)["Service"]) =>
 				Effect.asVoid(client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" })),
 		],
 		[
 			"GraphQL",
 			{ data: { ok: true } },
-			(client: (typeof GitHubClient)["Service"]) =>
+			(client: (typeof GitHubClient.GitHubClient)["Service"]) =>
 				Effect.asVoid(
 					client.graphql(
-						GraphQLDocument.make({
+						GraphQL.makeDocument({
 							name: "probe",
 							document: "query { ok }",
 							response: Schema.Struct({ ok: Schema.Boolean }),
-						})(),
+						}),
 						{},
 					),
 				),
@@ -151,7 +151,7 @@ describe("retry-after", () => {
 					Layer.provide(fetchClient(script.fetch)),
 				);
 				const fiber = yield* Effect.forkChild(
-					Effect.flatMap(GitHubClient, (client): Effect.Effect<void, unknown> => call(client)).pipe(
+					Effect.flatMap(GitHubClient.GitHubClient, (client): Effect.Effect<void, unknown> => call(client)).pipe(
 						Effect.provide(layer),
 						Effect.exit,
 					),

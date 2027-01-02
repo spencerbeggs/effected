@@ -2,11 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { Clock, Duration, Effect, Exit, Fiber, Layer, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import type { PollOptions } from "../src/WorkflowDispatch.js";
-import { RunTimeoutError, WorkflowDispatch } from "../src/WorkflowDispatch.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as Repo from "../src/Repo.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
+import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, harness } from "./harness.js";
 
@@ -30,7 +29,7 @@ const matched = (workflow: string, ...list: ReadonlyArray<object>) =>
 		const { base } = harness([{ status: 204 }, runs(...list)]);
 		const fiber = yield* Effect.forkChild(
 			Effect.provide(
-				Effect.flatMap(WorkflowDispatch, (workflows) =>
+				Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 					workflows.dispatchAndWait(workflow, "main", {
 						poll: { interval: Duration.seconds(1), timeout: Duration.seconds(3) },
 					}),
@@ -116,7 +115,7 @@ const busyRepository = (workflow: string, others: number) =>
 			Layer.provide(Layer.succeed(HttpClient.HttpClient, github)),
 		);
 		const poll = { interval: Duration.seconds(1), timeout: Duration.seconds(3) };
-		const fiber = yield* Effect.flatMap(WorkflowDispatch, (workflows) =>
+		const fiber = yield* Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 			workflows.dispatchAndWait(workflow, "main", { poll }),
 		).pipe(
 			Effect.provide(WorkflowDispatch.layer.pipe(Layer.provideMerge(Layer.mergeAll(client, Repo.layer(REPO))))),
@@ -153,8 +152,8 @@ const onTheClock = (options: {
 	readonly finishedAfter?: number;
 	readonly finishesAt?: Duration.Duration;
 	readonly failsFrom?: Duration.Duration;
-	readonly retry?: RetryPolicy;
-	readonly poll?: PollOptions;
+	readonly retry?: RetryPolicy.RetryPolicy;
+	readonly poll?: WorkflowDispatch.PollOptions;
 }) => {
 	const sent: Array<string> = [];
 	let reads = 0;
@@ -183,7 +182,7 @@ const onTheClock = (options: {
 		token: Redacted.make("ghs_test"),
 		retry: options.retry ?? RetryPolicy.none,
 	}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, github)));
-	const wait = Effect.flatMap(WorkflowDispatch, (workflows) =>
+	const wait = Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 		workflows.dispatchAndWait("ci.yml", "main", { poll: options.poll }),
 	).pipe(
 		Effect.provide(WorkflowDispatch.layer.pipe(Layer.provideMerge(Layer.mergeAll(client, Repo.layer(REPO))))),
@@ -255,7 +254,7 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 			const { sent, wait } = onTheClock({
 				readTakes: Duration.zero,
 				failsFrom: Duration.seconds(10),
-				retry: RetryPolicy.default,
+				retry: RetryPolicy.standard,
 				poll: { interval: Duration.seconds(10), timeout: Duration.seconds(10) },
 			});
 			const fiber = yield* Effect.forkChild(wait);
@@ -298,15 +297,19 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 
 	it.effect("encodes its error and reads it back", () =>
 		Effect.gen(function* () {
-			const error = new RunTimeoutError({ workflow: "ci.yml", ref: "main", timeout: Duration.minutes(5) });
-			const encoded = yield* Schema.encodeEffect(RunTimeoutError)(error);
+			const error = new WorkflowDispatch.RunTimeoutError({
+				workflow: "ci.yml",
+				ref: "main",
+				timeout: Duration.minutes(5),
+			});
+			const encoded = yield* Schema.encodeEffect(WorkflowDispatch.RunTimeoutError)(error);
 			assert.deepStrictEqual<unknown>(encoded, {
 				_tag: "RunTimeoutError",
 				workflow: "ci.yml",
 				ref: "main",
 				timeout: 300_000,
 			});
-			assert.deepStrictEqual(yield* Schema.decodeEffect(RunTimeoutError)(encoded), error);
+			assert.deepStrictEqual(yield* Schema.decodeEffect(WorkflowDispatch.RunTimeoutError)(encoded), error);
 		}),
 	);
 });

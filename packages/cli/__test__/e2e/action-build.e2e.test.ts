@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
+import { requireFileEvents } from "../support/file-events.js";
 
 const CLI = resolve(import.meta.dirname, "../..");
 const BIN = join(CLI, "dist/prod/npm/pkg/bin/effected.js");
@@ -162,7 +163,7 @@ describe("the built effected bin", () => {
 		assert.include(stderr, "[action]");
 	});
 
-	it("action build --watch does not rebuild from its own writes, persist on", { timeout: 180_000 }, async () => {
+	it("action build --watch does not rebuild from its own writes, persist on", { timeout: 300_000 }, async (ctx) => {
 		// A fresh copy, so the first build creates .github/actions/local, .actrc and act-test.yml inside the watched tree.
 		const persisted = join(scratch, "persisted");
 		cpSync(FIXTURE, persisted, { recursive: true });
@@ -172,7 +173,7 @@ describe("the built effected bin", () => {
 		assert.isFalse(existsSync(join(persisted, ".github")));
 
 		// macOS can deliver the events for these writes after the watch has started, when its event service is behind.
-		await new Promise((wake) => setTimeout(wake, SETTLE_MS));
+		await requireFileEvents(ctx, persisted, SETTLE_MS);
 		const run = watch(["action", "build", "--watch", "--format", "json"], persisted);
 		const context = () => `stdout:\n${run.stdoutLines().join("\n")}\nstderr:\n${run.stderr()}`;
 		await until(() => run.stdoutLines().length >= 1, 120_000, context);
@@ -187,6 +188,19 @@ describe("the built effected bin", () => {
 		assert.isTrue(existsSync(join(persisted, ".actrc")), "the build wrote .actrc inside the watched tree");
 		assert.isTrue(existsSync(join(persisted, ".github/workflows/act-test.yml")), "and act-test.yml");
 		assert.isTrue(existsSync(join(persisted, ".github/actions/local/dist/main.js")), "and the local copy");
+
+		// The positive control: the same watch does see an edit, so the silence above is not a watcher that saw nothing.
+		const source = join(persisted, "src/main.ts");
+		writeFileSync(source, `${readFileSync(source, "utf8")}\n`);
+		await until(() => run.stdoutLines().length >= 2, 60_000, context);
+		await new Promise((wake) => setTimeout(wake, SETTLE_MS));
+		assert.strictEqual(run.stdoutLines().length, 2, context());
+		const rebuilds = run
+			.stderr()
+			.split("\n")
+			.filter((line) => line.startsWith("rebuilding:"));
+		assert.deepStrictEqual(rebuilds, ["rebuilding: src/main.ts"], context());
+
 		run.kill("SIGINT");
 		assert.strictEqual(await run.exited, 130, context());
 	});

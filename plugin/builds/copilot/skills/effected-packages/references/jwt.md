@@ -107,7 +107,7 @@ const layer = SigstoreSigner.layer.pipe(
 
 ## Where it is used
 
-`@effected/github` signs its App JWT with `JwtKey.fromPkcs8Pem` + `Jwt.sign`, and its `ActionsOidc.verify` is `Oidc.verify` pinned to GitHub's issuer, with `ActionsOidcClaims` as the claims schema. Reach for those first when the token is GitHub's. `@effected/sbom`'s `SigstoreSigner` requires `IdentityToken`; `@effected/github-actions` implements it (`ActionsIdentityToken`) and reads its runner token with `Oidc.decodeUnverified`.
+`@effected/github` signs its App JWT with `JwtKey.fromPkcs8Pem` + `Jwt.sign`, and its `ActionsOidc.verify` is `Oidc.verify` pinned to GitHub's issuer, with `ActionsOidc.Claims` as the claims schema. Reach for those first when the token is GitHub's. `@effected/sbom`'s `SigstoreSigner` requires `IdentityToken`; `@effected/github-actions` implements it (`ActionsIdentityToken`) and reads its runner token with `Oidc.decodeUnverified`.
 
 ## Not included
 

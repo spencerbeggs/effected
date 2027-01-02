@@ -1,4 +1,4 @@
-import { ActionsOidc } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import type * as JwtError from "@effected/jwt/JwtError";
 import { TestIssuer } from "@effected/jwt/testing";
 import type { Signature } from "effect/crypto";
@@ -121,7 +121,7 @@ export interface TestOidcRunnerShape {
 	 */
 	readonly handle: (request: Request) => Effect.Effect<Response>;
 	/**
-	 * The issuer signing every token, made under `ActionsOidc.issuer`, the one
+	 * The issuer signing every token, made under `ActionsOidc.ISSUER`, the one
 	 * issuer `ActionsOidc.verify` accepts. Provide its `layerResolver` (and core
 	 * `Signature`) to verify a minted token.
 	 */
@@ -152,7 +152,7 @@ const make = (
 	options: TestOidcRunnerOptions = {},
 ): Effect.Effect<TestOidcRunnerShape, JwtError.JwtError, Signature.Signature> =>
 	Effect.gen(function* () {
-		const issuer = yield* TestIssuer.make({ issuer: ActionsOidc.issuer });
+		const issuer = yield* TestIssuer.make({ issuer: ActionsOidc.ISSUER });
 		// The route signs inside an `HttpClient`, whose requests carry no requirements of their own.
 		const signing = yield* Effect.context<Signature.Signature>();
 		const claims = ActionsOidc.testClaims(options.claims);

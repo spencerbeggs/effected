@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { GitHubAppShape } from "@effected/github";
-import { AppIdentity, GitHubApp, GitHubAppError, GitHubClient, InstallationToken } from "@effected/github";
+import * as GitHubApp from "@effected/github/GitHubApp";
+import * as GitHubClient from "@effected/github/GitHubClient";
 import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -11,7 +11,7 @@ import { ActionOutputs, ActionState, ActionStateError, GitHubToken, GitHubTokenE
 const NOW = Date.parse("2026-07-25T12:00:00.000Z");
 
 const tokenAt = (expiresAt: string, permissions: Readonly<Record<string, string>> = { contents: "write" }) =>
-	InstallationToken.make({
+	GitHubApp.InstallationToken.make({
 		token: Redacted.make("ghs_installation"),
 		expiresAt: DateTime.makeUnsafe(expiresAt),
 		installationId: 42,
@@ -24,7 +24,7 @@ const tokenAt = (expiresAt: string, permissions: Readonly<Record<string, string>
  */
 const rig = (
 	options: {
-		readonly app?: Partial<GitHubAppShape>;
+		readonly app?: Partial<GitHubApp.Shape>;
 		readonly saved?: Map<string, string>;
 		readonly outputs?: Partial<Parameters<typeof ActionOutputs.layerTest>[0]>;
 	} = {},
@@ -76,8 +76,8 @@ const rig = (
 
 const CREDENTIALS = { appId: "123456", privateKey: Redacted.make("-----BEGIN PRIVATE KEY-----") };
 
-const identity = (userId?: number): AppIdentity =>
-	AppIdentity.make({ slug: "my-app", name: "My App", ...(userId === undefined ? {} : { userId }) });
+const identity = (userId?: number): GitHubApp.Identity =>
+	GitHubApp.Identity.make({ slug: "my-app", name: "My App", ...(userId === undefined ? {} : { userId }) });
 
 describe("GitHubToken", () => {
 	describe("provision", () => {
@@ -131,7 +131,8 @@ describe("GitHubToken", () => {
 				const harness = rig({
 					app: {
 						token: () => Effect.succeed(tokenAt("2026-07-25T13:00:00.000Z")),
-						identity: () => Effect.fail(GitHubAppError.of("identity", "GET /app answered 502")),
+						identity: () =>
+							Effect.fail(new GitHubApp.GitHubAppError({ kind: "identity", reason: "GET /app answered 502" })),
 					},
 				});
 				yield* TestClock.setTime(NOW);
@@ -296,7 +297,7 @@ describe("GitHubToken", () => {
 				// later phase neither has nor should have.
 				const client = GitHubToken.clientLayer().pipe(Layer.provide(Layer.merge(harness.layer, http)));
 				yield* Effect.gen(function* () {
-					const github = yield* GitHubClient;
+					const github = yield* GitHubClient.GitHubClient;
 					yield* github.request("GET /users/{username}", { username: "acme" });
 				}).pipe(Effect.provide(client));
 				assert.deepStrictEqual(seen, ["token ghs_installation"]);

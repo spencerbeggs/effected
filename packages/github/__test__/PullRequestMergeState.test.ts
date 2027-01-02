@@ -1,19 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
-import { PullRequest, PullRequestMergeState } from "../src/PullRequest.js";
-import { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
+import * as PageOptions from "../src/PageOptions.js";
+import * as PullRequest from "../src/PullRequest.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo>,
+	use: (pulls: PullRequest.PullRequest["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(PullRequest, use),
+			Effect.flatMap(PullRequest.PullRequest, use),
 			PullRequest.layer.pipe(Layer.provideMerge(base)),
 		);
 		return { value, script };
@@ -21,12 +21,12 @@ const drive = <A, E>(
 
 const driveFailure = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo>,
+	use: (pulls: PullRequest.PullRequest["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { base } = harness(replies);
 		return yield* Effect.flip(
-			Effect.provide(Effect.flatMap(PullRequest, use), PullRequest.layer.pipe(Layer.provideMerge(base))),
+			Effect.provide(Effect.flatMap(PullRequest.PullRequest, use), PullRequest.layer.pipe(Layer.provideMerge(base))),
 		);
 	});
 
@@ -317,11 +317,11 @@ describe("PullRequest.makeTest", () => {
 	);
 });
 
-describe("PullRequestMergeState JSON caching", () => {
+describe("PullRequest.MergeState JSON caching", () => {
 	it.effect("round-trips through a plain fromJsonString, its encoded form GitHub's own answer", () =>
 		Effect.gen(function* () {
-			const state = yield* Schema.decodeUnknownEffect(PullRequestMergeState)(queued(4));
-			const Json = Schema.fromJsonString(PullRequestMergeState);
+			const state = yield* Schema.decodeUnknownEffect(PullRequest.MergeState)(queued(4));
+			const Json = Schema.fromJsonString(PullRequest.MergeState);
 			const text = yield* Schema.encodeEffect(Json)(state);
 			assert.deepStrictEqual(JSON.parse(text), {
 				...queued(4),
@@ -329,7 +329,7 @@ describe("PullRequestMergeState JSON caching", () => {
 				mergeQueueEntry: { state: "AWAITING_CHECKS", position: 2, enqueuedAt: "2026-12-01T10:05:00.000Z" },
 			});
 			const back = yield* Schema.decodeEffect(Json)(text);
-			assert.instanceOf(back, PullRequestMergeState);
+			assert.instanceOf(back, PullRequest.MergeState);
 			assert.deepStrictEqual(back, state);
 		}),
 	);

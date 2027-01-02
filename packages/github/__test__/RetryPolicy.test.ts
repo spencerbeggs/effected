@@ -1,34 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubError } from "../src/GitHubError.js";
-import type { RetryableFailure } from "../src/Resilience.js";
-import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 
-const failure = (options: { retryable: boolean; retryAfterMillis?: number }): RetryableFailure => ({
+const failure = (options: { retryable: boolean; retryAfterMillis?: number }): RetryPolicy.RetryableFailure => ({
 	retryable: options.retryable,
 	...(options.retryAfterMillis !== undefined ? { retryAfterMillis: options.retryAfterMillis } : {}),
 });
 
-describe("RateLimitSnapshot", () => {
-	it("computes the milliseconds left in the window", () => {
-		const snapshot = RateLimitSnapshot.make({ remaining: 10, limit: 5000, resetEpochSeconds: 1_000 });
-		assert.strictEqual(snapshot.millisUntilReset(900_000), 100_000);
-	});
-
-	it("floors a window that has already reset at zero", () => {
-		const snapshot = RateLimitSnapshot.make({ remaining: 0, limit: 5000, resetEpochSeconds: 1_000 });
-		assert.strictEqual(snapshot.millisUntilReset(2_000_000), 0);
-	});
-
-	it("reports exhaustion on a zero or negative remaining count", () => {
-		assert.isTrue(RateLimitSnapshot.make({ remaining: 0, limit: 60, resetEpochSeconds: 1 }).isExhausted);
-		assert.isFalse(RateLimitSnapshot.make({ remaining: 1, limit: 60, resetEpochSeconds: 1 }).isExhausted);
-	});
-});
-
 describe("RetryPolicy.retries", () => {
-	const policy = RetryPolicy.default;
+	const policy = RetryPolicy.standard;
 
 	it("retries a retryable failure", () => {
 		assert.isTrue(policy.retries(failure({ retryable: true })));
@@ -53,13 +35,13 @@ describe("RetryPolicy.retries", () => {
 	});
 
 	it("ignores the ceiling when it does not honor advised delays", () => {
-		const ignoring = RetryPolicy.make({ ...RetryPolicy.default, respectRetryAfter: false });
+		const ignoring = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, respectRetryAfter: false });
 		assert.isTrue(ignoring.retries(failure({ retryable: true, retryAfterMillis: 45 * 60 * 1000 })));
 	});
 });
 
 describe("RetryPolicy.delayFor", () => {
-	const policy = RetryPolicy.default;
+	const policy = RetryPolicy.standard;
 
 	it("uses the server-advised delay verbatim, ignoring jitter", () => {
 		const delay = policy.delayFor(failure({ retryable: true, retryAfterMillis: 7_500 }), 3, 0.1);
@@ -88,7 +70,7 @@ describe("RetryPolicy.delayFor", () => {
 	});
 
 	it("ignores an advised delay when it does not honor them", () => {
-		const ignoring = RetryPolicy.make({ ...RetryPolicy.default, respectRetryAfter: false });
+		const ignoring = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, respectRetryAfter: false });
 		const delay = ignoring.delayFor(failure({ retryable: true, retryAfterMillis: 7_500 }), 1, 1);
 		assert.strictEqual(Duration.toMillis(delay), 1_000);
 	});
@@ -100,8 +82,8 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 	 * removes the jitter draw from the test. The jitter arithmetic is covered
 	 * above, purely.
 	 */
-	const policy = RetryPolicy.make({ ...RetryPolicy.default, maxRetries: 3 });
-	const rateLimited = new GitHubError({
+	const policy = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, maxRetries: 3 });
+	const rateLimited = new GitHubError.GitHubError({
 		kind: "rateLimited",
 		operation: "probe",
 		reason: "slow down",
@@ -115,7 +97,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 				Effect.flip(
 					Ref.update(attempts, (n) => n + 1).pipe(
 						Effect.andThen(Effect.fail(rateLimited)),
-						Effect.retry(policy.schedule<GitHubError>()),
+						Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 					),
 				),
 			);
@@ -133,7 +115,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const error = yield* Effect.flip(
 				Ref.update(attempts, (n) => n + 1).pipe(
 					Effect.andThen(Effect.fail(GitHubError.notFound("probe", "thing"))),
-					Effect.retry(policy.schedule<GitHubError>()),
+					Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 				),
 			);
 			assert.strictEqual(error.kind, "notFound");
@@ -144,7 +126,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 	it.effect("stops immediately when the advised delay exceeds the ceiling", () =>
 		Effect.gen(function* () {
 			const attempts = yield* Ref.make(0);
-			const tooLong = new GitHubError({
+			const tooLong = new GitHubError.GitHubError({
 				kind: "rateLimited",
 				operation: "probe",
 				reason: "come back later",
@@ -153,7 +135,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const error = yield* Effect.flip(
 				Ref.update(attempts, (n) => n + 1).pipe(
 					Effect.andThen(Effect.fail(tooLong)),
-					Effect.retry(policy.schedule<GitHubError>()),
+					Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 				),
 			);
 			assert.strictEqual(error.retryAfterMillis, 45 * 60 * 1000);
@@ -168,7 +150,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 				Effect.flip(
 					Ref.update(attempts, (n) => n + 1).pipe(
 						Effect.andThen(Effect.fail(rateLimited)),
-						Effect.retry(policy.schedule<GitHubError>()),
+						Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 					),
 				),
 			);
@@ -186,7 +168,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const attempts = yield* Ref.make(0);
 			const value = yield* Ref.update(attempts, (n) => n + 1).pipe(
 				Effect.andThen(Effect.succeed("ok")),
-				Effect.retry(policy.schedule<GitHubError>()),
+				Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 			);
 			assert.strictEqual(value, "ok");
 			assert.strictEqual(yield* Ref.get(attempts), 1);

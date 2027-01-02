@@ -5,10 +5,10 @@ import { SpanCapture } from "@effected/testing";
 import { Duration, Effect, Layer, Redacted } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { GitHubApp } from "../src/GitHubApp.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -25,7 +25,7 @@ const CREDENTIALS = { appId: "Iv1.appclient", privateKey: Redacted.make(privateK
 const NOW_MILLIS = 1_800_000_000_000;
 
 /** No sleeping between retries, so retry counts are testable without a clock. */
-const INSTANT_RETRY = RetryPolicy.make({
+const INSTANT_RETRY = RetryPolicy.RetryPolicy.make({
 	maxRetries: 2,
 	baseDelay: Duration.zero,
 	maxDelay: Duration.zero,
@@ -37,15 +37,15 @@ const DELIVERIES: Reply = { status: 200, body: [] };
 
 const withAppClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (client: GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
-	options: { retry?: RetryPolicy; privateKey?: Redacted.Redacted<string> } = {},
+	use: (client: GitHubClient.GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
+	options: { retry?: RetryPolicy.RetryPolicy; privateKey?: Redacted.Redacted<string> } = {},
 ) =>
 	Effect.gen(function* () {
 		yield* TestClock.setTime(NOW_MILLIS);
 		const script = scriptedFetch(replies);
 		return yield* Effect.provide(
-			Effect.flatMap(GitHubClient, (client) => use(client, script)),
-			GitHubApp.appClientLayer(
+			Effect.flatMap(GitHubClient.GitHubClient, (client) => use(client, script)),
+			GitHubApp.layerAppClient(
 				{ ...CREDENTIALS, ...(options.privateKey !== undefined ? { privateKey: options.privateKey } : {}) },
 				{ retry: options.retry ?? RetryPolicy.none },
 			).pipe(Layer.provide(fetchClient(script.fetch))),
@@ -64,7 +64,7 @@ const bearerOf = (script: ReturnType<typeof scriptedFetch>, index: number): stri
 const claimsOf = (jwt: string): { iss: string; iat: number; exp: number } =>
 	JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8"));
 
-layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
+layer(CryptoLive, { buildPerTest: true })("GitHubApp.layerAppClient", (it) => {
 	it.effect("authenticates an app-level route with a bearer JWT issued by the app", () =>
 		withAppClient([DELIVERIES], (client, script) =>
 			Effect.gen(function* () {
@@ -82,9 +82,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 		Effect.gen(function* () {
 			const script = scriptedFetch([DELIVERIES]);
 			const { spans } = yield* SpanCapture.run(
-				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})).pipe(
+				Effect.flatMap(GitHubClient.GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})).pipe(
 					Effect.provide(
-						GitHubApp.appClientLayer(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
+						GitHubApp.layerAppClient(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
 							Layer.provide(fetchClient(script.fetch)),
 						),
 					),
@@ -141,7 +141,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 			});
 			const credentials = { ...CREDENTIALS };
 			const script = scriptedFetch([DELIVERIES]);
-			const list = Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {}));
+			const list = Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+				client.request("GET /app/hook/deliveries", {}),
+			);
 			yield* Effect.gen(function* () {
 				yield* list;
 				credentials.appId = "Iv1.next";
@@ -152,7 +154,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 				yield* list;
 			}).pipe(
 				Effect.provide(
-					GitHubApp.appClientLayer(credentials, { retry: RetryPolicy.none }).pipe(
+					GitHubApp.layerAppClient(credentials, { retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(script.fetch)),
 					),
 				),
@@ -197,8 +199,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 			const script = scriptedFetch([DELIVERIES]);
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})),
-				GitHubApp.appClientLayer(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
+				Effect.flatMap(GitHubClient.GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})),
+				GitHubApp.layerAppClient(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
 					Layer.provide(fetchClient(script.fetch)),
 				),
 			);
@@ -253,9 +255,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 					yield* TestClock.adjust(Duration.minutes(9));
 					failing = true;
 					const error = yield* Effect.flip(client.request("GET /app/hook/deliveries", {}));
-					assert.instanceOf(error, GitHubError);
+					assert.instanceOf(error, GitHubError.GitHubError);
 					assert.strictEqual(error.kind, "unauthorized");
-					assert.strictEqual(error.operation, "GitHubApp.appClientLayer");
+					assert.strictEqual(error.operation, "GitHubApp.layerAppClient");
 					const cause = error.cause as { _tag?: string; kind?: string } | undefined;
 					assert.strictEqual(cause?._tag, "GitHubAppError");
 					assert.strictEqual(cause?.kind, "jwt");

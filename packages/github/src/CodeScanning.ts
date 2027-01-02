@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
 
@@ -20,7 +20,7 @@ import type * as Rest from "./Rest.js";
  *
  * @public
  */
-export interface CodeScanningSetup {
+export interface Setup {
 	/** Whether default setup is `configured` or `not-configured`. */
 	readonly state?: "configured" | "not-configured" | undefined;
 	/**
@@ -48,7 +48,7 @@ export interface CodeScanningSetup {
  *
  * @public
  */
-export interface CodeScanningShape {
+export interface Shape {
 	/**
 	 * Apply a default-setup configuration.
 	 *
@@ -66,7 +66,7 @@ export interface CodeScanningShape {
 	 * Observed against a real organization, not inferred from the API
 	 * description.
 	 */
-	readonly configure: (setup: CodeScanningSetup) => Effect.Effect<void, GitHubError, Repo>;
+	readonly configure: (setup: Setup) => Effect.Effect<void, GitHubError, Repo>;
 	/**
 	 * The languages GitHub detects in the repository.
 	 *
@@ -76,7 +76,7 @@ export interface CodeScanningShape {
 	 * language list down to what the repository actually contains — GitHub
 	 * rejects a default-setup call naming a language it does not detect.
 	 */
-	readonly languages: () => Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+	readonly languages: Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
 }
 
 /**
@@ -85,38 +85,48 @@ export interface CodeScanningShape {
  *
  * @remarks
  * Provide it with {@link CodeScanning.layer}, which needs a `GitHubClient`; each
- * method also needs a `Repo` in `R`.
+ * member also needs a `Repo` in `R`. `languages` is an `Effect` value, not a
+ * function.
  *
  * @public
  */
-export class CodeScanning extends Context.Service<CodeScanning, CodeScanningShape>()("@effected/github/CodeScanning") {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * The callback is written `(client) => make(client)` rather than passed as
-	 * `make` directly, and that is load-bearing: a static initializer runs while
-	 * the module body is still evaluating, so naming a `const` declared further
-	 * down throws `Cannot access 'make' before initialization` **at import time**,
-	 * with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<CodeScanning, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class CodeScanning extends Context.Service<CodeScanning, Shape>()("@effected/github/CodeScanning") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<CodeScanningShape> = {}): CodeScanningShape => ({
-		configure: overrides.configure ?? (() => dies("configure")),
-		languages: overrides.languages ?? (() => dies("languages")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<CodeScanning, never, GitHubClient> = Layer.effect(
+	CodeScanning,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link CodeScanning.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<CodeScanningShape> = {}): Layer.Layer<CodeScanning> =>
-		Layer.succeed(CodeScanning, CodeScanning.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	configure: overrides.configure ?? (() => dies("configure")),
+	languages: overrides.languages ?? unread("languages"),
+});
+
+/**
+ * {@link CodeScanning.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<CodeScanning> =>
+	Layer.succeed(CodeScanning, makeTest(overrides));
 
 const dies = unstubbed("CodeScanning.makeTest");
+const unread = unstubbedRead("CodeScanning.makeTest");
 
 const SETUP_KEYS = [
 	"state",
@@ -125,22 +135,22 @@ const SETUP_KEYS = [
 	"threat_model",
 	"runner_type",
 	"runner_label",
-] as const satisfies ReadonlyArray<keyof CodeScanningSetup>;
+] as const satisfies ReadonlyArray<keyof Setup>;
 
 // `satisfies` proves every listed key belongs to the type; it does NOT prove
-// the reverse, so a new optional field on `CodeScanningSetup` would be dropped
+// the reverse, so a new optional field on `Setup` would be dropped
 // from the body silently. This fails to compile until the key is listed.
-type UnlistedSetupKey = Exclude<keyof CodeScanningSetup, (typeof SETUP_KEYS)[number]>;
+type UnlistedSetupKey = Exclude<keyof Setup, (typeof SETUP_KEYS)[number]>;
 const _everySetupKeyIsListed: UnlistedSetupKey extends never ? true : never = true;
 void _everySetupKeyIsListed;
 
 /**
- * Every method resolves {@link Repo} per call rather than once at layer
+ * Every member resolves {@link Repo.Repo} on each run rather than once at layer
  * construction, for the reason `GitBranch` states: capturing the coordinate
  * would make a scoped `Repo.provide` silently do nothing.
  */
-const make = (client: GitHubClient["Service"]): CodeScanningShape => {
-	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: CodeScanningSetup) {
+const make = (client: GitHubClient["Service"]): Shape => {
+	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: Setup) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
@@ -163,13 +173,13 @@ const make = (client: GitHubClient["Service"]): CodeScanningShape => {
 		} as Rest.Params<"PATCH /repos/{owner}/{repo}/code-scanning/default-setup">);
 	}, SpanSeal.seal);
 
-	const languages = Effect.fn("effected.github.CodeScanning.languages")(function* () {
+	const languages = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const detected = yield* client.request("GET /repos/{owner}/{repo}/languages", { owner, repo });
 		return Object.keys(detected);
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.CodeScanning.languages"));
 
 	return { configure, languages };
 };

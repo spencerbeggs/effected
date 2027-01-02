@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -86,7 +86,7 @@ export class CreatedCommit extends Schema.Class<CreatedCommit>("CreatedCommit")(
 }) {}
 
 /**
- * One entry of a tree read by {@link GitCommitShape.readTree}.
+ * One entry of a tree read by {@link GitCommit.Shape.readTree}.
  *
  * @public
  */
@@ -126,7 +126,7 @@ export class TreeTruncatedError extends Schema.TaggedError<TreeTruncatedError>()
 }
 
 /**
- * Options for {@link GitCommitShape.readTree}.
+ * Options for {@link GitCommit.Shape.readTree}.
  *
  * @public
  */
@@ -136,7 +136,7 @@ export interface ReadTreeOptions {
 }
 
 /**
- * What {@link GitCommitShape.createTree} builds.
+ * What {@link GitCommit.Shape.createTree} builds.
  *
  * @public
  */
@@ -144,14 +144,14 @@ export interface CreateTreeOptions {
 	/** The files to write and to remove. */
 	readonly changes: ReadonlyArray<FileChange>;
 	/**
-	 * The sha of the tree to change, such as {@link CommitRef.treeSha}. Unset,
+	 * The sha of the tree to change, such as {@link GitCommit.CommitRef.treeSha}. Unset,
 	 * the new tree holds only what `changes` writes.
 	 */
 	readonly baseTree?: string | undefined;
 }
 
 /**
- * What {@link GitCommitShape.createCommit} creates.
+ * What {@link GitCommit.Shape.createCommit} creates.
  *
  * @public
  */
@@ -165,7 +165,7 @@ export interface CreateCommitOptions {
 }
 
 /**
- * What {@link GitCommitShape.commitFiles} commits, and where.
+ * What {@link GitCommit.Shape.commitFiles} commits, and where.
  *
  * @public
  */
@@ -183,9 +183,9 @@ export interface CommitFilesOptions {
  *
  * @public
  */
-export interface GitCommitShape {
+export interface Shape {
 	/** Read a commit's sha, tree and parents. */
-	readonly get: (sha: string) => Effect.Effect<CommitRef, GitHubError, Repo>;
+	readonly get: (sha: string) => Effect.Effect<CommitRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Read every entry of a tree, with its mode.
 	 *
@@ -193,15 +193,15 @@ export interface GitCommitShape {
 	 * `tree` is a tree's sha, or a commit's sha, branch or tag, which names its
 	 * root tree. Every level is read in one request, unless `recursive` is
 	 * `false`, which reads the entries directly in the tree. A tree GitHub cuts
-	 * off fails with {@link TreeTruncatedError}, so an entry that is missing from
+	 * off fails with {@link GitCommit.TreeTruncatedError}, so an entry that is missing from
 	 * the answer is not in the tree.
 	 */
 	readonly readTree: (
 		tree: string,
 		options?: ReadTreeOptions,
-	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError | TreeTruncatedError, Repo>;
+	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError.GitHubError | TreeTruncatedError, Repo>;
 	/** Build a tree, optionally on top of an existing one. */
-	readonly createTree: (options: CreateTreeOptions) => Effect.Effect<string, GitHubError, Repo>;
+	readonly createTree: (options: CreateTreeOptions) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/**
 	 * Create a commit object, returning its sha and its web URL.
 	 *
@@ -210,7 +210,7 @@ export interface GitCommitShape {
 	 * created**; the `reason` names its sha. Do not create it again because of
 	 * that failure.
 	 */
-	readonly createCommit: (options: CreateCommitOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly createCommit: (options: CreateCommitOptions) => Effect.Effect<CreatedCommit, GitHubError.GitHubError, Repo>;
 	/**
 	 * Write `changes` onto `branch` as one commit, returning its sha and
 	 * its web URL.
@@ -228,15 +228,15 @@ export interface GitCommitShape {
 	 * **This is "commit onto a branch you own", not a rebase.** Putting a commit
 	 * on top of *another* branch's head — the release-branch pattern — is a
 	 * different operation, and it composes from the members above with no
-	 * observable intermediate state: {@link GitCommitShape.get} the target head
-	 * for its `treeSha`, {@link GitCommitShape.createTree} on it,
-	 * {@link GitCommitShape.createCommit} with the target as parent, then one
+	 * observable intermediate state: {@link GitCommit.Shape.get} the target head
+	 * for its `treeSha`, {@link GitCommit.Shape.createTree} on it,
+	 * {@link GitCommit.Shape.createCommit} with the target as parent, then one
 	 * `GitBranch.upsert` straight to the finished commit. Do **not** spell a
 	 * rebase as `upsert(branch, targetHead)` followed by `commitFiles`: between
 	 * those calls the branch *is* the target head, an open pull request from it
 	 * has an empty diff, and GitHub auto-closes PRs in that state.
 	 */
-	readonly commitFiles: (options: CommitFilesOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly commitFiles: (options: CommitFilesOptions) => Effect.Effect<CreatedCommit, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -250,41 +250,53 @@ export interface GitCommitShape {
  *
  * @example
  * ```ts
- * import { FileContent, GitCommit } from "@effected/github";
+ * import { GitCommit } from "@effected/github";
  * import { Effect } from "effect";
  *
  * const writeNotes = Effect.gen(function* () {
- *   const commits = yield* GitCommit;
+ *   const commits = yield* GitCommit.GitCommit;
  *   return yield* commits.commitFiles({
  *     branch: "docs/notes",
  *     message: "docs: add notes",
- *     changes: [FileContent.make({ path: "NOTES.md", content: "# Notes\n" })],
+ *     changes: [GitCommit.FileContent.make({ path: "NOTES.md", content: "# Notes\n" })],
  *   }); // the new commit's sha and htmlUrl
  * });
  * ```
  *
  * @public
  */
-export class GitCommit extends Context.Service<GitCommit, GitCommitShape>()("@effected/github/GitCommit") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitCommit, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitCommit extends Context.Service<GitCommit, Shape>()("@effected/github/GitCommit") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitCommitShape> = {}): GitCommitShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		readTree: overrides.readTree ?? (() => dies("readTree")),
-		createTree: overrides.createTree ?? (() => dies("createTree")),
-		createCommit: overrides.createCommit ?? (() => dies("createCommit")),
-		commitFiles: overrides.commitFiles ?? (() => dies("commitFiles")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitCommit, never, GitHubClient> = Layer.effect(
+	GitCommit,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitCommit.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitCommitShape> = {}): Layer.Layer<GitCommit> =>
-		Layer.succeed(GitCommit, GitCommit.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? (() => dies("get")),
+	readTree: overrides.readTree ?? (() => dies("readTree")),
+	createTree: overrides.createTree ?? (() => dies("createTree")),
+	createCommit: overrides.createCommit ?? (() => dies("createCommit")),
+	commitFiles: overrides.commitFiles ?? (() => dies("commitFiles")),
+});
+
+/**
+ * {@link GitCommit.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitCommit> =>
+	Layer.succeed(GitCommit, makeTest(overrides));
 
 const dies = unstubbed("GitCommit.makeTest");
 
@@ -297,7 +309,7 @@ const treeEntry = (change: FileChange) =>
 		: // A null sha is how the Git Database API spells "remove this path".
 			{ path: change.path, mode: "100644" as const, type: "blob" as const, sha: null };
 
-const make = (client: GitHubClient["Service"]): GitCommitShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const get = Effect.fn("effected.github.GitCommit.get")(function* (sha: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
@@ -391,11 +403,11 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 	const withUrl = (
 		operation: string,
 		created: { readonly sha: string; readonly htmlUrl: string | undefined },
-	): Effect.Effect<CreatedCommit, GitHubError> =>
+	): Effect.Effect<CreatedCommit, GitHubError.GitHubError> =>
 		typeof created.htmlUrl === "string"
 			? Effect.succeed(CreatedCommit.make({ sha: created.sha, htmlUrl: created.htmlUrl }))
 			: Effect.fail(
-					GitHubError.decode(
+					GitHubError.decodeFailed(
 						operation,
 						`the commit ${created.sha} was created, but GitHub's reply carried no html_url`,
 					),

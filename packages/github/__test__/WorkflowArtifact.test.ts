@@ -5,13 +5,12 @@ import * as ResponseBody from "@effected/http/ResponseBody";
 import type { ByteSize } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Metric, Redacted, References, Tracer } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
-import { GitHubApp } from "../src/GitHubApp.js";
-import type { GitHubClientOptions } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
+import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient } from "./fixtures.js";
 import { REPO, defectMessage } from "./harness.js";
@@ -85,10 +84,10 @@ const network = (answers: ReadonlyArray<Answer>) => {
 const run = (
 	fetch: typeof globalThis.fetch,
 	maxBytes: ByteSize.Input = 1024,
-	options: Partial<GitHubClientOptions> = {},
+	options: Partial<GitHubClient.Options> = {},
 	wrap: (client: HttpClient.HttpClient) => HttpClient.HttpClient = (client) => client,
 ) =>
-	Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(77, { maxBytes })).pipe(
+	Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) => artifacts.download(77, { maxBytes })).pipe(
 		Effect.provide(
 			WorkflowArtifact.layer.pipe(
 				Layer.provide(
@@ -104,7 +103,7 @@ const run = (
 		Effect.provide(Repo.layer(REPO)),
 	);
 
-const ONE_RETRY = RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 1 });
+const ONE_RETRY = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 1 });
 
 describe("WorkflowArtifact.download", () => {
 	it.effect("asks GitHub for the address, then storage for the bytes, without the token", () =>
@@ -158,7 +157,7 @@ describe("WorkflowArtifact.download", () => {
 	it.effect("tells an expired artifact from a missing one and from a refusal", () =>
 		Effect.gen(function* () {
 			const gone = yield* Effect.flip(run(network([status(410)]).fetch));
-			assert.instanceOf(gone, ArtifactGoneError);
+			assert.instanceOf(gone, WorkflowArtifact.ArtifactGoneError);
 			assert.strictEqual(gone.artifactId, 77);
 			for (const [code, kind] of [
 				[404, "notFound"],
@@ -166,7 +165,7 @@ describe("WorkflowArtifact.download", () => {
 				[500, "transport"],
 			] as const) {
 				const error = yield* Effect.flip(run(network([status(code)]).fetch));
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual([error.kind, error.status], [kind, code]);
 			}
 		}),
@@ -179,7 +178,7 @@ describe("WorkflowArtifact.download", () => {
 			assert.deepStrictEqual(yield* run(fetch, 1024, { retry: ONE_RETRY }), ZIP);
 			assert.strictEqual(seen[3]?.url, `${ADDRESS}-2`);
 			const refused = yield* Effect.flip(run(network(answers).fetch));
-			assert.instanceOf(refused, GitHubError);
+			assert.instanceOf(refused, GitHubError.GitHubError);
 			// The status is storage's, so it is not reported as GitHub's own.
 			assert.deepStrictEqual([refused.kind, refused.status], ["transport", undefined]);
 			assert.include(refused.reason, "403");
@@ -191,7 +190,7 @@ describe("WorkflowArtifact.download", () => {
 			for (const location of ["", "http://storage.example/x?sig=1", "file:///etc/passwd", "https://"]) {
 				const { fetch, seen } = network([redirect(location), bytes()]);
 				const error = yield* Effect.flip(run(fetch));
-				assert.instanceOf(error, GitHubError, location);
+				assert.instanceOf(error, GitHubError.GitHubError, location);
 				assert.strictEqual(error.kind, "decode", location);
 				assert.strictEqual(seen.length, 1, location);
 			}
@@ -203,7 +202,7 @@ describe("WorkflowArtifact.download", () => {
 			const error = yield* Effect.flip(
 				run(network([redirect(), bytes()]).fetch, 1024, {}, (client) => HttpClient.followRedirects(client)),
 			);
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "refused");
 			assert.include(error.reason, "redirect");
 		}),
@@ -214,7 +213,7 @@ describe("WorkflowArtifact.download", () => {
 			for (const code of [403, 404, 410, 500]) {
 				const { fetch } = network([redirect(), status(code, `refused ${ADDRESS}`)]);
 				const error = yield* Effect.flip(run(fetch, 1024, {}, (client) => HttpClient.followRedirects(client)));
-				assert.instanceOf(error, GitHubError, String(code));
+				assert.instanceOf(error, GitHubError.GitHubError, String(code));
 				assert.deepStrictEqual([error.kind, error.status], ["refused", undefined], String(code));
 				assert.notInclude(inspect(error, { depth: null, showHidden: true }), SIGNATURE);
 			}
@@ -242,7 +241,7 @@ describe("WorkflowArtifact.download", () => {
 			const loop = redirect(`https://api.github.com${API_PATH}`);
 			const { fetch, seen } = network(Array.from({ length: 50 }, () => loop));
 			const error = yield* Effect.flip(run(fetch));
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "refused");
 			assert.isBelow(seen.length, 12);
 		}),
@@ -270,10 +269,10 @@ describe("WorkflowArtifact.download", () => {
 					status: 429,
 					headers,
 				});
-			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), ArtifactGoneError);
+			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), WorkflowArtifact.ArtifactGoneError);
 			for (const answer of [empty(403), empty(429), broken]) {
 				const error = yield* Effect.flip(run(network([answer]).fetch));
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual([error.kind, error.retryAfterMillis], ["rateLimited", 7000]);
 			}
 		}),
@@ -438,7 +437,9 @@ describe("WorkflowArtifact.download and the storage address", () => {
 describe("WorkflowArtifact doubles", () => {
 	it.effect("an unstubbed member dies naming itself, and a stub answers", () =>
 		Effect.gen(function* () {
-			const download = Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(1, { maxBytes: 1 }));
+			const download = Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
+				artifacts.download(1, { maxBytes: 1 }),
+			);
 			const dead = yield* Effect.exit(download.pipe(Effect.provide(WorkflowArtifact.layerTest())));
 			assert.include(defectMessage(dead) ?? "", "download");
 			const stubbed = WorkflowArtifact.layerTest({ download: () => Effect.succeed(ZIP) });
@@ -448,7 +449,9 @@ describe("WorkflowArtifact doubles", () => {
 
 	it.effect("the live service over a client double dies and names the double to use", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(1, { maxBytes: 1 })).pipe(
+			const exit = yield* Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
+				artifacts.download(1, { maxBytes: 1 }),
+			).pipe(
 				Effect.provide(WorkflowArtifact.layer.pipe(Layer.provide(GitHubClient.layerTest()))),
 				Effect.provide(Repo.layer(REPO)),
 				Effect.exit,
@@ -473,11 +476,11 @@ layer(CryptoLive, { buildPerTest: true })("WorkflowArtifact.download under GitHu
 				);
 			const revoked: Answer = () => new Response(null, { status: 204 });
 			const { fetch, seen } = network([minted, redirect(), bytes(), revoked]);
-			const client = GitHubApp.clientLayer(
+			const client = GitHubApp.layerClient(
 				{ appId: "Iv1.download", privateKey: Redacted.make(privateKey), installationId: 42 },
 				{ retry: RetryPolicy.none },
 			).pipe(Layer.provide(fetchClient(fetch)));
-			const archive = yield* Effect.flatMap(WorkflowArtifact, (artifacts) =>
+			const archive = yield* Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
 				artifacts.download(77, { maxBytes: 1024 }),
 			).pipe(Effect.provide(WorkflowArtifact.layer.pipe(Layer.provide(client))), Effect.provide(Repo.layer(REPO)));
 			assert.deepStrictEqual(archive, ZIP);

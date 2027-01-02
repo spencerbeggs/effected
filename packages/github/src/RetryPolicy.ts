@@ -5,40 +5,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 /**
- * What GitHub's rate-limit headers said on the most recent REST response.
- *
- * @remarks
- * Every REST response carries `x-ratelimit-remaining`, `x-ratelimit-limit` and
- * `x-ratelimit-reset`; the client parses them into this and keeps the latest
- * one. Read it through the client's `rateLimit` member when you want to pace
- * yourself — **nothing in this package throttles on your behalf.**
- *
- * The cell lives inside the client layer that writes it, so there is nothing
- * extra to provide: reading it through the client is the only way.
- *
- * @public
- */
-export class RateLimitSnapshot extends Schema.Class<RateLimitSnapshot>("RateLimitSnapshot")({
-	/** Requests left in the current window. */
-	remaining: Schema.Int,
-	/** The window's ceiling. */
-	limit: Schema.Int,
-	/** When the window resets, as epoch **seconds** — GitHub's own unit. */
-	resetEpochSeconds: Schema.Int,
-}) {
-	/** Milliseconds until the window resets, relative to `nowMillis`, floored at zero. */
-	millisUntilReset(nowMillis: number): number {
-		return Math.max(0, this.resetEpochSeconds * 1000 - nowMillis);
-	}
-
-	/** True when the budget is spent. */
-	get isExhausted(): boolean {
-		return this.remaining <= 0;
-	}
-}
-
-/**
- * The shape {@link RetryPolicy} needs from a failure to decide anything.
+ * The shape {@link RetryPolicy.RetryPolicy} needs from a failure to decide anything.
  *
  * @remarks
  * Declared structurally so this module imports no error class. That keeps the
@@ -73,7 +40,7 @@ export interface RetryableFailure {
  *
  * const layer = GitHubClient.layerFromToken({
  *   token: Redacted.make("ghp_example"),
- *   retry: RetryPolicy.make({ ...RetryPolicy.default, maxRetries: 2, maxDelay: Duration.seconds(10) }),
+ *   retry: RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, maxRetries: 2, maxDelay: Duration.seconds(10) }),
  * });
  * ```
  *
@@ -98,24 +65,6 @@ export class RetryPolicy extends Schema.Class<RetryPolicy>("RetryPolicy")({
 	 */
 	maxServerAdvisedDelay: Schema.DurationFromMillis,
 }) {
-	/** Four retries, 1s base, 30s cap, honoring server-advised delays up to a minute. */
-	static readonly default: RetryPolicy = RetryPolicy.make({
-		maxRetries: 4,
-		baseDelay: Duration.seconds(1),
-		maxDelay: Duration.seconds(30),
-		respectRetryAfter: true,
-		maxServerAdvisedDelay: Duration.seconds(60),
-	});
-
-	/** Retries nothing; every failure surfaces on the first attempt. */
-	static readonly none: RetryPolicy = RetryPolicy.make({
-		maxRetries: 0,
-		baseDelay: Duration.zero,
-		maxDelay: Duration.zero,
-		respectRetryAfter: false,
-		maxServerAdvisedDelay: Duration.zero,
-	});
-
 	/**
 	 * Whether this policy would retry `failure` at all, ignoring attempt counts.
 	 *
@@ -175,3 +124,29 @@ export class RetryPolicy extends Schema.Class<RetryPolicy>("RetryPolicy")({
 		);
 	}
 }
+
+/**
+ * Four retries, 1s base, 30s cap, honoring server-advised delays up to a minute.
+ *
+ * @public
+ */
+export const standard: RetryPolicy = RetryPolicy.make({
+	maxRetries: 4,
+	baseDelay: Duration.seconds(1),
+	maxDelay: Duration.seconds(30),
+	respectRetryAfter: true,
+	maxServerAdvisedDelay: Duration.seconds(60),
+});
+
+/**
+ * Retries nothing; every failure surfaces on the first attempt.
+ *
+ * @public
+ */
+export const none: RetryPolicy = RetryPolicy.make({
+	maxRetries: 0,
+	baseDelay: Duration.zero,
+	maxDelay: Duration.zero,
+	respectRetryAfter: false,
+	maxServerAdvisedDelay: Duration.zero,
+});

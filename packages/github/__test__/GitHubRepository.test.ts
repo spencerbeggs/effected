@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubRepository, repositoryPatch, transformSecurityAndAnalysis } from "../src/GitHubRepository.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
+import * as Repo from "../src/Repo.js";
+import * as RepositoryPatch from "../src/RepositoryPatch.js";
+import { GitHubFixtures } from "../src/testing.js";
 import { defectMessage, harness } from "./harness.js";
 
 /**
@@ -11,24 +12,24 @@ import { defectMessage, harness } from "./harness.js";
  * it hits AND the parameters it sends.
  */
 const run = <A, E>(
-	effect: Effect.Effect<A, E, GitHubRepository | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, GitHubRepository.GitHubRepository | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown> = {},
 	graphql: Record<string, unknown> = {},
 	apiVersion?: string,
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(GitHubRepository.layer),
 			Effect.provide(
-				GitHubClient.layerFixture({
+				GitHubFixtures.layer({
 					request,
 					graphql,
 					requested,
 					...(apiVersion !== undefined ? { apiVersion } : {}),
 				}),
 			),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.filter((c) => c.kind !== "graphql").map((c) => c.route) };
 	});
@@ -40,13 +41,13 @@ const run = <A, E>(
 const patched = (data: Record<string, unknown>) => ({ owner: "acme", repo: "widget", data });
 
 /** The body a recorded PATCH sent, or `undefined` when it carried none. */
-const body = (call: RecordedCall | undefined): Record<string, unknown> | undefined =>
+const body = (call: GitHubFixtures.RecordedCall | undefined): Record<string, unknown> | undefined =>
 	call?.params.data as Record<string, unknown> | undefined;
 
 const REPO = { node_id: "R_node123", default_branch: "main" };
 const UPDATE_REPOSITORY = { UpdateRepository: { updateRepository: { repository: { id: "R_node123" } } } };
 
-const ACME = RepoRef.make({ owner: "acme", repo: "widget" });
+const ACME = Repo.RepoRef.make({ owner: "acme", repo: "widget" });
 
 describe("GitHubRepository.makeTest", () => {
 	it.effect("a value member dies when read, not when the double is built", () =>
@@ -69,14 +70,14 @@ describe("GitHubRepository reads", () => {
 	it.effect("settings, defaultBranch and nodeId all come off one GET", () =>
 		Effect.gen(function* () {
 			const branch = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.defaultBranch),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.defaultBranch),
 				{ "GET /repos/{owner}/{repo}": REPO },
 			);
 			assert.strictEqual(branch.value, "main");
 			assert.deepStrictEqual(branch.requested[0]?.params, { owner: "acme", repo: "widget" });
 
 			const node = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.nodeId),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.nodeId),
 				{ "GET /repos/{owner}/{repo}": REPO },
 			);
 			assert.strictEqual(node.value, "R_node123");
@@ -86,7 +87,7 @@ describe("GitHubRepository reads", () => {
 	it.effect("ownerType reads the OWNER, not the repository", () =>
 		Effect.gen(function* () {
 			const org = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.ownerType),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.ownerType),
 				{ "GET /users/{username}": { type: "Organization" } },
 			);
 			assert.strictEqual(org.value, "Organization");
@@ -95,7 +96,7 @@ describe("GitHubRepository reads", () => {
 
 			// Anything that is not an organization is a User, including a Bot.
 			const bot = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.ownerType),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.ownerType),
 				{ "GET /users/{username}": { type: "Bot" } },
 			);
 			assert.strictEqual(bot.value, "User");
@@ -107,7 +108,7 @@ describe("GitHubRepository.updateSettings", () => {
 	it.effect("PATCHes the patch it was given", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.updateSettings({ has_issues: true })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.updateSettings({ has_issues: true })),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 
@@ -124,7 +125,7 @@ describe("GitHubRepository.updateSettings", () => {
 			// whole block for exactly that caller — data loss on the type-correct
 			// input, invisible because the request still succeeded.
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.updateSettings({ security_and_analysis: { advanced_security: { status: "enabled" } } }),
 				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
@@ -136,20 +137,23 @@ describe("GitHubRepository.updateSettings", () => {
 	);
 
 	it("accepts both shapes and drops neither", () => {
-		assert.deepStrictEqual(transformSecurityAndAnalysis({ advanced_security: "enabled" }), {
+		assert.deepStrictEqual(GitHubRepository.transformSecurityAndAnalysis({ advanced_security: "enabled" }), {
 			advanced_security: { status: "enabled" },
 		});
-		assert.deepStrictEqual(transformSecurityAndAnalysis({ advanced_security: { status: "enabled" } }), {
-			advanced_security: { status: "enabled" },
-		});
+		assert.deepStrictEqual(
+			GitHubRepository.transformSecurityAndAnalysis({ advanced_security: { status: "enabled" } }),
+			{
+				advanced_security: { status: "enabled" },
+			},
+		);
 		// A value that is neither is still dropped, which is the intended floor.
-		assert.strictEqual(transformSecurityAndAnalysis({ advanced_security: 42 }), undefined);
+		assert.strictEqual(GitHubRepository.transformSecurityAndAnalysis({ advanced_security: 42 }), undefined);
 	});
 
 	it.effect("folds security_and_analysis into the body it sends", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.updateSettings({
 						security_and_analysis: {
 							secret_scanning: "enabled",
@@ -171,7 +175,7 @@ describe("GitHubRepository.updateSettings", () => {
 	it.effect("drops merge-commit config when its strategy is being disabled", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.updateSettings({
 						allow_merge_commit: false,
 						merge_commit_title: "PR_TITLE",
@@ -197,7 +201,7 @@ describe("GitHubRepository.updateSettings", () => {
 	it.effect("keeps merge-commit config when the strategy stays ON", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.updateSettings({ allow_merge_commit: true, merge_commit_title: "PR_TITLE" } as never),
 				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
@@ -214,7 +218,9 @@ describe("GitHubRepository.applySettings", () => {
 	it.effect("PATCHes REST-only fields and never touches GraphQL", () =>
 		Effect.gen(function* () {
 			const { requested, routes } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_issues: true, has_wiki: false })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
+					r.applySettings({ has_issues: true, has_wiki: false }),
+				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 
@@ -237,7 +243,7 @@ describe("GitHubRepository.applySettings", () => {
 	it.effect("routes the three GraphQL-only settings to the mutation, via a node-id read", () =>
 		Effect.gen(function* () {
 			const { requested, routes } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.applySettings({ has_sponsorships: true, has_pull_requests: false, has_discussions: true }),
 				),
 				{ "GET /repos/{owner}/{repo}": REPO },
@@ -273,7 +279,9 @@ describe("GitHubRepository.applySettings", () => {
 	it.effect("splits a map across REST and GraphQL", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_issues: true, has_sponsorships: true })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
+					r.applySettings({ has_issues: true, has_sponsorships: true }),
+				),
 				{ "GET /repos/{owner}/{repo}": REPO, "PATCH /repos/{owner}/{repo}": REPO },
 				UPDATE_REPOSITORY,
 			);
@@ -293,7 +301,7 @@ describe("GitHubRepository.applySettings", () => {
 	it.effect("shares the patch preparation with updateSettings", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.applySettings({ security_and_analysis: { secret_scanning: "enabled" } }),
 				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
@@ -307,7 +315,7 @@ describe("GitHubRepository.applySettings", () => {
 
 	it.effect("sends nothing at all for an empty map", () =>
 		Effect.gen(function* () {
-			const { requested } = yield* run(Effect.flatMap(GitHubRepository, (r) => r.applySettings({})));
+			const { requested } = yield* run(Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings({})));
 
 			assert.deepStrictEqual(requested, []);
 		}),
@@ -316,22 +324,22 @@ describe("GitHubRepository.applySettings", () => {
 
 describe("transformSecurityAndAnalysis", () => {
 	it("wraps status fields and returns undefined when nothing survives", () => {
-		assert.deepStrictEqual(transformSecurityAndAnalysis({ secret_scanning: "enabled" }), {
+		assert.deepStrictEqual(GitHubRepository.transformSecurityAndAnalysis({ secret_scanning: "enabled" }), {
 			secret_scanning: { status: "enabled" },
 		});
-		assert.isUndefined(transformSecurityAndAnalysis({}));
-		assert.isUndefined(transformSecurityAndAnalysis(null));
-		assert.isUndefined(transformSecurityAndAnalysis("nonsense"));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis({}));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis(null));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis("nonsense"));
 		// An unknown key is not a status field and is not forwarded.
-		assert.isUndefined(transformSecurityAndAnalysis({ made_up: "enabled" }));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis({ made_up: "enabled" }));
 		// Only the two literals GitHub accepts.
-		assert.isUndefined(transformSecurityAndAnalysis({ secret_scanning: "on" }));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis({ secret_scanning: "on" }));
 	});
 
 	it("treats an EMPTY reviewer list as no change rather than no reviewers", () => {
 		// GitHub rejects `{ reviewers: [] }` outright when delegated bypass is on,
 		// so forwarding it would turn an omission into a failure.
-		assert.isUndefined(transformSecurityAndAnalysis({ delegated_bypass_reviewers: [] }));
+		assert.isUndefined(GitHubRepository.transformSecurityAndAnalysis({ delegated_bypass_reviewers: [] }));
 	});
 });
 
@@ -345,7 +353,7 @@ describe("GitHubRepository.applySettings reporting", () => {
 			// field survived its gate, so being wrong here is wrong in the direction
 			// that looks like success.
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.applySettings({
 						allow_merge_commit: false,
 						merge_commit_title: "PR_TITLE",
@@ -372,7 +380,7 @@ describe("GitHubRepository.applySettings reporting", () => {
 			// said `rest: []`. The report contradicting the wire is exactly what
 			// AppliedSettings exists to prevent, so it must not happen here.
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ security_and_analysis: 42 })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings({ security_and_analysis: 42 })),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 			assert.deepStrictEqual([...value.rest], []);
@@ -383,7 +391,7 @@ describe("GitHubRepository.applySettings reporting", () => {
 	it.effect("names GraphQL-only fields in the caller's vocabulary", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_sponsorships: true })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings({ has_sponsorships: true })),
 				{ "GET /repos/{owner}/{repo}": REPO },
 				UPDATE_REPOSITORY,
 			);
@@ -395,45 +403,11 @@ describe("GitHubRepository.applySettings reporting", () => {
 	);
 });
 
-describe("repositoryPatch", () => {
-	it("drops explicitly-undefined fields rather than sending them", () => {
-		// PATCH treats an absent field as "leave it alone"; an explicit undefined
-		// is a value. Sending one would overwrite a setting the user never named.
-		const patch = repositoryPatch({ has_issues: true, has_wiki: undefined, description: "x" });
-		assert.deepStrictEqual(patch, { has_issues: true, description: "x" });
-		assert.isFalse("has_wiki" in patch, "an unset field must not reach the wire at all");
-	});
-
-	it("keeps a field whose value is legitimately false or empty", () => {
-		// The filter is on `undefined`, NOT on falsiness: `has_issues: false` is
-		// the whole point of a patch that disables a feature, and a truthiness
-		// check here would silently refuse to turn anything off.
-		const patch = repositoryPatch({ has_issues: false, description: "" });
-		assert.deepStrictEqual(patch, { has_issues: false, description: "" });
-	});
-
-	it("answers an empty patch when nothing was configured", () => {
-		assert.deepStrictEqual(repositoryPatch({ has_issues: undefined, has_wiki: undefined }), {});
-	});
-
-	it("accepts a draft built from a settings source, which is the shape that would not assign", () => {
-		// This is the case from the report: a value typed `boolean | undefined`
-		// does not satisfy octokit's `has_issues?: boolean` under
-		// exactOptionalPropertyTypes, so the draft type is the thing that makes
-		// the natural call site compile without a cast.
-		const configured: { has_issues?: boolean | undefined; has_projects?: boolean | undefined } = {
-			has_issues: true,
-		};
-		const patch = repositoryPatch({ has_issues: configured.has_issues, has_projects: configured.has_projects });
-		assert.deepStrictEqual(patch, { has_issues: true });
-	});
-});
-
 describe("GitHubRepository topics", () => {
 	it.effect("topics reads the stored set off one GET", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.topics),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.topics),
 				{ "GET /repos/{owner}/{repo}/topics": { names: ["effect", "typescript"] } },
 			);
 			assert.deepStrictEqual([...value], ["effect", "typescript"]);
@@ -449,7 +423,7 @@ describe("GitHubRepository topics", () => {
 			// applied state would see drift on the next read, so the member answers
 			// with the response.
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.setTopics(["Effect", "TypeScript"])),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.setTopics(["Effect", "TypeScript"])),
 				{ "PUT /repos/{owner}/{repo}/topics": { names: ["effect", "typescript"] } },
 			);
 			assert.deepStrictEqual([...value], ["effect", "typescript"]);
@@ -467,7 +441,7 @@ describe("GitHubRepository topics", () => {
 			// PUT replaces the whole set, so `[]` must reach the wire: dropping it as
 			// "nothing to do" would leave every existing topic in place.
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.setTopics([])),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.setTopics([])),
 				{ "PUT /repos/{owner}/{repo}/topics": { names: [] } },
 			);
 			assert.deepStrictEqual([...value], []);
@@ -494,7 +468,9 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 			// `has_discussion` (a typo) would report it applied while nothing
 			// changed (effected#376).
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_issues: true, has_discussion: true })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
+					r.applySettings({ has_issues: true, has_discussion: true }),
+				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 			assert.deepStrictEqual([...value.rest], ["has_issues"]);
@@ -506,7 +482,7 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 	it.effect("a map of only unknown keys sends nothing at all", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ made_up: 1, toString: "x" })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings({ made_up: 1, toString: "x" })),
 			);
 			assert.lengthOf(requested, 0, "no request should have been made");
 			assert.deepStrictEqual([...value.rest], []);
@@ -520,7 +496,7 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 			// `has_pull_requests` appears in the REST body in GitHub's description
 			// too; the GraphQL routing is the verified one and stays first.
 			const { value } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_pull_requests: false })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings({ has_pull_requests: false })),
 				{ "GET /repos/{owner}/{repo}": REPO },
 				UPDATE_REPOSITORY,
 			);
@@ -541,7 +517,7 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 				["2022-11-28", true],
 			] as const) {
 				const { value, requested } = yield* run(
-					Effect.flatMap(GitHubRepository, (r) => r.applySettings(settings)),
+					Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings(settings)),
 					{ "PATCH /repos/{owner}/{repo}": REPO },
 					{},
 					apiVersion,
@@ -561,43 +537,12 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 	);
 });
 
-describe("repositoryPatch extra (#1115)", () => {
-	it("sends a setting octokit's types do not declare, beside the checked draft", () => {
-		const patch = repositoryPatch({ has_issues: true, has_wiki: undefined }, { extra: { has_new_feature: "on" } });
-		assert.deepStrictEqual<unknown>(patch, { has_issues: true, has_new_feature: "on" });
-	});
-
-	it("drops an undefined extra, as the draft does", () => {
-		assert.deepStrictEqual(repositoryPatch({}, { extra: { has_new_feature: undefined } }), {});
-	});
-
-	it("refuses a declared key in extra, which would skip the draft's type check", () => {
-		// The type refuses `{ has_issues: true }` as a literal; a value already
-		// typed as an open record gets past it, so the runtime check is the guard.
-		const open: Record<string, unknown> = { has_issues: "not a boolean" };
-		assert.throws(
-			() => repositoryPatch({}, { extra: open }),
-			RangeError,
-			/"has_issues" is a declared repository setting/,
-		);
-	});
-
-	it("refuses a GraphQL-only setting in extra, which a REST patch cannot set", () => {
-		const open: Record<string, unknown> = { has_sponsorships: true };
-		assert.throws(
-			() => repositoryPatch({}, { extra: open }),
-			RangeError,
-			/"has_sponsorships" can only be set through GraphQL/,
-		);
-		const both: Record<string, unknown> = { has_discussions: true };
-		assert.throws(() => repositoryPatch({}, { extra: both }), RangeError, /through GraphQL/);
-	});
-
+describe("a patch built with extra (#1115)", () => {
 	it.effect("updateSettings sends the extra on the wire", () =>
 		Effect.gen(function* () {
-			const patch = repositoryPatch({ has_issues: false }, { extra: { has_new_feature: true } });
+			const patch = RepositoryPatch.makeUnsafe({ has_issues: false }, { extra: { has_new_feature: true } });
 			const { requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.updateSettings(patch)),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.updateSettings(patch)),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 			assert.deepStrictEqual(
@@ -615,7 +560,9 @@ describe("GitHubRepository.applySettings unknownKeys (#1115)", () => {
 	it.effect("ignores an undescribed key by default and reports nothing unverified", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings({ has_issues: true, has_new_feature: true })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
+					r.applySettings({ has_issues: true, has_new_feature: true }),
+				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 			assert.deepStrictEqual([...value.ignored], ["has_new_feature"]);
@@ -626,7 +573,7 @@ describe("GitHubRepository.applySettings unknownKeys (#1115)", () => {
 	it.effect('sends an undescribed key under "send", reporting it in rest and unverified', () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.applySettings({ has_issues: true, has_new_feature: true }, { unknownKeys: "send" }),
 				),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
@@ -647,7 +594,7 @@ describe("GitHubRepository.applySettings unknownKeys (#1115)", () => {
 	it.effect("still ignores a key the api-version removed, and still routes GraphQL-only keys", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) =>
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) =>
 					r.applySettings({ use_squash_pr_title_as_default: true, has_discussions: true }, { unknownKeys: "send" }),
 				),
 				{ "GET /repos/{owner}/{repo}": REPO },
@@ -667,7 +614,7 @@ describe("GitHubRepository.applySettings unknownKeys (#1115)", () => {
 				unknown
 			>;
 			const { value, requested } = yield* run(
-				Effect.flatMap(GitHubRepository, (r) => r.applySettings(input, { unknownKeys: "send" })),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (r) => r.applySettings(input, { unknownKeys: "send" })),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
 			);
 			assert.deepStrictEqual([...value.ignored], ["__proto__"]);
@@ -719,11 +666,16 @@ const withKey = (
 };
 
 /** The real client over scripted HTTP: the wire as octokit actually builds it. */
-const wire = <A, E>(use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo>) =>
+const wire = <A, E>(
+	use: (repository: GitHubRepository.GitHubRepository["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness([{ status: 200, body: REPO }]);
 		const exit = yield* Effect.exit(
-			Effect.provide(Effect.flatMap(GitHubRepository, use), GitHubRepository.layer.pipe(Layer.provideMerge(base))),
+			Effect.provide(
+				Effect.flatMap(GitHubRepository.GitHubRepository, use),
+				GitHubRepository.layer.pipe(Layer.provideMerge(base)),
+			),
 		);
 		return { exit, script };
 	});
@@ -778,16 +730,16 @@ describe("request-option confinement", () => {
 		}),
 	);
 
-	it.effect("repositoryPatch refuses a reserved name in extra or the draft before any request", () =>
+	it.effect("RepositoryPatch.makeUnsafe refuses a reserved name in extra or the draft before any request", () =>
 		Effect.gen(function* () {
 			for (const [key, hostile] of HOSTILE) {
 				for (const [where, build] of [
-					["extra", () => repositoryPatch({ has_issues: true }, { extra: withKey(key, hostile, {}) })],
-					["draft", () => repositoryPatch(withKey(key, hostile))],
+					["extra", () => RepositoryPatch.makeUnsafe({ has_issues: true }, { extra: withKey(key, hostile, {}) })],
+					["draft", () => RepositoryPatch.makeUnsafe(withKey(key, hostile))],
 				] as const) {
 					const label = `${where} ${key}`;
 					const { exit, script } = yield* wire((r) => Effect.suspend(() => r.updateSettings(build())));
-					assert.include(defectMessage(exit) ?? "", `repositoryPatch: "${key}"`, label);
+					assert.include(defectMessage(exit) ?? "", `RepositoryPatch: "${key}"`, label);
 					assert.lengthOf(script.calls, 0, label);
 				}
 			}

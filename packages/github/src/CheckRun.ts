@@ -12,15 +12,15 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /** How a check run finished. @public */
-export const CheckConclusion = Schema.Literals([
+export const Conclusion = Schema.Literals([
 	"success",
 	"failure",
 	"neutral",
@@ -36,34 +36,27 @@ export const CheckConclusion = Schema.Literals([
  * @remarks
  * `"waiting"`, `"requested"` and `"pending"` are reserved for GitHub Actions
  * runs; an integrator can only write `"queued"`, `"in_progress"` and, through
- * {@link CheckRunShape.complete}, `"completed"`.
+ * {@link CheckRun.Shape.complete}, `"completed"`.
  *
  * @public
  */
-export const CheckRunStatus = Schema.Literals([
-	"queued",
-	"in_progress",
-	"completed",
-	"waiting",
-	"requested",
-	"pending",
-]);
+export const Status = Schema.Literals(["queued", "in_progress", "completed", "waiting", "requested", "pending"]);
 
 /**
  * How a check run finished, as GitHub reports it: every
- * {@link CheckConclusion} plus `"stale"`.
+ * {@link CheckRun.Conclusion} plus `"stale"`.
  *
  * @remarks
  * GitHub's check-run response schema omits `"stale"`, but its update
  * endpoint documents it: *"You cannot change a check run conclusion to
  * `stale`, only GitHub can set this."* GitHub sets it on a run left
  * incomplete too long, so a read that refused it would fail on any commit
- * carrying one. It is read-only, which is why {@link CheckConclusion}, the
+ * carrying one. It is read-only, which is why {@link CheckRun.Conclusion}, the
  * write set, does not include it.
  *
  * @public
  */
-export const ReportedCheckConclusion = Schema.Literals([
+export const ReportedConclusion = Schema.Literals([
 	"success",
 	"failure",
 	"neutral",
@@ -95,6 +88,27 @@ export class Annotation extends Schema.Class<Annotation>("Annotation")({
 }) {}
 
 /**
+ * GitHub's cap on `summary` and `text`, in UTF-8 bytes.
+ *
+ * @public
+ */
+export const LIMIT_BYTES = 65_535;
+
+/**
+ * GitHub's cap on annotations per request.
+ *
+ * @public
+ */
+export const MAX_ANNOTATIONS = 50;
+
+/**
+ * Appended when a field had to be cut.
+ *
+ * @public
+ */
+export const TRUNCATION_NOTICE = "\n\n_…truncated (exceeded GitHub's 65535-byte check limit)._";
+
+/**
  * A check run's rendered output.
  *
  * @remarks
@@ -102,26 +116,19 @@ export class Annotation extends Schema.Class<Annotation>("Annotation")({
  * this class exists rather than a struct: `✅`, `❌`, `🦋` and `│` cost several
  * bytes each, so a character-count check passes while the request comes back
  * 422 saying *"summary exceeds a maximum bytesize of 65535"*. Use
- * {@link CheckRunOutput.truncated} to cut an output to fit.
+ * {@link CheckRun.Output.truncated} to cut an output to fit.
  *
  * @public
  */
-export class CheckRunOutput extends Schema.Class<CheckRunOutput>("CheckRunOutput")({
+export class Output extends Schema.Class<Output>("CheckRunOutput")({
 	title: Schema.String,
 	/** Markdown shown under the title. Capped at 65535 **bytes**. */
 	summary: Schema.String,
 	/** Longer markdown. Capped at 65535 **bytes**. */
 	text: Schema.optionalKey(Schema.String),
-	/** At most 50 per request; the rest are dropped by {@link CheckRunOutput.truncated}. */
+	/** At most 50 per request; the rest are dropped by {@link CheckRun.Output.truncated}. */
 	annotations: Schema.optionalKey(Schema.Array(Annotation)),
 }) {
-	/** GitHub's cap on `summary` and `text`, in UTF-8 bytes. */
-	static readonly LIMIT_BYTES = 65_535;
-	/** GitHub's cap on annotations per request. */
-	static readonly MAX_ANNOTATIONS = 50;
-	/** Appended when a field had to be cut. */
-	static readonly NOTICE = "\n\n_…truncated (exceeded GitHub's 65535-byte check limit)._";
-
 	/**
 	 * This output, cut to fit GitHub's limits.
 	 *
@@ -130,13 +137,13 @@ export class CheckRunOutput extends Schema.Class<CheckRunOutput>("CheckRunOutput
 	 * network — which is what lets a property test hammer it with arbitrary
 	 * multi-byte input.
 	 */
-	truncated(): CheckRunOutput {
+	truncated(): Output {
 		const annotations = this.annotations;
-		return CheckRunOutput.make({
+		return Output.make({
 			title: this.title,
 			summary: capBytes(this.summary),
 			...(this.text !== undefined ? { text: capBytes(this.text) } : {}),
-			...(annotations !== undefined ? { annotations: annotations.slice(0, CheckRunOutput.MAX_ANNOTATIONS) } : {}),
+			...(annotations !== undefined ? { annotations: annotations.slice(0, MAX_ANNOTATIONS) } : {}),
 		});
 	}
 }
@@ -158,7 +165,7 @@ export class CheckRunOutput extends Schema.Class<CheckRunOutput>("CheckRunOutput
  *
  * @public
  */
-export class CheckRunAction extends Schema.Class<CheckRunAction>("CheckRunAction")({
+export class Action extends Schema.Class<Action>("CheckRunAction")({
 	/** The button's text, at most 20 characters. */
 	label: Schema.String.check(Schema.isMaxLength(20)),
 	/** What the button does, at most 40 characters. */
@@ -177,15 +184,15 @@ export class CheckRunAction extends Schema.Class<CheckRunAction>("CheckRunAction
  *
  * @public
  */
-export const CheckRunActions = Schema.Union([
+export const Actions = Schema.Union([
 	Schema.Tuple([]),
-	Schema.Tuple([CheckRunAction]),
-	Schema.Tuple([CheckRunAction, CheckRunAction]),
-	Schema.Tuple([CheckRunAction, CheckRunAction, CheckRunAction]),
+	Schema.Tuple([Action]),
+	Schema.Tuple([Action, Action]),
+	Schema.Tuple([Action, Action, Action]),
 ]);
 
 /** The buttons of one check run, at most three. @public */
-export type CheckRunActions = typeof CheckRunActions.Type;
+export type Actions = typeof Actions.Type;
 
 /** UTF-8 encoder for the byte arithmetic; portable, unlike Node's `Buffer`. */
 const utf8 = new TextEncoder();
@@ -210,11 +217,11 @@ const utf8Lenient = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
  */
 const capBytes = (value: string): string => {
 	const bytes = utf8.encode(value);
-	if (bytes.length <= CheckRunOutput.LIMIT_BYTES) return value;
-	const budget = CheckRunOutput.LIMIT_BYTES - utf8.encode(CheckRunOutput.NOTICE).length;
+	if (bytes.length <= LIMIT_BYTES) return value;
+	const budget = LIMIT_BYTES - utf8.encode(TRUNCATION_NOTICE).length;
 	let cut = utf8Lenient.decode(bytes.subarray(0, budget));
 	while (cut.endsWith("\uFFFD")) cut = cut.slice(0, -1);
-	return `${cut}${CheckRunOutput.NOTICE}`;
+	return `${cut}${TRUNCATION_NOTICE}`;
 };
 
 /**
@@ -222,14 +229,14 @@ const capBytes = (value: string): string => {
  * many annotations it carries.
  *
  * @remarks
- * The read-side counterpart of {@link CheckRunOutput}. It leaves out the
+ * The read-side counterpart of {@link CheckRun.Output}. It leaves out the
  * long-form `text` deliberately: it can run to 65535 bytes, and a caller
  * listing a commit's runs rarely wants it. Read the run's full output through
  * the typed request surface when you do.
  *
  * @public
  */
-export class ReportedCheckRunOutput extends Schema.Class<ReportedCheckRunOutput>("ReportedCheckRunOutput")({
+export class ReportedOutput extends Schema.Class<ReportedOutput>("ReportedCheckRunOutput")({
 	/** The output's title; `null` when the run has none. */
 	title: Schema.NullOr(Schema.String),
 	/** The output's markdown summary; `null` when the run has none. */
@@ -262,7 +269,7 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 	/** The web URL (wire `html_url`), or `""` when GitHub reported none. See also `htmlUrl`. */
 	url: Schema.String,
 	/** The run's lifecycle phase. */
-	status: CheckRunStatus,
+	status: Status,
 	/**
 	 * The integrator's own id for the run (wire `external_id`), when it has
 	 * one. GitHub reports a run created without one as `null` or `""`; both
@@ -274,7 +281,7 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 	/** The run's GraphQL node id (wire `node_id`). */
 	nodeId: Schema.optionalKey(Schema.String),
 	/** How the run finished; `null` until it completes. */
-	conclusion: Schema.optionalKey(Schema.NullOr(ReportedCheckConclusion)),
+	conclusion: Schema.optionalKey(Schema.NullOr(ReportedConclusion)),
 	/** When the run started, as GitHub's ISO 8601 string; `null` for a run that has not. */
 	startedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	/** When the run completed, as GitHub's ISO 8601 string; `null` for a run that has not. */
@@ -288,7 +295,7 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 	/** The check suite the run belongs to (wire `check_suite.id`); `null` when GitHub reported none. */
 	checkSuiteId: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 	/** The run's title, summary and annotation count. */
-	output: Schema.optionalKey(ReportedCheckRunOutput),
+	output: Schema.optionalKey(ReportedOutput),
 }) {
 	/**
 	 * Whether the run was completed and then moved back to an open status: it
@@ -298,7 +305,7 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 	 * Only a completion sets a conclusion, so an open run that has one was
 	 * completed first. GitHub can leave a run this way, for good, when a PATCH
 	 * that carries a status lands just after the completion (see
-	 * {@link UpdateCheckRunOptions.status}). Complete the run again from the
+	 * {@link CheckRun.UpdateOptions.status}). Complete the run again from the
 	 * verdict you hold: nothing else closes it.
 	 *
 	 * `false` for a run built without a `conclusion`, such as a test double.
@@ -309,20 +316,20 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 }
 
 /**
- * Options for {@link CheckRunShape.create}.
+ * Options for {@link CheckRun.Shape.create}.
  *
  * @public
  */
-export interface CreateCheckRunOptions {
+export interface CreateOptions {
 	/**
 	 * The run's initial state. Defaults to `"in_progress"`, which also stamps
 	 * `started_at`; a `"queued"` run has not started, so it carries none.
-	 * Completing a run goes through {@link CheckRunShape.complete}.
+	 * Completing a run goes through {@link CheckRun.Shape.complete}.
 	 */
 	readonly status?: "queued" | "in_progress" | undefined;
 	/**
 	 * Your own id for the run (wire `external_id`), for
-	 * {@link CheckRunShape.findByExternalId}. An empty string is treated as no
+	 * {@link CheckRun.Shape.findByExternalId}. An empty string is treated as no
 	 * id and not sent, since that lookup never matches `""`.
 	 */
 	readonly externalId?: string | undefined;
@@ -331,29 +338,29 @@ export interface CreateCheckRunOptions {
 	/**
 	 * The run's initial rendered output (wire `output`), sent in the creating
 	 * POST, so a queued run with a title and summary is one request rather than
-	 * a create followed by an {@link CheckRunShape.update}. It is encoded as
-	 * {@link CheckRunShape.update} encodes it, cut to GitHub's byte limits
+	 * a create followed by an {@link CheckRun.Shape.update}. It is encoded as
+	 * {@link CheckRun.Shape.update} encodes it, cut to GitHub's byte limits
 	 * first. Omitted, the run has no output until a later write gives it one.
 	 */
-	readonly output?: CheckRunOutput | undefined;
+	readonly output?: Output | undefined;
 	/**
 	 * The run's buttons (wire `actions`), at most three; GitHub shows them once
 	 * the run has completed. Omitted, the request carries no `actions` key; an
 	 * empty list is sent as given.
 	 */
-	readonly actions?: CheckRunActions | undefined;
+	readonly actions?: Actions | undefined;
 }
 
 /**
- * Options for {@link CheckRunShape.update}.
+ * Options for {@link CheckRun.Shape.update}.
  *
  * @public
  */
-export interface UpdateCheckRunOptions {
+export interface UpdateOptions {
 	/**
 	 * Move the run to `"queued"` or `"in_progress"`; `"in_progress"` also
-	 * stamps `started_at`, as {@link CheckRunShape.create} does. Completing it
-	 * goes through {@link CheckRunShape.complete}, which also records the
+	 * stamps `started_at`, as {@link CheckRun.Shape.create} does. Completing it
+	 * goes through {@link CheckRun.Shape.complete}, which also records the
 	 * conclusion.
 	 *
 	 * @remarks
@@ -369,7 +376,7 @@ export interface UpdateCheckRunOptions {
 	 * - On a run completed about a second before, GitHub applied
 	 *   `"in_progress"`. The run then read `status: "in_progress"` with its
 	 *   conclusion still set and a `started_at` later than its `completed_at`,
-	 *   and stayed that way. {@link CheckRunRef.reopened} tests for that shape.
+	 *   and stayed that way. {@link CheckRun.CheckRunRef.reopened} tests for that shape.
 	 *
 	 * So do not rely on a completed run staying completed. A caller that
 	 * holds the verdict completes the run again when the answer is reopened.
@@ -377,7 +384,7 @@ export interface UpdateCheckRunOptions {
 	 * **Everything else in the same PATCH is applied.** An `output` sent with
 	 * the status overwrites the completed run's title and summary, so a late
 	 * "started" write replaces a run's final report with its opening one.
-	 * {@link CheckRunShape.updateIfOpen} skips the write on a completed run.
+	 * {@link CheckRun.Shape.updateIfOpen} skips the write on a completed run.
 	 */
 	readonly status?: "queued" | "in_progress" | undefined;
 	/** Where the integrator's full details live (wire `details_url`). */
@@ -387,16 +394,16 @@ export interface UpdateCheckRunOptions {
 	 * the run has completed. Omitted, the request carries no `actions` key; an
 	 * empty list is sent as given.
 	 */
-	readonly actions?: CheckRunActions | undefined;
+	readonly actions?: Actions | undefined;
 }
 
 /**
- * What {@link CheckRunShape.updateIfOpen} did: whether it wrote, and the run
+ * What {@link CheckRun.Shape.updateIfOpen} did: whether it wrote, and the run
  * as GitHub reported it.
  *
  * @public
  */
-export interface GuardedCheckRunUpdate {
+export interface GuardedUpdate {
 	/**
 	 * `true` when the run was open and the PATCH was sent; `false` when the
 	 * read found it already `"completed"` and nothing was written.
@@ -410,11 +417,11 @@ export interface GuardedCheckRunUpdate {
 }
 
 /**
- * Options for {@link CheckRunShape.list}.
+ * Options for {@link CheckRun.Shape.list}.
  *
  * @public
  */
-export interface ListCheckRunsOptions {
+export interface ListOptions {
 	/** Only runs with this name (wire `check_name`). */
 	readonly checkName?: string | undefined;
 	/** Only runs created by this GitHub App (wire `app_id`). */
@@ -434,11 +441,11 @@ export interface ListCheckRunsOptions {
 }
 
 /**
- * Options for {@link CheckRunShape.complete}.
+ * Options for {@link CheckRun.Shape.complete}.
  *
  * @public
  */
-export interface CompleteCheckRunOptions {
+export interface CompleteOptions {
 	/**
 	 * Where the integrator's full details live (wire `details_url`) — for
 	 * instance the workflow run that produced the verdict. Omitted, the run
@@ -450,11 +457,11 @@ export interface CompleteCheckRunOptions {
 	 * the run has completed. Omitted, the request carries no `actions` key; an
 	 * empty list is sent as given.
 	 */
-	readonly actions?: CheckRunActions | undefined;
+	readonly actions?: Actions | undefined;
 }
 
 /**
- * Conclude the surrounding {@link CheckRunShape.withCheckRun} explicitly.
+ * Conclude the surrounding {@link CheckRun.Shape.withCheckRun} explicitly.
  *
  * @remarks
  * **Recording, not sending.** The call stores the verdict; the bracket's
@@ -468,15 +475,15 @@ export interface CompleteCheckRunOptions {
  * to do about it while already on the way out.
  *
  * Omit `output` to conclude without touching the run's rendered output —
- * whatever the last {@link CheckRunShape.update} wrote stays. `options` are
- * {@link CheckRunShape.complete}'s: a details URL and the run's buttons.
+ * whatever the last {@link CheckRun.Shape.update} wrote stays. `options` are
+ * {@link CheckRun.Shape.complete}'s: a details URL and the run's buttons.
  *
  * @public
  */
-export type ConcludeCheckRun = (
-	conclusion: (typeof CheckConclusion.literals)[number],
-	output?: CheckRunOutput,
-	options?: CompleteCheckRunOptions,
+export type Conclude = (
+	conclusion: (typeof Conclusion.literals)[number],
+	output?: Output,
+	options?: CompleteOptions,
 ) => Effect.Effect<void>;
 
 /**
@@ -488,14 +495,14 @@ export type ConcludeCheckRun = (
  *
  * @public
  */
-export interface CheckRunShape {
+export interface Shape {
 	/** Start a check run against a commit: in progress, unless `options.status` queues it. */
 	readonly create: (
 		name: string,
 		headSha: string,
-		options?: CreateCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
-	readonly get: (id: number) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+		options?: CreateOptions,
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
+	readonly get: (id: number) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Update an in-flight run: its output, its status, its details URL, or any
 	 * combination. Answers the run as GitHub reports it after the PATCH.
@@ -519,18 +526,18 @@ export interface CheckRunShape {
 	 *
 	 * **On a completed run.** The status is usually ignored, and can reopen a
 	 * run completed a moment before; an `output` is written over the final one
-	 * either way (see {@link UpdateCheckRunOptions.status}). The answer is then
-	 * the still-completed run, or a reopened one ({@link CheckRunRef.reopened}).
-	 * This member does not check; use {@link CheckRunShape.updateIfOpen} to
+	 * either way (see {@link CheckRun.UpdateOptions.status}). The answer is then
+	 * the still-completed run, or a reopened one ({@link CheckRun.CheckRunRef.reopened}).
+	 * This member does not check; use {@link CheckRun.Shape.updateIfOpen} to
 	 * leave a finished run alone.
 	 */
 	readonly update: (
 		id: number,
-		output?: CheckRunOutput,
-		options?: UpdateCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+		output?: Output,
+		options?: UpdateOptions,
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
-	 * {@link CheckRunShape.update}, skipped when the run has already
+	 * {@link CheckRun.Shape.update}, skipped when the run has already
 	 * completed.
 	 *
 	 * @remarks
@@ -541,7 +548,7 @@ export interface CheckRunShape {
 	 *
 	 * It protects a completed run's final output from a late write. GitHub
 	 * writes an `output` sent with a status it ignores (see
-	 * {@link UpdateCheckRunOptions.status}), so a late "started" event arriving
+	 * {@link CheckRun.UpdateOptions.status}), so a late "started" event arriving
 	 * after the completion would replace the run's verdict text with its
 	 * opening text.
 	 *
@@ -555,7 +562,7 @@ export interface CheckRunShape {
 	 * read and a PATCH that carries a status, GitHub can apply the status: the
 	 * answer is then an open run that still has its conclusion, and the run
 	 * stays in progress for good. Test the answer with
-	 * {@link CheckRunRef.reopened}, and complete the run again from the verdict
+	 * {@link CheckRun.CheckRunRef.reopened}, and complete the run again from the verdict
 	 * you hold when it is `true`.
 	 *
 	 * Both requests retry a 404 three times over 1.75s, as `update` does, for a
@@ -563,9 +570,9 @@ export interface CheckRunShape {
 	 */
 	readonly updateIfOpen: (
 		id: number,
-		output?: CheckRunOutput,
-		options?: UpdateCheckRunOptions,
-	) => Effect.Effect<GuardedCheckRunUpdate, GitHubError, Repo>;
+		output?: Output,
+		options?: UpdateOptions,
+	) => Effect.Effect<GuardedUpdate, GitHubError.GitHubError, Repo>;
 	/**
 	 * The check runs on a commit, newest per name unless `options.filter` is
 	 * `"all"`.
@@ -577,8 +584,8 @@ export interface CheckRunShape {
 	 */
 	readonly list: (
 		ref: string,
-		options?: ListCheckRunsOptions,
-	) => Effect.Effect<ReadonlyArray<CheckRunRef>, GitHubError, Repo>;
+		options?: ListOptions,
+	) => Effect.Effect<ReadonlyArray<CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The newest run on `headSha` named `name` whose external id is
 	 * `externalId`; none when there is no such run.
@@ -593,20 +600,20 @@ export interface CheckRunShape {
 	 * every such run.
 	 *
 	 * To find several ids on one commit, use
-	 * {@link CheckRunShape.findAllByExternalId}: one paged listing instead of
+	 * {@link CheckRun.Shape.findAllByExternalId}: one paged listing instead of
 	 * one per id, under the same rules.
 	 */
 	readonly findByExternalId: (
 		headSha: string,
 		name: string,
 		externalId: string,
-	) => Effect.Effect<Option.Option<CheckRunRef>, GitHubError, Repo>;
+	) => Effect.Effect<Option.Option<CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The newest run on `headSha` for each of `externalIds`, keyed by external
 	 * id; an id no run carries has no entry.
 	 *
 	 * @remarks
-	 * {@link CheckRunShape.findByExternalId}'s rules over **one** paged listing
+	 * {@link CheckRun.Shape.findByExternalId}'s rules over **one** paged listing
 	 * of the commit's runs (`filter: "all"`, every page) with **no** name
 	 * filter, so a plan of several checks costs one walk rather than one per
 	 * check. "Newest" is the highest id, and an empty id never matches: it is
@@ -621,7 +628,7 @@ export interface CheckRunShape {
 	readonly findAllByExternalId: (
 		headSha: string,
 		externalIds: ReadonlyArray<string>,
-	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * Finish a run, stamping `completed_at` from `Clock`. Answers the finished
 	 * run as GitHub reports it after the PATCH.
@@ -643,15 +650,15 @@ export interface CheckRunShape {
 	 * **An answer that cannot be read fails `kind: "decode"` after the run has
 	 * been concluded.** Catch that kind where the conclusion is all you need,
 	 * and do not conclude the run again because of it.
-	 * {@link CheckRunShape.withCheckRun} does not read the answer, so it never
+	 * {@link CheckRun.Shape.withCheckRun} does not read the answer, so it never
 	 * fails that way.
 	 */
 	readonly complete: (
 		id: number,
-		conclusion: (typeof CheckConclusion.literals)[number],
-		output?: CheckRunOutput,
-		options?: CompleteCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+		conclusion: (typeof Conclusion.literals)[number],
+		output?: Output,
+		options?: CompleteOptions,
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Run `use` inside a check run, concluding it however `use` exits.
 	 *
@@ -692,19 +699,19 @@ export interface CheckRunShape {
 	 *
 	 * @example
 	 * ```ts
-	 * import { CheckRun, CheckRunOutput } from "@effected/github";
+	 * import { CheckRun } from "@effected/github";
 	 * import { Effect } from "effect";
 	 *
 	 * const lintWithCheck = (sha: string) =>
 	 *   Effect.gen(function* () {
-	 *     const check = yield* CheckRun;
+	 *     const check = yield* CheckRun.CheckRun;
 	 *     return yield* check.withCheckRun("lint", sha, (_id, conclude) =>
 	 *       Effect.gen(function* () {
 	 *         const findings = 3; // run the linter here
 	 *         // An advisory result: record "neutral" instead of the default "success".
 	 *         yield* conclude(
 	 *           "neutral",
-	 *           CheckRunOutput.make({ title: "lint", summary: `${findings} findings` }),
+	 *           CheckRun.Output.make({ title: "lint", summary: `${findings} findings` }),
 	 *         );
 	 *         return findings;
 	 *       }),
@@ -715,13 +722,13 @@ export interface CheckRunShape {
 	readonly withCheckRun: <A, E, R>(
 		name: string,
 		headSha: string,
-		use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
-	) => Effect.Effect<A, E | GitHubError, R | Repo>;
+		use: (id: number, conclude: Conclude) => Effect.Effect<A, E, R>,
+	) => Effect.Effect<A, E | GitHubError.GitHubError, R | Repo>;
 }
 
 /**
  * Create, update and conclude GitHub check runs, including the
- * {@link CheckRunShape.withCheckRun} bracket that concludes its run on every exit.
+ * {@link CheckRun.Shape.withCheckRun} bracket that concludes its run on every exit.
  *
  * @remarks
  * Provide it with {@link CheckRun.layer}, which needs a `GitHubClient`; each
@@ -729,34 +736,46 @@ export interface CheckRunShape {
  *
  * @public
  */
-export class CheckRun extends Context.Service<CheckRun, CheckRunShape>()("@effected/github/CheckRun") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<CheckRun, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class CheckRun extends Context.Service<CheckRun, Shape>()("@effected/github/CheckRun") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<CheckRunShape> = {}): CheckRunShape => ({
-		create: overrides.create ?? (() => dies("create")),
-		get: overrides.get ?? (() => dies("get")),
-		update: overrides.update ?? (() => dies("update")),
-		updateIfOpen: overrides.updateIfOpen ?? (() => dies("updateIfOpen")),
-		list: overrides.list ?? (() => dies("list")),
-		findByExternalId: overrides.findByExternalId ?? (() => dies("findByExternalId")),
-		findAllByExternalId: overrides.findAllByExternalId ?? (() => dies("findAllByExternalId")),
-		complete: overrides.complete ?? (() => dies("complete")),
-		withCheckRun: overrides.withCheckRun ?? (() => dies("withCheckRun")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<CheckRun, never, GitHubClient> = Layer.effect(
+	CheckRun,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link CheckRun.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<CheckRunShape> = {}): Layer.Layer<CheckRun> =>
-		Layer.succeed(CheckRun, CheckRun.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	create: overrides.create ?? (() => dies("create")),
+	get: overrides.get ?? (() => dies("get")),
+	update: overrides.update ?? (() => dies("update")),
+	updateIfOpen: overrides.updateIfOpen ?? (() => dies("updateIfOpen")),
+	list: overrides.list ?? (() => dies("list")),
+	findByExternalId: overrides.findByExternalId ?? (() => dies("findByExternalId")),
+	findAllByExternalId: overrides.findAllByExternalId ?? (() => dies("findAllByExternalId")),
+	complete: overrides.complete ?? (() => dies("complete")),
+	withCheckRun: overrides.withCheckRun ?? (() => dies("withCheckRun")),
+});
+
+/**
+ * {@link CheckRun.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<CheckRun> =>
+	Layer.succeed(CheckRun, makeTest(overrides));
 
 const dies = unstubbed("CheckRun.makeTest");
 
-const wireOutput = (output: CheckRunOutput) => {
+const wireOutput = (output: Output) => {
 	const capped = output.truncated();
 	return {
 		title: capped.title,
@@ -778,16 +797,16 @@ const wireOutput = (output: CheckRunOutput) => {
 };
 
 /** The `actions` key of a request body, or no key at all when the caller gave none. */
-const wireActions = (actions: CheckRunActions | undefined) =>
+const wireActions = (actions: Actions | undefined) =>
 	actions === undefined
 		? {}
 		: { actions: actions.map(({ label, description, identifier }) => ({ label, description, identifier })) };
 
-/** A verdict `use` recorded through {@link ConcludeCheckRun}. */
+/** A verdict `use` recorded through {@link CheckRun.Conclude}. */
 interface RecordedConclusion {
-	readonly conclusion: (typeof CheckConclusion.literals)[number];
-	readonly output: CheckRunOutput | undefined;
-	readonly options?: CompleteCheckRunOptions | undefined;
+	readonly conclusion: (typeof Conclusion.literals)[number];
+	readonly output: Output | undefined;
+	readonly options?: CompleteOptions | undefined;
 }
 
 /**
@@ -816,13 +835,13 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
 	if (Exit.isSuccess(exit)) {
 		return {
 			conclusion: "success",
-			output: CheckRunOutput.make({ title: name, summary: "Completed successfully." }),
+			output: Output.make({ title: name, summary: "Completed successfully." }),
 		};
 	}
 	const cancelled = Cause.hasInterruptsOnly(exit.cause);
 	return {
 		conclusion: cancelled ? "cancelled" : "failure",
-		output: CheckRunOutput.make({
+		output: Output.make({
 			title: name,
 			summary: cancelled ? "Cancelled before completion." : "Failed.",
 		}),
@@ -832,10 +851,10 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
 /** The completing PATCH with its answer left unread: what the bracket's finalizer sends. */
 type SettleCheckRun = (
 	id: number,
-	conclusion: (typeof CheckConclusion.literals)[number],
-	output?: CheckRunOutput,
-	options?: CompleteCheckRunOptions,
-) => Effect.Effect<void, GitHubError, Repo>;
+	conclusion: (typeof Conclusion.literals)[number],
+	output?: Output,
+	options?: CompleteOptions,
+) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
 /**
  * Conclude a bracketed run: the verdict `use` recorded, or the exit's default.
@@ -865,7 +884,7 @@ const concludeFor = <A, E>(
 	exit: Exit.Exit<A, E>,
 	recorded: RecordedConclusion | undefined,
 	settle: SettleCheckRun,
-): Effect.Effect<void, GitHubError, Repo> => {
+): Effect.Effect<void, GitHubError.GitHubError, Repo> => {
 	const settled = recorded ?? defaultConclusion(name, exit);
 	const write = settle(id, settled.conclusion, settled.output, settled.options);
 	if (Exit.isSuccess(exit)) return write;
@@ -895,8 +914,8 @@ const decodeRef = Schema.decodeUnknownEffect(CheckRunRef);
  * @remarks
  * GitHub reports a run created without an external id as `""`, so matching on
  * it would find every such run. Shared by
- * {@link CheckRunShape.findByExternalId} and
- * {@link CheckRunShape.findAllByExternalId}, which both skip the request when
+ * {@link CheckRun.Shape.findByExternalId} and
+ * {@link CheckRun.Shape.findAllByExternalId}, which both skip the request when
  * nothing is left.
  */
 const matchableIds = (externalIds: ReadonlyArray<string>): ReadonlySet<string> =>
@@ -904,8 +923,8 @@ const matchableIds = (externalIds: ReadonlyArray<string>): ReadonlySet<string> =
 
 /**
  * The newest run per wanted external id, from a commit's listing: the one rule
- * {@link CheckRunShape.findByExternalId} and
- * {@link CheckRunShape.findAllByExternalId} share, so the two cannot drift.
+ * {@link CheckRun.Shape.findByExternalId} and
+ * {@link CheckRun.Shape.findAllByExternalId} share, so the two cannot drift.
  *
  * @remarks
  * "Newest" is the highest id. `wanted` comes from {@link matchableIds}, so a
@@ -975,7 +994,7 @@ const nested = (value: unknown, project: (record: Record<string, unknown>) => un
 	isRecord(value) ? project(value) : value;
 
 /**
- * Project a check-run response onto {@link CheckRunRef}, **decoding** it.
+ * Project a check-run response onto {@link CheckRun.CheckRunRef}, **decoding** it.
  *
  * @remarks
  * Decoded rather than built with `make`, which throws: a response missing a
@@ -985,7 +1004,7 @@ const nested = (value: unknown, project: (record: Record<string, unknown>) => un
  * GitHub adding one fails the read loudly instead of passing an unknown
  * string to a caller's exhaustive switch.
  */
-const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, GitHubError> =>
+const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, GitHubError.GitHubError> =>
 	// A run that is not an object (a `null` list item, say) goes to the decoder
 	// as it is, so it fails typed rather than throwing while `id` is read.
 	decodeRef(
@@ -1025,7 +1044,7 @@ const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, 
 				},
 	).pipe(
 		Effect.catchTag("SchemaError", (error) =>
-			Effect.fail(GitHubError.decode(operation, "GitHub returned an unexpected check run", error)),
+			Effect.fail(GitHubError.decodeFailed(operation, "GitHub returned an unexpected check run", error)),
 		),
 	);
 
@@ -1041,7 +1060,9 @@ const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, 
  * (250ms, 500ms, 1s) run on `Clock`, so `TestClock` drives them, and a
  * genuinely wrong id still fails with its original 404, 1.75s later.
  */
-const retryStaleNotFound = <A, R>(self: Effect.Effect<A, GitHubError, R>): Effect.Effect<A, GitHubError, R> =>
+const retryStaleNotFound = <A, R>(
+	self: Effect.Effect<A, GitHubError.GitHubError, R>,
+): Effect.Effect<A, GitHubError.GitHubError, R> =>
 	Effect.retry(self, {
 		schedule: Schedule.exponential(Duration.millis(250)),
 		times: 3,
@@ -1051,11 +1072,11 @@ const retryStaleNotFound = <A, R>(self: Effect.Effect<A, GitHubError, R>): Effec
 /** The current time as GitHub's ISO 8601 timestamp, from `Clock` so `TestClock` drives it. */
 const isoNow = Effect.map(DateTime.now, DateTime.formatIso);
 
-const make = (client: GitHubClient["Service"]): CheckRunShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const create = Effect.fn("effected.github.CheckRun.create")(function* (
 		name: string,
 		headSha: string,
-		options?: CreateCheckRunOptions,
+		options?: CreateOptions,
 	) {
 		const { owner, repo } = yield* Repo;
 		const status = options?.status ?? "in_progress";
@@ -1093,11 +1114,11 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	 * read.
 	 */
 	const completeWith = Effect.fn("effected.github.CheckRun.complete")(function* <A>(
-		read: (raw: RawCheckRun) => Effect.Effect<A, GitHubError>,
+		read: (raw: RawCheckRun) => Effect.Effect<A, GitHubError.GitHubError>,
 		id: number,
-		conclusion: (typeof CheckConclusion.literals)[number],
-		output: CheckRunOutput | undefined,
-		options: CompleteCheckRunOptions | undefined,
+		conclusion: (typeof Conclusion.literals)[number],
+		output: Output | undefined,
+		options: CompleteOptions | undefined,
 	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
@@ -1124,14 +1145,14 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		return yield* read(raw);
 	}, SpanSeal.seal);
 
-	const complete: CheckRunShape["complete"] = (id, conclusion, output, options) =>
+	const complete: Shape["complete"] = (id, conclusion, output, options) =>
 		completeWith((raw) => refOf("CheckRun.complete", raw), id, conclusion, output, options);
 
 	const settle: SettleCheckRun = (id, conclusion, output, options) =>
 		completeWith(() => Effect.void, id, conclusion, output, options);
 
 	/** The updating PATCH, answering GitHub's raw response; `update` and `updateIfOpen` send the same one. */
-	const updatePatch = (id: number, output: CheckRunOutput | undefined, options: UpdateCheckRunOptions | undefined) =>
+	const updatePatch = (id: number, output: Output | undefined, options: UpdateOptions | undefined) =>
 		Effect.gen(function* () {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.checkRunId]: id });
@@ -1183,16 +1204,16 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 
 		update: Effect.fn("effected.github.CheckRun.update")(function* (
 			id: number,
-			output?: CheckRunOutput,
-			options?: UpdateCheckRunOptions,
+			output?: Output,
+			options?: UpdateOptions,
 		) {
 			return yield* refOf("CheckRun.update", yield* updatePatch(id, output, options));
 		}, SpanSeal.seal),
 
 		updateIfOpen: Effect.fn("effected.github.CheckRun.updateIfOpen")(function* (
 			id: number,
-			output?: CheckRunOutput,
-			options?: UpdateCheckRunOptions,
+			output?: Output,
+			options?: UpdateOptions,
 		) {
 			// The read retries a 404 as the PATCH does: a run created moments
 			// earlier can 404 on either route.
@@ -1205,7 +1226,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return { updated: true, run };
 		}, SpanSeal.seal),
 
-		list: Effect.fn("effected.github.CheckRun.list")(function* (ref: string, options?: ListCheckRunsOptions) {
+		list: Effect.fn("effected.github.CheckRun.list")(function* (ref: string, options?: ListOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
 			const runs = yield* client.paginate(
@@ -1272,7 +1293,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		withCheckRun: <A, E, R>(
 			name: string,
 			headSha: string,
-			use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
+			use: (id: number, conclude: Conclude) => Effect.Effect<A, E, R>,
 		) =>
 			Effect.uninterruptibleMask((restore) =>
 				Effect.gen(function* () {
@@ -1293,7 +1314,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 							}),
 						),
 					);
-					const conclude: ConcludeCheckRun = (conclusion, output, options) =>
+					const conclude: Conclude = (conclusion, output, options) =>
 						Ref.set(recorded, { conclusion, output, options });
 					return yield* restore(Effect.suspend(() => use(run.id, conclude))).pipe(
 						Effect.onExit((exit) =>

@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer, Option, Redacted } from "effect";
-import { ChangelogInfo, CommitChangelogInfo, PullRequestChangelogInfo } from "../src/ChangelogInfo.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as Repo from "../src/Repo.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
@@ -153,8 +153,8 @@ const commitInfo = (fields: {
 	user?: string;
 	pull?: number;
 	links: { commit: string; pull?: string; user?: string };
-}): CommitChangelogInfo =>
-	CommitChangelogInfo.make({
+}): ChangelogInfo.CommitChangelogInfo =>
+	ChangelogInfo.CommitChangelogInfo.make({
 		user: Option.fromNullishOr(fields.user),
 		pull: Option.fromNullishOr(fields.pull),
 		links: {
@@ -169,12 +169,14 @@ const ok = (data: unknown): Reply => ({ status: 200, body: { data } });
 /** The live service over the scripted transport, for `REPO`. */
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	body: (info: ChangelogInfo["Service"]) => Effect.Effect<A, E, Repo>,
+	body: (info: ChangelogInfo.ChangelogInfo["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const exit = yield* Effect.exit(
-			Effect.flatMap(ChangelogInfo, body).pipe(Effect.provide(Layer.provideMerge(ChangelogInfo.layer, base))),
+			Effect.flatMap(ChangelogInfo.ChangelogInfo, body).pipe(
+				Effect.provide(Layer.provideMerge(ChangelogInfo.layer, base)),
+			),
 		);
 		return { exit, script, sent: script.calls.map((call) => JSON.parse(call.body ?? "null")) };
 	});
@@ -317,7 +319,7 @@ describe("ChangelogInfo: the answers, against upstream's", () => {
 			assert.deepStrictEqual(
 				pull42,
 				Option.some(
-					PullRequestChangelogInfo.make({
+					ChangelogInfo.PullRequestChangelogInfo.make({
 						user: Option.some("bob"),
 						commit: Option.some("abc1234"),
 						links: {
@@ -331,7 +333,7 @@ describe("ChangelogInfo: the answers, against upstream's", () => {
 			assert.deepStrictEqual(
 				pull43,
 				Option.some(
-					PullRequestChangelogInfo.make({
+					ChangelogInfo.PullRequestChangelogInfo.make({
 						user: Option.none(),
 						commit: Option.none(),
 						links: {
@@ -527,7 +529,7 @@ describe("ChangelogInfo on GitHub Enterprise Server", () => {
 					},
 				}),
 			]);
-			const found = yield* Effect.flatMap(ChangelogInfo, (info) => info.commit("fffffff6")).pipe(
+			const found = yield* Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.commit("fffffff6")).pipe(
 				Effect.provide(
 					ChangelogInfo.layer.pipe(
 						Layer.provideMerge(
@@ -567,7 +569,7 @@ describe("ChangelogInfo.makeTest", () => {
 	it.effect("an unstubbed member dies when run, naming itself", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(
-				Effect.flatMap(ChangelogInfo, (info) => info.pullRequest(1)).pipe(
+				Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.pullRequest(1)).pipe(
 					Effect.provide(Layer.merge(ChangelogInfo.layerTest(), Repo.layer(REPO))),
 				),
 			);
@@ -577,7 +579,7 @@ describe("ChangelogInfo.makeTest", () => {
 
 	it.effect("a stubbed member answers", () =>
 		Effect.gen(function* () {
-			const found = yield* Effect.flatMap(ChangelogInfo, (info) => info.commit("fffffff6")).pipe(
+			const found = yield* Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.commit("fffffff6")).pipe(
 				Effect.provide(
 					Layer.merge(ChangelogInfo.layerTest({ commit: () => Effect.succeed(Option.none()) }), Repo.layer(REPO)),
 				),

@@ -13,8 +13,8 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 | Construct | Where | Reach for it when |
 | --- | --- | --- |
 | `makeTest(overrides?)` / `layerTest(overrides?)` | every service in the four packages | Building a partial double where every unstubbed member dies when run, naming itself; `ActionCache.makeTest`'s `restore` is the exception and answers a miss |
-| `GitHubClient.layerFixture(fixtures)` | `@effected/github` | Recording canned responses — paginated ones through the same engine the live client uses — and **asserting the params a method sent**, not only the route it hit |
-| `TestArtifactServer.make({ artifacts })` | `@effected/github` | Running the real `WorkflowArtifact.download` against GitHub's API and its storage host in memory |
+| `GitHubFixtures.layer(fixtures)` | `@effected/github/testing` | Recording canned responses — paginated ones through the same engine the live client uses — and **asserting the params a method sent**, not only the route it hit |
+| `TestArtifactServer.make({ artifacts })` | `@effected/github/testing` | Running the real `WorkflowArtifact.download` against GitHub's API and its storage host in memory |
 | The scripted-`fetch` harness | `@effected/github`'s test suite | Driving the *real* client end to end against canned HTTP |
 | `BlobStore.layerMemory` | `@effected/github-actions` | A real-framing in-memory blob store, not a stub |
 | `OidcTokenIssuer.layerFor(claims)` | `@effected/github-actions` | A real, decodable unsigned JWT double |
@@ -36,11 +36,11 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 
 ## Standards
 
-### The `layerFixture` contract
+### The `GitHubFixtures.layer` contract
 
 Three parts of the contract matter, and code written against an older shape is wrong rather than merely dated. Check the fixture's behaviour, not a version number.
 
-**`requested` records every call, with params.** It is `Array<RecordedCall>` — `{ kind: "request" | "requestDecoded" | "paginate" | "graphql", route, params, perPage? }` — not a `{ route, perPage }` pair — and it covers `request` calls too, so a suite can assert what each call sent, not only its route. A call that a recorded `GitHubError` or `GitHubFixtures.failure(...)` fails is recorded too, so one fixture both records and classifies; never classify by hand inside a `layerTest` handler. Assert the whole entry:
+**`requested` records every call, with params.** It is `Array<GitHubFixtures.RecordedCall>` — `{ kind: "request" | "requestDecoded" | "paginate" | "graphql", route, params, perPage? }` — not a `{ route, perPage }` pair — and it covers `request` calls too, so a suite can assert what each call sent, not only its route. A `graphql` call records its variables as the document's schema encodes them, which is what goes on the wire: a `Date` variable is its encoded string, and a key the schema does not declare is absent. A call that a recorded `GitHubError.GitHubError`, `GraphQL.GitHubGraphQLError` or `GitHubFixtures.makeRawFailure(...)` fails is recorded too, so one fixture both records and classifies; never classify by hand inside a `layerTest` handler. Assert the whole entry:
 
 ~~~ts
 assert.deepStrictEqual(requested[0], {
@@ -50,13 +50,28 @@ assert.deepStrictEqual(requested[0], {
 })
 ~~~
 
-**An unstubbed route DIES; it does not fail typed.** A missing fixture is test wiring, not a domain condition, so it is a defect naming the route — the same for a `request`, a `paginate` and a `graphql` fixture. The reason a typed default would be wrong is worth carrying: **a typed failure is only loud in code that does not catch.** A consumer whose methods each catch `GitHubError` and report it turns a missing stub into a *different execution path*, and the assertions then fail for a new reason with nothing naming a fixture. Two opt-outs when you need them: `unstubbed: "fail"` (a typed `notFound`) and `unstubbed: "empty"` (`{}` for a request, no items for a page) for a suite whose subject is decisions rather than endpoints.
+**An unstubbed route DIES; it does not fail typed.** A missing fixture is test wiring, not a domain condition, so it is a defect naming the route — the same for a `request`, a `paginate` and a `graphql` fixture. The reason a typed default would be wrong is worth carrying: **a typed failure is only loud in code that does not catch.** A consumer whose methods each catch `GitHubError.GitHubError` and report it turns a missing stub into a *different execution path*, and the assertions then fail for a new reason with nothing naming a fixture. Two opt-outs when you need them: `unstubbed: "fail"` (a typed `notFound`) and `unstubbed: "empty"` (`{}` for a request or a `graphql` document, no items for a page) for a suite whose subject is decisions rather than endpoints. For `graphql` the typed failure is a `GraphQL.GitHubGraphQLError`, and the `{}` is not decoded, so record a fixture for any document whose answer the code reads.
 
-**A recorded `GitHubError` value IS the response.** That is how you stub a 404 or a 422 deliberately, rather than by leaving a route absent:
+**A recorded `GitHubError.GitHubError` value IS the response.** That is how you stub a 404 or a 422 deliberately, rather than by leaving a route absent:
 
 ~~~ts
-GitHubClient.layerFixture({
+GitHubFixtures.layer({
   request: { "GET /repos/{owner}/{repo}": GitHubError.notFound("read", "repo o/r") },
+})
+~~~
+
+Under `graphql`, keyed by document name, record a `GraphQL.GitHubGraphQLError` the same way, as below. A `GitHubError.GitHubError` or a `GitHubFixtures.makeRawFailure(...)` is a REST failure, so it is refused there: the call dies, naming the document.
+
+~~~ts
+GitHubFixtures.layer({
+  graphql: {
+    ownerLogin: new GraphQL.GitHubGraphQLError({
+      kind: "notFound",
+      operation: "ownerLogin",
+      reason: "no such owner",
+      errors: [],
+    }),
+  },
 })
 ~~~
 
@@ -178,7 +193,7 @@ separate follow-up.
 The reason is specific. Converting the runner installs a `TestClock` **at the
 epoch** and a shared `TestConsole` across every converted test in one move. Any
 `Effect.sleep` still live in `src` — release-age gates, SBOM timestamps,
-`@effected/github` `Resilience` schedules — then stops advancing and hangs to
+`@effected/github` `RetryPolicy` schedules — then stops advancing and hangs to
 the Vitest timeout **naming nothing**: no service, no step, no clock. The
 failure surfaces at the point furthest from its cause.
 

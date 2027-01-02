@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
+import type { TestContext } from "@effect/vitest";
 import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Runtime } from "effect";
@@ -12,6 +13,7 @@ import { TestConsole } from "effect/testing";
 import { run } from "../src/main.js";
 import type { Ttys } from "./schema/harness.js";
 import { environment } from "./schema/harness.js";
+import { requireFileEvents } from "./support/file-events.js";
 
 const GOOD: Readonly<Record<string, string>> = {
 	"package.json": JSON.stringify({ name: "action", version: "1.0.0" }),
@@ -546,8 +548,11 @@ const eventually = (
 		assert.fail(`timed out waiting for ${what}\n${yield* context}`);
 	});
 
+/** How long nothing may happen before a watched action counts as quiet. */
+const QUIET_MS = 1_000;
+
 /** Waits until `progress` has not changed for `quiet` ms of real time, failing with `context` past `bound`. */
-const quiet = (progress: Effect.Effect<string>, context: Effect.Effect<string>, ms = 1_000, bound = 10_000) =>
+const quiet = (progress: Effect.Effect<string>, context: Effect.Effect<string>, ms = QUIET_MS, bound = 10_000) =>
 	Effect.gen(function* () {
 		let last = yield* progress;
 		let still = 0;
@@ -563,11 +568,13 @@ const quiet = (progress: Effect.Effect<string>, context: Effect.Effect<string>, 
 
 /**
  * `action build --watch` over a real temporary action with `--format json`: the first run, quiet, one rewrite of
- * `src/main.ts`, and its run. Answers what stdout and stderr held, with the fiber still running.
+ * `src/main.ts`, and its run. Skips or fails first when file events are late. Answers what stdout and stderr held, with
+ * the fiber still running.
  */
-const watchedTwice = (env: Readonly<Record<string, string>>) =>
+const watchedTwice = (ctx: TestContext, env: Readonly<Record<string, string>>) =>
 	Effect.gen(function* () {
 		const cwd = yield* tempAction(GOOD);
+		yield* Effect.promise(() => requireFileEvents(ctx, cwd, QUIET_MS));
 		const fiber = yield* run(
 			{},
 			{ cwd, ci: false },
@@ -624,10 +631,11 @@ describe("effected action build --watch", () => {
 
 	it.live(
 		"--watch rebuilds after src/main.ts changes",
-		() =>
+		(ctx) =>
 			Effect.scoped(
 				Effect.gen(function* () {
 					const cwd = yield* tempAction(GOOD);
+					yield* Effect.promise(() => requireFileEvents(ctx, cwd, QUIET_MS));
 					const fiber = yield* run(
 						{},
 						{ cwd, ci: false },
@@ -670,7 +678,7 @@ describe("effected action build --watch", () => {
 					);
 					// Any late batch from the fixture's own creation lands here, before the rewrite, so it cannot hide in the
 					// batch under test. It may name the fixture files; it must never be the build's own `.github` writes.
-					yield* quiescence(1_000, 10_000);
+					yield* quiescence(QUIET_MS, 10_000);
 					const before = yield* reports;
 					const early = yield* rebuilds;
 					for (const line of early) {
@@ -701,14 +709,14 @@ describe("effected action build --watch", () => {
 					yield* Fiber.interrupt(fiber);
 				}).pipe(Effect.provide(TestConsole.layer)),
 			),
-		60_000,
+		90_000,
 	);
 	it.live(
 		"--watch --format json writes one parseable ActionRunResult per run on stdout",
-		() =>
+		(ctx) =>
 			Effect.scoped(
 				Effect.gen(function* () {
-					const { fiber, out, transcript } = yield* watchedTwice({});
+					const { fiber, out, transcript } = yield* watchedTwice(ctx, {});
 					assert.isAtLeast(out.length, 2, transcript);
 					for (const line of out) {
 						const document = JSON.parse(line) as { readonly verdict?: string; readonly result?: unknown };
@@ -718,12 +726,12 @@ describe("effected action build --watch", () => {
 					yield* Fiber.interrupt(fiber);
 				}).pipe(Effect.provide(TestConsole.layer)),
 			),
-		60_000,
+		90_000,
 	);
 
 	it.live(
 		"--watch writes no step summary",
-		() =>
+		(ctx) =>
 			Effect.scoped(
 				Effect.gen(function* () {
 					const summaryDir = yield* Effect.acquireRelease(
@@ -732,11 +740,11 @@ describe("effected action build --watch", () => {
 					);
 					const summary = join(summaryDir, "summary.md");
 					writeFileSync(summary, "");
-					const { fiber, transcript } = yield* watchedTwice({ GITHUB_STEP_SUMMARY: summary });
+					const { fiber, transcript } = yield* watchedTwice(ctx, { GITHUB_STEP_SUMMARY: summary });
 					assert.strictEqual(readFileSync(summary, "utf8"), "", transcript);
 					yield* Fiber.interrupt(fiber);
 				}).pipe(Effect.provide(TestConsole.layer)),
 			),
-		60_000,
+		90_000,
 	);
 });

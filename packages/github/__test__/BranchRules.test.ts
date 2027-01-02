@@ -1,10 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
-import type { BranchRule } from "../src/Ruleset.js";
-import { BranchRulesSummary, Ruleset } from "../src/Ruleset.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as PageOptions from "../src/PageOptions.js";
+import * as Repo from "../src/Repo.js";
+import * as Ruleset from "../src/Ruleset.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
@@ -53,11 +52,13 @@ const LIVE_RULES = [
 	},
 ];
 
-const drive = (replies: ReadonlyArray<Reply>, branch = "main", page?: PageOptions) =>
+const drive = (replies: ReadonlyArray<Reply>, branch = "main", page?: PageOptions.PageOptions) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(Ruleset, (rulesets) => rulesets.branchRules(branch, page !== undefined ? { page } : undefined)),
+			Effect.flatMap(Ruleset.Ruleset, (rulesets) =>
+				rulesets.branchRules(branch, page !== undefined ? { page } : undefined),
+			),
 			Ruleset.layer.pipe(Layer.provideMerge(base)),
 		);
 		return { value, script };
@@ -68,13 +69,13 @@ const driveFailure = (reply: Reply) =>
 		const { base } = harness([reply]);
 		return yield* Effect.flip(
 			Effect.provide(
-				Effect.flatMap(Ruleset, (rulesets) => rulesets.branchRules("main")),
+				Effect.flatMap(Ruleset.Ruleset, (rulesets) => rulesets.branchRules("main")),
 				Ruleset.layer.pipe(Layer.provideMerge(base)),
 			),
 		);
 	});
 
-const tags = (rules: ReadonlyArray<BranchRule>): ReadonlyArray<string> => rules.map((rule) => rule._tag);
+const tags = (rules: ReadonlyArray<Ruleset.BranchRule>): ReadonlyArray<string> => rules.map((rule) => rule._tag);
 
 describe("Ruleset.branchRules", () => {
 	it.effect("reads the branch-rules route and decodes one class per rule type", () =>
@@ -204,7 +205,7 @@ describe("Ruleset.branchRules", () => {
 					{ status: 200, body: [{ type: "required_signatures" }] },
 				],
 				"main",
-				PageOptions.make({ perPage: 1 }),
+				PageOptions.PageOptions.make({ perPage: 1 }),
 			);
 
 			assert.deepStrictEqual(tags(value), ["DeletionRule", "RequiredSignaturesRule"]);
@@ -294,11 +295,11 @@ describe("Ruleset.branchRules", () => {
 	);
 });
 
-describe("BranchRulesSummary.fromRules", () => {
+describe("Ruleset.summaryFromRules", () => {
 	it.effect("summarizes the live shape", () =>
 		Effect.gen(function* () {
 			const { value } = yield* drive([{ status: 200, body: LIVE_RULES }]);
-			const summary = BranchRulesSummary.fromRules(value);
+			const summary = Ruleset.summaryFromRules(value);
 
 			assert.strictEqual(summary.mergeQueue, false);
 			assert.strictEqual(summary.signedCommits, true);
@@ -321,7 +322,7 @@ describe("BranchRulesSummary.fromRules", () => {
 					],
 				},
 			]);
-			const summary = BranchRulesSummary.fromRules(value);
+			const summary = Ruleset.summaryFromRules(value);
 			assert.deepStrictEqual(summary.pullRequest, Option.some({ approvals: 2 }));
 			assert.strictEqual(summary.mergeQueue, true);
 		}),
@@ -341,7 +342,7 @@ describe("BranchRulesSummary.fromRules", () => {
 			for (const type of [...blocking, ...nonBlocking]) {
 				const { value } = yield* drive([{ status: 200, body: [{ type }] }]);
 				assert.strictEqual(
-					BranchRulesSummary.fromRules(value).directPushBlocked,
+					Ruleset.summaryFromRules(value).directPushBlocked,
 					blocking.includes(type),
 					`directPushBlocked for ${type}`,
 				);
@@ -351,7 +352,7 @@ describe("BranchRulesSummary.fromRules", () => {
 
 	it.effect("answers an all-clear summary for no rules", () =>
 		Effect.sync(() => {
-			const summary = BranchRulesSummary.fromRules([]);
+			const summary = Ruleset.summaryFromRules([]);
 			assert.strictEqual(summary.mergeQueue, false);
 			assert.strictEqual(summary.signedCommits, false);
 			assert.isTrue(Option.isNone(summary.pullRequest));
@@ -383,7 +384,7 @@ const pullParameters = {
 };
 
 describe("BranchRulesSummary JSON caching", () => {
-	const summary = BranchRulesSummary.make({
+	const summary = Ruleset.BranchRulesSummary.make({
 		mergeQueue: true,
 		signedCommits: true,
 		pullRequest: Option.some({ approvals: 2 }),
@@ -393,12 +394,12 @@ describe("BranchRulesSummary JSON caching", () => {
 
 	it.effect("round-trips through Schema.toCodecJson, Some and None alike", () =>
 		Effect.gen(function* () {
-			const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary));
-			for (const value of [summary, BranchRulesSummary.fromRules([])]) {
+			const SummaryJson = Schema.fromJsonString(Schema.toCodecJson(Ruleset.BranchRulesSummary));
+			for (const value of [summary, Ruleset.summaryFromRules([])]) {
 				const text = yield* Schema.encodeEffect(SummaryJson)(value);
 				assert.notInclude(text, '"_id"');
 				const back = yield* Schema.decodeEffect(SummaryJson)(text);
-				assert.instanceOf(back, BranchRulesSummary);
+				assert.instanceOf(back, Ruleset.BranchRulesSummary);
 				assert.deepStrictEqual(back, value);
 			}
 		}),
@@ -406,7 +407,7 @@ describe("BranchRulesSummary JSON caching", () => {
 
 	it.effect("does not round-trip through a plain fromJsonString, as the TSDoc warns", () =>
 		Effect.gen(function* () {
-			const Plain = Schema.fromJsonString(BranchRulesSummary);
+			const Plain = Schema.fromJsonString(Ruleset.BranchRulesSummary);
 			const text = yield* Schema.encodeEffect(Plain)(summary);
 			const result = yield* Effect.result(Schema.decodeEffect(Plain)(text));
 			assert.strictEqual(result._tag, "Failure");

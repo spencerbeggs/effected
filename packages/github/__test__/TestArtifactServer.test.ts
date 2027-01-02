@@ -4,26 +4,25 @@ import type { ByteSize } from "effect";
 import { Duration, Effect, Fiber, Layer, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { GitHubClientOptions } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import { TestArtifactServer } from "../src/TestArtifactServer.js";
-import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
+import { TestArtifactServer } from "../src/testing.js";
+import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { REPO } from "./harness.js";
 
 const TOKEN = "ghs_secret";
 const ZIP = Uint8Array.from({ length: 64 }, (_, index) => index);
-const RETRY = RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 2 });
+const RETRY = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 2 });
 
 const download = (
-	server: TestArtifactServer,
+	server: TestArtifactServer.TestArtifactServer,
 	id = 77,
 	maxBytes: ByteSize.Input = 1024,
-	options: Partial<GitHubClientOptions> = {},
+	options: Partial<GitHubClient.Options> = {},
 ) =>
-	Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(id, { maxBytes })).pipe(
+	Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) => artifacts.download(id, { maxBytes })).pipe(
 		Effect.provide(
 			WorkflowArtifact.layer.pipe(
 				Layer.provide(
@@ -63,9 +62,9 @@ describe("TestArtifactServer", () => {
 			const server = TestArtifactServer.make({
 				artifacts: { 1: [{ api: 410 }], 2: [{ api: 429, headers: { "Retry-After": "7" }, message: "slow down" }] },
 			});
-			assert.instanceOf(yield* Effect.flip(download(server, 1)), ArtifactGoneError);
+			assert.instanceOf(yield* Effect.flip(download(server, 1)), WorkflowArtifact.ArtifactGoneError);
 			const limited = yield* Effect.flip(download(server, 2));
-			assert.instanceOf(limited, GitHubError);
+			assert.instanceOf(limited, GitHubError.GitHubError);
 			assert.deepStrictEqual([limited.kind, limited.status, limited.retryAfterMillis], ["rateLimited", 429, 7000]);
 			assert.include(limited.reason, "slow down");
 			assert.deepStrictEqual(
@@ -110,7 +109,7 @@ describe("TestArtifactServer", () => {
 			const server = TestArtifactServer.make({
 				artifacts: { 77: [{ api: 429, headers: { "retry-after": "7" } }, { bytes: ZIP }] },
 			});
-			const retry = RetryPolicy.make({
+			const retry = RetryPolicy.RetryPolicy.make({
 				...RETRY,
 				respectRetryAfter: true,
 				maxServerAdvisedDelay: Duration.minutes(1),
@@ -141,10 +140,10 @@ describe("TestArtifactServer", () => {
 		Effect.gen(function* () {
 			const server = TestArtifactServer.make({ artifacts: { 77: [{ bytes: ZIP }] } });
 			const missing = yield* Effect.flip(download(server, 78));
-			assert.instanceOf(missing, GitHubError);
+			assert.instanceOf(missing, GitHubError.GitHubError);
 			assert.strictEqual(missing.kind, "notFound");
 			const anonymous = yield* Effect.flip(download(server, 77, 1024, { token: Redacted.make("") }));
-			assert.instanceOf(anonymous, GitHubError);
+			assert.instanceOf(anonymous, GitHubError.GitHubError);
 			assert.strictEqual(anonymous.kind, "unauthorized");
 			// Neither used up the answer.
 			assert.deepStrictEqual(yield* download(server), ZIP);
@@ -157,7 +156,7 @@ describe("TestArtifactServer", () => {
 			const server = TestArtifactServer.make({ baseUrl, artifacts: { 77: [{ bytes: ZIP }] } });
 			assert.deepStrictEqual(yield* download(server, 77, 1024, { baseUrl }), ZIP);
 			const elsewhere = yield* Effect.flip(download(server));
-			assert.instanceOf(elsewhere, GitHubError);
+			assert.instanceOf(elsewhere, GitHubError.GitHubError);
 			assert.strictEqual(elsewhere.kind, "notFound");
 			const status = (url: string) =>
 				Effect.map(HttpClient.get(url), (response) => response.status).pipe(Effect.provide(server.layer));

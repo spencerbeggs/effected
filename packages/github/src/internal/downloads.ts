@@ -7,7 +7,7 @@
 import type * as ResponseBody from "@effected/http/ResponseBody";
 import type * as ByteSize from "effect/ByteSize";
 import type * as Effect from "effect/Effect";
-import type { GitHubError } from "../GitHubError.js";
+import type { GitHubError } from "./githubError.js";
 
 /** Read the body a route redirects to, refusing one over `limit`. */
 export type Download = (

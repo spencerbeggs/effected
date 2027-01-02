@@ -5,10 +5,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
+import * as PageOptions from "./PageOptions.js";
 import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
 
@@ -29,7 +30,7 @@ export class AttestationRecord extends Schema.Class<AttestationRecord>("Attestat
  *
  * @public
  */
-export class AttestationListEntry extends Schema.Class<AttestationListEntry>("AttestationListEntry")({
+export class ListEntry extends Schema.Class<ListEntry>("AttestationListEntry")({
 	/** Where the bundle lives, or the attestation's web page when the listing named no bundle address. */
 	url: Schema.String,
 	/** The in-toto predicate type, when the listing reported one. */
@@ -50,6 +51,20 @@ const ListedAttestations = Schema.Array(
 
 const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 
+// Attestations hang on no commit, so no 409 about them says that there are none. Read as none, it would tell a verifier
+// something GitHub did not say.
+const EVERY_PAGE = PageOptions.failOnConflict(PageOptions.all);
+
+/**
+ * Options for {@link Attestation.Shape.listForSubject}.
+ *
+ * @public
+ */
+export interface ListForSubjectOptions {
+	/** Only attestations whose statement has this predicate type. Unset, every type. */
+	readonly predicateType?: string | undefined;
+}
+
 /**
  * The attestation REST surface.
  *
@@ -60,9 +75,9 @@ const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
  *
  * @public
  */
-export interface AttestationShape {
+export interface Shape {
 	/** Store a signed bundle against the repository. Fails `decode` when GitHub's answer names no id. */
-	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError, Repo>;
+	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError.GitHubError, Repo>;
 	/**
 	 * Everything attested about a subject digest.
 	 *
@@ -72,7 +87,8 @@ export interface AttestationShape {
 	 *
 	 * **404 and 422 both mean "none"**, not "broken" — GitHub answers a digest it
 	 * has never seen either way depending on the path, and a caller asking "is
-	 * this attested?" wants an empty list for both.
+	 * this attested?" wants an empty list for both. A 409 is a failure: it does
+	 * not say that nothing is attested.
 	 *
 	 * An entry GitHub lists with neither a bundle address nor an id fails the
 	 * whole call `kind: "decode"`, because leaving it out would say that fewer
@@ -80,8 +96,8 @@ export interface AttestationShape {
 	 */
 	readonly listForSubject: (
 		sha256: string,
-		options?: { readonly predicateType?: string | undefined },
-	) => Effect.Effect<ReadonlyArray<AttestationListEntry>, GitHubError, Repo>;
+		options?: ListForSubjectOptions,
+	) => Effect.Effect<ReadonlyArray<ListEntry>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -94,23 +110,35 @@ export interface AttestationShape {
  *
  * @public
  */
-export class Attestation extends Context.Service<Attestation, AttestationShape>()("@effected/github/Attestation") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<Attestation, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class Attestation extends Context.Service<Attestation, Shape>()("@effected/github/Attestation") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<AttestationShape> = {}): AttestationShape => ({
-		upload: overrides.upload ?? (() => dies("upload")),
-		listForSubject: overrides.listForSubject ?? (() => dies("listForSubject")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<Attestation, never, GitHubClient> = Layer.effect(
+	Attestation,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link Attestation.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<AttestationShape> = {}): Layer.Layer<Attestation> =>
-		Layer.succeed(Attestation, Attestation.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	upload: overrides.upload ?? (() => dies("upload")),
+	listForSubject: overrides.listForSubject ?? (() => dies("listForSubject")),
+});
+
+/**
+ * {@link Attestation.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<Attestation> =>
+	Layer.succeed(Attestation, makeTest(overrides));
 
 const dies = unstubbed("Attestation.makeTest");
 
@@ -118,7 +146,7 @@ const dies = unstubbed("Attestation.makeTest");
 const pageOf = (client: GitHubClient["Service"], { slug }: RepoRef, id: number): string =>
 	`${webBaseUrlFor(uploadChannelOf(client)?.baseUrl)}/${slug}/attestations/${id}`;
 
-const make = (client: GitHubClient["Service"]): AttestationShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
 		const target = yield* Repo;
 		const { owner, repo } = target;
@@ -133,7 +161,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
-		options?: { readonly predicateType?: string | undefined },
+		options?: ListForSubjectOptions,
 	) {
 		const target = yield* Repo;
 		const { owner, repo } = target;
@@ -141,12 +169,16 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
 		const raw: Array<unknown> = [];
 		yield* client
-			.paginateStream(LIST, {
-				owner,
-				repo,
-				subject_digest: digest,
-				...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
-			})
+			.paginateStream(
+				LIST,
+				{
+					owner,
+					repo,
+					subject_digest: digest,
+					...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
+				},
+				EVERY_PAGE,
+			)
 			.pipe(
 				Stream.runForEach((item) => Effect.sync(() => raw.push(item))),
 				// Only an answer about the subject itself says "none": once an entry has been read, the same status means that
@@ -159,21 +191,21 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 			);
 		const found = yield* Schema.decodeUnknownEffect(ListedAttestations)(raw).pipe(
 			Effect.catchTag("SchemaError", (error) =>
-				Effect.fail(GitHubError.decode(LIST, "response did not match its schema", error)),
+				Effect.fail(GitHubError.decodeFailed(LIST, "response did not match its schema", error)),
 			),
 		);
-		const entries: Array<AttestationListEntry> = [];
+		const entries: Array<ListEntry> = [];
 		for (const [index, entry] of found.entries()) {
 			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
 			// Left out, it would tell a verifier that fewer attestations exist than GitHub listed.
 			if (url === undefined) {
-				return yield* GitHubError.decode(
+				return yield* GitHubError.decodeFailed(
 					"Attestation.listForSubject",
 					`listed attestation ${index + 1} of ${found.length} has no bundle_url and no id`,
 				);
 			}
 			entries.push(
-				AttestationListEntry.make({
+				ListEntry.make({
 					url,
 					...(entry.predicate_type !== undefined ? { predicateType: entry.predicate_type } : {}),
 				}),

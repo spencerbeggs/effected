@@ -5,15 +5,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
-import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
+import { graphqlOnlySettings } from "./internal/graphqlOnlySettings.js";
 import { REMOVED_BY_PINNED_VERSION, REPOSITORY_REST_SETTING_KEYS } from "./internal/repositoryRestSettingKeys.js";
 import { reservedSettingKey } from "./internal/requestOptions.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
+import type * as RepositoryPatch from "./RepositoryPatch.js";
 import type * as Rest from "./Rest.js";
+
+export { graphqlOnlySettings } from "./internal/graphqlOnlySettings.js";
 
 /**
  * Everything GitHub reports about a repository.
@@ -25,197 +28,7 @@ import type * as Rest from "./Rest.js";
  *
  * @public
  */
-export type RepositorySettings = Rest.Data<"GET /repos/{owner}/{repo}">;
-
-/**
- * The fields `PATCH /repos/{owner}/{repo}` accepts, minus the coordinate and
- * the per-request transport options.
- *
- * @remarks
- * A patch is the request **body** and nothing else. `GitHubRepository`
- * sends it as octokit's `data` option, so no key in it is ever read as a
- * request option (`baseUrl`, `url`, `headers`, `request`, `mediaType`) or as
- * the route's `owner` / `repo`. The transport knobs of `Rest.RequestExtras`
- * are therefore left out of the type: carried in a patch they would be body
- * fields, not the options they are named after.
- *
- * @public
- */
-export type RepositoryPatch = Omit<
-	Rest.Params<"PATCH /repos/{owner}/{repo}">,
-	"owner" | "repo" | keyof Rest.RequestExtras
->;
-
-/**
- * A {@link RepositoryPatch} under construction, where an absent field may be
- * spelled as an explicit `undefined`.
- *
- * @remarks
- * The shape you actually have when you are applying only what a user
- * configured. Octokit's generated params spell an optional field as
- * `has_issues?: boolean`, **not** `has_issues?: boolean | undefined`, so under
- * `exactOptionalPropertyTypes` a `Partial<T>` built from your own settings
- * schema does not assign to `RepositoryPatch` at all. This type does, and
- * {@link repositoryPatch} turns it into one.
- *
- * @public
- */
-export type RepositoryPatchDraft = {
-	readonly [K in keyof RepositoryPatch]?: RepositoryPatch[K] | undefined;
-};
-
-/**
- * Repository settings the generated {@link RepositoryPatch} type does not know
- * yet, for {@link RepositoryPatchOptions.extra}.
- *
- * @remarks
- * An open map minus every key `RepositoryPatch` declares: a known key written
- * here is a compile error, so it has to go in the draft, where its value is
- * checked against octokit's type. Only what octokit has not caught up with
- * travels unchecked. The guard holds for a literal; a value already typed
- * `Record<string, unknown>` assigns anyway (an index signature does not meet an
- * optional property), which is why {@link repositoryPatch} checks again at
- * runtime.
- *
- * @public
- */
-export type RepositoryPatchExtra = { readonly [key: string]: unknown } & {
-	readonly [K in keyof RepositoryPatch]?: never;
-} & {
-	readonly [K in RepositoryPatchReservedKey]?: never;
-};
-
-/**
- * Names {@link repositoryPatch} refuses in a draft or an extra.
- *
- * @remarks
- * The client takes a route's path parameters, body fields and transport
- * options in one flat object, and its route expansion (a port of
- * `@octokit/endpoint`) reads these names as the request itself: `baseUrl` and `url` pick the host the authenticated request goes to,
- * `headers` its headers, `request` the per-request options, `data` the whole
- * body, `method` the verb, and `owner` / `repo` the path of
- * `PATCH /repos/{owner}/{repo}`. `__proto__` would set the patch's prototype
- * instead of a field. None of them is a repository setting.
- *
- * @public
- */
-export type RepositoryPatchReservedKey =
-	"method" | "baseUrl" | "url" | "headers" | "request" | "mediaType" | "data" | "owner" | "repo" | "__proto__";
-
-/**
- * Options for {@link repositoryPatch}.
- *
- * @public
- */
-export interface RepositoryPatchOptions {
-	/**
-	 * Settings GitHub accepts that octokit's generated types do not declare
-	 * yet, sent verbatim.
-	 *
-	 * @remarks
-	 * **GitHub may ignore them silently.** The REST `PATCH` answers 200 for a
-	 * field it does not recognise, so a misspelled extra reads as applied while
-	 * nothing changed: read the setting back when it matters. An `undefined`
-	 * value is dropped, as in the draft. A key the PATCH body already declares,
-	 * or a GraphQL-only setting (`has_sponsorships`, `has_pull_requests`,
-	 * `has_discussions`, which this patch cannot set; use
-	 * `GitHubRepository.applySettings`), throws a `RangeError` naming it, as
-	 * does a {@link RepositoryPatchReservedKey}: a request option
-	 * (`baseUrl`, `url`, `headers`, `request`, `data`, and so on), the route's
-	 * own `owner` / `repo`, or `__proto__`.
-	 */
-	readonly extra?: RepositoryPatchExtra | undefined;
-}
-
-/**
- * A {@link RepositoryPatch} from a draft, dropping every explicitly-`undefined`
- * field, plus any settings octokit's types do not know yet.
- *
- * @remarks
- * The supported spelling for "apply only what was configured" — the natural
- * shape for a sync action, without a cast at the call site.
- *
- * Dropping the key rather than sending `undefined` is what the wire needs:
- * `PATCH` treats an absent field as "leave it alone", while an explicit `null`
- * or `undefined` is a value.
- *
- * `options.extra` is the typed escape hatch for a setting GitHub accepts
- * before octokit's generated types declare it: the draft stays checked, and
- * only the extras ride unchecked. The result is still typed `RepositoryPatch`,
- * and `GitHubRepository.updateSettings` sends every key it carries. A known key
- * passed through `extra` throws a `RangeError` rather than skipping the draft's
- * type check (see {@link RepositoryPatchOptions.extra}).
- *
- * A key-by-key loop still defeats TypeScript's correlation between two indexed
- * accesses (`draft[key] = source[key]` over a union `key`), which no helper can
- * fix — build the draft as a literal where you can.
- *
- * @example
- * ```ts
- * import { repositoryPatch } from "@effected/github";
- *
- * // `config.has_issues` is `boolean | undefined`; absent fields drop out.
- * const patch = repositoryPatch(
- *   {
- *     has_issues: config.has_issues,
- *     has_wiki: config.has_wiki,
- *     description: config.description,
- *   },
- *   // A setting GitHub accepts before octokit's types declare it.
- *   { extra: { has_new_feature: true } },
- * );
- * ```
- *
- * @param draft - The fields to apply, any of which may be `undefined`.
- * @param options - `extra`: settings the generated type does not declare.
- * @returns A patch carrying only the fields that were actually set.
- *
- * @public
- */
-export const repositoryPatch = (draft: RepositoryPatchDraft, options?: RepositoryPatchOptions): RepositoryPatch => {
-	const out: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(draft)) {
-		// The draft's type cannot name a reserved key, but a draft decoded or
-		// cast from an open record can. Refused for the same reason as in extra
-		// below, before anything reaches a request.
-		refuseReserved(key);
-		if (value !== undefined) out[key] = value;
-	}
-	for (const [key, value] of Object.entries(options?.extra ?? {})) {
-		// First: a reserved name is never a setting of any kind, and that is
-		// the message that helps, not "it is declared".
-		refuseReserved(key);
-		// The type refuses a known key in a literal, but not in a value already
-		// typed `Record<string, unknown>`. Letting one through would send a known
-		// setting with no type check at all, which is the one thing the draft
-		// exists for, so a known key here is a wiring bug raised where it was
-		// written.
-		// GraphQL first: two of the three are also in the REST description, and
-		// the useful message for them is where they can actually be set.
-		if (Object.hasOwn(GRAPHQL_ONLY_SETTINGS, key)) {
-			throw new RangeError(
-				`repositoryPatch: "${key}" can only be set through GraphQL; use GitHubRepository.applySettings, not a REST patch`,
-			);
-		}
-		if (REPOSITORY_REST_SETTING_KEYS.has(key)) {
-			throw new RangeError(
-				`repositoryPatch: "${key}" is a declared repository setting; pass it in the draft, where its type is checked, not in extra`,
-			);
-		}
-		if (value !== undefined) out[key] = value;
-	}
-	// The one cast, owned here rather than at every call site: `out` holds a
-	// subset of `draft`'s keys with every `undefined` removed, plus extras,
-	// which is what `RepositoryPatch` describes (a structural type admits extra
-	// properties) and what TypeScript cannot narrow to through `Object.entries`.
-	return out as RepositoryPatch;
-};
-
-/** A `RangeError` for a key the client would read as something other than a setting. */
-const refuseReserved = (key: string): void => {
-	const reason = reservedSettingKey(key);
-	if (reason !== undefined) throw new RangeError(`repositoryPatch: "${key}" ${reason}; it is never sent`);
-};
+export type Settings = Rest.Data<"GET /repos/{owner}/{repo}">;
 
 /**
  * The parameters of a repository PATCH, with the settings as octokit's `data`.
@@ -230,7 +43,11 @@ const refuseReserved = (key: string): void => {
  * depth. The generated parameter type has no `data`, so the cast is here, on
  * the one shape both write paths send.
  */
-const patchParams = (owner: string, repo: string, body: RepositoryPatch): Rest.Params<"PATCH /repos/{owner}/{repo}"> =>
+const patchParams = (
+	owner: string,
+	repo: string,
+	body: RepositoryPatch.RepositoryPatch,
+): Rest.Params<"PATCH /repos/{owner}/{repo}"> =>
 	({ owner, repo, data: body }) as unknown as Rest.Params<"PATCH /repos/{owner}/{repo}">;
 
 /**
@@ -245,20 +62,20 @@ export type OwnerType = "User" | "Organization";
  * member of the owning enterprise.
  *
  * @remarks
- * The schema of {@link GitHubRepositoryShape.visibility}'s answer, with its type
+ * The schema of {@link GitHubRepository.Shape.visibility}'s answer, with its type
  * of the same name. `"internal"` exists only on enterprise-owned repositories,
  * and it is not public.
  *
  * @public
  */
-export const RepositoryVisibility = Schema.Literals(["public", "private", "internal"]);
+export const Visibility = Schema.Literals(["public", "private", "internal"]);
 
 /**
  * Who can see a repository: `"public"`, `"private"` or `"internal"`.
  *
  * @public
  */
-export type RepositoryVisibility = typeof RepositoryVisibility.Type;
+export type Visibility = typeof Visibility.Type;
 
 /**
  * The repository payload's visibility fields, in the three shapes that answer.
@@ -287,7 +104,7 @@ const decodeVisibility = Schema.decodeUnknownEffect(WireVisibility);
  *
  * @public
  */
-export const SECURITY_ANALYSIS_STATUS_FIELDS: ReadonlySet<string> = new Set([
+export const securityAnalysisStatusFields: ReadonlySet<string> = new Set([
 	"advanced_security",
 	"code_security",
 	"secret_scanning",
@@ -298,31 +115,6 @@ export const SECURITY_ANALYSIS_STATUS_FIELDS: ReadonlySet<string> = new Set([
 	"secret_scanning_delegated_bypass",
 	"dependabot_security_updates",
 ]);
-
-/**
- * Settings written through the GraphQL `updateRepository` mutation, mapped
- * from snake_case keys to camelCase GraphQL input fields.
- *
- * @remarks
- * `applySettings` checks this map **first**, so a key here always goes
- * through GraphQL, even when the REST patch also declares it.
- * `has_sponsorships` and `has_discussions` are GraphQL-only: the
- * `PATCH /repos/{owner}/{repo}` route accepts neither, and `has_discussions`
- * is the treacherous one — the REST **read** returns it, so routing its write
- * to the PATCH looks symmetric, but the PATCH silently ignores unknown body
- * fields and answers 200, so the write would look applied while the
- * repository never changed. `has_pull_requests` is in the REST patch's body
- * too; GraphQL is preferred for it so the three toggles travel together.
- * Setting any of these forces a second round trip to learn the repository's
- * node id.
- *
- * @public
- */
-export const GRAPHQL_ONLY_SETTINGS: Readonly<Record<string, string>> = {
-	has_sponsorships: "hasSponsorshipsEnabled",
-	has_pull_requests: "hasPullRequestsEnabled",
-	has_discussions: "hasDiscussionsEnabled",
-};
 
 /** `{ status: "enabled" | "disabled" }` — the form GitHub accepts and the type declares. */
 const isStatusObject = (raw: unknown): raw is { readonly status: "enabled" | "disabled" } => {
@@ -337,7 +129,7 @@ const isStatusObject = (raw: unknown): raw is { readonly status: "enabled" | "di
  *
  * @remarks
  * **Both shapes are accepted.** A bare `"enabled"` / `"disabled"` is wrapped;
- * an already-wrapped `{ status }` — which is what `RepositoryPatch` actually
+ * an already-wrapped `{ status }` — which is what `RepositoryPatch.RepositoryPatch` actually
  * types, since it is GitHub's own parameter type — passes through untouched.
  * Accepting only the bare string would silently drop the block for a caller
  * following the types.
@@ -361,11 +153,11 @@ export const transformSecurityAndAnalysis = (value: unknown): Record<string, unk
 
 	for (const [key, raw] of Object.entries(input)) {
 		if (raw === undefined) continue;
-		if (SECURITY_ANALYSIS_STATUS_FIELDS.has(key) && (raw === "enabled" || raw === "disabled")) {
+		if (securityAnalysisStatusFields.has(key) && (raw === "enabled" || raw === "disabled")) {
 			out[key] = { status: raw };
-		} else if (SECURITY_ANALYSIS_STATUS_FIELDS.has(key) && isStatusObject(raw)) {
+		} else if (securityAnalysisStatusFields.has(key) && isStatusObject(raw)) {
 			// Already the shape GitHub wants, which is also the shape
-			// `RepositoryPatch` types. Passing it through is not a convenience:
+			// `RepositoryPatch.RepositoryPatch` types. Passing it through is not a convenience:
 			// without this branch a type-correct caller has the block silently
 			// dropped, because the wrapping branch above only matches a bare
 			// string. That is data loss on the input the type asks for.
@@ -389,18 +181,19 @@ const UpdateRepositoryResponse = Schema.Struct({
  * The `updateRepository` mutation, as an owned document.
  *
  * @remarks
- * Named `UpdateRepository`; {@link GitHubClient.layerFixture} keys its GraphQL
+ * Named `UpdateRepository`; `GitHubFixtures.layer` keys its GraphQL
  * fixtures by that name.
  */
-const UpdateRepository = GraphQLDocument.make({
+const UpdateRepository = GraphQL.makeDocument({
 	name: "UpdateRepository",
 	document: `mutation UpdateRepository($input: UpdateRepositoryInput!) {
 	updateRepository(input: $input) {
 		repository { id }
 	}
 }`,
+	variables: Schema.Struct({ input: Schema.Record(Schema.String, Schema.Unknown) }),
 	response: UpdateRepositoryResponse,
-})<{ readonly input: Record<string, unknown> }>();
+});
 
 /**
  * Keys GitHub rejects when the strategy that owns them is being turned off.
@@ -423,7 +216,7 @@ const DEPENDENT_MERGE_KEYS = {
  * not get a different `security_and_analysis` shape depending on which one they
  * reached for.
  */
-const preparePatch = (patch: RepositoryPatch): RepositoryPatch => {
+const preparePatch = (patch: RepositoryPatch.RepositoryPatch): RepositoryPatch.RepositoryPatch => {
 	const out: Record<string, unknown> = { ...patch };
 
 	const securityAndAnalysis = transformSecurityAndAnalysis(out.security_and_analysis);
@@ -439,11 +232,11 @@ const preparePatch = (patch: RepositoryPatch): RepositoryPatch => {
 		}
 	}
 
-	return out as RepositoryPatch;
+	return out as RepositoryPatch.RepositoryPatch;
 };
 
 /**
- * What {@link GitHubRepositoryShape.applySettings} actually sent.
+ * What {@link GitHubRepository.Shape.applySettings} actually sent.
  *
  * @remarks
  * **These are the fields that went out, not the fields you asked for**, and the
@@ -479,7 +272,7 @@ export interface AppliedSettings {
 	 * an unknown key to fail the run checks this list.
 	 *
 	 * Under `unknownKeys: "send"` an undescribed key is sent instead and named
-	 * in {@link AppliedSettings.unverified}; a key the api-version removed is
+	 * in {@link GitHubRepository.AppliedSettings.unverified}; a key the api-version removed is
 	 * still ignored, because the description says GitHub drops it.
 	 *
 	 * Under either mode, a name the client reads as a request option rather
@@ -491,7 +284,7 @@ export interface AppliedSettings {
 	/**
 	 * Keys sent on the REST patch that GitHub's description does not declare,
 	 * so nothing confirms GitHub acted on them. Always a subset of
-	 * {@link AppliedSettings.rest}, and empty unless the call passed
+	 * {@link GitHubRepository.AppliedSettings.rest}, and empty unless the call passed
 	 * `unknownKeys: "send"`.
 	 *
 	 * @remarks
@@ -503,16 +296,16 @@ export interface AppliedSettings {
 }
 
 /**
- * Options for {@link GitHubRepositoryShape.applySettings}.
+ * Options for {@link GitHubRepository.Shape.applySettings}.
  *
  * @public
  */
 export interface ApplySettingsOptions {
 	/**
 	 * What to do with a key neither API declares. `"ignore"` (the default)
-	 * leaves it unsent and reports it in {@link AppliedSettings.ignored};
+	 * leaves it unsent and reports it in {@link GitHubRepository.AppliedSettings.ignored};
 	 * `"send"` forwards it on the REST patch verbatim and reports it in
-	 * {@link AppliedSettings.rest} and {@link AppliedSettings.unverified}.
+	 * {@link GitHubRepository.AppliedSettings.rest} and {@link GitHubRepository.AppliedSettings.unverified}.
 	 *
 	 * @remarks
 	 * `"send"` is for a sync tool applying settings a user declared that GitHub
@@ -558,18 +351,20 @@ const decodeCustomPropertyValues = Schema.decodeUnknownEffect(WireCustomProperty
  *
  * @public
  */
-export interface GitHubRepositoryShape {
+export interface Shape {
 	/** The full, faithfully typed repository payload. */
-	readonly settings: Effect.Effect<RepositorySettings, GitHubError, Repo>;
+	readonly settings: Effect.Effect<Settings, GitHubError.GitHubError, Repo>;
 	/** Apply a settings patch and return what GitHub then reports. */
-	readonly updateSettings: (patch: RepositoryPatch) => Effect.Effect<RepositorySettings, GitHubError, Repo>;
+	readonly updateSettings: (
+		patch: RepositoryPatch.RepositoryPatch,
+	) => Effect.Effect<Settings, GitHubError.GitHubError, Repo>;
 	/**
 	 * The default branch's name.
 	 *
 	 * @remarks
 	 * Reads the repository payload and returns `default_branch`.
 	 */
-	readonly defaultBranch: Effect.Effect<string, GitHubError, Repo>;
+	readonly defaultBranch: Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/**
 	 * The repository's GraphQL node id.
 	 *
@@ -577,7 +372,7 @@ export interface GitHubRepositoryShape {
 	 * Needed as `repositoryId` by the `createLinkedBranch` and `createPullRequest`
 	 * mutations.
 	 */
-	readonly nodeId: Effect.Effect<string, GitHubError, Repo>;
+	readonly nodeId: Effect.Effect<string, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Whether the repository's owner is a user or an organization.
@@ -593,7 +388,7 @@ export interface GitHubRepositoryShape {
 	 * Shaping the API around the route instead of the question would hand every
 	 * caller a login to thread for no reason.
 	 */
-	readonly ownerType: Effect.Effect<OwnerType, GitHubError, Repo>;
+	readonly ownerType: Effect.Effect<OwnerType, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Who can see the repository: `"public"`, `"private"` or `"internal"`.
@@ -620,7 +415,7 @@ export interface GitHubRepositoryShape {
 	 * Recover "not public" with
 	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized", "decode"), …)`.
 	 */
-	readonly visibility: Effect.Effect<RepositoryVisibility, GitHubError, Repo>;
+	readonly visibility: Effect.Effect<Visibility, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Apply a settings map that may span REST and GraphQL.
@@ -629,11 +424,11 @@ export interface GitHubRepositoryShape {
 	 * `updateSettings` is the thin, faithfully-typed PATCH and returns what
 	 * GitHub then reports. This is the **applicator**: it takes an open map,
 	 * routes each key to whichever API can actually set it, and returns an
-	 * {@link AppliedSettings} naming the keys that were sent through each and
+	 * {@link GitHubRepository.AppliedSettings} naming the keys that were sent through each and
 	 * the keys neither accepts.
 	 *
 	 * Three settings — `has_sponsorships`, `has_pull_requests` and
-	 * `has_discussions` ({@link GRAPHQL_ONLY_SETTINGS}) — are written through
+	 * `has_discussions` ({@link GitHubRepository.graphqlOnlySettings}) — are written through
 	 * GraphQL's `updateRepository`, which addresses a repository by **node id**;
 	 * the first and last are reachable no other way, and GraphQL is preferred
 	 * for `has_pull_requests`. So a map touching any of them costs an extra read; a map touching none
@@ -648,13 +443,13 @@ export interface GitHubRepositoryShape {
 	 * breaks a run; a caller that owns a schema should still validate first.
 	 *
 	 * A setting GitHub accepts before its description declares it is sent with
-	 * `{ unknownKeys: "send" }` ({@link ApplySettingsOptions}), and reported in
+	 * `{ unknownKeys: "send" }` ({@link GitHubRepository.ApplySettingsOptions}), and reported in
 	 * `unverified` as well as `rest`, because a 200 does not say GitHub used it.
 	 */
 	readonly applySettings: (
 		settings: Record<string, unknown>,
 		options?: ApplySettingsOptions,
-	) => Effect.Effect<AppliedSettings, GitHubError | GitHubGraphQLError, Repo>;
+	) => Effect.Effect<AppliedSettings, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 
 	/**
 	 * The repository's topics, as GitHub stores them.
@@ -664,7 +459,7 @@ export interface GitHubRepositoryShape {
 	 * one object, so there is nothing to paginate. GitHub stores every topic
 	 * lowercased, so this is the value to compare a desired set against.
 	 */
-	readonly topics: Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+	readonly topics: Effect.Effect<ReadonlyArray<string>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Replace the repository's whole topic set, and return the set GitHub stored.
@@ -678,7 +473,9 @@ export interface GitHubRepositoryShape {
 	 * on the next read, which answers `effect`. Record the returned array, which
 	 * is GitHub's own answer to the write, as the applied state.
 	 */
-	readonly setTopics: (names: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+	readonly setTopics: (
+		names: ReadonlyArray<string>,
+	) => Effect.Effect<ReadonlyArray<string>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Every custom property value set on the repository.
@@ -697,18 +494,20 @@ export interface GitHubRepositoryShape {
 	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), …)`. An
 	 * answer outside GitHub's described shape fails `kind: "decode"`.
 	 */
-	readonly customProperties: Effect.Effect<ReadonlyArray<CustomPropertyValue>, GitHubError, Repo>;
+	readonly customProperties: Effect.Effect<ReadonlyArray<CustomPropertyValue>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * One custom property's value, by property name.
 	 *
 	 * @remarks
-	 * {@link GitHubRepositoryShape.customProperties} narrowed to `name`, matched
+	 * {@link GitHubRepository.Shape.customProperties} narrowed to `name`, matched
 	 * exactly: none when the repository answers no entry for it, and some
 	 * (with `value: null`) when GitHub lists the property with no value set.
 	 * It fails exactly as `customProperties` does.
 	 */
-	readonly customProperty: (name: string) => Effect.Effect<Option.Option<CustomPropertyValue>, GitHubError, Repo>;
+	readonly customProperty: (
+		name: string,
+	) => Effect.Effect<Option.Option<CustomPropertyValue>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -727,7 +526,7 @@ export interface GitHubRepositoryShape {
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const repository = yield* GitHubRepository;
+ *   const repository = yield* GitHubRepository.GitHubRepository;
  *   const branch = yield* repository.defaultBranch;
  *   const applied = yield* repository.applySettings({ has_wiki: false, has_discussions: true });
  *   return { branch, applied }; // applied.rest, applied.graphql, applied.ignored
@@ -736,39 +535,49 @@ export interface GitHubRepositoryShape {
  *
  * @public
  */
-export class GitHubRepository extends Context.Service<GitHubRepository, GitHubRepositoryShape>()(
-	"@effected/github/GitHubRepository",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitHubRepository, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitHubRepository extends Context.Service<GitHubRepository, Shape>()("@effected/github/GitHubRepository") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubRepositoryShape> = {}): GitHubRepositoryShape => ({
-		settings: overrides.settings ?? unread("settings"),
-		updateSettings: overrides.updateSettings ?? (() => dies("updateSettings")),
-		defaultBranch: overrides.defaultBranch ?? unread("defaultBranch"),
-		nodeId: overrides.nodeId ?? unread("nodeId"),
-		ownerType: overrides.ownerType ?? unread("ownerType"),
-		visibility: overrides.visibility ?? unread("visibility"),
-		applySettings: overrides.applySettings ?? (() => dies("applySettings")),
-		topics: overrides.topics ?? unread("topics"),
-		setTopics: overrides.setTopics ?? (() => dies("setTopics")),
-		customProperties: overrides.customProperties ?? unread("customProperties"),
-		customProperty: overrides.customProperty ?? (() => dies("customProperty")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubRepository, never, GitHubClient> = Layer.effect(
+	GitHubRepository,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitHubRepository.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubRepositoryShape> = {}): Layer.Layer<GitHubRepository> =>
-		Layer.succeed(GitHubRepository, GitHubRepository.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	settings: overrides.settings ?? unread("settings"),
+	updateSettings: overrides.updateSettings ?? (() => dies("updateSettings")),
+	defaultBranch: overrides.defaultBranch ?? unread("defaultBranch"),
+	nodeId: overrides.nodeId ?? unread("nodeId"),
+	ownerType: overrides.ownerType ?? unread("ownerType"),
+	visibility: overrides.visibility ?? unread("visibility"),
+	applySettings: overrides.applySettings ?? (() => dies("applySettings")),
+	topics: overrides.topics ?? unread("topics"),
+	setTopics: overrides.setTopics ?? (() => dies("setTopics")),
+	customProperties: overrides.customProperties ?? unread("customProperties"),
+	customProperty: overrides.customProperty ?? (() => dies("customProperty")),
+});
+
+/**
+ * {@link GitHubRepository.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubRepository> =>
+	Layer.succeed(GitHubRepository, makeTest(overrides));
 
 const dies = unstubbed("GitHubRepository.makeTest");
 const unread = unstubbedRead("GitHubRepository.makeTest");
 
-const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const settings = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
@@ -790,7 +599,11 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
 		const wire = yield* decodeVisibility(raw).pipe(
 			Effect.mapError((error) =>
-				GitHubError.decode("GitHubRepository.visibility", "GitHub returned no usable repository visibility", error),
+				GitHubError.decodeFailed(
+					"GitHubRepository.visibility",
+					"GitHub returned no usable repository visibility",
+					error,
+				),
 			),
 		);
 		return "visibility" in wire ? wire.visibility : "private";
@@ -809,7 +622,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}/properties/values", { owner, repo });
 		const values = yield* decodeCustomPropertyValues(raw).pipe(
 			Effect.mapError((error) =>
-				GitHubError.decode(
+				GitHubError.decodeFailed(
 					"GitHubRepository.customProperties",
 					"GitHub returned unexpected custom property values",
 					error,
@@ -835,7 +648,9 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			const topic = yield* client.request("PUT /repos/{owner}/{repo}/topics", { owner, repo, names: [...names] });
 			return topic.names;
 		}, SpanSeal.seal),
-		updateSettings: Effect.fn("effected.github.GitHubRepository.updateSettings")(function* (patch: RepositoryPatch) {
+		updateSettings: Effect.fn("effected.github.GitHubRepository.updateSettings")(function* (
+			patch: RepositoryPatch.RepositoryPatch,
+		) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
@@ -884,7 +699,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 				// caller key of `toString` or `constructor` would otherwise resolve
 				// through the prototype chain to a FUNCTION, and that function would
 				// be sent as a GraphQL input field name and reported as applied.
-				const graphqlField = Object.hasOwn(GRAPHQL_ONLY_SETTINGS, key) ? GRAPHQL_ONLY_SETTINGS[key] : undefined;
+				const graphqlField = Object.hasOwn(graphqlOnlySettings, key) ? graphqlOnlySettings[key] : undefined;
 				if (graphqlField !== undefined) {
 					graphql[graphqlField] = value;
 					graphqlKeys.push(key);
@@ -913,7 +728,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			// Prepared ONCE, and the report is taken from the result: reporting
 			// `rest` here would name fields that preparation then drops, which is a
 			// dry run that lies in the direction of looking successful.
-			const prepared = preparePatch(rest as RepositoryPatch);
+			const prepared = preparePatch(rest as RepositoryPatch.RepositoryPatch);
 			// Gate on the PREPARED body, never the raw keys. Preparation can drop
 			// every key it was given — a `security_and_analysis` block whose fields
 			// are all unrecognised normalises to nothing — and gating on `rest`

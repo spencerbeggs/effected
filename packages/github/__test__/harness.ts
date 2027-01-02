@@ -1,8 +1,8 @@
 import type { Exit } from "effect";
 import { Cause, Layer, Redacted } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as Repo from "../src/Repo.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -17,13 +17,13 @@ export const defectMessage = <A, E>(exit: Exit.Exit<A, E>): string | undefined =
 };
 
 /** The repository every resource test acts on. */
-export const REPO = RepoRef.make({ owner: "acme", repo: "widget" });
+export const REPO = Repo.RepoRef.make({ owner: "acme", repo: "widget" });
 
 export interface Harness {
 	/** What the scripted transport recorded. */
 	readonly script: ScriptedFetch;
 	/** A live client over that transport, plus the repository coordinate. */
-	readonly base: Layer.Layer<GitHubClient | Repo>;
+	readonly base: Layer.Layer<GitHubClient.GitHubClient | Repo.Repo>;
 }
 
 /**

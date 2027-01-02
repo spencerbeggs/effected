@@ -1,9 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Schema, Stream } from "effect";
-import type { GitHubClientOptions } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 
@@ -11,7 +10,10 @@ import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 // Every test here drives the REAL octokit client over a scripted fetch and reads
 // what reached the wire: a refusal is only proven by zero calls.
 
-const live = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}): Layer.Layer<GitHubClient> =>
+const live = (
+	script: ScriptedFetch,
+	options: Partial<GitHubClient.Options> = {},
+): Layer.Layer<GitHubClient.GitHubClient> =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
 		retry: RetryPolicy.none,
@@ -20,11 +22,13 @@ const live = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {})
 
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	body: (client: GitHubClient["Service"], script: ScriptedFetch) => Effect.Effect<A, E>,
-	options: Partial<GitHubClientOptions> = {},
+	body: (client: GitHubClient.GitHubClient["Service"], script: ScriptedFetch) => Effect.Effect<A, E>,
+	options: Partial<GitHubClient.Options> = {},
 ) => {
 	const script = scriptedFetch(replies);
-	return Effect.flatMap(GitHubClient, (client) => body(client, script)).pipe(Effect.provide(live(script, options)));
+	return Effect.flatMap(GitHubClient.GitHubClient, (client) => body(client, script)).pipe(
+		Effect.provide(live(script, options)),
+	);
 };
 
 const Anything = Schema.Unknown;
@@ -32,9 +36,9 @@ const COORDS = { owner: "acme", repo: "widget" } as const;
 
 /** Assert `error` is the refusal: `refused`, no status, nothing on the wire. */
 const assertRefused = (error: unknown, script: ScriptedFetch, label: string): void => {
-	assert.instanceOf(error, GitHubError, label);
-	assert.strictEqual((error as GitHubError).kind, "refused", label);
-	assert.isUndefined((error as GitHubError).status, label);
+	assert.instanceOf(error, GitHubError.GitHubError, label);
+	assert.strictEqual((error as GitHubError.GitHubError).kind, "refused", label);
+	assert.isUndefined((error as GitHubError.GitHubError).status, label);
 	assert.strictEqual(script.count(), 0, `${label}: nothing may reach the wire`);
 };
 
@@ -42,7 +46,9 @@ const assertRefused = (error: unknown, script: ScriptedFetch, label: string): vo
 const rawMembers = (
 	route: string,
 	params: Record<string, unknown>,
-): ReadonlyArray<readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>]> => [
+): ReadonlyArray<
+	readonly [string, (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>]
+> => [
 	["request", (client) => client.request(route as "GET /repos/{owner}/{repo}", params as never)],
 	["requestDecoded", (client) => client.requestDecoded(route, params, Anything)],
 	["paginate", (client) => client.paginate(route as "GET /repos/{owner}/{repo}/pulls", params as never)],
@@ -56,7 +62,7 @@ describe("the raw surface keeps the token on the configured base", () => {
 	it("a literal baseUrl is a compile error on every raw member", () => {
 		// Never run: the assertions are the @ts-expect-error lines, which fail the
 		// typecheck if passing a baseUrl ever compiles again.
-		const typeOnly = (client: GitHubClient["Service"]) => [
+		const typeOnly = (client: GitHubClient.GitHubClient["Service"]) => [
 			// @ts-expect-error baseUrl is not a request parameter
 			client.request("GET /repos/{owner}/{repo}", { ...COORDS, baseUrl: "https://attacker.example" }),
 			// @ts-expect-error baseUrl is not a request parameter
@@ -190,10 +196,13 @@ describe("pagination keeps the token on the configured base", () => {
 	it.effect("a Link next page on another origin fails the walk before it is requested", () =>
 		Effect.gen(function* () {
 			for (const [member, walk] of [
-				["paginate", (client: GitHubClient["Service"]) => client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS)],
+				[
+					"paginate",
+					(client: GitHubClient.GitHubClient["Service"]) => client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS),
+				],
 				[
 					"paginateStream",
-					(client: GitHubClient["Service"]) =>
+					(client: GitHubClient.GitHubClient["Service"]) =>
 						Stream.runCollect(client.paginateStream("GET /repos/{owner}/{repo}/pulls", COORDS)),
 				],
 			] as const) {
@@ -202,7 +211,7 @@ describe("pagination keeps the token on the configured base", () => {
 					(client, script) =>
 						Effect.gen(function* () {
 							const error = yield* Effect.flip(walk(client));
-							assert.instanceOf(error, GitHubError, member);
+							assert.instanceOf(error, GitHubError.GitHubError, member);
 							assert.strictEqual(error.kind, "refused", member);
 							assert.include(error.reason, "https://attacker.example", member);
 							// The first page went to GitHub; the hostile one went nowhere.

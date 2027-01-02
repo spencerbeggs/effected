@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import type { CapturedSpan } from "@effected/testing";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
@@ -20,7 +20,7 @@ const TOKEN_ENV = {
 	ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.example/?api-version=2.0",
 };
 
-const CLAIMS = ActionsOidcClaims.make({
+const CLAIMS = ActionsOidc.Claims.make({
 	iss: "https://token.actions.githubusercontent.com",
 	sub: "repo:acme/example:ref:refs/heads/main",
 	aud: "sigstore",
@@ -47,12 +47,12 @@ const CLAIMS = ActionsOidcClaims.make({
 });
 
 /** The claims as the runner's token carries them: snake_case keys, string ids. */
-const wire = (claims: ActionsOidcClaims): unknown => Schema.encodeSync(ActionsOidcClaimsFromWire)(claims);
+const wire = (claims: ActionsOidc.Claims): unknown => Schema.encodeSync(ActionsOidc.ClaimsFromWire)(claims);
 
 /** A JWT whose payload is `claims` (wire-shaped when a class instance), built the way the runner would. */
 const jwtFor = (claims: unknown, signature = "sig"): string => {
 	const segment = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
-	const payload = claims instanceof ActionsOidcClaims ? wire(claims) : claims;
+	const payload = claims instanceof ActionsOidc.Claims ? wire(claims) : claims;
 	return `${segment({ alg: "RS256", typ: "JWT" })}.${segment(payload)}.${signature}`;
 };
 
@@ -276,7 +276,7 @@ describe("OidcTokenIssuer", () => {
 				// characters base64url swaps. A real GitHub token hits them constantly;
 				// a corpus that never does would keep passing under a decoder that
 				// rejects them.
-				const urlSafe = ActionsOidcClaims.make({ ...CLAIMS, ref: "refs/heads/~~~??>>>" });
+				const urlSafe = ActionsOidc.Claims.make({ ...CLAIMS, ref: "refs/heads/~~~??>>>" });
 				const token = jwtFor(urlSafe);
 				assert.match(token.split(".")[1] ?? "", /[-_]/, "the fixture must actually exercise the url alphabet");
 				const fake: typeof globalThis.fetch = async () => json({ value: token });
@@ -291,7 +291,7 @@ describe("OidcTokenIssuer", () => {
 			Effect.gen(function* () {
 				// Segment lengths that are not a multiple of four are the common case,
 				// and a decoder that demands padding fails on most real tokens.
-				const padded = ActionsOidcClaims.make({ ...CLAIMS, runId: 31415926535 });
+				const padded = ActionsOidc.Claims.make({ ...CLAIMS, runId: 31415926535 });
 				const fake: typeof globalThis.fetch = async () => json({ value: jwtFor(padded) });
 				const claims = yield* Effect.gen(function* () {
 					return yield* (yield* OidcTokenIssuer).claims();

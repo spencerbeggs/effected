@@ -2,10 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { GraphQLDocument } from "../src/GraphQL.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { routeMethod } from "../src/internal/metrics.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
 
@@ -23,7 +23,7 @@ const requests = (method: string, statusClass: string, count: number) => ({
 	state: { count, incremental: true },
 });
 
-const INSTANT_RETRY = RetryPolicy.make({
+const INSTANT_RETRY = RetryPolicy.RetryPolicy.make({
 	maxRetries: 2,
 	baseDelay: Duration.zero,
 	maxDelay: Duration.zero,
@@ -33,11 +33,11 @@ const INSTANT_RETRY = RetryPolicy.make({
 
 const withClient = <A, E>(
 	fetch: typeof globalThis.fetch,
-	use: (client: GitHubClient["Service"]) => Effect.Effect<A, E>,
-	retry: RetryPolicy = RetryPolicy.none,
+	use: (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<A, E>,
+	retry: RetryPolicy.RetryPolicy = RetryPolicy.none,
 ) =>
 	Effect.provide(
-		Effect.flatMap(GitHubClient, use),
+		Effect.flatMap(GitHubClient.GitHubClient, use),
 		GitHubClient.layerFromToken({ token: Redacted.make("ghs_test"), retry }).pipe(Layer.provide(fetchClient(fetch))),
 	);
 
@@ -125,11 +125,11 @@ describe("GitHubClient outbound HTTP metrics", () => {
 	it.effect("counts a GraphQL call as a POST, its errors-in-body answer as 2xx", () =>
 		isolated(
 			Effect.gen(function* () {
-				const Viewer = GraphQLDocument.make({
+				const Viewer = GraphQL.makeDocument({
 					name: "viewerLogin",
 					document: "query { viewer { login } }",
 					response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-				})<Record<string, never>>();
+				});
 				yield* withClient(scripted([{ status: 200, body: { data: { viewer: { login: "octocat" } } } }]), (client) =>
 					client.graphql(Viewer, {}),
 				);

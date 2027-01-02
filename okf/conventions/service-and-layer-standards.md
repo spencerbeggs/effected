@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/workspaces/src/Workspaces.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:50:38Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: e6faa1f270a64ab1
+    body: 95f1fcd8e48986be
 ---
 
 # Services and layers standards
@@ -92,7 +92,7 @@ variant homed on the service's own module makes that variant's dependency
 reachable from every importer of the service, even one that never wants
 that variant. Two precedents:
 
-- `GitHubApp.clientLayer` — the App-authenticated `GitHubClient` layer,
+- `GitHubApp.layerClient` — the App-authenticated `GitHubClient` layer,
   homed with the JWT engine it needs rather than on the generic
   `GitHubClient` service.[^github-app]
 - `Workspaces.localExecLayer` — implementing `@effected/commands`'s
@@ -115,7 +115,7 @@ scoped `Repo.provide` override compiling and doing nothing in the
 [^workspaces-versioning]: `packages/workspaces/src/VersioningStrategy.ts`
     — `VersioningStrategy.detect` is where `PublishabilityDetector`
     surfaces in `R`.
-[^github-app]: `packages/github/src/GitHubApp.ts` — `static readonly
-    clientLayer`, homed with the JWT engine.
+[^github-app]: `packages/github/src/GitHubApp.ts` — `export const
+    layerClient`, homed with the JWT engine.
 [^workspaces-src]: `packages/workspaces/src/Workspaces.ts` — `static
     readonly localExecLayer`, homed with the discovery graph.

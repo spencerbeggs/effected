@@ -8,8 +8,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-/** The issuer of every GitHub Actions OIDC token on github.com. */
-const ISSUER = "https://token.actions.githubusercontent.com";
+/**
+ * The issuer of every GitHub Actions OIDC token on github.com,
+ * `https://token.actions.githubusercontent.com`.
+ *
+ * @public
+ */
+export const ISSUER = "https://token.actions.githubusercontent.com";
 
 /**
  * A numeric id as GitHub's OIDC tokens carry it: a string of decimal digits,
@@ -49,13 +54,13 @@ const BooleanFromString = Schema.Literals(["true", "false"]).pipe(
  * Claims GitHub adds that are not modelled here are dropped on decode.
  *
  * To decode a payload as it arrives in the token (snake_case keys, string
- * ids), use {@link ActionsOidcClaimsFromWire}; this class itself decodes the
+ * ids), use {@link ActionsOidc.ClaimsFromWire}; this class itself decodes the
  * camelCase form.
  *
  * @public
  */
-export class ActionsOidcClaims extends Schema.Class<ActionsOidcClaims>("ActionsOidcClaims")({
-	/** The issuer: always {@link ActionsOidc.issuer} once verified. */
+export class Claims extends Schema.Class<Claims>("ActionsOidcClaims")({
+	/** The issuer: always {@link ActionsOidc.ISSUER} once verified. */
 	iss: Schema.String,
 	/** The subject, e.g. `repo:octo-org/octo-repo:ref:refs/heads/main`. */
 	sub: Schema.String,
@@ -116,7 +121,7 @@ export class ActionsOidcClaims extends Schema.Class<ActionsOidcClaims>("ActionsO
 }) {}
 
 /**
- * {@link ActionsOidcClaims} as the claims arrive in the token: snake_case
+ * {@link ActionsOidc.Claims} as the claims arrive in the token: snake_case
  * keys and string ids, decoding to the class and encoding back to the wire.
  *
  * @remarks
@@ -127,16 +132,16 @@ export class ActionsOidcClaims extends Schema.Class<ActionsOidcClaims>("ActionsO
  *
  * @example
  * ```ts
- * import { ActionsOidcClaimsFromWire } from "@effected/github";
+ * import { ActionsOidc } from "@effected/github";
  * import * as Oidc from "@effected/jwt/Oidc";
  *
  * // Unverified: only for a token handed over by a trusted runtime.
- * const read = (token: string) => Oidc.decodeUnverified(token, ActionsOidcClaimsFromWire);
+ * const read = (token: string) => Oidc.decodeUnverified(token, ActionsOidc.ClaimsFromWire);
  * ```
  *
  * @public
  */
-export const ActionsOidcClaimsFromWire = ActionsOidcClaims.pipe(
+export const ClaimsFromWire = Claims.pipe(
 	Schema.encodeKeys({
 		repositoryId: "repository_id",
 		repositoryOwner: "repository_owner",
@@ -160,7 +165,7 @@ export const ActionsOidcClaimsFromWire = ActionsOidcClaims.pipe(
  *
  * @public
  */
-export interface ActionsOidcVerifyOptions {
+export interface VerifyOptions {
 	/**
 	 * The audience the token must have been minted for: what the workflow
 	 * passed to `core.getIDToken(audience)`. Required and non-empty, because
@@ -172,56 +177,17 @@ export interface ActionsOidcVerifyOptions {
 	readonly clockTolerance?: Duration.Input | undefined;
 }
 
-// `Oidc.verify` refuses an empty audience before reading the token, and looks
-// the key up for the Actions issuer, never for the token's own `iss`.
-const verify = Effect.fn("effected.github.ActionsOidc.verify")(function* (
-	token: string,
-	options: ActionsOidcVerifyOptions,
-) {
-	return yield* Oidc.verify(token, {
-		issuer: ISSUER,
-		audience: options.audience,
-		claims: ActionsOidcClaimsFromWire,
-		clockTolerance: options.clockTolerance,
-	});
-}, SpanSeal.seal);
-
-const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> => ({
-	iss: ISSUER,
-	sub: "repo:octo-org/octo-repo:ref:refs/heads/main",
-	aud: "https://github.com/octo-org",
-	repository: "octo-org/octo-repo",
-	repository_id: "123456789",
-	repository_owner: "octo-org",
-	repository_owner_id: "987654",
-	run_id: "4242424242",
-	run_attempt: "1",
-	workflow_ref: "octo-org/octo-repo/.github/workflows/ci.yml@refs/heads/main",
-	job_workflow_ref: "octo-org/octo-repo/.github/workflows/ci.yml@refs/heads/main",
-	ref: "refs/heads/main",
-	ref_protected: "true",
-	ref_type: "branch",
-	base_ref: "",
-	head_ref: "",
-	sha: "0123456789abcdef0123456789abcdef01234567",
-	event_name: "push",
-	actor: "octocat",
-	actor_id: "583231",
-	runner_environment: "github-hosted",
-	...overrides,
-});
-
 /**
  * Verify GitHub Actions OIDC tokens: a workflow proving to your service which
  * repository, workflow and run it is.
  *
  * @remarks
- * {@link ActionsOidc.verify} is `@effected/jwt`'s `Oidc.verify` pinned to the
+ * It is `@effected/jwt`'s `Oidc.verify` pinned to the
  * Actions issuer: it checks the signature against GitHub's published JWKS
  * (through `@effected/jwt`'s `JwksResolver`, which caches it; the signature
  * itself runs on core `effect/jose` and needs core's `Signature` service), then `iss`,
  * `aud`, `exp`, `nbf` and `iat`, then decodes the payload into
- * {@link ActionsOidcClaims}. Every failure is a `JwtError`; route on its
+ * {@link ActionsOidc.Claims}. Every failure is a `JwtError`; route on its
  * `reason` (`wrongAudience`, `expired`, `claims`, ...), never on its message.
  *
  * Authorizing the caller is still yours: a verified token proves who is
@@ -269,27 +235,55 @@ const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<s
  *
  * @public
  */
-export class ActionsOidc {
-	private constructor() {}
+// `Oidc.verify` refuses an empty audience before reading the token, and looks
+// the key up for the Actions issuer, never for the token's own `iss`.
+export const verify: (
+	token: string,
+	options: VerifyOptions,
+) => Effect.Effect<Claims, JwtError.JwtError, JwksResolver.JwksResolver | Signature.Signature> = Effect.fn(
+	"effected.github.ActionsOidc.verify",
+)(function* (token: string, options: VerifyOptions) {
+	return yield* Oidc.verify(token, {
+		issuer: ISSUER,
+		audience: options.audience,
+		claims: ClaimsFromWire,
+		clockTolerance: options.clockTolerance,
+	});
+}, SpanSeal.seal);
 
-	/** The Actions OIDC issuer, `https://token.actions.githubusercontent.com`. */
-	static readonly issuer: "https://token.actions.githubusercontent.com" = ISSUER;
-
-	/** Verify a runner-issued OIDC token: signature against GitHub's JWKS, iss, aud, exp/nbf, then typed claims; requires `JwksResolver` and core `Signature`. */
-	static readonly verify: (
-		token: string,
-		options: ActionsOidcVerifyOptions,
-	) => Effect.Effect<ActionsOidcClaims, JwtError.JwtError, JwksResolver.JwksResolver | Signature.Signature> = verify;
-
-	/**
-	 * A valid claims payload for tests, overridable field by field.
-	 *
-	 * @remarks
-	 * Wire-shaped (snake_case keys, string ids) and complete except for the
-	 * time claims `iat` and `exp`, which depend on the clock: a signer stamps
-	 * them, as `TestIssuer.sign` from `@effected/jwt/testing` does. `iss` is
-	 * {@link ActionsOidc.issuer}; `aud` is a placeholder to override with the
-	 * audience under test.
-	 */
-	static readonly testClaims: (overrides?: Readonly<Record<string, unknown>>) => Record<string, unknown> = testClaims;
-}
+/**
+ * A valid claims payload for tests, overridable field by field.
+ *
+ * @remarks
+ * Wire-shaped (snake_case keys, string ids) and complete except for the
+ * time claims `iat` and `exp`, which depend on the clock: a signer stamps
+ * them, as `TestIssuer.sign` from `@effected/jwt/testing` does. `iss` is
+ * {@link ActionsOidc.ISSUER}; `aud` is a placeholder to override with the
+ * audience under test.
+ *
+ * @public
+ */
+export const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> => ({
+	iss: ISSUER,
+	sub: "repo:octo-org/octo-repo:ref:refs/heads/main",
+	aud: "https://github.com/octo-org",
+	repository: "octo-org/octo-repo",
+	repository_id: "123456789",
+	repository_owner: "octo-org",
+	repository_owner_id: "987654",
+	run_id: "4242424242",
+	run_attempt: "1",
+	workflow_ref: "octo-org/octo-repo/.github/workflows/ci.yml@refs/heads/main",
+	job_workflow_ref: "octo-org/octo-repo/.github/workflows/ci.yml@refs/heads/main",
+	ref: "refs/heads/main",
+	ref_protected: "true",
+	ref_type: "branch",
+	base_ref: "",
+	head_ref: "",
+	sha: "0123456789abcdef0123456789abcdef01234567",
+	event_name: "push",
+	actor: "octocat",
+	actor_id: "583231",
+	runner_environment: "github-hosted",
+	...overrides,
+});

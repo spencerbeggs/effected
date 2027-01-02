@@ -20,10 +20,10 @@ sources:
     title: "The tests that IssueReferences reaches nothing but effect, and that nothing but the index reaches it"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T03:39:44Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: 9a709a9dc2e4dbfa
+    body: b036ecdf1f851299
 ---
 
 # The issue-reference grammar lives in @effected/github
@@ -34,7 +34,7 @@ x-okfit-integrity:
 
 ## Decision
 
-The grammar is one module of [`@effected/github`](../modules/github.md#issue-references), `IssueReferences`, and `@effected/github-references` is removed with no shim.[^owner] The index exports every name the package had, under the same name, so the six names `github` already re-exported keep working and [the compat re-export](github-compat-re-export-droppable.md) has nothing left to drop.
+The grammar is one module of [`@effected/github`](../modules/github.md#issue-references), `IssueReferences`, and `@effected/github-references` is removed with no shim.[^owner] The index exports it as one namespace, `IssueReferences`, and the module is also the subpath `@effected/github/IssueReferences` ([the module shape](../conventions/module-shape.md)); inside it, names the namespace already qualifies are shorter, such as `harvest`, `parseBareLine` and `closingKeywords`. The flat names `github` once re-exported are gone with [the compat re-export](github-compat-re-export-droppable.md).
 
 The module imports nothing but `effect`, and no module of the client imports it. A test holds both directions.[^reach]
 
@@ -50,7 +50,7 @@ What the earlier decision says of the grammar's place stands: a pure rule of Git
 
 ## Consequences
 
-Breaking for every importer of `@effected/github-references`: the manifest entry and the specifier change, and no name does. The owner deprecates the npm name with a pointer to `@effected/github` at the release. A change to the grammar now versions the client's package.
+Breaking for every importer of `@effected/github-references`: the manifest entry and the import change, and the shortened names with it. The owner deprecates the npm name with a pointer to `@effected/github` at the release. A change to the grammar now versions the client's package.
 
 [^owner]: conversation with the repository owner
 [^manifest]: `packages/github/package.json`: `dependencies`

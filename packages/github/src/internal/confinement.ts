@@ -2,13 +2,13 @@
 // `requestDecoded`, `paginate`, `paginateStream`), written once.
 //
 // The live transport (`internal/transport.ts`) applies them before it sends, and
-// the shipped doubles (`GitHubClient.makeTest`, `GitHubClient.layerFixture`)
+// the shipped doubles (`GitHubClient.makeTest`, `GitHubFixtures.layer`)
 // apply the same functions before they answer, so a consumer's suite on a
 // double sees exactly the refusals production would raise. There is no second
 // copy of the rules: a double that skipped them would let a test pass a call
 // the real client refuses.
 
-import { GitHubError } from "../GitHubError.js";
+import * as GitHubError from "./githubError.js";
 import { reservedRawParam } from "./requestOptions.js";
 import { originOf } from "./uploads.js";
 
@@ -87,5 +87,5 @@ export const rawRequestRefusal = (
  *
  * @internal
  */
-export const refusedRequest = (operation: string, reason: string): GitHubError =>
+export const refusedRequest = (operation: string, reason: string): GitHubError.GitHubError =>
 	GitHubError.refused(operation, reason);
