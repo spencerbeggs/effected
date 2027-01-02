@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubCommit } from "../src/GitHubCommit.js";
+import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
 import { PullRequest } from "../src/PullRequest.js";
@@ -63,7 +63,7 @@ describe("release and asset ids", () => {
 describe("a comparison status this package does not know", () => {
 	const compare = (status: unknown) => {
 		const { base } = harness([{ status: 200, body: { status, ahead_by: 1, behind_by: 0, commits: [], files: [] } }]);
-		return Effect.flatMap(GitHubCommit, (service) => service.compare("a", "b")).pipe(
+		return Effect.flatMap(GitHubCommit.GitHubCommit, (service) => service.compare("a", "b")).pipe(
 			Effect.provide(GitHubCommit.layer.pipe(Layer.provideMerge(base))),
 		);
 	};
@@ -91,8 +91,10 @@ describe("a comparison status this package does not know", () => {
 describe("a file status this package does not know", () => {
 	const file = (status: unknown) => ({ filename: "src/a.ts", status, additions: 1, deletions: 0 });
 	const commits = (
-		use: (service: (typeof GitHubCommit)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
-	) => Effect.flatMap(GitHubCommit, use);
+		use: (
+			service: (typeof GitHubCommit.GitHubCommit)["Service"],
+		) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
+	) => Effect.flatMap(GitHubCommit.GitHubCommit, use);
 
 	for (const [operation, body, run] of [
 		[
@@ -107,7 +109,7 @@ describe("a file status this package does not know", () => {
 			Effect.flatMap(PullRequest, (pulls) => pulls.listFiles(1)) as Effect.Effect<
 				unknown,
 				GitHubError.GitHubError,
-				Repo.Repo | GitHubCommit | PullRequest
+				Repo.Repo | GitHubCommit.GitHubCommit | PullRequest
 			>,
 		],
 	] as const) {
@@ -116,7 +118,7 @@ describe("a file status this package does not know", () => {
 				for (const status of ["typechanged", "", null]) {
 					const { base } = harness([{ status: 200, body: body([file("added"), file(status)]) }]);
 					const error = yield* Effect.flip(
-						run as Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo | GitHubCommit | PullRequest>,
+						run as Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo | GitHubCommit.GitHubCommit | PullRequest>,
 					).pipe(Effect.provide(Layer.mergeAll(GitHubCommit.layer, PullRequest.layer).pipe(Layer.provideMerge(base))));
 					assert.strictEqual(error._tag, "GitHubError");
 					assert.strictEqual(error.kind, "decode");

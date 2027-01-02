@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { CreatedCommit, FileContent, GitCommit, TreeTruncatedError } from "../src/GitCommit.js";
+import * as GitCommit from "../src/GitCommit.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
@@ -17,11 +17,14 @@ const commitReply = (htmlUrl: string): Reply => ({
 
 const run = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (commits: GitCommit["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+	use: (commits: GitCommit.GitCommit["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
-		const value = yield* Effect.provide(Effect.flatMap(GitCommit, use), GitCommit.layer.pipe(Layer.provideMerge(base)));
+		const value = yield* Effect.provide(
+			Effect.flatMap(GitCommit.GitCommit, use),
+			GitCommit.layer.pipe(Layer.provideMerge(base)),
+		);
 		return { value, script };
 	});
 
@@ -36,13 +39,13 @@ const commitFilesReplies = (htmlUrl: string): ReadonlyArray<Reply> => [
 	{ status: 200, body: {} },
 ];
 
-const changes = [FileContent.make({ path: "a.md", content: "a" })];
+const changes = [GitCommit.FileContent.make({ path: "a.md", content: "a" })];
 
 describe("GitCommit commit URLs", () => {
 	it.effect("createCommit returns the sha and the html_url the reply carried", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run([commitReply(URL_DOTCOM)], (c) => c.createCommit(input));
-			assert.instanceOf(value, CreatedCommit);
+			assert.instanceOf(value, GitCommit.CreatedCommit);
 			assert.strictEqual(value.sha, SHA);
 			assert.strictEqual(value.htmlUrl, URL_DOTCOM);
 		}),
@@ -108,7 +111,7 @@ describe("GitCommit commit URLs", () => {
 
 	it.effect("makeTest answers a stubbed member", () =>
 		Effect.gen(function* () {
-			const stub = CreatedCommit.make({ sha: "s", htmlUrl: "u" });
+			const stub = GitCommit.CreatedCommit.make({ sha: "s", htmlUrl: "u" });
 			const double = GitCommit.makeTest({ createCommit: () => Effect.succeed(stub) });
 			assert.strictEqual(yield* double.createCommit(input), stub);
 		}).pipe(Effect.provide(Repo.layer(REPO))),
@@ -152,7 +155,7 @@ describe("GitCommit.readTree", () => {
 	it.effect("fails on a tree GitHub cut off, and on one that does not say", () =>
 		Effect.gen(function* () {
 			const cut = yield* Effect.flip(run([tree(true)], (c) => c.readTree(SHA)));
-			assert.instanceOf(cut, TreeTruncatedError);
+			assert.instanceOf(cut, GitCommit.TreeTruncatedError);
 			assert.strictEqual(cut.tree, SHA);
 			const silent = yield* Effect.flip(run([tree()], (c) => c.readTree(SHA)));
 			assert.instanceOf(silent, GitHubError.GitHubError);

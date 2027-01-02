@@ -33,7 +33,7 @@ export type SecretScope = "actions" | "dependabot" | "codespaces";
  *
  * @public
  */
-export interface SecretInfo {
+export interface Info {
 	/** The secret's name. */
 	readonly name: string;
 }
@@ -44,7 +44,7 @@ export interface SecretInfo {
  *
  * @public
  */
-export interface RepositorySecretShape {
+export interface Shape {
 	/** Encrypt and write one repository secret in the given store. */
 	readonly set: (
 		name: string,
@@ -52,7 +52,7 @@ export interface RepositorySecretShape {
 		scope?: SecretScope,
 	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** The names of the repository's secrets in the given store. */
-	readonly list: (scope?: SecretScope) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError.GitHubError, Repo>;
+	readonly list: (scope?: SecretScope) => Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	/** Remove one repository secret from the given store. */
 	readonly delete: (name: string, scope?: SecretScope) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
@@ -65,7 +65,7 @@ export interface RepositorySecretShape {
 	/** The names of one environment's secrets. */
 	readonly listForEnvironment: (
 		environment: string,
-	) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError.GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	/** Remove one environment secret. */
 	readonly deleteForEnvironment: (
 		environment: string,
@@ -121,7 +121,7 @@ const ROUTES = {
  * import { Effect, Redacted } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const secrets = yield* RepositorySecret;
+ *   const secrets = yield* RepositorySecret.RepositorySecret;
  *   yield* secrets.set("NPM_TOKEN", Redacted.make("npm_example"), "actions");
  *   return yield* secrets.list("actions"); // names only; values are never returned
  * });
@@ -129,36 +129,44 @@ const ROUTES = {
  *
  * @public
  */
-export class RepositorySecret extends Context.Service<RepositorySecret, RepositorySecretShape>()(
-	"@effected/github/RepositorySecret",
-) {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * `(client) => make(client)` rather than `make`: a static initializer runs
-	 * while the module body is still evaluating, so naming a `const` declared
-	 * further down throws at import time with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<RepositorySecret, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class RepositorySecret extends Context.Service<RepositorySecret, Shape>()("@effected/github/RepositorySecret") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<RepositorySecretShape> = {}): RepositorySecretShape => ({
-		set: overrides.set ?? (() => dies("set")),
-		list: overrides.list ?? (() => dies("list")),
-		delete: overrides.delete ?? (() => dies("delete")),
-		setForEnvironment: overrides.setForEnvironment ?? (() => dies("setForEnvironment")),
-		listForEnvironment: overrides.listForEnvironment ?? (() => dies("listForEnvironment")),
-		deleteForEnvironment: overrides.deleteForEnvironment ?? (() => dies("deleteForEnvironment")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<RepositorySecret, never, GitHubClient> = Layer.effect(
+	RepositorySecret,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link RepositorySecret.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<RepositorySecretShape> = {}): Layer.Layer<RepositorySecret> =>
-		Layer.succeed(RepositorySecret, RepositorySecret.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	set: overrides.set ?? (() => dies("set")),
+	list: overrides.list ?? (() => dies("list")),
+	delete: overrides.delete ?? (() => dies("delete")),
+	setForEnvironment: overrides.setForEnvironment ?? (() => dies("setForEnvironment")),
+	listForEnvironment: overrides.listForEnvironment ?? (() => dies("listForEnvironment")),
+	deleteForEnvironment: overrides.deleteForEnvironment ?? (() => dies("deleteForEnvironment")),
+});
+
+/**
+ * {@link RepositorySecret.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<RepositorySecret> =>
+	Layer.succeed(RepositorySecret, makeTest(overrides));
 
 const dies = unstubbed("RepositorySecret.makeTest");
 
@@ -188,7 +196,7 @@ const seal = (
 			),
 	});
 
-const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const set = Effect.fn("effected.github.RepositorySecret.set")(function* (
 		name: string,
 		value: Redacted.Redacted<string>,
@@ -224,7 +232,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		// with more secrets than a page holds would otherwise report a truncated
 		// list that looks complete.
 		const secrets = yield* client.paginate(ROUTES[scope].list, { owner, repo });
-		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
+		return secrets.map((secret): Info => ({ name: secret.name }));
 	}, SpanSeal.seal);
 
 	const delete_ = Effect.fn("effected.github.RepositorySecret.delete")(function* (
@@ -285,7 +293,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 			repo,
 			environment_name: environment,
 		});
-		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
+		return secrets.map((secret): Info => ({ name: secret.name }));
 	}, SpanSeal.seal);
 
 	const deleteForEnvironment = Effect.fn("effected.github.RepositorySecret.deleteForEnvironment")(function* (

@@ -15,7 +15,7 @@ import type * as Rest from "./Rest.js";
  *
  * @public
  */
-export interface DeploymentEnvironmentInfo {
+export interface Info {
 	/** The environment's name. */
 	readonly name: string;
 }
@@ -25,7 +25,7 @@ export interface DeploymentEnvironmentInfo {
  *
  * @public
  */
-export interface DeploymentEnvironmentShape {
+export interface Shape {
 	/**
 	 * Create or update a deployment environment.
 	 *
@@ -48,7 +48,7 @@ export interface DeploymentEnvironmentShape {
 	readonly upsert: (name: string, config?: Record<string, unknown>) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** The repository's deployment environments. */
-	readonly list: Effect.Effect<ReadonlyArray<DeploymentEnvironmentInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<Info>, GitHubError, Repo>;
 
 	/**
 	 * Remove one deployment environment.
@@ -76,7 +76,7 @@ export interface DeploymentEnvironmentShape {
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const environments = yield* DeploymentEnvironment;
+ *   const environments = yield* DeploymentEnvironment.DeploymentEnvironment;
  *   yield* environments.upsert("production", { wait_timer: 10 });
  *   return yield* environments.list;
  * });
@@ -84,40 +84,48 @@ export interface DeploymentEnvironmentShape {
  *
  * @public
  */
-export class DeploymentEnvironment extends Context.Service<DeploymentEnvironment, DeploymentEnvironmentShape>()(
+export class DeploymentEnvironment extends Context.Service<DeploymentEnvironment, Shape>()(
 	"@effected/github/DeploymentEnvironment",
-) {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * `(client) => make(client)` rather than `make`: a static initializer runs
-	 * while the module body is still evaluating, so naming a `const` declared
-	 * further down throws at import time with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<DeploymentEnvironment, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+) {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<DeploymentEnvironmentShape> = {}): DeploymentEnvironmentShape => ({
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		list: overrides.list ?? unread("list"),
-		delete: overrides.delete ?? (() => dies("delete")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<DeploymentEnvironment, never, GitHubClient> = Layer.effect(
+	DeploymentEnvironment,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link DeploymentEnvironment.makeTest} behind a `Layer`. */
-	static readonly layerTest = (
-		overrides: Partial<DeploymentEnvironmentShape> = {},
-	): Layer.Layer<DeploymentEnvironment> =>
-		Layer.succeed(DeploymentEnvironment, DeploymentEnvironment.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	list: overrides.list ?? unread("list"),
+	delete: overrides.delete ?? (() => dies("delete")),
+});
+
+/**
+ * {@link DeploymentEnvironment.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<DeploymentEnvironment> =>
+	Layer.succeed(DeploymentEnvironment, makeTest(overrides));
 
 const dies = unstubbed("DeploymentEnvironment.makeTest");
 const unread = unstubbedRead("DeploymentEnvironment.makeTest");
 
-const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const upsert = Effect.fn("effected.github.DeploymentEnvironment.upsert")(function* (
 		name: string,
 		config: Record<string, unknown> = {},
@@ -159,7 +167,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		// Paginated, so this is already an array — the transport's page walk normalises
 		// the envelope, including the case where a repository with none answers
 		// without the key at all.
-		return environments.map((environment): DeploymentEnvironmentInfo => ({ name: environment.name }));
+		return environments.map((environment): Info => ({ name: environment.name }));
 	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.DeploymentEnvironment.list"));
 
 	const delete_ = Effect.fn("effected.github.DeploymentEnvironment.delete")(function* (name: string) {

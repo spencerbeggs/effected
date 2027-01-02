@@ -3,11 +3,11 @@ import { Effect, Option } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
-import { Ruleset } from "../src/Ruleset.js";
+import * as Ruleset from "../src/Ruleset.js";
 import { harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Ruleset | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, Ruleset.Ruleset | GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -27,7 +27,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("PUTs against a ruleset the repository owns", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					"PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {},
 				},
@@ -45,7 +45,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("POSTs a new ruleset rather than writing to the ORGANIZATION'S ruleset of the same name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					// The repository's listing includes the org's. Matching on name
 					// alone would PUT at id 7 and rewrite policy for every repository
@@ -71,7 +71,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("prefers the repository's own ruleset when both exist under one name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{
 					"PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {},
 				},
@@ -92,7 +92,7 @@ describe("Ruleset.upsert", () => {
 	it.effect("omits conditions, rules and bypass_actors when the payload has none", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.upsert(PAYLOAD)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert(PAYLOAD)),
 				{ "POST /repos/{owner}/{repo}/rulesets": {} },
 				{ "GET /repos/{owner}/{repo}/rulesets": [] },
 			);
@@ -112,7 +112,7 @@ describe("Ruleset.list and delete", () => {
 	it.effect("list carries source_type, so a caller can tell inherited from own", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.list),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.list),
 				{},
 				{
 					"GET /repos/{owner}/{repo}/rulesets": [
@@ -132,7 +132,7 @@ describe("Ruleset.list and delete", () => {
 	it.effect("delete removes by id", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.delete(99)),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.delete(99)),
 				{ "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}": {} },
 			);
 
@@ -145,7 +145,7 @@ describe("Ruleset bypass-actor lookups", () => {
 	it.effect("teamId sources the org from Repo.owner", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.teamId("platform")),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.teamId("platform")),
 				{ "GET /orgs/{org}/teams/{team_slug}": { id: 4242 } },
 			);
 
@@ -157,7 +157,7 @@ describe("Ruleset bypass-actor lookups", () => {
 	it.effect("roleId finds a role by name", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("security_manager")),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("security_manager")),
 				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "security_manager" }] } },
 			);
 
@@ -174,7 +174,7 @@ describe("Ruleset bypass-actor lookups", () => {
 	] as const)("roleId is none for a name %s", ([, body]) =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("missing")),
 				{ "GET /orgs/{org}/organization-roles": body },
 			);
 
@@ -189,7 +189,7 @@ describe("Ruleset bypass-actor lookups", () => {
 	] as const)("roleId fails when GitHub answers the role list with %i", ([status, kind]) =>
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status, body: { message: "no" } }]);
-			const error = yield* Effect.flatMap(Ruleset, (r) => r.roleId("security_manager")).pipe(
+			const error = yield* Effect.flatMap(Ruleset.Ruleset, (r) => r.roleId("security_manager")).pipe(
 				Effect.provide(Ruleset.layer),
 				Effect.provide(base),
 				Effect.flip,

@@ -1,22 +1,25 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
-import { GitBranch } from "../src/GitBranch.js";
+import * as GitBranch from "../src/GitBranch.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubContent } from "../src/GitHubContent.js";
+import * as GitHubContent from "../src/GitHubContent.js";
 import * as GitHubError from "../src/GitHubError.js";
-import { GitTag } from "../src/GitTag.js";
+import * as GitTag from "../src/GitTag.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO } from "./harness.js";
 
-const content = Effect.flatMap(GitHubContent, (contents) => contents.getFile("docs"));
+const content = Effect.flatMap(GitHubContent.GitHubContent, (contents) => contents.getFile("docs"));
 const branch = (
-	use: (branches: (typeof GitBranch)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
-) => Effect.flatMap(GitBranch, use);
-const tag = (use: (tags: (typeof GitTag)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>) =>
-	Effect.flatMap(GitTag, use);
+	use: (
+		branches: (typeof GitBranch.GitBranch)["Service"],
+	) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
+) => Effect.flatMap(GitBranch.GitBranch, use);
+const tag = (
+	use: (tags: (typeof GitTag.GitTag)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
+) => Effect.flatMap(GitTag.GitTag, use);
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const TAG_OBJECT = { object: { type: "tag", sha: "t" } };
@@ -28,7 +31,11 @@ const REFUSALS: ReadonlyArray<
 		reason: string,
 		replies: ReadonlyArray<Reply>,
 		sent: number,
-		run: Effect.Effect<unknown, GitHubError.GitHubError, GitBranch | GitHubContent | GitTag | Repo.Repo>,
+		run: Effect.Effect<
+			unknown,
+			GitHubError.GitHubError,
+			GitBranch.GitBranch | GitHubContent.GitHubContent | GitTag.GitTag | Repo.Repo
+		>,
 	]
 > = [
 	["GitHubContent.getFile", "docs is a directory", [ok([])], 1, content],

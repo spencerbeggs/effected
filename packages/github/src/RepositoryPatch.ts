@@ -6,7 +6,7 @@
 
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { GRAPHQL_ONLY_SETTINGS } from "./internal/graphqlOnlySettings.js";
+import { graphqlOnlySettings } from "./internal/graphqlOnlySettings.js";
 import { REPOSITORY_REST_SETTING_KEYS } from "./internal/repositoryRestSettingKeys.js";
 import { reservedSettingKey } from "./internal/requestOptions.js";
 import type * as Rest from "./Rest.js";
@@ -193,7 +193,7 @@ export const makeResult = (draft: Draft, options?: Options): Result.Result<Repos
 		// exists for.
 		// GraphQL first: two of the three are also in the REST description, and
 		// the useful message for them is where they can actually be set.
-		if (Object.hasOwn(GRAPHQL_ONLY_SETTINGS, key)) {
+		if (Object.hasOwn(graphqlOnlySettings, key)) {
 			return Result.fail(
 				new RepositoryPatchError({
 					key,

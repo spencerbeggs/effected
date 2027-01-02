@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { ArtifactMetadata, StorageRecordInput } from "../src/ArtifactMetadata.js";
-import { GitBranch } from "../src/GitBranch.js";
+import * as GitBranch from "../src/GitBranch.js";
 import { TokenPermissions } from "../src/TokenPermissions.js";
 import { harness } from "./harness.js";
 
@@ -130,7 +130,7 @@ describe("GitBranch.createLinked", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: { data: { createLinkedBranch: {} } } }]);
 			yield* Effect.provide(
-				Effect.flatMap(GitBranch, (branch) =>
+				Effect.flatMap(GitBranch.GitBranch, (branch) =>
 					branch.createLinked({
 						issueNodeId: "I_1",
 						repositoryNodeId: "R_1",

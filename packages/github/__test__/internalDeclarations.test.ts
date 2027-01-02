@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient, RateLimitSnapshot } from "../src/GitHubClient.js";
-import { CommitFile, FileStatus, GitHubCommit } from "../src/GitHubCommit.js";
+import * as GitHubCommit from "../src/GitHubCommit.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as commitFile from "../src/internal/commitFile.js";
@@ -25,8 +25,8 @@ describe("the classes the internals build", () => {
 		assert.strictEqual(GraphQL.GitHubGraphQLError, graphqlError.GitHubGraphQLError);
 		assert.strictEqual(GraphQL.ErrorEntry, graphqlError.ErrorEntry);
 		assert.strictEqual(RateLimitSnapshot, rateLimitSnapshot.RateLimitSnapshot);
-		assert.strictEqual(CommitFile, commitFile.CommitFile);
-		assert.strictEqual(FileStatus, commitFile.FileStatus);
+		assert.strictEqual(GitHubCommit.CommitFile, commitFile.CommitFile);
+		assert.strictEqual(GitHubCommit.FileStatus, commitFile.FileStatus);
 	});
 
 	it("keep their identifiers and tags", () => {
@@ -37,7 +37,7 @@ describe("the classes the internals build", () => {
 		assert.strictEqual(GraphQL.refused("op", "x")._tag, "GitHubGraphQLError");
 		assert.strictEqual(GraphQL.ErrorEntry.identifier, "GraphQLErrorEntry");
 		assert.strictEqual(RateLimitSnapshot.identifier, "RateLimitSnapshot");
-		assert.strictEqual(CommitFile.identifier, "CommitFile");
+		assert.strictEqual(GitHubCommit.CommitFile.identifier, "CommitFile");
 	});
 
 	it.effect("the transport fails a REST call with the published GitHubError", () =>
@@ -94,11 +94,11 @@ describe("the classes the internals build", () => {
 			]);
 			const layer = Layer.mergeAll(GitHubCommit.layer, PullRequest.layer).pipe(Layer.provideMerge(base));
 			const [committed, pulled] = yield* Effect.all([
-				Effect.flatMap(GitHubCommit, (commits) => commits.changedFiles("c1")),
+				Effect.flatMap(GitHubCommit.GitHubCommit, (commits) => commits.changedFiles("c1")),
 				Effect.flatMap(PullRequest, (pulls) => pulls.listFiles(7)),
 			]).pipe(Effect.provide(layer));
-			assert.strictEqual(committed[0]?.constructor, CommitFile);
-			assert.strictEqual(pulled[0]?.constructor, CommitFile);
+			assert.strictEqual(committed[0]?.constructor, GitHubCommit.CommitFile);
+			assert.strictEqual(pulled[0]?.constructor, GitHubCommit.CommitFile);
 		}),
 	);
 });

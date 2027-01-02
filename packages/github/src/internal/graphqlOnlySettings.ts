@@ -17,7 +17,7 @@
  *
  * @public
  */
-export const GRAPHQL_ONLY_SETTINGS: Readonly<Record<string, string>> = {
+export const graphqlOnlySettings: Readonly<Record<string, string>> = {
 	has_sponsorships: "hasSponsorshipsEnabled",
 	has_pull_requests: "hasPullRequestsEnabled",
 	has_discussions: "hasDiscussionsEnabled",

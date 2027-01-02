@@ -14,8 +14,6 @@
 | `AppCredentials` | Interface | The credentials that identify a GitHub App. | |
 | `AppIdentity` | Class | What GitHub knows about the app itself. | resolve the github app's slug name and bot user id |
 | `AppInfo` | Class | The GitHub App itself, as `GET /app` reports it. | the github app's own id slug name and node id from GET /app |
-| `AppliedSettings` | Interface | What `GitHubRepositoryShape.applySettings` actually sent. | |
-| `ApplySettingsOptions` | Interface | Options for `GitHubRepositoryShape.applySettings`. | |
 | `ArtifactGoneError` | Class | The artifact existed and its bytes are gone: it expired, or it was deleted (410). | a workflow artifact expired or was deleted, github answered 410 |
 | `ArtifactMetadata` | Class | Records where published artifacts are stored, at the organization level. | record where a published package artifact lives, org-level storage record, supply chain provenance |
 | `ArtifactMetadataShape` | Interface | Organization-level artifact metadata. | |
@@ -29,9 +27,6 @@
 | `BotIdentity` | Class | Who a bot commits as. | committer name and email for a bot commit, dco signoff trailer, github-actions bot identity |
 | `BotUser` | Class | An app's bot user: the account its installation tokens act as. | a github app bot user's id and login, matched against event actor ids |
 | `BotUserRequest` | Interface | What `GitHubAppShape.botUser` looks up. | |
-| `BranchOutcome` | TypeAlias | What `GitBranchShape.upsert` did. | |
-| `BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
-| `BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
 | `CachedToken` | Interface | An installation token from `GitHubApp.cachedToken`, and where it came from. | |
 | `CachedTokenRequest` | Interface | What to fetch a cached installation token for. | |
 | `ChangelogInfo` | Class | The commit and pull request facts a changelog line credits, batched into one GraphQL query. | changelog line credit for a commit or pull request, batched graphql, replaces get-github-info |
@@ -44,52 +39,63 @@
 | `CheckRunRef` | Class | A check run as GitHub reports it. | a check run as github reports it: status, conclusion, head sha, urls, timestamps, output |
 | `CheckRunShape` | Interface | Create, update and conclude GitHub check runs on a commit, including a bracket that always concludes the run. | |
 | `CheckRunStatus` | Variable | The phase of its lifecycle a check run is in, as GitHub reports it. | queued `in_progress` completed waiting requested pending, a check run's reported lifecycle phase |
-| `CodeScanning` | Class | Configure CodeQL default setup and read the languages GitHub detects in a repository. | configure codeql default setup, detect repository languages for codeql, enable codeql scanning |
-| `CodeScanningSetup` | Interface | A CodeQL default-setup configuration. | |
-| `CodeScanningShape` | Interface | CodeQL default setup, and the language detection that gates it. | |
+| `CodeScanning` | Namespace | CodeQL default setup, and the languages GitHub detects in a repository. | codeql default setup and detected repository languages |
+| `CodeScanning.CodeScanning` | Class | Configure CodeQL default setup and read the languages GitHub detects in a repository. | configure codeql default setup, detect repository languages for codeql, enable codeql scanning |
+| `CodeScanning.Setup` | Interface | A CodeQL default-setup configuration. | |
+| `CodeScanning.Shape` | Interface | CodeQL default setup, and the language detection that gates it. | |
+| `CodeScanning.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `CodeScanning.layerTest` | Function | `CodeScanning.makeTest` behind a `Layer`. | |
+| `CodeScanning.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `CommentMarker` | Class | The hidden marker that makes a comment findable again. | hidden html marker that makes a sticky comment findable again, namespaced comment key |
 | `CommentOnceResult` | Class | What `GitHubIssueShape.commentOnce` found or wrote. | whether commentOnce posted a new comment or found the marker already there |
 | `CommentRecord` | Class | A comment this package wrote or found: its id, body and web URL. | id body and url of a comment this package wrote or found |
 | `CommitChangelogInfo` | Class | What a changelog line says about one commit. | commit author login, pull request number and markdown links for a changelog line |
-| `CommitComparison` | Class | The result of comparing two refs. | diff between two refs, ahead/behind counts, commits and changed files |
-| `CommitFile` | Class | One changed file. | one file's path status additions deletions from a commit or comparison |
-| `CommitFilesOptions` | Interface | What `GitCommitShape.commitFiles` commits, and where. | |
-| `CommitRef` | Class | A commit, projected to the three fields callers actually use. | a commit's sha, tree sha, and parent shas for building a tree |
-| `CommitSummary` | Class | A commit, projected to what callers read. | a commit projected to sha message author and parents |
 | `CompleteCheckRunOptions` | Interface | Options for `CheckRunShape.complete`. | |
 | `ConcludeCheckRun` | TypeAlias | Conclude the surrounding `CheckRunShape.withCheckRun` explicitly. | |
 | `CreateCheckRunOptions` | Interface | Options for `CheckRunShape.create`. | |
-| `CreateCommitOptions` | Interface | What `GitCommitShape.createCommit` creates. | |
-| `CreateLinkedBranchOptions` | Interface | The branch `GitBranchShape.createLinked` creates, and the issue it links to. | |
 | `CreatePullRequestOptions` | Interface | What `PullRequestShape.create` opens. | |
 | `CreateReleaseOptions` | Interface | What `GitHubReleaseShape.create` publishes. | |
-| `CreateTreeOptions` | Interface | What `GitCommitShape.createTree` builds. | |
-| `CreatedCommit` | Class | A commit just created through the Git Database API: its sha and the URL GitHub reports for viewing it. | a just-created commit's sha and its html_url, including on github enterprise server |
-| `CreationRule` | Class | `creation`: only actors with bypass permission may create a matching ref. | branch ruleset creation rule, only bypass actors may create a matching ref |
-| `CustomPropertyValue` | Class | One custom property's value on a repository. | one repository custom property value, string, multi select string array or null |
-| `DeletionRule` | Class | `deletion`: only actors with bypass permission may delete a matching ref. | branch ruleset deletion rule, only bypass actors may delete a matching ref |
 | `DeliveriesOptions` | Interface | Options for `AuthenticatedAppShape.deliveries`. | |
 | `DeliveryAttempt` | Class | One delivery of the app's webhook, as `GET /app/hook/deliveries` lists it. | one webhook delivery attempt: id guid status code event action installation |
-| `DeploymentEnvironment` | Class | Create or update, list and delete a repository's deployment environments. | create update list and delete a deployment environment, environment protection rules |
-| `DeploymentEnvironmentInfo` | Interface | A deployment environment, as listing returns it. | |
-| `DeploymentEnvironmentShape` | Interface | Create or update, list and delete a repository's deployment environments. | |
+| `DeploymentEnvironment` | Namespace | A repository's deployment environments. | create list delete deployment environments |
+| `DeploymentEnvironment.DeploymentEnvironment` | Class | Create or update, list and delete a repository's deployment environments. | create update list and delete a deployment environment, environment protection rules |
+| `DeploymentEnvironment.Info` | Interface | A deployment environment, as listing returns it. | |
+| `DeploymentEnvironment.Shape` | Interface | Create or update, list and delete a repository's deployment environments. | |
+| `DeploymentEnvironment.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `DeploymentEnvironment.layerTest` | Function | `DeploymentEnvironment.makeTest` behind a `Layer`. | |
+| `DeploymentEnvironment.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `DispatchAndWaitOptions` | Interface | Options for `WorkflowDispatchShape.dispatchAndWait`. | |
 | `DispatchedRun` | Class | The run a `workflow_dispatch` created, as GitHub reports it when asked. | the run id and urls github returns when a workflow dispatch is asked for run details |
 | `DownloadArtifactOptions` | Interface | Options for `WorkflowArtifactShape.download`. | |
 | `ExpiringUserTokens` | Class | A user-to-server token pair that expires: what GitHub issues to a GitHub App with "Expire user authorization tokens" turned on, which is the default. | user access and refresh token pair, check expiry, persist a user grant |
 | `ExtraPermission` | Class | A permission the token has and did not need. | a permission a token was granted beyond what was required |
-| `FileChange` | Variable + TypeAlias | One change in a commit. | a file content write or deletion to include in a commit's tree |
-| `FileContent` | Class | A file to write in a commit. | a file to write in a commit, path content and blob mode |
-| `FileDeletion` | Class | A file to remove in a commit. | a file to remove in a commit by path |
-| `FileMode` | Variable | A blob's file mode, as the Git Database API spells it. | git blob file mode literals for the git database api, 100644 100755 120000 |
-| `FileStatus` | Variable | How a file changed in a commit or a comparison. | added removed modified renamed copied changed unchanged, how a file changed |
-| `GRAPHQL_ONLY_SETTINGS` | Variable | Settings written through the GraphQL `updateRepository` mutation, mapped from snake_case keys to camelCase GraphQL input fields. | repository settings reachable only through the graphql updateRepository mutation |
-| `GetFileOptions` | Interface | Options for `GitHubContentShape.getFile` and `GitHubContentShape.getFileOption`. | |
 | `GetPullRequestOptions` | Interface | Options for `PullRequestShape.get`. | |
-| `GitBranch` | Class | Create, move, read and delete branch refs through GitHub's Git Database API, with an `upsert` that needs no existence check. | create reset delete a branch ref, link a branch to an issue |
-| `GitBranchShape` | Interface | Branch refs in GitHub's Git Database API. | |
-| `GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | read a git tree with file modes, build a tree and commit files onto a branch |
-| `GitCommitShape` | Interface | Commits and trees in GitHub's Git Database API. | |
+| `GitBranch` | Namespace | Branch refs, through GitHub's Git Database API. | create reset delete branch refs over the git database api |
+| `GitBranch.CreateLinkedOptions` | Interface | The branch `GitBranch.Shape.createLinked` creates, and the issue it links to. | |
+| `GitBranch.GitBranch` | Class | Create, move, read and delete branch refs through GitHub's Git Database API, with an `upsert` that needs no existence check. | create reset delete a branch ref, link a branch to an issue |
+| `GitBranch.Outcome` | TypeAlias | What `GitBranch.Shape.upsert` did. | |
+| `GitBranch.Shape` | Interface | Branch refs in GitHub's Git Database API. | |
+| `GitBranch.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitBranch.layerTest` | Function | `GitBranch.makeTest` behind a `Layer`. | |
+| `GitBranch.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `GitCommit` | Namespace | Commits and trees as Git Database objects, including one call that commits files onto a branch. | commits and trees over the git database api, commit files onto a branch |
+| `GitCommit.CommitFilesOptions` | Interface | What `GitCommit.Shape.commitFiles` commits, and where. | |
+| `GitCommit.CommitRef` | Class | A commit, projected to the three fields callers actually use. | a commit's sha, tree sha, and parent shas for building a tree |
+| `GitCommit.CreateCommitOptions` | Interface | What `GitCommit.Shape.createCommit` creates. | |
+| `GitCommit.CreateTreeOptions` | Interface | What `GitCommit.Shape.createTree` builds. | |
+| `GitCommit.CreatedCommit` | Class | A commit just created through the Git Database API: its sha and the URL GitHub reports for viewing it. | a just-created commit's sha and its html_url, including on github enterprise server |
+| `GitCommit.FileChange` | Variable + TypeAlias | One change in a commit. | a file content write or deletion to include in a commit's tree |
+| `GitCommit.FileContent` | Class | A file to write in a commit. | a file to write in a commit, path content and blob mode |
+| `GitCommit.FileDeletion` | Class | A file to remove in a commit. | a file to remove in a commit by path |
+| `GitCommit.FileMode` | Variable | A blob's file mode, as the Git Database API spells it. | git blob file mode literals for the git database api, 100644 100755 120000 |
+| `GitCommit.GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | read a git tree with file modes, build a tree and commit files onto a branch |
+| `GitCommit.ReadTreeOptions` | Interface | Options for `GitCommit.Shape.readTree`. | |
+| `GitCommit.Shape` | Interface | Commits and trees in GitHub's Git Database API. | |
+| `GitCommit.TreeEntry` | Class | One entry of a tree read by `GitCommit.Shape.readTree`. | a file, directory or submodule of a git tree: path, mode, type, sha, size |
+| `GitCommit.TreeTruncatedError` | Class | GitHub cut a tree off, so what it sent is not all of it. | github cut off a recursive tree listing, too many entries |
+| `GitCommit.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitCommit.layerTest` | Function | `GitCommit.makeTest` behind a `Layer`. | |
+| `GitCommit.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `GitHubApp` | Class | GitHub App authentication: mint, revoke and identify. | mint scope revoke installation tokens, narrow a token to permissions and repositories, client as the app via jwt, cache tokens across requests |
 | `GitHubAppError` | Class | A GitHub App call failed. | a github app authentication call failed, jwt token revoke identity or installation lookup failure, permission not granted to the installation |
 | `GitHubAppOptions` | Interface | Transport settings for the app's own API calls. | |
@@ -97,10 +103,24 @@
 | `GitHubClient` | Class | The typed GitHub API client. | the typed github rest and graphql transport: one request, one paginated read |
 | `GitHubClientOptions` | Interface | How a client layer is built. | |
 | `GitHubClientShape` | Interface | The typed GitHub transport: one request, one paginated read, one GraphQL document, and whatever the rate-limit headers last said. | |
-| `GitHubCommit` | Class | Read commits, compare refs and list changed files through GitHub's commits API. | read a commit, list commits on a ref, compare two refs |
-| `GitHubCommitShape` | Interface | Read commits, list them, compare two refs and list the files a commit touched. | |
-| `GitHubContent` | Class | Read a text file out of a repository at a ref, with absence as an `Option` when you want it. | read a text file's contents out of a repository at a ref |
-| `GitHubContentShape` | Interface | Read a text file out of a repository at a ref. | |
+| `GitHubCommit` | Namespace | Reading, listing and comparing commits, and the files a commit touched. | read list compare commits and changed files |
+| `GitHubCommit.CommitComparison` | Class | The result of comparing two refs. | diff between two refs, ahead/behind counts, commits and changed files |
+| `GitHubCommit.CommitFile` | Class | One changed file. | one file's path status additions deletions from a commit or comparison |
+| `GitHubCommit.CommitSummary` | Class | A commit, projected to what callers read. | a commit projected to sha message author and parents |
+| `GitHubCommit.FileStatus` | Variable | How a file changed in a commit or a comparison. | added removed modified renamed copied changed unchanged, how a file changed |
+| `GitHubCommit.GitHubCommit` | Class | Read commits, compare refs and list changed files through GitHub's commits API. | read a commit, list commits on a ref, compare two refs |
+| `GitHubCommit.ListOptions` | Interface | Options for `GitHubCommit.Shape.list`. | |
+| `GitHubCommit.Shape` | Interface | Read commits, list them, compare two refs and list the files a commit touched. | |
+| `GitHubCommit.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitHubCommit.layerTest` | Function | `GitHubCommit.makeTest` behind a `Layer`. | |
+| `GitHubCommit.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `GitHubContent` | Namespace | A text file read out of a repository at a ref. | read a text file from a repository at a ref |
+| `GitHubContent.GetFileOptions` | Interface | Options for `GitHubContent.Shape.getFile` and `GitHubContent.Shape.getFileOption`. | |
+| `GitHubContent.GitHubContent` | Class | Read a text file out of a repository at a ref, with absence as an `Option` when you want it. | read a text file's contents out of a repository at a ref |
+| `GitHubContent.Shape` | Interface | Read a text file out of a repository at a ref. | |
+| `GitHubContent.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitHubContent.layerTest` | Function | `GitHubContent.makeTest` behind a `Layer`. | |
+| `GitHubContent.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `GitHubError` | Namespace | The one error every REST call fails with, the values it is read by, and the functions that build it and match on it. | rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response, tell a bad or missing token 401 apart from a 403 without permission |
 | `GitHubError.GitHubError` | Class | Every REST failure this package produces, from every resource. | match on a failed github rest call by kind, status and validation entries, catchTag GitHubError, is it worth retrying |
 | `GitHubError.Kind` | Variable | Why a GitHub call failed, as a value you can branch on. | notFound alreadyExists rejected refused unauthorized rateLimited transport decode, structural routing for a github rest failure |
@@ -120,8 +140,21 @@
 | `GitHubIssueShape` | Interface | Read, list, close and comment on issues, and resolve the issues a pull request closes. | |
 | `GitHubRelease` | Class | Create, read, list and update GitHub releases, and upload and list their assets. | create update and list releases, upload a release asset, get a release by tag |
 | `GitHubReleaseShape` | Interface | Create, read, list and update releases, and upload and list their assets. | |
-| `GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id, owner type and visibility. | read patch repository settings, apply settings blob across rest graphql, read repository custom property values, read repository visibility public private internal fail closed |
-| `GitHubRepositoryShape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id, owner type and visibility. | |
+| `GitHubRepository` | Namespace | A repository's settings, topics, custom properties and visibility. | repository settings, topics, custom properties and visibility |
+| `GitHubRepository.AppliedSettings` | Interface | What `GitHubRepository.Shape.applySettings` actually sent. | |
+| `GitHubRepository.ApplySettingsOptions` | Interface | Options for `GitHubRepository.Shape.applySettings`. | |
+| `GitHubRepository.CustomPropertyValue` | Class | One custom property's value on a repository. | one repository custom property value, string, multi select string array or null |
+| `GitHubRepository.GitHubRepository` | Class | Read and update a repository's settings, including settings only GraphQL can write, read and replace its topics, and look up its default branch, node id, owner type and visibility. | read patch repository settings, apply settings blob across rest graphql, read repository custom property values, read repository visibility public private internal fail closed |
+| `GitHubRepository.OwnerType` | TypeAlias | Whether an account is a user or an organization. | |
+| `GitHubRepository.Settings` | TypeAlias | Everything GitHub reports about a repository. | |
+| `GitHubRepository.Shape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id, owner type and visibility. | |
+| `GitHubRepository.Visibility` | Variable + TypeAlias | Who can see a repository: everyone, invited collaborators only, or every member of the owning enterprise. | public private or internal, who can see a repository, is a repository public |
+| `GitHubRepository.graphqlOnlySettings` | Variable | Settings written through the GraphQL `updateRepository` mutation, mapped from snake_case keys to camelCase GraphQL input fields. | repository settings reachable only through the graphql updateRepository mutation |
+| `GitHubRepository.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitHubRepository.layerTest` | Function | `GitHubRepository.makeTest` behind a `Layer`. | |
+| `GitHubRepository.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `GitHubRepository.securityAnalysisStatusFields` | Variable | Fields in the user-facing `security_and_analysis` block that GitHub accepts as `{ status: "enabled" \| "disabled" }`. | which security_and_analysis fields github accepts as an enabled/disabled status object |
+| `GitHubRepository.transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
 | `GitHubUserAuth` | Class | The OAuth web flow a GitHub App (or an OAuth App) uses to act as a user: PKCE code exchange, refresh, and grant revoke. | oauth web flow, exchange a code for user tokens, refresh, revoke a grant, pkce |
 | `GitHubUserAuthError` | TypeAlias | Every failure of a `GitHubUserAuth` operation: final (reconnect or reconfigure) or temporary (retry later). | |
 | `GitHubUserAuthFinalError` | Class | GitHub refused the call, and repeating it will not change the answer. | oauth refused, reconnect or reconfigure remedy, bad refresh token, sign in again |
@@ -130,8 +163,18 @@
 | `GitHubUserAuthShape` | Interface | The operations of `GitHubUserAuth`. | |
 | `GitHubUserAuthTemporaryError` | Class | The call did not get an answer GitHub meant: try it again later. | oauth network, timeout, 5xx or malformed reply, retry later, keep tokens |
 | `GitHubUserTokens` | Variable + TypeAlias | What a code exchange answers, discriminated by `expiry`: `expiring` carries a refresh token and both expiry instants, `non-expiring` carries neither. | decode or persist a user's oauth tokens, expiring or non-expiring union |
-| `GitTag` | Class | Create, move, resolve, list and delete tag refs through GitHub's Git Database API, and find the newest version-shaped tag. | create reset resolve and delete a tag ref, find newest semver-shaped tag |
-| `GitTagShape` | Interface | Tag refs in GitHub's Git Database API. | |
+| `GitTag` | Namespace | Tag refs, and the newest version-shaped tag. | tag refs and the newest semver tag |
+| `GitTag.GitTag` | Class | Create, move, resolve, list and delete tag refs through GitHub's Git Database API, and find the newest version-shaped tag. | create reset resolve and delete a tag ref, find newest semver-shaped tag |
+| `GitTag.LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
+| `GitTag.ListOptions` | Interface | Options for `GitTag.Shape.list`. | |
+| `GitTag.SemverTag` | Class | A tag whose name carries a version. | a tag whose name carries a parsed semantic version, tag sha and version together |
+| `GitTag.Shape` | Interface | Tag refs in GitHub's Git Database API. | |
+| `GitTag.TagRef` | Class | A tag and the commit it ultimately points at. | a tag name and the sha it dereferences to, annotated tag |
+| `GitTag.VersionFromTag` | TypeAlias | Read a version out of a tag name. | |
+| `GitTag.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `GitTag.layerTest` | Function | `GitTag.makeTest` behind a `Layer`. | |
+| `GitTag.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `GitTag.versionFromTag` | Variable | The default `GitTag.VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |
 | `GraphQL` | Namespace | Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. | github graphql from a typed document, page a connection by cursor, and classify a failed graphql call |
 | `GraphQL.Connection` | Interface | One page of a GraphQL connection: its nodes and its cursor. | |
 | `GraphQL.ConnectionVariables` | Interface | The paging variables a connection document declares, as `$first: Int!, $after: String`, and passes to the connection field. | |
@@ -174,27 +217,20 @@
 | `IssueReferences.parseReferenceLists` | Function | Every reference list a whole text carries, one whole-line list per line. | parse every reference-list line in a text |
 | `IssueReferences.referenceKeywords` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `LabelInfo` | Class | A label a repository defines. | a repository label's name, color and description |
-| `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
 | `ListAttestationsForSubjectOptions` | Interface | Options for `AttestationShape.listForSubject`. | |
 | `ListCheckRunsOptions` | Interface | Options for `CheckRunShape.list`. | |
-| `ListCommitsOptions` | Interface | Options for `GitHubCommitShape.list`. | |
 | `ListIssuesOptions` | Interface | Options for `GitHubIssueShape.list`. | |
 | `ListPullRequestsOptions` | Interface | Options for `PullRequestShape.list`. | |
 | `ListReleasesOptions` | Interface | Options for `GitHubReleaseShape.list`. | |
-| `ListTagsOptions` | Interface | Options for `GitTagShape.list`. | |
 | `MergeMethod` | Namespace | How a pull request is merged, in the kit's spelling and read from GitHub's. | merge squash rebase, how a pull request is merged |
 | `MergeMethod.FromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod.MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
 | `MergeMethod.MergeMethod` | Variable + TypeAlias | How a pull request is merged, in the kit's lowercase spelling. | the merge squash rebase literal schema, validate a configured merge method |
 | `MergePullRequestOptions` | Interface | Options for `PullRequestShape.merge`. | |
 | `MergeQueueEntry` | Class | A pull request's place in its base branch's merge queue. | a pull request's merge queue entry, state position and enqueued time |
 | `MergeQueueEntryState` | Variable | GitHub's `MergeQueueEntryState`: where a queued pull request stands. | github's merge queue entry state enum, queued awaiting checks mergeable unmergeable locked |
-| `MergeQueueRule` | Class | `merge_queue`: changes merge through a merge queue. | branch ruleset merge queue rule, merge method grouping strategy and queue sizes |
 | `MergeStateStatus` | Variable | GitHub's `MergeStateStatus`: whether the pull request can merge now, and if not, why. | github's pull request merge state status enum, blocked behind clean dirty unstable |
 | `NonExpiringUserTokens` | Class | A user access token that does not expire: what GitHub issues to an OAuth App, or to a GitHub App with "Expire user authorization tokens" turned off. It carries no refresh token and no expiry. | user access token with no expiry and no refresh token |
-| `NonFastForwardRule` | Class | `non_fast_forward`: force pushes to a matching ref are refused. | branch ruleset non fast forward rule, force pushes refused |
-| `OtherBranchRule` | Class | A rule type this package does not model, kept as GitHub sent it. | a branch rule type not modelled, kept with its raw parameters instead of failing the decode |
-| `OwnerType` | TypeAlias | Whether an account is a user or an organization. | |
 | `PageOptions` | Namespace | How far a paginated read goes, and the two usual answers. | how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure |
 | `PageOptions.PageOptions` | Class | How far a paginated read should go. | set perPage, maxPages and firstPageConflict for a paginated github read |
 | `PageOptions.all` | Variable | Reads every page, 100 at a time — GitHub's maximum page size. | read every page, 100 items at a time |
@@ -211,12 +247,10 @@
 | `PullRequestInfo` | Class | A pull request, projected to what callers read. | a pull request's number head base sha state and merge status, head repository, author login and commit count, projected for callers |
 | `PullRequestMergeState` | Class | Where a pull request stands on its way to merging: the review decision, auto-merge, the merge queue and GitHub's merge state. | where a pull request stands on merging, review decision, auto-merge, merge queue entry, merge state status |
 | `PullRequestPatch` | Interface | The fields `PullRequestShape.update` changes; a field left out is not sent. | |
-| `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |
 | `PullRequestWithMergeState` | Interface | One open pull request and where it stands, as `PullRequestShape.listMergeStates` answers. | |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
 | `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `GitHubFixtures.failure`. | a raw github error response recorded in a fixture, classified at call time |
-| `ReadTreeOptions` | Interface | Options for `GitCommitShape.readTree`. | |
 | `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `GitHubFixtures.requested`. | |
 | `ReleaseAsset` | Class | A file attached to a release. | a file attached to a release, its download url and size |
 | `ReleaseAssetInput` | Interface | The file `GitHubReleaseShape.uploadAsset` attaches. | |
@@ -244,20 +278,28 @@
 | `RepositoryPatch.ReservedKey` | TypeAlias | Names refused in a draft or an extra. | |
 | `RepositoryPatch.makeResult` | Function | A patch from a draft, or the `RepositoryPatch.RepositoryPatchError` that names the first key it refuses. | build a repository settings patch from data, a settings file whose bad key must be reported and not thrown |
 | `RepositoryPatch.makeUnsafe` | Function | A patch from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |
-| `RepositorySecret` | Class | Write, list and delete repository and environment secrets, encrypted client-side before they leave the process. | encrypt and write a repository or environment secret via sealed box |
-| `RepositorySecretShape` | Interface | Write, list and delete Actions, Dependabot and Codespaces secrets on a repository, and Actions secrets on its environments. | |
-| `RepositorySecurity` | Class | Read and toggle Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | toggle dependabot vulnerability alerts, automated security fixes, private vulnerability reporting inbox |
-| `RepositorySecurityOptions` | Interface | What each setter of `RepositorySecurityShape` takes. | |
-| `RepositorySecurityShape` | Interface | Read and toggle the three repository security features that have their own endpoints: Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | |
-| `RepositorySettings` | TypeAlias | Everything GitHub reports about a repository. | |
-| `RepositoryVariable` | Class | Create or update, list and delete Actions variables on a repository and on its environments. | create update list and delete a repository or environment variable, github actions variables |
-| `RepositoryVariableShape` | Interface | Create or update, list and delete Actions variables on a repository and on its environments. | |
-| `RepositoryVisibility` | Variable + TypeAlias | Who can see a repository: everyone, invited collaborators only, or every member of the owning enterprise. | public private or internal, who can see a repository, is a repository public |
-| `RequiredDeploymentsRule` | Class | `required_deployments`: the named environments must be deployed to before a matching ref is updated. | branch ruleset rule requiring deployments to named environments |
-| `RequiredLinearHistoryRule` | Class | `required_linear_history`: merge commits may not be pushed to a matching ref. | branch ruleset rule refusing merge commits, linear history required |
-| `RequiredSignaturesRule` | Class | `required_signatures`: commits pushed to a matching ref must carry verified signatures. | branch ruleset rule requiring signed commits, verified signatures |
-| `RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
-| `RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
+| `RepositorySecret` | Namespace | Actions, Dependabot and Codespaces secrets, encrypted before they are sent. | actions dependabot and codespaces secrets |
+| `RepositorySecret.Info` | Interface | A secret, as listing returns it. | |
+| `RepositorySecret.RepositorySecret` | Class | Write, list and delete repository and environment secrets, encrypted client-side before they leave the process. | encrypt and write a repository or environment secret via sealed box |
+| `RepositorySecret.SecretScope` | TypeAlias | Which secret store an operation acts on. | |
+| `RepositorySecret.Shape` | Interface | Write, list and delete Actions, Dependabot and Codespaces secrets on a repository, and Actions secrets on its environments. | |
+| `RepositorySecret.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `RepositorySecret.layerTest` | Function | `RepositorySecret.makeTest` behind a `Layer`. | |
+| `RepositorySecret.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `RepositorySecurity` | Namespace | Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | dependabot alerts, security fixes, private vulnerability reporting |
+| `RepositorySecurity.Options` | Interface | What each setter of `RepositorySecurity.Shape` takes. | |
+| `RepositorySecurity.RepositorySecurity` | Class | Read and toggle Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | toggle dependabot vulnerability alerts, automated security fixes, private vulnerability reporting inbox |
+| `RepositorySecurity.Shape` | Interface | Read and toggle the three repository security features that have their own endpoints: Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | |
+| `RepositorySecurity.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `RepositorySecurity.layerTest` | Function | `RepositorySecurity.makeTest` behind a `Layer`. | |
+| `RepositorySecurity.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `RepositoryVariable` | Namespace | Actions variables on a repository and on its environments. | actions variables on a repository and its environments |
+| `RepositoryVariable.Info` | Interface | A variable's name and value, as listing returns it. | |
+| `RepositoryVariable.RepositoryVariable` | Class | Create or update, list and delete Actions variables on a repository and on its environments. | create update list and delete a repository or environment variable, github actions variables |
+| `RepositoryVariable.Shape` | Interface | Create or update, list and delete Actions variables on a repository and on its environments. | |
+| `RepositoryVariable.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `RepositoryVariable.layerTest` | Function | `RepositoryVariable.makeTest` behind a `Layer`. | |
+| `RepositoryVariable.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `RerunOptions` | Interface | What `WorkflowDispatchShape.rerun` may be told about the run. | |
 | `Rest` | Namespace | The types a REST route literal carries: its parameters, its response and the payload it answers. | |
 | `Rest.Data` | TypeAlias | The `data` payload `Route` returns. | |
@@ -271,18 +313,32 @@
 | `RetryPolicy` | Class | How the client retries a failed request. | how the client retries a failed request: backoff, jitter, retry-after delay |
 | `RetryableFailure` | Interface | The shape `RetryPolicy` needs from a failure to decide anything. | |
 | `ReviewDecision` | Variable | GitHub's `PullRequestReviewDecision`: what the required reviews say. | github's pull request review decision enum, approved changes requested review required |
-| `RuleOrigin` | Class | Which ruleset a branch rule came from. | which ruleset a branch rule came from, id source and repository or organization |
-| `Ruleset` | Class | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | create update list delete a repository ruleset, bypass actor lookup, read a branch's effective rules |
-| `RulesetInfo` | Interface | A ruleset, as listing returns it. | |
-| `RulesetPayload` | Interface | What a ruleset write sends. | |
-| `RulesetShape` | Interface | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | |
+| `Ruleset` | Namespace | Repository rulesets, and the rules in force on a branch. | repository rulesets and the rules in force on a branch |
+| `Ruleset.BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
+| `Ruleset.BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
+| `Ruleset.CreationRule` | Class | `creation`: only actors with bypass permission may create a matching ref. | branch ruleset creation rule, only bypass actors may create a matching ref |
+| `Ruleset.DeletionRule` | Class | `deletion`: only actors with bypass permission may delete a matching ref. | branch ruleset deletion rule, only bypass actors may delete a matching ref |
+| `Ruleset.Info` | Interface | A ruleset, as listing returns it. | |
+| `Ruleset.MergeQueueRule` | Class | `merge_queue`: changes merge through a merge queue. | branch ruleset merge queue rule, merge method grouping strategy and queue sizes |
+| `Ruleset.NonFastForwardRule` | Class | `non_fast_forward`: force pushes to a matching ref are refused. | branch ruleset non fast forward rule, force pushes refused |
+| `Ruleset.OtherBranchRule` | Class | A rule type this package does not model, kept as GitHub sent it. | a branch rule type not modelled, kept with its raw parameters instead of failing the decode |
+| `Ruleset.Payload` | Interface | What a ruleset write sends. | |
+| `Ruleset.PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
+| `Ruleset.RequiredDeploymentsRule` | Class | `required_deployments`: the named environments must be deployed to before a matching ref is updated. | branch ruleset rule requiring deployments to named environments |
+| `Ruleset.RequiredLinearHistoryRule` | Class | `required_linear_history`: merge commits may not be pushed to a matching ref. | branch ruleset rule refusing merge commits, linear history required |
+| `Ruleset.RequiredSignaturesRule` | Class | `required_signatures`: commits pushed to a matching ref must carry verified signatures. | branch ruleset rule requiring signed commits, verified signatures |
+| `Ruleset.RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
+| `Ruleset.RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
+| `Ruleset.RuleOrigin` | Class | Which ruleset a branch rule came from. | which ruleset a branch rule came from, id source and repository or organization |
+| `Ruleset.Ruleset` | Class | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | create update list delete a repository ruleset, bypass actor lookup, read a branch's effective rules |
+| `Ruleset.Shape` | Interface | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | |
+| `Ruleset.UpdateRule` | Class | `update`: only actors with bypass permission may update a matching ref. | branch ruleset update rule, only bypass actors may push to a matching ref |
+| `Ruleset.layer` | Variable | The live service, built over a `GitHubClient`. | |
+| `Ruleset.layerTest` | Function | `Ruleset.makeTest` behind a `Layer`. | |
+| `Ruleset.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
+| `Ruleset.summaryFromRules` | Function | Summarize a branch's rules. | summarize branch rules, is a direct push blocked, required approvals and checks |
 | `RunTimeoutError` | Class | The wait for a dispatched run ran out before the run was seen to finish. | a dispatched workflow run was not seen to finish before dispatchAndWait ran out of time, workflow_dispatch timeout |
-| `SECURITY_ANALYSIS_STATUS_FIELDS` | Variable | Fields in the user-facing `security_and_analysis` block that GitHub accepts as `{ status: "enabled" \| "disabled" }`. | which security_and_analysis fields github accepts as an enabled/disabled status object |
-| `SecretInfo` | Interface | A secret, as listing returns it. | |
-| `SecretScope` | TypeAlias | Which secret store an operation acts on. | |
-| `SemverTag` | Class | A tag whose name carries a version. | a tag whose name carries a parsed semantic version, tag sha and version together |
 | `StorageRecordInput` | Class | What to record about a published artifact. | what to record about a published artifact's location, name digest registry and repository |
-| `TagRef` | Class | A tag and the commit it ultimately points at. | a tag name and the sha it dereferences to, annotated tag |
 | `TestArtifactAnswer` | TypeAlias | What a `TestArtifactServer` does with one request for an artifact. | |
 | `TestArtifactRequest` | Interface | One request that arrived at a `TestArtifactServer`. | |
 | `TestArtifactServer` | Class | GitHub's API and the storage host of its workflow artifacts, in memory and behind an `HttpClient`, for tests of a program that downloads one with `WorkflowArtifact.download`. | fake github api and artifact storage host for a test, download with a redirect, a refusal, a retry or a size limit |
@@ -290,23 +346,16 @@
 | `TokenPermissionError` | Class | A token asked for access it does not have, or has access it did not ask for. | a token lacks access it needs, or holds access it never requested |
 | `TokenPermissions` | Class | The permissions a token was granted, and what they satisfy. | compare a token's granted permissions against a requirement, assert sufficient scopes |
 | `TokenRequest` | Interface | What to mint an installation token for. | |
-| `TreeEntry` | Class | One entry of a tree read by `GitCommitShape.readTree`. | a file, directory or submodule of a git tree: path, mode, type, sha, size |
-| `TreeTruncatedError` | Class | GitHub cut a tree off, so what it sent is not all of it. | github cut off a recursive tree listing, too many entries |
 | `UpdateCheckRunOptions` | Interface | Options for `CheckRunShape.update`. | |
 | `UpdatePullRequestOptions` | Interface | Options for `PullRequestShape.update`. | |
-| `UpdateRule` | Class | `update`: only actors with bypass permission may update a matching ref. | branch ruleset update rule, only bypass actors may push to a matching ref |
 | `UpsertPullRequestOptions` | Interface | What `PullRequestShape.upsert` updates, or opens when there is none. | |
 | `UpsertedPullRequest` | Interface | What `PullRequestShape.upsert` did. | |
 | `UserAuthExchangeRequest` | Interface | The code a user brought back from GitHub's authorize page. | |
 | `UserAuthRefreshRequest` | Interface | A refresh token to renew. | |
 | `UserAuthRevokeRequest` | Interface | A user's grant to revoke. | |
-| `VariableInfo` | Interface | A variable's name and value, as listing returns it. | |
-| `VersionFromTag` | TypeAlias | Read a version out of a tag name. | |
 | `WorkflowArtifact` | Class | The artifacts workflow runs uploaded, read from outside a run. | download a workflow run's artifact zip by id with a size limit, from outside the run |
 | `WorkflowArtifactShape` | Interface | The artifacts workflow runs uploaded, read from outside a run. | |
 | `WorkflowDispatch` | Class | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | trigger a workflow dispatch event and get back the run it created, poll a dispatched run until it finishes, cancel a run, rerun a failed workflow run as a new attempt |
 | `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
 | `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status conclusion run attempt and triggering actor, whether a dispatched run has finished |
-| `transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
-| `versionFromTag` | Variable | The default `VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |

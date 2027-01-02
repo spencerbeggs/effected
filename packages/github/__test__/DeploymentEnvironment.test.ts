@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
-import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
+import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import { defectMessage, harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, DeploymentEnvironment | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, DeploymentEnvironment.DeploymentEnvironment | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -25,7 +25,7 @@ describe("DeploymentEnvironment.upsert", () => {
 	it.effect("PUTs the environment with its config", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.upsert("prod", { wait_timer: 15 })),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.upsert("prod", { wait_timer: 15 })),
 				{ "PUT /repos/{owner}/{repo}/environments/{environment_name}": {} },
 			);
 
@@ -44,7 +44,7 @@ describe("DeploymentEnvironment.upsert", () => {
 	it.effect("needs no config, and does not list first", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.upsert("prod")),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.upsert("prod")),
 				{ "PUT /repos/{owner}/{repo}/environments/{environment_name}": {} },
 			);
 
@@ -107,7 +107,7 @@ const wire = (config: Record<string, unknown>) =>
 		const { script, base } = harness([{ status: 200, body: { name: "prod" } }]);
 		const exit = yield* Effect.exit(
 			Effect.provide(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.upsert("prod", config)),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.upsert("prod", config)),
 				DeploymentEnvironment.layer.pipe(Layer.provideMerge(base)),
 			),
 		);
@@ -179,7 +179,7 @@ describe("DeploymentEnvironment.list", () => {
 	it.effect("maps the names", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.list),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.list),
 				{},
 				{ "GET /repos/{owner}/{repo}/environments": [{ name: "prod" }, { name: "staging" }] },
 			);
@@ -192,7 +192,7 @@ describe("DeploymentEnvironment.list", () => {
 	it.effect("tolerates a response with no environments key at all", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.list),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.list),
 				// A repository with none. The read is paginated, so "no environments"
 				// arrives as an empty page rather than as a response missing the key —
 				// octokit's paginator normalises the envelope before this code sees
@@ -210,7 +210,7 @@ describe("DeploymentEnvironment.delete", () => {
 	it.effect("removes by name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(DeploymentEnvironment, (e) => e.delete("prod")),
+				Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (e) => e.delete("prod")),
 				{ "DELETE /repos/{owner}/{repo}/environments/{environment_name}": {} },
 			);
 

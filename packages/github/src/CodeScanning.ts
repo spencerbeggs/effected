@@ -20,7 +20,7 @@ import type * as Rest from "./Rest.js";
  *
  * @public
  */
-export interface CodeScanningSetup {
+export interface Setup {
 	/** Whether default setup is `configured` or `not-configured`. */
 	readonly state?: "configured" | "not-configured" | undefined;
 	/**
@@ -48,7 +48,7 @@ export interface CodeScanningSetup {
  *
  * @public
  */
-export interface CodeScanningShape {
+export interface Shape {
 	/**
 	 * Apply a default-setup configuration.
 	 *
@@ -66,7 +66,7 @@ export interface CodeScanningShape {
 	 * Observed against a real organization, not inferred from the API
 	 * description.
 	 */
-	readonly configure: (setup: CodeScanningSetup) => Effect.Effect<void, GitHubError, Repo>;
+	readonly configure: (setup: Setup) => Effect.Effect<void, GitHubError, Repo>;
 	/**
 	 * The languages GitHub detects in the repository.
 	 *
@@ -90,32 +90,42 @@ export interface CodeScanningShape {
  *
  * @public
  */
-export class CodeScanning extends Context.Service<CodeScanning, CodeScanningShape>()("@effected/github/CodeScanning") {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * The callback is written `(client) => make(client)` rather than passed as
-	 * `make` directly, and that is load-bearing: a static initializer runs while
-	 * the module body is still evaluating, so naming a `const` declared further
-	 * down throws `Cannot access 'make' before initialization` **at import time**,
-	 * with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<CodeScanning, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class CodeScanning extends Context.Service<CodeScanning, Shape>()("@effected/github/CodeScanning") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<CodeScanningShape> = {}): CodeScanningShape => ({
-		configure: overrides.configure ?? (() => dies("configure")),
-		languages: overrides.languages ?? unread("languages"),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * The callback is written `(client) => make(client)` rather than passed as
+ * `make` directly, and that is load-bearing: this runs while
+ * the module body is still evaluating, so naming a `const` declared further
+ * down throws `Cannot access 'make' before initialization` **at import time**,
+ * with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<CodeScanning, never, GitHubClient> = Layer.effect(
+	CodeScanning,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link CodeScanning.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<CodeScanningShape> = {}): Layer.Layer<CodeScanning> =>
-		Layer.succeed(CodeScanning, CodeScanning.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	configure: overrides.configure ?? (() => dies("configure")),
+	languages: overrides.languages ?? unread("languages"),
+});
+
+/**
+ * {@link CodeScanning.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<CodeScanning> =>
+	Layer.succeed(CodeScanning, makeTest(overrides));
 
 const dies = unstubbed("CodeScanning.makeTest");
 const unread = unstubbedRead("CodeScanning.makeTest");
@@ -127,12 +137,12 @@ const SETUP_KEYS = [
 	"threat_model",
 	"runner_type",
 	"runner_label",
-] as const satisfies ReadonlyArray<keyof CodeScanningSetup>;
+] as const satisfies ReadonlyArray<keyof Setup>;
 
 // `satisfies` proves every listed key belongs to the type; it does NOT prove
-// the reverse, so a new optional field on `CodeScanningSetup` would be dropped
+// the reverse, so a new optional field on `Setup` would be dropped
 // from the body silently. This fails to compile until the key is listed.
-type UnlistedSetupKey = Exclude<keyof CodeScanningSetup, (typeof SETUP_KEYS)[number]>;
+type UnlistedSetupKey = Exclude<keyof Setup, (typeof SETUP_KEYS)[number]>;
 const _everySetupKeyIsListed: UnlistedSetupKey extends never ? true : never = true;
 void _everySetupKeyIsListed;
 
@@ -141,8 +151,8 @@ void _everySetupKeyIsListed;
  * construction, for the reason `GitBranch` states: capturing the coordinate
  * would make a scoped `Repo.provide` silently do nothing.
  */
-const make = (client: GitHubClient["Service"]): CodeScanningShape => {
-	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: CodeScanningSetup) {
+const make = (client: GitHubClient["Service"]): Shape => {
+	const configure = Effect.fn("effected.github.CodeScanning.configure")(function* (setup: Setup) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 

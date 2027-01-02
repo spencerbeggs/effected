@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
 import { Attestation } from "../src/Attestation.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
-import { GitHubCommit } from "../src/GitHubCommit.js";
+import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as PageOptions from "../src/PageOptions.js";
 import * as Repo from "../src/Repo.js";
@@ -59,7 +59,7 @@ for (const [name, base] of clients) {
 		it.effect("is an empty GitHubCommit.list, unless its page says fail", () =>
 			Effect.gen(function* () {
 				const list = (page?: PageOptions.PageOptions) =>
-					Effect.flatMap(GitHubCommit, (commits) => commits.list({ page })).pipe(
+					Effect.flatMap(GitHubCommit.GitHubCommit, (commits) => commits.list({ page })).pipe(
 						Effect.provide(GitHubCommit.layer.pipe(Layer.provideMerge(base()))),
 					);
 				assert.deepStrictEqual(yield* list(), []);

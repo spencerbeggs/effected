@@ -237,7 +237,7 @@ export class MergeQueueEntry extends Schema.Class<MergeQueueEntry>("MergeQueueEn
  * It caches as JSON through a plain `Schema.fromJsonString(PullRequestMergeState)`:
  * its absent parts are `Schema.OptionFromNullOr`, which encode as `null`, and
  * its timestamps as ISO strings, so the encoded form is GitHub's own answer and
- * decodes back unchanged. That is not true of {@link BranchRulesSummary},
+ * decodes back unchanged. That is not true of {@link Ruleset.BranchRulesSummary},
  * which needs `Schema.toCodecJson`.
  *
  * - `reviewDecision` is none when the base branch requires no review.
@@ -538,7 +538,7 @@ export interface PullRequestShape {
 	 * The files a pull request changes.
 	 *
 	 * @remarks
-	 * Each entry is a full {@link CommitFile} — path **and** status, plus the
+	 * Each entry is a full {@link GitHubCommit.CommitFile} — path **and** status, plus the
 	 * line counts and any pre-rename path — the same projection
 	 * `GitHubCommit.changedFiles` returns, because GitHub answers both
 	 * endpoints with the same `diff-entry` shape. Fails `decode` on a file status

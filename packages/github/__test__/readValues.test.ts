@@ -2,14 +2,14 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit } from "effect";
 import { AppInfo, AuthenticatedApp } from "../src/AuthenticatedApp.js";
-import { CodeScanning } from "../src/CodeScanning.js";
-import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
+import * as CodeScanning from "../src/CodeScanning.js";
+import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import type { GitHubClient } from "../src/GitHubClient.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
-import { RepositorySecurity } from "../src/RepositorySecurity.js";
-import { RepositoryVariable } from "../src/RepositoryVariable.js";
-import { Ruleset } from "../src/Ruleset.js";
+import * as RepositorySecurity from "../src/RepositorySecurity.js";
+import * as RepositoryVariable from "../src/RepositoryVariable.js";
+import * as Ruleset from "../src/Ruleset.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
 /*
@@ -45,7 +45,9 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "CodeScanning.languages",
-		held: Effect.map(CodeScanning, (service) => service.languages).pipe(Effect.provide(CodeScanning.layer)),
+		held: Effect.map(CodeScanning.CodeScanning, (service) => service.languages).pipe(
+			Effect.provide(CodeScanning.layer),
+		),
 		unstubbed: () => CodeScanning.makeTest().languages,
 		path: "/repos/acme/widget/languages",
 		perRepo: true,
@@ -54,7 +56,7 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "DeploymentEnvironment.list",
-		held: Effect.map(DeploymentEnvironment, (service) => service.list).pipe(
+		held: Effect.map(DeploymentEnvironment.DeploymentEnvironment, (service) => service.list).pipe(
 			Effect.provide(DeploymentEnvironment.layer),
 		),
 		unstubbed: () => DeploymentEnvironment.makeTest().list,
@@ -65,7 +67,7 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "RepositorySecurity.vulnerabilityAlerts",
-		held: Effect.map(RepositorySecurity, (service) => service.vulnerabilityAlerts).pipe(
+		held: Effect.map(RepositorySecurity.RepositorySecurity, (service) => service.vulnerabilityAlerts).pipe(
 			Effect.provide(RepositorySecurity.layer),
 		),
 		unstubbed: () => RepositorySecurity.makeTest().vulnerabilityAlerts,
@@ -76,7 +78,7 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "RepositorySecurity.automatedSecurityFixes",
-		held: Effect.map(RepositorySecurity, (service) => service.automatedSecurityFixes).pipe(
+		held: Effect.map(RepositorySecurity.RepositorySecurity, (service) => service.automatedSecurityFixes).pipe(
 			Effect.provide(RepositorySecurity.layer),
 		),
 		unstubbed: () => RepositorySecurity.makeTest().automatedSecurityFixes,
@@ -87,7 +89,7 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "RepositorySecurity.privateVulnerabilityReporting",
-		held: Effect.map(RepositorySecurity, (service) => service.privateVulnerabilityReporting).pipe(
+		held: Effect.map(RepositorySecurity.RepositorySecurity, (service) => service.privateVulnerabilityReporting).pipe(
 			Effect.provide(RepositorySecurity.layer),
 		),
 		unstubbed: () => RepositorySecurity.makeTest().privateVulnerabilityReporting,
@@ -98,7 +100,9 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "RepositoryVariable.list",
-		held: Effect.map(RepositoryVariable, (service) => service.list).pipe(Effect.provide(RepositoryVariable.layer)),
+		held: Effect.map(RepositoryVariable.RepositoryVariable, (service) => service.list).pipe(
+			Effect.provide(RepositoryVariable.layer),
+		),
 		unstubbed: () => RepositoryVariable.makeTest().list,
 		path: "/repos/acme/widget/actions/variables",
 		perRepo: true,
@@ -107,7 +111,7 @@ const cases: ReadonlyArray<ReadCase> = [
 	},
 	{
 		name: "Ruleset.list",
-		held: Effect.map(Ruleset, (service) => service.list).pipe(Effect.provide(Ruleset.layer)),
+		held: Effect.map(Ruleset.Ruleset, (service) => service.list).pipe(Effect.provide(Ruleset.layer)),
 		unstubbed: () => Ruleset.makeTest().list,
 		path: "/repos/acme/widget/rulesets",
 		perRepo: true,

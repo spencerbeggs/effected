@@ -1,46 +1,37 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import type { Effect } from "effect";
+import type * as GitBranch from "../src/GitBranch.js";
+import type * as GitCommit from "../src/GitCommit.js";
+import type * as GitHubCommit from "../src/GitHubCommit.js";
+import type * as GitHubContent from "../src/GitHubContent.js";
+import type * as GitTag from "../src/GitTag.js";
 import type {
 	AttestationShape,
-	CommitFilesOptions,
-	CreateCommitOptions,
-	CreateLinkedBranchOptions,
 	CreatePullRequestOptions,
 	CreateReleaseOptions,
-	CreateTreeOptions,
 	DispatchAndWaitOptions,
-	GetFileOptions,
 	GetPullRequestOptions,
-	GitBranchShape,
-	GitCommitShape,
-	GitHubCommitShape,
-	GitHubContentShape,
 	GitHubError,
 	GitHubIssueShape,
 	GitHubReleaseShape,
-	GitTagShape,
 	ListAttestationsForSubjectOptions,
-	ListCommitsOptions,
 	ListIssuesOptions,
 	ListPullRequestsOptions,
 	ListReleasesOptions,
-	ListTagsOptions,
 	MergeMethod,
 	MergePullRequestOptions,
 	PullRequestInfo,
 	PullRequestPatch,
 	PullRequestShape,
-	ReadTreeOptions,
 	ReleaseAssetInput,
 	ReleasePatch,
 	Repo,
-	RepositorySecurityOptions,
-	RepositorySecurityShape,
 	UpdatePullRequestOptions,
 	UpsertPullRequestOptions,
 	WorkflowDispatchShape,
 } from "../src/index.js";
+import type * as RepositorySecurity from "../src/RepositorySecurity.js";
 
 declare const pulls: PullRequestShape;
 declare const method: MergeMethod.MergeMethod;
@@ -59,10 +50,10 @@ describe("the option types a caller can name", () => {
 		assertSame<Parameters<PullRequestShape["create"]>[0], CreatePullRequestOptions>();
 		assertSame<Parameters<PullRequestShape["upsert"]>[0], UpsertPullRequestOptions>();
 		assertSame<Exclude<Parameters<PullRequestShape["merge"]>[1], undefined>, MergePullRequestOptions>();
-		assertSame<Exclude<Parameters<GitCommitShape["readTree"]>[1], undefined>, ReadTreeOptions>();
-		assertSame<Parameters<GitCommitShape["createTree"]>[0], CreateTreeOptions>();
-		assertSame<Parameters<GitCommitShape["createCommit"]>[0], CreateCommitOptions>();
-		assertSame<Parameters<GitCommitShape["commitFiles"]>[0], CommitFilesOptions>();
+		assertSame<Exclude<Parameters<GitCommit.Shape["readTree"]>[1], undefined>, GitCommit.ReadTreeOptions>();
+		assertSame<Parameters<GitCommit.Shape["createTree"]>[0], GitCommit.CreateTreeOptions>();
+		assertSame<Parameters<GitCommit.Shape["createCommit"]>[0], GitCommit.CreateCommitOptions>();
+		assertSame<Parameters<GitCommit.Shape["commitFiles"]>[0], GitCommit.CommitFilesOptions>();
 		assertSame<Parameters<GitHubReleaseShape["create"]>[0], CreateReleaseOptions>();
 		assertSame<MergeMethod.MergeMethod, "merge" | "squash" | "rebase">();
 		assertSame<Parameters<PullRequestShape["setAutoMerge"]>[1], MergeMethod.MergeMethod | "off">();
@@ -74,20 +65,23 @@ describe("the option types a caller can name", () => {
 			Exclude<Parameters<AttestationShape["listForSubject"]>[1], undefined>,
 			ListAttestationsForSubjectOptions
 		>();
-		assertSame<Parameters<GitBranchShape["createLinked"]>[0], CreateLinkedBranchOptions>();
-		assertSame<Exclude<Parameters<GitHubCommitShape["list"]>[0], undefined>, ListCommitsOptions>();
-		assertSame<Exclude<Parameters<GitHubContentShape["getFile"]>[1], undefined>, GetFileOptions>();
-		assertSame<Exclude<Parameters<GitHubContentShape["getFileOption"]>[1], undefined>, GetFileOptions>();
+		assertSame<Parameters<GitBranch.Shape["createLinked"]>[0], GitBranch.CreateLinkedOptions>();
+		assertSame<Exclude<Parameters<GitHubCommit.Shape["list"]>[0], undefined>, GitHubCommit.ListOptions>();
+		assertSame<Exclude<Parameters<GitHubContent.Shape["getFile"]>[1], undefined>, GitHubContent.GetFileOptions>();
+		assertSame<Exclude<Parameters<GitHubContent.Shape["getFileOption"]>[1], undefined>, GitHubContent.GetFileOptions>();
 		assertSame<Exclude<Parameters<GitHubIssueShape["list"]>[0], undefined>, ListIssuesOptions>();
 		assertSame<Exclude<Parameters<GitHubReleaseShape["list"]>[0], undefined>, ListReleasesOptions>();
 		assertSame<Parameters<GitHubReleaseShape["update"]>[1], ReleasePatch>();
 		assertSame<Parameters<GitHubReleaseShape["uploadAsset"]>[1], ReleaseAssetInput>();
-		assertSame<Exclude<Parameters<GitTagShape["list"]>[0], undefined>, ListTagsOptions>();
+		assertSame<Exclude<Parameters<GitTag.Shape["list"]>[0], undefined>, GitTag.ListOptions>();
 		assertSame<Exclude<Parameters<PullRequestShape["get"]>[1], undefined>, GetPullRequestOptions>();
 		assertSame<Exclude<Parameters<PullRequestShape["list"]>[0], undefined>, ListPullRequestsOptions>();
-		assertSame<Parameters<RepositorySecurityShape["setVulnerabilityAlerts"]>[0], RepositorySecurityOptions>();
-		assertSame<Parameters<RepositorySecurityShape["setAutomatedSecurityFixes"]>[0], RepositorySecurityOptions>();
-		assertSame<Parameters<RepositorySecurityShape["setPrivateVulnerabilityReporting"]>[0], RepositorySecurityOptions>();
+		assertSame<Parameters<RepositorySecurity.Shape["setVulnerabilityAlerts"]>[0], RepositorySecurity.Options>();
+		assertSame<Parameters<RepositorySecurity.Shape["setAutomatedSecurityFixes"]>[0], RepositorySecurity.Options>();
+		assertSame<
+			Parameters<RepositorySecurity.Shape["setPrivateVulnerabilityReporting"]>[0],
+			RepositorySecurity.Options
+		>();
 		assertSame<Exclude<Parameters<WorkflowDispatchShape["dispatchAndWait"]>[2], undefined>, DispatchAndWaitOptions>();
 		assert.isFunction(getWide);
 	});

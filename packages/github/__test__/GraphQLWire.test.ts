@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { ChangelogInfo } from "../src/ChangelogInfo.js";
-import { GitBranch } from "../src/GitBranch.js";
+import * as GitBranch from "../src/GitBranch.js";
 import { GitHubIssue } from "../src/GitHubIssue.js";
-import { GitHubRepository } from "../src/GitHubRepository.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
 import { PullRequest } from "../src/PullRequest.js";
 import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
@@ -44,7 +44,8 @@ const linkedPage = (page: object) => ok({ repository: { pullRequest: { linked: {
 const timeline = (page: object) => ok({ repository: { issue: { timelineItems: { nodes: [], ...page } } } });
 const pulls = (page: object) => ok({ repository: { object: { associatedPullRequests: { nodes: [], ...page } } } });
 
-type Services = ChangelogInfo | GitBranch | GitHubIssue | GitHubRepository | PullRequest | Repo.Repo;
+type Services =
+	ChangelogInfo | GitBranch.GitBranch | GitHubIssue | GitHubRepository.GitHubRepository | PullRequest | Repo.Repo;
 
 const services = Layer.mergeAll(
 	ChangelogInfo.layer,
@@ -84,7 +85,7 @@ const CASES: {
 	],
 	"GitBranch.createLinked": [
 		[ok({})],
-		Effect.flatMap(GitBranch, (branches) =>
+		Effect.flatMap(GitBranch.GitBranch, (branches) =>
 			branches.createLinked({ issueNodeId: "I_1", repositoryNodeId: "R_1", name: "fix/it", sha: "abc" }),
 		),
 	],
@@ -108,7 +109,7 @@ const CASES: {
 	],
 	"GitHubRepository.applySettings: an open input": [
 		[{ status: 200, body: { node_id: "R_1" } }, ok({ updateRepository: { repository: { id: "R_1" } } })],
-		Effect.flatMap(GitHubRepository, (repository) =>
+		Effect.flatMap(GitHubRepository.GitHubRepository, (repository) =>
 			repository.applySettings({
 				has_sponsorships: true,
 				has_pull_requests: { nested: [1, null, { deep: "yes" }], dropped: undefined },

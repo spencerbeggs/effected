@@ -4,10 +4,10 @@ import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
-import { RepositoryVariable } from "../src/RepositoryVariable.js";
+import * as RepositoryVariable from "../src/RepositoryVariable.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositoryVariable | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, RepositoryVariable.RepositoryVariable | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -25,7 +25,7 @@ describe("RepositoryVariable.set", () => {
 	it.effect("PATCHes an existing variable", () =>
 		Effect.gen(function* () {
 			const { requested, routes } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.set("NODE_ENV", "production")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.set("NODE_ENV", "production")),
 				{
 					"GET /repos/{owner}/{repo}/actions/variables/{name}": { name: "NODE_ENV", value: "old" },
 					"PATCH /repos/{owner}/{repo}/actions/variables/{name}": {},
@@ -50,7 +50,7 @@ describe("RepositoryVariable.set", () => {
 	it.effect("POSTs a new variable", () =>
 		Effect.gen(function* () {
 			const { requested, routes } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.set("NODE_ENV", "production")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.set("NODE_ENV", "production")),
 				{
 					// Absent is a 404 from GitHub, stubbed as the response rather than
 					// by leaving the route unwired — absence would mean "unstubbed".
@@ -79,7 +79,7 @@ describe("RepositoryVariable.set", () => {
 			// by-name read removes the class — GitHub is asked about `NODE` and
 			// answers 404 — so what is pinned now is the name that was ASKED FOR.
 			const { requested, routes } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.set("NODE", "x")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.set("NODE", "x")),
 				{
 					"GET /repos/{owner}/{repo}/actions/variables/{name}": GitHubError.notFound("read", "NODE"),
 					"POST /repos/{owner}/{repo}/actions/variables": {},
@@ -96,7 +96,7 @@ describe("RepositoryVariable.list and delete", () => {
 	it.effect("list carries the VALUE, not just the name", () =>
 		Effect.gen(function* () {
 			const { value } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.list),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.list),
 				{},
 				{
 					"GET /repos/{owner}/{repo}/actions/variables": [
@@ -118,7 +118,7 @@ describe("RepositoryVariable.list and delete", () => {
 	it.effect("delete removes by name", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.delete("NODE_ENV")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.delete("NODE_ENV")),
 				{ "DELETE /repos/{owner}/{repo}/actions/variables/{name}": {} },
 			);
 
@@ -139,7 +139,7 @@ describe("RepositoryVariable pagination", () => {
 			// 30-item page is a genuine two-page read.
 			const many = Array.from({ length: 60 }, (_, i) => ({ name: `VAR_${i}`, value: String(i) }));
 			const { value } = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.list),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.list),
 				{},
 				{ "GET /repos/{owner}/{repo}/actions/variables": many },
 			);
@@ -153,7 +153,7 @@ describe("RepositoryVariable, per environment", () => {
 	it.effect("setForEnvironment branches on existence within the environment", () =>
 		Effect.gen(function* () {
 			const updated = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.setForEnvironment("prod", "LEVEL", "high")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.setForEnvironment("prod", "LEVEL", "high")),
 				{
 					"GET /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": {
 						name: "LEVEL",
@@ -171,7 +171,7 @@ describe("RepositoryVariable, per environment", () => {
 			});
 
 			const created = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.setForEnvironment("prod", "LEVEL", "high")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.setForEnvironment("prod", "LEVEL", "high")),
 				{
 					"GET /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": GitHubError.notFound(
 						"read",
@@ -197,14 +197,14 @@ describe("RepositoryVariable, per environment", () => {
 	it.effect("listForEnvironment and deleteForEnvironment stay within the environment", () =>
 		Effect.gen(function* () {
 			const listed = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.listForEnvironment("prod")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.listForEnvironment("prod")),
 				{},
 				{ "GET /repos/{owner}/{repo}/environments/{environment_name}/variables": [{ name: "LEVEL", value: "high" }] },
 			);
 			assert.deepStrictEqual(listed.value, [{ name: "LEVEL", value: "high" }]);
 
 			const deleted = yield* run(
-				Effect.flatMap(RepositoryVariable, (v) => v.deleteForEnvironment("prod", "LEVEL")),
+				Effect.flatMap(RepositoryVariable.RepositoryVariable, (v) => v.deleteForEnvironment("prod", "LEVEL")),
 				{ "DELETE /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": {} },
 			);
 			assert.deepStrictEqual(deleted.requested[0]?.params, {

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
+import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
@@ -46,7 +46,7 @@ describe("the refusal of a request option", () => {
 	it.effect("names the option in an environment's configuration", () =>
 		Effect.gen(function* () {
 			const { base } = harness([{ status: 200, body: {} }]);
-			const exit = yield* Effect.flatMap(DeploymentEnvironment, (environments) =>
+			const exit = yield* Effect.flatMap(DeploymentEnvironment.DeploymentEnvironment, (environments) =>
 				Effect.exit(environments.upsert("production", { headers: {} })),
 			).pipe(Effect.provide(DeploymentEnvironment.layer.pipe(Layer.provideMerge(base))));
 			assert.strictEqual(

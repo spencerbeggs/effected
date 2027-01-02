@@ -56,7 +56,7 @@ export class SemverTag extends Schema.Class<SemverTag>("SemverTag")({
  */
 export type VersionFromTag = (tag: string) => Option.Option<string>;
 
-/** The default {@link VersionFromTag}. @public */
+/** The default {@link GitTag.VersionFromTag}. @public */
 export const versionFromTag: VersionFromTag = (tag) => {
 	const at = tag.lastIndexOf("@");
 	const candidate = at > 0 ? tag.slice(at + 1) : tag;
@@ -81,11 +81,11 @@ export interface LatestSemverOptions {
 }
 
 /**
- * Options for {@link GitTagShape.list}.
+ * Options for {@link GitTag.Shape.list}.
  *
  * @public
  */
-export interface ListTagsOptions {
+export interface ListOptions {
 	/** Only tags starting with this. */
 	readonly prefix?: string | undefined;
 	/** How far to page, counted before the prefix is applied. Unset, every page. */
@@ -97,7 +97,7 @@ export interface ListTagsOptions {
  *
  * @public
  */
-export interface GitTagShape {
+export interface Shape {
 	/**
 	 * Create a tag ref at `sha`. Fails `alreadyExists` when it is already there.
 	 *
@@ -111,7 +111,7 @@ export interface GitTagShape {
 	/** Delete the tag ref. */
 	readonly delete: (tag: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Every tag, in GitHub's order. `prefix` filters client-side. */
-	readonly list: (options?: ListTagsOptions) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError.GitHubError, Repo>;
+	readonly list: (options?: ListOptions) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The commit a tag points at, dereferencing annotated tags.
 	 *
@@ -135,7 +135,7 @@ export interface GitTagShape {
 	 * `pkg-b@1.4.0` cut yesterday, so the result can sit several releases behind
 	 * the actual head and never move. Nothing about the failure is visible —
 	 * a stale-but-plausible tag comes back. In a monorepo, filter by the
-	 * package's tag prefix (see {@link LatestSemverOptions}) so the comparison
+	 * package's tag prefix (see {@link GitTag.LatestSemverOptions}) so the comparison
 	 * runs within one version line, or order by tagged-commit date instead.
 	 */
 	readonly latestSemver: (
@@ -157,7 +157,7 @@ export interface GitTagShape {
  * import { Effect, Option } from "effect";
  *
  * const latest = Effect.gen(function* () {
- *   const tags = yield* GitTag;
+ *   const tags = yield* GitTag.GitTag;
  *   const newest = yield* tags.latestSemver({ prefix: "v" });
  *   return Option.map(newest, (tag) => tag.version.toString());
  * });
@@ -165,27 +165,39 @@ export interface GitTagShape {
  *
  * @public
  */
-export class GitTag extends Context.Service<GitTag, GitTagShape>()("@effected/github/GitTag") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitTag, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitTag extends Context.Service<GitTag, Shape>()("@effected/github/GitTag") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitTagShape> = {}): GitTagShape => ({
-		create: overrides.create ?? (() => dies("create")),
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		delete: overrides.delete ?? (() => dies("delete")),
-		list: overrides.list ?? (() => dies("list")),
-		resolve: overrides.resolve ?? (() => dies("resolve")),
-		latestSemver: overrides.latestSemver ?? (() => dies("latestSemver")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitTag, never, GitHubClient> = Layer.effect(
+	GitTag,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitTag.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitTagShape> = {}): Layer.Layer<GitTag> =>
-		Layer.succeed(GitTag, GitTag.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	create: overrides.create ?? (() => dies("create")),
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	delete: overrides.delete ?? (() => dies("delete")),
+	list: overrides.list ?? (() => dies("list")),
+	resolve: overrides.resolve ?? (() => dies("resolve")),
+	latestSemver: overrides.latestSemver ?? (() => dies("latestSemver")),
+});
+
+/**
+ * {@link GitTag.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitTag> =>
+	Layer.succeed(GitTag, makeTest(overrides));
 
 const dies = unstubbed("GitTag.makeTest");
 
@@ -196,7 +208,7 @@ const refuseEmpty = (operation: string, tag: string): Effect.Effect<string, GitH
 	return short === "" ? Effect.fail(GitHubError.refused(operation, "a tag name is required")) : Effect.succeed(short);
 };
 
-const make = (client: GitHubClient["Service"]): GitTagShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const create = Effect.fn("effected.github.GitTag.create")(function* (tag: string, sha: string) {
 		const { owner, repo } = yield* Repo;
 		const short = yield* refuseEmpty("GitTag.create", tag);
@@ -228,7 +240,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			),
 		);
 
-	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: ListTagsOptions) {
+	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: ListOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
 			[Attr.owner]: owner,

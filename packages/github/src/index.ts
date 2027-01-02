@@ -86,29 +86,14 @@ export {
 	ReportedCheckRunOutput,
 	type UpdateCheckRunOptions,
 } from "./CheckRun.js";
-export { CodeScanning, type CodeScanningSetup, type CodeScanningShape } from "./CodeScanning.js";
-export {
-	DeploymentEnvironment,
-	type DeploymentEnvironmentInfo,
-	type DeploymentEnvironmentShape,
-} from "./DeploymentEnvironment.js";
-export { type BranchOutcome, type CreateLinkedBranchOptions, GitBranch, type GitBranchShape } from "./GitBranch.js";
-export {
-	type CommitFilesOptions,
-	CommitRef,
-	type CreateCommitOptions,
-	type CreateTreeOptions,
-	CreatedCommit,
-	FileChange,
-	FileContent,
-	FileDeletion,
-	FileMode,
-	GitCommit,
-	type GitCommitShape,
-	type ReadTreeOptions,
-	TreeEntry,
-	TreeTruncatedError,
-} from "./GitCommit.js";
+/** CodeQL default setup, and the languages GitHub detects in a repository. */
+export * as CodeScanning from "./CodeScanning.js";
+/** A repository's deployment environments. */
+export * as DeploymentEnvironment from "./DeploymentEnvironment.js";
+/** Branch refs, through GitHub's Git Database API. */
+export * as GitBranch from "./GitBranch.js";
+/** Commits and trees as Git Database objects, including one call that commits files onto a branch. */
+export * as GitCommit from "./GitCommit.js";
 export {
 	type AppCredentials,
 	AppIdentity,
@@ -133,16 +118,10 @@ export {
 	RawFailure,
 	type RecordedCall,
 } from "./GitHubClient.js";
-export {
-	CommitComparison,
-	CommitFile,
-	CommitSummary,
-	FileStatus,
-	GitHubCommit,
-	type GitHubCommitShape,
-	type ListCommitsOptions,
-} from "./GitHubCommit.js";
-export { type GetFileOptions, GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
+/** Reading, listing and comparing commits, and the files a commit touched. */
+export * as GitHubCommit from "./GitHubCommit.js";
+/** A text file read out of a repository at a ref. */
+export * as GitHubContent from "./GitHubContent.js";
 /** The error every REST call fails with, the values it is read by, and the functions that build it and match on it. */
 export * as GitHubError from "./GitHubError.js";
 export {
@@ -164,19 +143,8 @@ export {
 	ReleaseInfo,
 	type ReleasePatch,
 } from "./GitHubRelease.js";
-export {
-	type AppliedSettings,
-	type ApplySettingsOptions,
-	CustomPropertyValue,
-	GRAPHQL_ONLY_SETTINGS,
-	GitHubRepository,
-	type GitHubRepositoryShape,
-	type OwnerType,
-	type RepositorySettings,
-	RepositoryVisibility,
-	SECURITY_ANALYSIS_STATUS_FIELDS,
-	transformSecurityAndAnalysis,
-} from "./GitHubRepository.js";
+/** A repository's settings, topics, custom properties and visibility. */
+export * as GitHubRepository from "./GitHubRepository.js";
 export {
 	ExpiringUserTokens,
 	GitHubUserAuth,
@@ -192,16 +160,8 @@ export {
 	type UserAuthRefreshRequest,
 	type UserAuthRevokeRequest,
 } from "./GitHubUserAuth.js";
-export {
-	GitTag,
-	type GitTagShape,
-	type LatestSemverOptions,
-	type ListTagsOptions,
-	SemverTag,
-	TagRef,
-	type VersionFromTag,
-	versionFromTag,
-} from "./GitTag.js";
+/** Tag refs, and the newest version-shaped tag. */
+export * as GitTag from "./GitTag.js";
 /** Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. */
 export * as GraphQL from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
@@ -242,37 +202,17 @@ export {
 export * as Repo from "./Repo.js";
 /** The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. */
 export * as RepositoryPatch from "./RepositoryPatch.js";
-export { RepositorySecret, type RepositorySecretShape, type SecretInfo, type SecretScope } from "./RepositorySecret.js";
-export {
-	RepositorySecurity,
-	type RepositorySecurityOptions,
-	type RepositorySecurityShape,
-} from "./RepositorySecurity.js";
-export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
+/** Actions, Dependabot and Codespaces secrets, encrypted before they are sent. */
+export * as RepositorySecret from "./RepositorySecret.js";
+/** Dependabot alerts, Dependabot security fixes and private vulnerability reporting. */
+export * as RepositorySecurity from "./RepositorySecurity.js";
+/** Actions variables on a repository and on its environments. */
+export * as RepositoryVariable from "./RepositoryVariable.js";
 /** The types a REST route literal carries: its parameters, its response and the payload it answers. */
 export * as Rest from "./Rest.js";
 export { RetryPolicy, type RetryableFailure } from "./RetryPolicy.js";
-export {
-	type BranchRule,
-	BranchRulesSummary,
-	CreationRule,
-	DeletionRule,
-	MergeQueueRule,
-	NonFastForwardRule,
-	OtherBranchRule,
-	PullRequestRule,
-	RequiredDeploymentsRule,
-	RequiredLinearHistoryRule,
-	RequiredSignaturesRule,
-	RequiredStatusCheck,
-	RequiredStatusChecksRule,
-	RuleOrigin,
-	Ruleset,
-	type RulesetInfo,
-	type RulesetPayload,
-	type RulesetShape,
-	UpdateRule,
-} from "./Ruleset.js";
+/** Repository rulesets, and the rules in force on a branch. */
+export * as Ruleset from "./Ruleset.js";
 export {
 	type TestArtifactAnswer,
 	type TestArtifactRequest,

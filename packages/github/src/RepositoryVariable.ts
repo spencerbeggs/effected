@@ -19,7 +19,7 @@ import { Repo } from "./Repo.js";
  *
  * @public
  */
-export interface VariableInfo {
+export interface Info {
 	/** The variable's name. */
 	readonly name: string;
 	/** The variable's current value. */
@@ -32,7 +32,7 @@ export interface VariableInfo {
  *
  * @public
  */
-export interface RepositoryVariableShape {
+export interface Shape {
 	/**
 	 * Create or update one repository variable.
 	 *
@@ -61,7 +61,7 @@ export interface RepositoryVariableShape {
 	 */
 	readonly set: (name: string, value: string) => Effect.Effect<void, GitHubError, Repo>;
 	/** The repository's variables, with their values. */
-	readonly list: Effect.Effect<ReadonlyArray<VariableInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<Info>, GitHubError, Repo>;
 	/** Remove one repository variable. */
 	readonly delete: (name: string) => Effect.Effect<void, GitHubError, Repo>;
 
@@ -72,7 +72,7 @@ export interface RepositoryVariableShape {
 		value: string,
 	) => Effect.Effect<void, GitHubError, Repo>;
 	/** One environment's variables, with their values. */
-	readonly listForEnvironment: (environment: string) => Effect.Effect<ReadonlyArray<VariableInfo>, GitHubError, Repo>;
+	readonly listForEnvironment: (environment: string) => Effect.Effect<ReadonlyArray<Info>, GitHubError, Repo>;
 	/** Remove one environment variable. */
 	readonly deleteForEnvironment: (environment: string, name: string) => Effect.Effect<void, GitHubError, Repo>;
 }
@@ -97,7 +97,7 @@ export interface RepositoryVariableShape {
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const variables = yield* RepositoryVariable;
+ *   const variables = yield* RepositoryVariable.RepositoryVariable;
  *   yield* variables.set("DEPLOY_REGION", "eu-west-1"); // creates or updates
  *   return yield* variables.list;
  * });
@@ -105,41 +105,51 @@ export interface RepositoryVariableShape {
  *
  * @public
  */
-export class RepositoryVariable extends Context.Service<RepositoryVariable, RepositoryVariableShape>()(
+export class RepositoryVariable extends Context.Service<RepositoryVariable, Shape>()(
 	"@effected/github/RepositoryVariable",
-) {
-	/**
-	 * The live service, built over a `GitHubClient`.
-	 *
-	 * @remarks
-	 * `(client) => make(client)` rather than `make`: a static initializer runs
-	 * while the module body is still evaluating, so naming a `const` declared
-	 * further down throws at import time with a clean typecheck.
-	 */
-	static readonly layer: Layer.Layer<RepositoryVariable, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+) {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<RepositoryVariableShape> = {}): RepositoryVariableShape => ({
-		set: overrides.set ?? (() => dies("set")),
-		list: overrides.list ?? unread("list"),
-		delete: overrides.delete ?? (() => dies("delete")),
-		setForEnvironment: overrides.setForEnvironment ?? (() => dies("setForEnvironment")),
-		listForEnvironment: overrides.listForEnvironment ?? (() => dies("listForEnvironment")),
-		deleteForEnvironment: overrides.deleteForEnvironment ?? (() => dies("deleteForEnvironment")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @remarks
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<RepositoryVariable, never, GitHubClient> = Layer.effect(
+	RepositoryVariable,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link RepositoryVariable.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<RepositoryVariableShape> = {}): Layer.Layer<RepositoryVariable> =>
-		Layer.succeed(RepositoryVariable, RepositoryVariable.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	set: overrides.set ?? (() => dies("set")),
+	list: overrides.list ?? unread("list"),
+	delete: overrides.delete ?? (() => dies("delete")),
+	setForEnvironment: overrides.setForEnvironment ?? (() => dies("setForEnvironment")),
+	listForEnvironment: overrides.listForEnvironment ?? (() => dies("listForEnvironment")),
+	deleteForEnvironment: overrides.deleteForEnvironment ?? (() => dies("deleteForEnvironment")),
+});
+
+/**
+ * {@link RepositoryVariable.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<RepositoryVariable> =>
+	Layer.succeed(RepositoryVariable, makeTest(overrides));
 
 const dies = unstubbed("RepositoryVariable.makeTest");
 const unread = unstubbedRead("RepositoryVariable.makeTest");
 
-const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	/**
 	 * Does this variable already exist? One by-name read, not a listing.
 	 *
@@ -177,7 +187,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const variables = yield* client.paginate("GET /repos/{owner}/{repo}/actions/variables", { owner, repo });
-		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
+		return variables.map((variable): Info => ({ name: variable.name, value: variable.value }));
 	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositoryVariable.list"));
 
 	const delete_ = Effect.fn("effected.github.RepositoryVariable.delete")(function* (name: string) {
@@ -248,7 +258,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 			repo,
 			environment_name: environment,
 		});
-		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
+		return variables.map((variable): Info => ({ name: variable.name, value: variable.value }));
 	}, SpanSeal.seal);
 
 	const deleteForEnvironment = Effect.fn("effected.github.RepositoryVariable.deleteForEnvironment")(function* (

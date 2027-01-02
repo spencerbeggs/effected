@@ -1,19 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import * as GitHubError from "../src/GitHubError.js";
-import { GitHubRepository } from "../src/GitHubRepository.js";
+import * as GitHubRepository from "../src/GitHubRepository.js";
 import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+	use: (repository: GitHubRepository.GitHubRepository["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(GitHubRepository, use),
+			Effect.flatMap(GitHubRepository.GitHubRepository, use),
 			GitHubRepository.layer.pipe(Layer.provideMerge(base)),
 		);
 		return { value, script };
@@ -24,7 +24,7 @@ const driveFailure = (reply: Reply) =>
 		const { base } = harness([reply]);
 		return yield* Effect.flip(
 			Effect.provide(
-				Effect.flatMap(GitHubRepository, (repository) => repository.customProperties),
+				Effect.flatMap(GitHubRepository.GitHubRepository, (repository) => repository.customProperties),
 				GitHubRepository.layer.pipe(Layer.provideMerge(base)),
 			),
 		);

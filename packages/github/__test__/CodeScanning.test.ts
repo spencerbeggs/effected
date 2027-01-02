@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { CodeScanning } from "../src/CodeScanning.js";
+import * as CodeScanning from "../src/CodeScanning.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, CodeScanning | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, CodeScanning.CodeScanning | GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
@@ -23,7 +23,7 @@ describe("CodeScanning", () => {
 	it.effect("configure sends only the keys the caller set", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(CodeScanning, (cs) => cs.configure({ state: "configured", languages: ["go"] })),
+				Effect.flatMap(CodeScanning.CodeScanning, (cs) => cs.configure({ state: "configured", languages: ["go"] })),
 				{ "PATCH /repos/{owner}/{repo}/code-scanning/default-setup": {} },
 			);
 
@@ -40,7 +40,7 @@ describe("CodeScanning", () => {
 	it.effect("configure sends every key when every key is set", () =>
 		Effect.gen(function* () {
 			const { requested } = yield* run(
-				Effect.flatMap(CodeScanning, (cs) =>
+				Effect.flatMap(CodeScanning.CodeScanning, (cs) =>
 					cs.configure({
 						state: "configured",
 						languages: ["javascript-typescript"],
@@ -69,7 +69,7 @@ describe("CodeScanning", () => {
 	it.effect("languages returns the names, in GitHub's order", () =>
 		Effect.gen(function* () {
 			const { value, requested } = yield* run(
-				Effect.flatMap(CodeScanning, (cs) => cs.languages),
+				Effect.flatMap(CodeScanning.CodeScanning, (cs) => cs.languages),
 				{ "GET /repos/{owner}/{repo}/languages": { TypeScript: 12000, Go: 300 } },
 			);
 
@@ -82,7 +82,7 @@ describe("CodeScanning", () => {
 		Effect.gen(function* () {
 			const requested: RecordedCall[] = [];
 			yield* Effect.gen(function* () {
-				const cs = yield* CodeScanning;
+				const cs = yield* CodeScanning.CodeScanning;
 				yield* cs.languages;
 				// The whole reason the coordinate is not captured at layer
 				// construction: this must reach a DIFFERENT repository.
