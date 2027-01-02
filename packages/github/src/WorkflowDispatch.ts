@@ -158,6 +158,18 @@ export interface RerunOptions {
 }
 
 /**
+ * Options for {@link WorkflowDispatchShape.dispatchAndWait}.
+ *
+ * @public
+ */
+export interface DispatchAndWaitOptions {
+	/** The workflow's inputs, by name. */
+	readonly inputs?: Record<string, string> | undefined;
+	/** How often to check the run, and for how long. */
+	readonly poll?: PollOptions | undefined;
+}
+
+/**
  * Dispatch workflows, wait for the run they start, re-run or cancel a run, and
  * list the repository's workflows.
  *
@@ -300,7 +312,7 @@ export interface WorkflowDispatchShape {
 	readonly dispatchAndWait: (
 		workflow: string,
 		ref: string,
-		options?: { readonly inputs?: Record<string, string> | undefined; readonly poll?: PollOptions | undefined },
+		options?: DispatchAndWaitOptions,
 	) => Effect.Effect<WorkflowRunStatus, GitHubError | RunTimeoutError, Repo>;
 }
 
@@ -558,7 +570,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 		dispatchAndWait: Effect.fn("effected.github.WorkflowDispatch.dispatchAndWait")(function* (
 			workflow: string,
 			ref: string,
-			options?: { readonly inputs?: Record<string, string> | undefined; readonly poll?: PollOptions | undefined },
+			options?: DispatchAndWaitOptions,
 		) {
 			const { owner, repo } = yield* Repo;
 			const interval = options?.poll?.interval ?? DEFAULT_INTERVAL;

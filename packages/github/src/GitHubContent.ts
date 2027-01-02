@@ -18,6 +18,16 @@ import { Repo } from "./Repo.js";
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
+ * Options for {@link GitHubContentShape.getFile} and {@link GitHubContentShape.getFileOption}.
+ *
+ * @public
+ */
+export interface GetFileOptions {
+	/** The branch, tag or commit to read the file at. Unset, the default branch. */
+	readonly ref?: string | undefined;
+}
+
+/**
  * Read a text file out of a repository at a ref.
  *
  * @public
@@ -38,14 +48,11 @@ export interface GitHubContentShape {
 	 * (`-`/`_`) input is rejected rather than guessed at. The bytes decode as
 	 * UTF-8, keeping a leading BOM as content.
 	 */
-	readonly getFile: (
-		path: string,
-		options?: { readonly ref?: string | undefined },
-	) => Effect.Effect<string, GitHubError, Repo>;
+	readonly getFile: (path: string, options?: GetFileOptions) => Effect.Effect<string, GitHubError, Repo>;
 	/** As {@link GitHubContentShape.getFile}, with absence as `Option.none`. */
 	readonly getFileOption: (
 		path: string,
-		options?: { readonly ref?: string | undefined },
+		options?: GetFileOptions,
 	) => Effect.Effect<Option.Option<string>, GitHubError, Repo>;
 }
 
@@ -96,7 +103,7 @@ const dies = unstubbed("GitHubContent.makeTest");
 const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 	const getFile = Effect.fn("effected.github.GitHubContent.getFile")(function* (
 		path: string,
-		options?: { readonly ref?: string | undefined },
+		options?: GetFileOptions,
 	) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
@@ -147,7 +154,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		getFile,
 		getFileOption: Effect.fn("effected.github.GitHubContent.getFileOption")(function* (
 			path: string,
-			options?: { readonly ref?: string | undefined },
+			options?: GetFileOptions,
 		) {
 			return yield* getFile(path, options).pipe(
 				Effect.map(Option.some),

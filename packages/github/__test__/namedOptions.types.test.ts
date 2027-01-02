@@ -2,23 +2,44 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import type { Effect } from "effect";
 import type {
+	AttestationShape,
 	CommitFilesOptions,
 	CreateCommitOptions,
+	CreateLinkedBranchOptions,
 	CreatePullRequestOptions,
 	CreateReleaseOptions,
 	CreateTreeOptions,
+	DispatchAndWaitOptions,
+	GetFileOptions,
+	GetPullRequestOptions,
+	GitBranchShape,
 	GitCommitShape,
+	GitHubCommitShape,
+	GitHubContentShape,
 	GitHubError,
+	GitHubIssueShape,
 	GitHubReleaseShape,
+	GitTagShape,
+	ListAttestationsForSubjectOptions,
+	ListCommitsOptions,
+	ListIssuesOptions,
+	ListPullRequestsOptions,
+	ListReleasesOptions,
+	ListTagsOptions,
 	MergeMethod,
 	MergePullRequestOptions,
 	PullRequestInfo,
 	PullRequestPatch,
 	PullRequestShape,
 	ReadTreeOptions,
+	ReleaseAssetInput,
+	ReleasePatch,
 	Repo,
+	RepositorySecurityOptions,
+	RepositorySecurityShape,
 	UpdatePullRequestOptions,
 	UpsertPullRequestOptions,
+	WorkflowDispatchShape,
 } from "../src/index.js";
 
 declare const pulls: PullRequestShape;
@@ -27,6 +48,10 @@ declare const method: MergeMethod;
 // Compile-time checks: a caller can name what it passes.
 const narrow = (patch: PullRequestPatch) => pulls.update(1, patch);
 const wide = (patch: PullRequestPatch, options: UpdatePullRequestOptions) => pulls.update(1, patch, options);
+const getWide = (options: GetPullRequestOptions) => pulls.get(1, options);
+const getNarrow = (options: GetPullRequestOptions & { readonly mergeCommits?: false }) => pulls.get(1, options);
+const listWide = (options: ListPullRequestsOptions) => pulls.list(options);
+const listNarrow = (options: ListPullRequestsOptions & { readonly mergeCommits?: false }) => pulls.list(options);
 const autoMerge = (pull: PullRequestInfo) => pulls.setAutoMerge(pull, method);
 
 describe("the option types a caller can name", () => {
@@ -42,6 +67,38 @@ describe("the option types a caller can name", () => {
 		assertSame<MergeMethod, "merge" | "squash" | "rebase">();
 		assertSame<Parameters<PullRequestShape["setAutoMerge"]>[1], MergeMethod | "off">();
 		assert.isFunction(autoMerge);
+	});
+
+	it("are the parameters of the reads, and of the writes with a record of their own", () => {
+		assertSame<
+			Exclude<Parameters<AttestationShape["listForSubject"]>[1], undefined>,
+			ListAttestationsForSubjectOptions
+		>();
+		assertSame<Parameters<GitBranchShape["createLinked"]>[0], CreateLinkedBranchOptions>();
+		assertSame<Exclude<Parameters<GitHubCommitShape["list"]>[0], undefined>, ListCommitsOptions>();
+		assertSame<Exclude<Parameters<GitHubContentShape["getFile"]>[1], undefined>, GetFileOptions>();
+		assertSame<Exclude<Parameters<GitHubContentShape["getFileOption"]>[1], undefined>, GetFileOptions>();
+		assertSame<Exclude<Parameters<GitHubIssueShape["list"]>[0], undefined>, ListIssuesOptions>();
+		assertSame<Exclude<Parameters<GitHubReleaseShape["list"]>[0], undefined>, ListReleasesOptions>();
+		assertSame<Parameters<GitHubReleaseShape["update"]>[1], ReleasePatch>();
+		assertSame<Parameters<GitHubReleaseShape["uploadAsset"]>[1], ReleaseAssetInput>();
+		assertSame<Exclude<Parameters<GitTagShape["list"]>[0], undefined>, ListTagsOptions>();
+		assertSame<Exclude<Parameters<PullRequestShape["get"]>[1], undefined>, GetPullRequestOptions>();
+		assertSame<Exclude<Parameters<PullRequestShape["list"]>[0], undefined>, ListPullRequestsOptions>();
+		assertSame<Parameters<RepositorySecurityShape["setVulnerabilityAlerts"]>[0], RepositorySecurityOptions>();
+		assertSame<Parameters<RepositorySecurityShape["setAutomatedSecurityFixes"]>[0], RepositorySecurityOptions>();
+		assertSame<Parameters<RepositorySecurityShape["setPrivateVulnerabilityReporting"]>[0], RepositorySecurityOptions>();
+		assertSame<Exclude<Parameters<WorkflowDispatchShape["dispatchAndWait"]>[2], undefined>, DispatchAndWaitOptions>();
+		assert.isFunction(getWide);
+	});
+
+	it("keep the two error channels of get and list apart", () => {
+		type GraphQLFailure = Effect.Error<ReturnType<PullRequestShape["mergeState"]>>;
+		assertSame<Effect.Error<ReturnType<typeof getNarrow>>, GitHubError>();
+		assertSame<Effect.Error<ReturnType<typeof getWide>>, GitHubError | GraphQLFailure>();
+		assertSame<Effect.Error<ReturnType<typeof listNarrow>>, GitHubError>();
+		assertSame<Effect.Error<ReturnType<typeof listWide>>, GitHubError | GraphQLFailure>();
+		assert.isFunction(listWide);
 	});
 
 	it("keep update's two error channels apart", () => {

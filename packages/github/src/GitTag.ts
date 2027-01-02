@@ -81,6 +81,18 @@ export interface LatestSemverOptions {
 }
 
 /**
+ * Options for {@link GitTagShape.list}.
+ *
+ * @public
+ */
+export interface ListTagsOptions {
+	/** Only tags starting with this. */
+	readonly prefix?: string | undefined;
+	/** How far to page, counted before the prefix is applied. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
  * Tag refs in GitHub's Git Database API.
  *
  * @public
@@ -99,10 +111,7 @@ export interface GitTagShape {
 	/** Delete the tag ref. */
 	readonly delete: (tag: string) => Effect.Effect<void, GitHubError, Repo>;
 	/** Every tag, in GitHub's order. `prefix` filters client-side. */
-	readonly list: (options?: {
-		readonly prefix?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError, Repo>;
+	readonly list: (options?: ListTagsOptions) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError, Repo>;
 	/**
 	 * The commit a tag points at, dereferencing annotated tags.
 	 *
@@ -217,10 +226,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			),
 		);
 
-	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: {
-		readonly prefix?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) {
+	const list = Effect.fn("effected.github.GitTag.list")(function* (options?: ListTagsOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
 			[Attr.owner]: owner,

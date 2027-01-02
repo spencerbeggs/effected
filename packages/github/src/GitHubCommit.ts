@@ -100,6 +100,20 @@ export class CommitComparison extends Schema.Class<CommitComparison>("CommitComp
 const isComparisonStatus = Schema.is(CommitComparison.fields.status);
 
 /**
+ * Options for {@link GitHubCommitShape.list}.
+ *
+ * @public
+ */
+export interface ListCommitsOptions {
+	/** The branch, tag or sha to start from. Unset, the default branch. */
+	readonly ref?: string | undefined;
+	/** Only commits that touch this path. */
+	readonly path?: string | undefined;
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
  * Read commits, list them, compare two refs and list the files a commit touched.
  *
  * @public
@@ -108,11 +122,7 @@ export interface GitHubCommitShape {
 	/** Read one commit by sha or ref. */
 	readonly get: (ref: string) => Effect.Effect<CommitSummary, GitHubError, Repo>;
 	/** List commits reachable from `ref` (the default branch when omitted), newest first, optionally limited to those touching `path`. */
-	readonly list: (options?: {
-		readonly ref?: string | undefined;
-		readonly path?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError, Repo>;
+	readonly list: (options?: ListCommitsOptions) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError, Repo>;
 	/**
 	 * Compare two refs.
 	 *
@@ -256,11 +266,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		return summarize(commit);
 	}, SpanSeal.seal),
 
-	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: {
-		readonly ref?: string | undefined;
-		readonly path?: string | undefined;
-		readonly page?: PageOptions | undefined;
-	}) {
+	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: ListCommitsOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: options?.ref ?? "" });
 		const commits = yield* client.paginate(

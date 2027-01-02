@@ -9,6 +9,16 @@ import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
 /**
+ * What each setter of {@link RepositorySecurityShape} takes.
+ *
+ * @public
+ */
+export interface RepositorySecurityOptions {
+	/** `true` turns the feature on, `false` off. */
+	readonly enabled: boolean;
+}
+
+/**
  * Read and toggle the three repository security features that have their own
  * endpoints: Dependabot alerts, Dependabot security fixes and private
  * vulnerability reporting.
@@ -19,21 +29,19 @@ export interface RepositorySecurityShape {
 	/** Whether Dependabot vulnerability alerts are on. */
 	readonly vulnerabilityAlerts: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn Dependabot vulnerability alerts on (`enabled: true`) or off. */
-	readonly setVulnerabilityAlerts: (options: { readonly enabled: boolean }) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setVulnerabilityAlerts: (options: RepositorySecurityOptions) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** Whether Dependabot security pull requests are on. */
 	readonly automatedSecurityFixes: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn Dependabot security pull requests on (`enabled: true`) or off. */
-	readonly setAutomatedSecurityFixes: (options: {
-		readonly enabled: boolean;
-	}) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setAutomatedSecurityFixes: (options: RepositorySecurityOptions) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** Whether the private vulnerability reporting inbox is on. */
 	readonly privateVulnerabilityReporting: Effect.Effect<boolean, GitHubError, Repo>;
 	/** Turn the private vulnerability reporting inbox on (`enabled: true`) or off. */
-	readonly setPrivateVulnerabilityReporting: (options: {
-		readonly enabled: boolean;
-	}) => Effect.Effect<void, GitHubError, Repo>;
+	readonly setPrivateVulnerabilityReporting: (
+		options: RepositorySecurityOptions,
+	) => Effect.Effect<void, GitHubError, Repo>;
 }
 
 /** What the automated-fixes and private-reporting reads answer with. */
@@ -139,9 +147,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 
 	const setVulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.setVulnerabilityAlerts")(function* ({
 		enabled,
-	}: {
-		readonly enabled: boolean;
-	}) {
+	}: RepositorySecurityOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 
@@ -159,7 +165,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositorySecurity.automatedSecurityFixes"));
 
 	const setAutomatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.setAutomatedSecurityFixes")(
-		function* ({ enabled }: { readonly enabled: boolean }) {
+		function* ({ enabled }: RepositorySecurityOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 
@@ -180,7 +186,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 
 	const setPrivateVulnerabilityReporting = Effect.fn(
 		"effected.github.RepositorySecurity.setPrivateVulnerabilityReporting",
-	)(function* ({ enabled }: { readonly enabled: boolean }) {
+	)(function* ({ enabled }: RepositorySecurityOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.enabled]: enabled });
 

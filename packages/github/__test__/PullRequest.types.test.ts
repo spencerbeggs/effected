@@ -20,6 +20,9 @@ const getTrue = () => pulls.get(1, { mergeCommits: true });
 const getFlag = () => pulls.get(1, { mergeCommits: flag });
 const getForwarded = () => pulls.get(1, forwarded);
 const list = () => pulls.list({ state: "closed" });
+const listFalse = () => pulls.list({ state: "closed", mergeCommits: false });
+const listFlag = () => pulls.list({ state: "closed", mergeCommits: flag });
+const listForwarded = () => pulls.list(forwarded);
 const listTrue = () => pulls.list({ state: "closed", mergeCommits: true });
 const associated = () => pulls.listAssociatedWithCommit("abc");
 const associatedTrue = () => pulls.listAssociatedWithCommit("abc", { mergeCommits: true });
@@ -38,7 +41,10 @@ describe("PullRequest mergeCommits overloads", () => {
 		assertSame<ErrorOf<ReturnType<typeof getTrue>>, GitHubError | GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof getFlag>>, GitHubError | GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof getForwarded>>, GitHubError | GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listFalse>>, GitHubError>();
 		assertSame<ErrorOf<ReturnType<typeof listTrue>>, GitHubError | GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listFlag>>, GitHubError | GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listForwarded>>, GitHubError | GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof associatedTrue>>, GitHubError | GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof updateTrue>>, GitHubError | GitHubGraphQLError>();
 		// A call without the option cannot fail with GitHubGraphQLError.

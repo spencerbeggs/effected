@@ -42,7 +42,13 @@ export {
 	type ActionsOidcVerifyOptions,
 } from "./ActionsOidc.js";
 export { ArtifactMetadata, type ArtifactMetadataShape, StorageRecordInput } from "./ArtifactMetadata.js";
-export { Attestation, AttestationListEntry, AttestationRecord, type AttestationShape } from "./Attestation.js";
+export {
+	Attestation,
+	AttestationListEntry,
+	AttestationRecord,
+	type AttestationShape,
+	type ListAttestationsForSubjectOptions,
+} from "./Attestation.js";
 export {
 	AppInfo,
 	AuthenticatedApp,
@@ -83,7 +89,7 @@ export {
 	type DeploymentEnvironmentInfo,
 	type DeploymentEnvironmentShape,
 } from "./DeploymentEnvironment.js";
-export { type BranchOutcome, GitBranch, type GitBranchShape } from "./GitBranch.js";
+export { type BranchOutcome, type CreateLinkedBranchOptions, GitBranch, type GitBranchShape } from "./GitBranch.js";
 export {
 	type CommitFilesOptions,
 	CommitRef,
@@ -131,8 +137,9 @@ export {
 	FileStatus,
 	GitHubCommit,
 	type GitHubCommitShape,
+	type ListCommitsOptions,
 } from "./GitHubCommit.js";
-export { GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
+export { type GetFileOptions, GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
 export { GitHubError, GitHubErrorKind, GitHubValidationCode, GitHubValidationEntry } from "./GitHubError.js";
 export {
 	CommentOnceResult,
@@ -141,13 +148,17 @@ export {
 	IssueInfo,
 	LabelInfo,
 	LinkedIssue,
+	type ListIssuesOptions,
 } from "./GitHubIssue.js";
 export {
 	type CreateReleaseOptions,
 	GitHubRelease,
 	type GitHubReleaseShape,
+	type ListReleasesOptions,
 	ReleaseAsset,
+	type ReleaseAssetInput,
 	ReleaseInfo,
+	type ReleasePatch,
 } from "./GitHubRelease.js";
 export {
 	type AppliedSettings,
@@ -187,6 +198,7 @@ export {
 	GitTag,
 	type GitTagShape,
 	type LatestSemverOptions,
+	type ListTagsOptions,
 	SemverTag,
 	TagRef,
 	type VersionFromTag,
@@ -230,6 +242,8 @@ export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {
 	AutoMergeRequest,
 	type CreatePullRequestOptions,
+	type GetPullRequestOptions,
+	type ListPullRequestsOptions,
 	type MergePullRequestOptions,
 	MergeQueueEntry,
 	MergeQueueEntryState,
@@ -254,7 +268,11 @@ export {
 } from "./PullRequestComment.js";
 export { InvalidRepoRefError, Repo, RepoRef } from "./Repo.js";
 export { RepositorySecret, type RepositorySecretShape, type SecretInfo, type SecretScope } from "./RepositorySecret.js";
-export { RepositorySecurity, type RepositorySecurityShape } from "./RepositorySecurity.js";
+export {
+	RepositorySecurity,
+	type RepositorySecurityOptions,
+	type RepositorySecurityShape,
+} from "./RepositorySecurity.js";
 export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
 export { RateLimitSnapshot, RetryPolicy, type RetryableFailure } from "./Resilience.js";
 export type {
@@ -309,6 +327,7 @@ export {
 	type WorkflowArtifactShape,
 } from "./WorkflowArtifact.js";
 export {
+	type DispatchAndWaitOptions,
 	DispatchedRun,
 	type PollOptions,
 	type RerunOptions,

@@ -56,6 +56,16 @@ const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 const EVERY_PAGE = PageOptions.make({ perPage: 100, firstPageConflict: "fail" });
 
 /**
+ * Options for {@link AttestationShape.listForSubject}.
+ *
+ * @public
+ */
+export interface ListAttestationsForSubjectOptions {
+	/** Only attestations whose statement has this predicate type. Unset, every type. */
+	readonly predicateType?: string | undefined;
+}
+
+/**
  * The attestation REST surface.
  *
  * @remarks
@@ -86,7 +96,7 @@ export interface AttestationShape {
 	 */
 	readonly listForSubject: (
 		sha256: string,
-		options?: { readonly predicateType?: string | undefined },
+		options?: ListAttestationsForSubjectOptions,
 	) => Effect.Effect<ReadonlyArray<AttestationListEntry>, GitHubError, Repo>;
 }
 
@@ -139,7 +149,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
-		options?: { readonly predicateType?: string | undefined },
+		options?: ListAttestationsForSubjectOptions,
 	) {
 		const target = yield* Repo;
 		const { owner, repo } = target;

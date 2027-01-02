@@ -64,6 +64,7 @@
 | `ConcludeCheckRun` | TypeAlias | Conclude the surrounding `CheckRunShape.withCheckRun` explicitly. | |
 | `CreateCheckRunOptions` | Interface | Options for `CheckRunShape.create`. | |
 | `CreateCommitOptions` | Interface | What `GitCommitShape.createCommit` creates. | |
+| `CreateLinkedBranchOptions` | Interface | The branch `GitBranchShape.createLinked` creates, and the issue it links to. | |
 | `CreatePullRequestOptions` | Interface | What `PullRequestShape.create` opens. | |
 | `CreateReleaseOptions` | Interface | What `GitHubReleaseShape.create` publishes. | |
 | `CreateTreeOptions` | Interface | What `GitCommitShape.createTree` builds. | |
@@ -76,6 +77,7 @@
 | `DeploymentEnvironment` | Class | Create or update, list and delete a repository's deployment environments. | create update list and delete a deployment environment, environment protection rules |
 | `DeploymentEnvironmentInfo` | Interface | A deployment environment, as listing returns it. | |
 | `DeploymentEnvironmentShape` | Interface | Create or update, list and delete a repository's deployment environments. | |
+| `DispatchAndWaitOptions` | Interface | Options for `WorkflowDispatchShape.dispatchAndWait`. | |
 | `DispatchedRun` | Class | The run a `workflow_dispatch` created, as GitHub reports it when asked. | the run id and urls github returns when a workflow dispatch is asked for run details |
 | `DownloadArtifactOptions` | Interface | Options for `WorkflowArtifactShape.download`. | |
 | `ExpiringUserTokens` | Class | A user-to-server token pair that expires: what GitHub issues to a GitHub App with "Expire user authorization tokens" turned on, which is the default. | user access and refresh token pair, check expiry, persist a user grant |
@@ -86,6 +88,8 @@
 | `FileMode` | Variable | A blob's file mode, as the Git Database API spells it. | git blob file mode literals for the git database api, 100644 100755 120000 |
 | `FileStatus` | Variable | How a file changed in a commit or a comparison. | added removed modified renamed copied changed unchanged, how a file changed |
 | `GRAPHQL_ONLY_SETTINGS` | Variable | Settings written through the GraphQL `updateRepository` mutation, mapped from snake_case keys to camelCase GraphQL input fields. | repository settings reachable only through the graphql updateRepository mutation |
+| `GetFileOptions` | Interface | Options for `GitHubContentShape.getFile` and `GitHubContentShape.getFileOption`. | |
+| `GetPullRequestOptions` | Interface | Options for `PullRequestShape.get`. | |
 | `GitBranch` | Class | Create, move, read and delete branch refs through GitHub's Git Database API, with an `upsert` that needs no existence check. | create reset delete a branch ref, link a branch to an issue |
 | `GitBranchShape` | Interface | Branch refs in GitHub's Git Database API. | |
 | `GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | read a git tree with file modes, build a tree and commit files onto a branch |
@@ -142,7 +146,13 @@
 | `LabelInfo` | Class | A label a repository defines. | a repository label's name, color and description |
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
+| `ListAttestationsForSubjectOptions` | Interface | Options for `AttestationShape.listForSubject`. | |
 | `ListCheckRunsOptions` | Interface | Options for `CheckRunShape.list`. | |
+| `ListCommitsOptions` | Interface | Options for `GitHubCommitShape.list`. | |
+| `ListIssuesOptions` | Interface | Options for `GitHubIssueShape.list`. | |
+| `ListPullRequestsOptions` | Interface | Options for `PullRequestShape.list`. | |
+| `ListReleasesOptions` | Interface | Options for `GitHubReleaseShape.list`. | |
+| `ListTagsOptions` | Interface | Options for `GitTagShape.list`. | |
 | `MergeMethod` | Variable + TypeAlias | How a pull request is merged, in the kit's lowercase spelling. | merge squash rebase, how a pull request is merged |
 | `MergeMethodFromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
 | `MergePullRequestOptions` | Interface | Options for `PullRequestShape.merge`. | |
@@ -178,7 +188,9 @@
 | `ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
 | `ReferenceList` | Interface | The issues a reference-list line names, per `parseReferenceList`. | |
 | `ReleaseAsset` | Class | A file attached to a release. | a file attached to a release, its download url and size |
+| `ReleaseAssetInput` | Interface | The file `GitHubReleaseShape.uploadAsset` attaches. | |
 | `ReleaseInfo` | Class | A release, projected to the fields callers read. | a release's tag name body draft/prerelease flags and upload url |
+| `ReleasePatch` | Interface | The fields `GitHubReleaseShape.update` may change. An absent field is left alone. | |
 | `Repo` | Class | The repository the surrounding program acts on. | which repository the surrounding program acts on, provide a repo coordinate |
 | `RepoRef` | Class | Which repository an operation acts on. | parse an owner/repo slug into owner and repo, the pure repository coordinate value, build one from owner and repo with of |
 | `ReportedCheckConclusion` | Variable | How a check run finished, as GitHub reports it: every `CheckConclusion` plus `"stale"`. | how a check run finished as github reports it, including stale |
@@ -191,6 +203,7 @@
 | `RepositorySecret` | Class | Write, list and delete repository and environment secrets, encrypted client-side before they leave the process. | encrypt and write a repository or environment secret via sealed box |
 | `RepositorySecretShape` | Interface | Write, list and delete Actions, Dependabot and Codespaces secrets on a repository, and Actions secrets on its environments. | |
 | `RepositorySecurity` | Class | Read and toggle Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | toggle dependabot vulnerability alerts, automated security fixes, private vulnerability reporting inbox |
+| `RepositorySecurityOptions` | Interface | What each setter of `RepositorySecurityShape` takes. | |
 | `RepositorySecurityShape` | Interface | Read and toggle the three repository security features that have their own endpoints: Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | |
 | `RepositorySettings` | TypeAlias | Everything GitHub reports about a repository. | |
 | `RepositoryVariable` | Class | Create or update, list and delete Actions variables on a repository and on its environments. | create update list and delete a repository or environment variable, github actions variables |

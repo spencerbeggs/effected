@@ -355,9 +355,9 @@ tempted to reach for `as`.
   pass `{ mergeCommits: true }`** to `get`, `update`, `list` or
   `listAssociatedWithCommit`; only that call can fail with `GitHubGraphQLError`,
   and the overloads type it so. Without the option the error is `GitHubError`
-  alone. What the writes take has names to annotate with:
-  `CreatePullRequestOptions`, `UpsertPullRequestOptions`, `PullRequestPatch`,
-  `UpdatePullRequestOptions`, `MergePullRequestOptions` and the type `MergeMethod`.
+  alone. What the calls take has names to annotate with:
+  `GetPullRequestOptions`, `ListPullRequestsOptions`, `CreatePullRequestOptions`,
+  `UpsertPullRequestOptions`, `PullRequestPatch`, `UpdatePullRequestOptions`, `MergePullRequestOptions` and the type `MergeMethod`.
 - **`PullRequestComment` / `CommentMarker`** — `create`, `upsert(issueNumber,
   marker, body)`, `find`, `delete`. The marker is the existence check, appended
   in exactly `upsert`'s spelling; **two spellings of one sentinel is a duplicate

@@ -36,6 +36,22 @@ const CreateLinkedBranch = GraphQLDocument.make({
 export type BranchOutcome = "created" | "reset";
 
 /**
+ * The branch {@link GitBranchShape.createLinked} creates, and the issue it links to.
+ *
+ * @public
+ */
+export interface CreateLinkedBranchOptions {
+	/** The issue's GraphQL node id. */
+	readonly issueNodeId: string;
+	/** The GraphQL node id of the repository that gets the branch. */
+	readonly repositoryNodeId: string;
+	/** The branch's name. */
+	readonly name: string;
+	/** The commit the branch starts at. */
+	readonly sha: string;
+}
+
+/**
  * Branch refs in GitHub's Git Database API.
  *
  * @remarks
@@ -98,12 +114,7 @@ export interface GitBranchShape {
 	 * issue and closes it when the branch's pull request merges; a branch created
 	 * with {@link GitBranchShape.create} does neither.
 	 */
-	readonly createLinked: (input: {
-		readonly issueNodeId: string;
-		readonly repositoryNodeId: string;
-		readonly name: string;
-		readonly sha: string;
-	}) => Effect.Effect<void, GitHubGraphQLError, Repo>;
+	readonly createLinked: (input: CreateLinkedBranchOptions) => Effect.Effect<void, GitHubGraphQLError, Repo>;
 }
 
 /**

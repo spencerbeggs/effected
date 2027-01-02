@@ -199,6 +199,20 @@ export class LabelInfo extends Schema.Class<LabelInfo>("LabelInfo")({
 }) {}
 
 /**
+ * Options for {@link GitHubIssueShape.list}.
+ *
+ * @public
+ */
+export interface ListIssuesOptions {
+	/** Only issues in this state. Unset, GitHub lists the open ones. */
+	readonly state?: "open" | "closed" | "all" | undefined;
+	/** Only issues that have all of these labels. */
+	readonly labels?: ReadonlyArray<string> | undefined;
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
  * Read, list, close and comment on issues, and resolve the issues a pull
  * request closes.
  *
@@ -213,11 +227,7 @@ export interface GitHubIssueShape {
 	 * @remarks
 	 * GitHub's issues endpoint also returns pull requests; this does not filter them out.
 	 */
-	readonly list: (options?: {
-		readonly state?: "open" | "closed" | "all" | undefined;
-		readonly labels?: ReadonlyArray<string> | undefined;
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<IssueInfo>, GitHubError, Repo>;
+	readonly list: (options?: ListIssuesOptions) => Effect.Effect<ReadonlyArray<IssueInfo>, GitHubError, Repo>;
 	/** Close an issue. `reason` is sent as `state_reason` when given; unset, GitHub chooses. */
 	readonly close: (number: number, reason?: "completed" | "not_planned") => Effect.Effect<void, GitHubError, Repo>;
 	/**
@@ -381,11 +391,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return project(raw);
 	}, SpanSeal.seal),
 
-	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: {
-		readonly state?: "open" | "closed" | "all" | undefined;
-		readonly labels?: ReadonlyArray<string> | undefined;
-		readonly page?: PageOptions | undefined;
-	}) {
+	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: ListIssuesOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const raw = yield* client.paginate(

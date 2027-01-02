@@ -74,6 +74,48 @@ export interface CreateReleaseOptions {
 }
 
 /**
+ * Options for {@link GitHubReleaseShape.list}.
+ *
+ * @public
+ */
+export interface ListReleasesOptions {
+	/** How far to page. Unset, every page. */
+	readonly page?: PageOptions | undefined;
+}
+
+/**
+ * The fields {@link GitHubReleaseShape.update} may change. An absent field is left alone.
+ *
+ * @public
+ */
+export interface ReleasePatch {
+	/** The new title. */
+	readonly name?: string | undefined;
+	/** The new release notes, in markdown. */
+	readonly body?: string | undefined;
+	/** `false` publishes a draft. */
+	readonly draft?: boolean | undefined;
+	/** Whether it is marked as not ready for production. */
+	readonly prerelease?: boolean | undefined;
+}
+
+/**
+ * The file {@link GitHubReleaseShape.uploadAsset} attaches.
+ *
+ * @public
+ */
+export interface ReleaseAssetInput {
+	/** The file's name on the release. */
+	readonly name: string;
+	/** The file's contents. */
+	readonly data: Uint8Array | string;
+	/** The file's media type, such as `application/gzip`. */
+	readonly contentType: string;
+	/** Shown on the release page in place of the file's name. */
+	readonly label?: string | undefined;
+}
+
+/**
  * Create, read, list and update releases, and upload and list their assets.
  *
  * @public
@@ -86,19 +128,9 @@ export interface GitHubReleaseShape {
 	/** As {@link GitHubReleaseShape.getByTag}, with absence as `Option.none`. */
 	readonly getByTagOption: (tag: string) => Effect.Effect<Option.Option<ReleaseInfo>, GitHubError, Repo>;
 	/** List releases, paginated. */
-	readonly list: (options?: {
-		readonly page?: PageOptions | undefined;
-	}) => Effect.Effect<ReadonlyArray<ReleaseInfo>, GitHubError, Repo>;
+	readonly list: (options?: ListReleasesOptions) => Effect.Effect<ReadonlyArray<ReleaseInfo>, GitHubError, Repo>;
 	/** Patch a release by id; only the fields given are sent. */
-	readonly update: (
-		id: number,
-		patch: {
-			readonly name?: string | undefined;
-			readonly body?: string | undefined;
-			readonly draft?: boolean | undefined;
-			readonly prerelease?: boolean | undefined;
-		},
-	) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly update: (id: number, patch: ReleasePatch) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
 	/**
 	 * Attach a file to a release.
 	 *
@@ -140,12 +172,7 @@ export interface GitHubReleaseShape {
 	 */
 	readonly uploadAsset: (
 		release: ReleaseInfo,
-		asset: {
-			readonly name: string;
-			readonly data: Uint8Array | string;
-			readonly contentType: string;
-			readonly label?: string | undefined;
-		},
+		asset: ReleaseAssetInput,
 	) => Effect.Effect<ReleaseAsset, GitHubError, Repo>;
 	/** List a release's assets, paginated. */
 	readonly listAssets: (
@@ -277,24 +304,14 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			);
 		}, SpanSeal.seal),
 
-		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: {
-			readonly page?: PageOptions | undefined;
-		}) {
+		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: ListReleasesOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 			const raw = yield* client.paginate("GET /repos/{owner}/{repo}/releases", { owner, repo }, options?.page);
 			return raw.map(project);
 		}, SpanSeal.seal),
 
-		update: Effect.fn("effected.github.GitHubRelease.update")(function* (
-			id: number,
-			patch: {
-				readonly name?: string | undefined;
-				readonly body?: string | undefined;
-				readonly draft?: boolean | undefined;
-				readonly prerelease?: boolean | undefined;
-			},
-		) {
+		update: Effect.fn("effected.github.GitHubRelease.update")(function* (id: number, patch: ReleasePatch) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.releaseId]: id });
 			const updated = yield* client.request("PATCH /repos/{owner}/{repo}/releases/{release_id}", {
@@ -311,12 +328,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 
 		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (
 			release: ReleaseInfo,
-			asset: {
-				readonly name: string;
-				readonly data: Uint8Array | string;
-				readonly contentType: string;
-				readonly label?: string | undefined;
-			},
+			asset: ReleaseAssetInput,
 		) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
