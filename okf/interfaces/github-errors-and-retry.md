@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T05:37:05Z
+  at: 2027-01-02T06:08:51Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: b88f47b0d81e437a
+    body: 5fd93a1ca652f650
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -151,8 +151,9 @@ nobody provides it.
   measured from the Effect `Clock`. One at or before now is no advice, because a
   runner whose clock is ahead of GitHub's would otherwise retry with no pause:
   the rate-limit reset is read next, and then the computed backoff applies. A
-  number of zero stays a wait of zero. A 403 with either form is rate-limited,
-  not unauthorized, a past date included.
+  reset at or before now is no advice for the same reason. A number of zero
+  stays a wait of zero. A 403 with either form, or with a spent budget and its
+  reset, is rate-limited, not unauthorized, a past date or reset included.
 - **A server-advised delay wins over the computed backoff**, unless it
   exceeds a ceiling — in which case the error is re-failed rather than
   slept through, because a long rate-limit reset must surface as a failure

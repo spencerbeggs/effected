@@ -41,47 +41,71 @@ describe("retry-after", () => {
 		}
 	});
 
+	it("has a rate-limit reset only while that is still to come", () => {
+		const table: ReadonlyArray<readonly [seconds: number, remaining: string, expected: number | undefined]> = [
+			[90, "0", 90_000],
+			[0, "0", undefined],
+			[-60, "0", undefined],
+			[90, "1", undefined],
+		];
+		for (const [seconds, remaining, expected] of table) {
+			const headers = { "x-ratelimit-remaining": remaining, "x-ratelimit-reset": String(NOW / 1000 + seconds) };
+			assert.strictEqual(retryAfterMillisFrom(headers, NOW), expected, `${seconds}s, ${remaining} left`);
+			assert.strictEqual(retryAfterMillisFrom({ "retry-after": A_MINUTE_AGO, ...headers }, NOW), expected);
+		}
+	});
+
 	it("leaves a date already past to the rate-limit reset", () => {
 		const spent = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 + 90) };
 		assert.strictEqual(retryAfterMillisFrom({ "retry-after": A_MINUTE_AGO, ...spent }, NOW), 90_000);
 		assert.strictEqual(retryAfterMillisFrom({ "retry-after": IN_FORTY_SECONDS, ...spent }, NOW), 40_000);
 	});
 
-	it("keeps a 403 whose date is past a rate limit, with no delay to go by", () => {
-		const headers = { "retry-after": A_MINUTE_AGO };
-		for (const error of [
-			GitHubError.fromResponse("op", { status: 403, headers }, NOW),
-			GitHubGraphQLError.fromThrowable("op", { status: 403, response: { headers } }, NOW),
-		]) {
-			assert.strictEqual(error.kind, "rateLimited");
-			assert.isUndefined(error.retryAfterMillis);
+	const PAST: ReadonlyArray<readonly [what: string, headers: Record<string, string>]> = [
+		["a retry-after date", { "retry-after": A_MINUTE_AGO }],
+		["a rate-limit reset", { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 - 60) }],
+	];
+
+	it("keeps a 403 or a 429 whose date or reset is past a rate limit, with no delay to go by", () => {
+		for (const [what, headers] of PAST) {
+			for (const status of [403, 429]) {
+				for (const error of [
+					GitHubError.fromResponse("op", { status, headers }, NOW),
+					GitHubGraphQLError.fromThrowable("op", { status, response: { headers } }, NOW),
+				]) {
+					assert.strictEqual(error.kind, "rateLimited", `${what}, ${status}`);
+					assert.isUndefined(error.retryAfterMillis, `${what}, ${status}`);
+				}
+			}
 		}
 		const malformed = { "retry-after": "soon" };
 		assert.strictEqual(GitHubError.fromResponse("op", { status: 403, headers: malformed }, NOW).kind, "unauthorized");
 	});
 
-	it.effect("backs off after a date already past, rather than asking again at once", () =>
-		Effect.gen(function* () {
-			yield* TestClock.setTime(NOW);
-			const script = scriptedFetch([
-				{ status: 403, headers: { "retry-after": A_MINUTE_AGO }, body: { message: "slow down" } },
-				{ status: 200, body: { id: 1 } },
-			]);
-			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_test") }).pipe(
-				Layer.provide(fetchClient(script.fetch)),
-			);
-			const fiber = yield* Effect.forkChild(
-				Effect.flatMap(GitHubClient, (client) =>
-					client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
-				).pipe(Effect.provide(layer), Effect.exit, Random.withSeed("backoff")),
-			);
-			yield* TestClock.adjust(Duration.zero);
-			assert.strictEqual(script.count(), 1);
-			yield* TestClock.adjust(Duration.minutes(1));
-			assert.strictEqual((yield* Fiber.join(fiber))._tag, "Success");
-			assert.strictEqual(script.count(), 2);
-		}),
-	);
+	for (const [what, headers] of PAST) {
+		it.effect(`backs off after ${what} already past, rather than asking again at once`, () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW);
+				const script = scriptedFetch([
+					{ status: 403, headers, body: { message: "slow down" } },
+					{ status: 200, body: { id: 1 } },
+				]);
+				const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_test") }).pipe(
+					Layer.provide(fetchClient(script.fetch)),
+				);
+				const fiber = yield* Effect.forkChild(
+					Effect.flatMap(GitHubClient, (client) =>
+						client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
+					).pipe(Effect.provide(layer), Effect.exit, Random.withSeed("backoff")),
+				);
+				yield* TestClock.adjust(Duration.zero);
+				assert.strictEqual(script.count(), 1);
+				yield* TestClock.adjust(Duration.minutes(1));
+				assert.strictEqual((yield* Fiber.join(fiber))._tag, "Success");
+				assert.strictEqual(script.count(), 2);
+			}),
+		);
+	}
 
 	it("makes a 403 that names a date a rate limit, over REST and GraphQL", () => {
 		const headers = { "retry-after": IN_FORTY_SECONDS };

@@ -36,14 +36,23 @@ export const headerNumber = (
 const retryAfterDate = (headers: Readonly<Record<string, unknown>> | undefined) =>
 	Result.getSuccess(Headers.parseRetryAfter(headerString(headers, "retry-after") ?? ""));
 
+/** When the primary rate limit reopens, in epoch milliseconds, when these headers say it is spent. */
+const spentUntilMillis = (headers: Readonly<Record<string, unknown>> | undefined): number | undefined => {
+	const remaining = headerNumber(headers, "x-ratelimit-remaining");
+	const reset = headerNumber(headers, "x-ratelimit-reset");
+	return remaining !== undefined && remaining <= 0 && reset !== undefined ? reset * 1000 : undefined;
+};
+
 /**
  * Whether a 403 with these headers says "too often" rather than "you may not":
- * GitHub advised a delay, or named a `retry-after` date that is already past.
+ * GitHub advised a delay, or named a `retry-after` date or a rate-limit reset
+ * that is already past.
  */
 export const saysTooOften = (
 	headers: Readonly<Record<string, unknown>> | undefined,
 	retryAfterMillis: number | undefined,
-): boolean => retryAfterMillis !== undefined || Option.isSome(retryAfterDate(headers));
+): boolean =>
+	retryAfterMillis !== undefined || Option.isSome(retryAfterDate(headers)) || spentUntilMillis(headers) !== undefined;
 
 /**
  * How long GitHub asked us to wait, in milliseconds, or `undefined` when it
@@ -53,14 +62,16 @@ export const saysTooOften = (
  * Two mechanisms, checked in GitHub's own order of specificity:
  *
  * 1. `retry-after` — seconds, or the HTTP date to wait for, sent for secondary
- *    rate limits and abuse detection. Authoritative when present, except for a
- *    date that is not in the future: that says our clock is ahead of GitHub's,
- *    or that the wait is over, and is no advice on how long to wait.
+ *    rate limits and abuse detection. Authoritative when present.
  * 2. `x-ratelimit-remaining: 0` plus `x-ratelimit-reset` — the primary rate
  *    limit, where the reset is an absolute epoch **second**. Only meaningful
  *    when the budget is actually exhausted: every successful response carries a
  *    reset header too, and treating that as a delay would make every call look
  *    rate-limited.
+ *
+ * A date or a reset that is not in the future says our clock is ahead of
+ * GitHub's, or that the wait is over. Either way it is no advice on how long to
+ * wait, so the next mechanism is asked, and then the caller backs off.
  *
  * `nowMillis` is a parameter rather than a `Date.now()` read so this stays pure
  * and so a test can pin it.
@@ -78,10 +89,6 @@ export const retryAfterMillisFrom = (
 		const left = Duration.toMillis(Headers.retryAfterDelay(retryAfter.value, nowMillis));
 		if (left > 0) return left;
 	}
-	const remaining = headerNumber(headers, "x-ratelimit-remaining");
-	const reset = headerNumber(headers, "x-ratelimit-reset");
-	if (remaining !== undefined && remaining <= 0 && reset !== undefined) {
-		return Math.max(0, reset * 1000 - nowMillis);
-	}
-	return undefined;
+	const spentUntil = spentUntilMillis(headers);
+	return spentUntil !== undefined && spentUntil > nowMillis ? spentUntil - nowMillis : undefined;
 };
