@@ -312,8 +312,7 @@ export interface OAuthClient<E = never> {
  * as `{ ...client }` has the same one. It is `none` for a client built
  * member by member, and for one made with another installed copy of `effect`.
  * Take the pair out with `Option.getOrThrow`, which ends such a program before
- * a callback is taken unchecked. Do not spread the `Option` into the options
- * of `listen`: beside another option that compiles, and it checks nothing.
+ * a callback is taken unchecked.
  *
  * @public
  */

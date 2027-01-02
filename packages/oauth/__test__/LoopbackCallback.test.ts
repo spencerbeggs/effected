@@ -258,18 +258,26 @@ describe("the issuer in a callback", () => {
 		listen({ issuer: ISSUER });
 		// @ts-expect-error the answer of `callbackIssuer` is an `Option` of the pair, and no options.
 		listen(found);
-		// @ts-expect-error spread alone it is none either. Beside another option it compiles: see the next test.
+		// @ts-expect-error spread alone it is none either.
 		listen({ ...found });
+		// @ts-expect-error nor beside another option, where what else a spread brings goes unseen but for `_tag`.
+		listen({ ...OAuthClient.callbackIssuer({ authorizeUrl: () => "" }), timeout: "1 minute" });
+		// @ts-expect-error the same through a variable, and after the other option.
+		listen({ timeout: "1 minute", ...found });
+		// What stays good: no option at all, options from elsewhere, and the pair beside them.
+		const options: LoopbackCallbackOptions = { timeout: "1 minute" };
+		listen({});
+		listen(options);
+		listen({ ...options, issuer: pair });
 	});
 
-	it.live("is not checked where the Option is spread into the options, and is where the pair is passed", () =>
+	it.live("is not checked where an untyped call spreads the Option, and is where the pair is passed", () =>
 		Effect.gen(function* () {
 			const client = yield* OAuthClient.make(clientOptions).pipe(Effect.provide(fakeFetch(never).layer));
 			const found = OAuthClient.callbackIssuer(client);
 			const foreign = (listener: LoopbackListener) =>
 				ask(at(listener, [...CODE, ["state", listener.state], ["iss", OTHER]]));
-			// The mistake. Beside an option that `listen` has, TypeScript lets through what else a spread brings.
-			const mistaken = yield* listen({ ...found, timeout: "1 minute" });
+			const mistaken = yield* listen({ ...found, timeout: "1 minute" } as never);
 			yield* foreign(mistaken);
 			assert.strictEqual(yield* received(mistaken), "the-code");
 

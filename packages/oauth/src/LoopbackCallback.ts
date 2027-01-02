@@ -26,8 +26,8 @@ import * as Pkce from "./Pkce.js";
  *   because the person said no.
  * - `issuer_mismatch`: the callback names another issuer than the one that was
  *   expected, or one more than once, or none where one is required. Its
- *   authorization code was not used. Either the program's issuer is not written as the issuer writes it,
- *   or another issuer answered.
+ *   authorization code was not used. Either the program's issuer is not written
+ *   as the issuer writes it, or another issuer answered.
  * - `timeout`: no callback came within the time limit.
  *
  * Its only text from the callback is the issuer's error code, in `code`.
@@ -61,6 +61,8 @@ export interface LoopbackCallbackOptions {
 	 * out, no callback's issuer is checked.
 	 */
 	readonly issuer?: OAuthClient.CallbackIssuer;
+	/** Never set. It has the compiler refuse an `Option` spread in here, which would bring no `issuer`. */
+	readonly _tag?: never;
 	/**
 	 * The port, for an issuer that accepts no other. Defaults to a free one, as
 	 * `0` does. A number that is no port, such as 70000, is a defect.
@@ -238,9 +240,10 @@ export class LoopbackCallback {
 	 *
 	 * With `issuer`, a callback with the right `state` must also come from that
 	 * issuer. One that names another, or names one twice, or names none where
-	 * its `issuerRequired` is `true`, ends the wait as `issuer_mismatch` before its `code` or
-	 * `error` is used. `OAuthClient.callbackIssuer` says what that protects from.
-	 * Pass the pair it answers, as below: without it nothing is checked.
+	 * its `issuerRequired` is `true`, ends the wait as `issuer_mismatch` before
+	 * its `code` or `error` is used. `OAuthClient.callbackIssuer` says what that
+	 * protects from. Pass the pair it answers, as below: without it nothing is
+	 * checked.
 	 *
 	 * The pages are fixed and show nothing of a request. They are not stored and
 	 * send no referrer, since their address holds the code.
