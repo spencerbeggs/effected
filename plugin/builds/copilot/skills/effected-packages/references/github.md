@@ -245,7 +245,7 @@ tempted to reach for `as`.
   sends through the application's `HttpClient` (required in `R`), never through
   `GitHubClient`, so a Worker that only signs users in links neither the REST
   transport nor the JWT signer. A network failure is `GitHubUserAuthTemporaryError` whose `cause` is a
-  credential-free `TransportError` (a fixed message and a reason tag).
+  credential-free `GitHubTransportError` (a fixed message and a reason tag).
   `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
   defaults to ten seconds; the URLs are for GitHub Enterprise Server); doubles are

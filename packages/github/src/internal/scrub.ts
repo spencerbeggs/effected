@@ -136,7 +136,7 @@ const copy = (value: unknown, depth: number): unknown => {
  * `data`, and the nested `errors` arrays are dropped: the facts a caller
  * routes on (`validation`, `errors`) were already read off the original.
  *
- * Anything else — the transport's `TransportError`, a kit error, a plain object a test throws
+ * Anything else — the transport's `GitHubTransportError`, a kit error, a plain object a test throws
  * — is returned unchanged, by identity.
  */
 export const scrubThrowable = (error: unknown): unknown => {

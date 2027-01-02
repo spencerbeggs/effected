@@ -4,7 +4,7 @@ import { Effect, Layer, Redacted, Result, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
-import { TransportError } from "../src/internal/http.js";
+import { GitHubTransportError } from "../src/internal/http.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -109,7 +109,7 @@ describe("a failed REST call carries no credential", () => {
 		),
 	);
 
-	it.effect("a transport failure keeps only the credential-free TransportError", () =>
+	it.effect("a transport failure keeps only the credential-free GitHubTransportError", () =>
 		Effect.gen(function* () {
 			const fetch: typeof globalThis.fetch = () => Promise.reject(new Error(`socket closed holding ${TOKEN}`));
 			const error = yield* Effect.flip(
@@ -123,7 +123,7 @@ describe("a failed REST call carries no credential", () => {
 			assert.strictEqual(error.kind, "transport");
 			assert.isUndefined(error.status);
 			assert.strictEqual(error.reason, "GitHub request failed (TransportError)");
-			assert.instanceOf(error.cause, TransportError);
+			assert.instanceOf(error.cause, GitHubTransportError);
 			assertNoSecret(error, [TOKEN, HOOK_SECRET]);
 		}),
 	);

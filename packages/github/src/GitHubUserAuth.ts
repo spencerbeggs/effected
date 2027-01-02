@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
-import { TransportError, failureReason, githubClient } from "./internal/http.js";
+import { GitHubTransportError, failureReason, githubClient } from "./internal/http.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -567,7 +567,7 @@ const final = (
 const temporary = (
 	operation: GitHubUserAuthOperation,
 	kind: GitHubUserAuthTemporaryError["kind"],
-	extra: { readonly status?: number; readonly cause?: TransportError } = {},
+	extra: { readonly status?: number; readonly cause?: GitHubTransportError } = {},
 ): GitHubUserAuthTemporaryError => new GitHubUserAuthTemporaryError({ operation, kind, ...extra });
 
 /**
@@ -741,7 +741,7 @@ const makeUserAuth = (
 						Effect.fail(
 							temporary(operation, "network", {
 								...(status === undefined ? {} : { status }),
-								cause: new TransportError(failureReason(cause)),
+								cause: new GitHubTransportError(failureReason(cause)),
 							}),
 						),
 					),

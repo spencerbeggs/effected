@@ -17,7 +17,7 @@ import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
 import { DEFAULT_ACCEPT, asRecord, endpoint, isPlainObject } from "./endpoint.js";
-import type { TransportError, WireResponse } from "./http.js";
+import type { GitHubTransportError, WireResponse } from "./http.js";
 import { getOnce, sendOver } from "./http.js";
 import { outbound, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
@@ -211,7 +211,7 @@ const readAnswer = (method: string, response: WireResponse): { readonly ok: bool
 /** A failed request: an HTTP answer to classify, or no usable answer at all. */
 type Failure =
 	| { readonly _tag: "Answer"; readonly answer: Answer }
-	| { readonly _tag: "Transport"; readonly failure: TransportError | PageUrlError }
+	| { readonly _tag: "Transport"; readonly failure: GitHubTransportError | PageUrlError }
 	| { readonly _tag: "Refused"; readonly reason: string };
 
 /** The request body as text or bytes: a plain object or array as JSON, text and bytes as they are. */
@@ -692,5 +692,5 @@ const storageAddress = (location: string | undefined): string | undefined => {
 };
 
 /** Retryable, and without a `status`, which would read as GitHub's own answer. */
-const storageFailure = (operation: string, reason: string, cause?: TransportError): GitHubError =>
+const storageFailure = (operation: string, reason: string, cause?: GitHubTransportError): GitHubError =>
 	new GitHubError({ kind: "transport", operation, reason, ...(cause === undefined ? {} : { cause }) });

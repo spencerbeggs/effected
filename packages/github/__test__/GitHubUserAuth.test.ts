@@ -366,7 +366,7 @@ describe("GitHubUserAuth.refresh", () => {
 			assert.instanceOf(cause, Error);
 			assert.notStrictEqual(cause, original, "the original is never kept");
 			// Not the client's HttpClientError either: that holds the request, form body and all.
-			assert.strictEqual((cause as Error).name, "TransportError");
+			assert.strictEqual((cause as Error).name, "GitHubTransportError");
 			assert.strictEqual((cause as { reason?: unknown }).reason, "TransportError");
 			assert.strictEqual((cause as Error).message, "GitHub request failed (TransportError)");
 			assert.isUndefined((cause as Error).cause);

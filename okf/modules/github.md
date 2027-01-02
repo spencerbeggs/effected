@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T03:56:47Z
+  at: 2027-01-02T04:03:07Z
 x-okfit-integrity:
   generated:
-    body: 7b9e3a51d61687f5
+    body: c4dd364cdaf3034e
 ---
 
 # @effected/github
@@ -348,7 +348,7 @@ No credential reaches an error. Every description and every kept cause goes
 through a scrub that replaces the call's own client secret, code, verifier,
 tokens and Basic credential, then any GitHub-prefixed token shape (`ghu_`,
 `ghr_`, `github_pat_`, …), then `HttpRedaction.text`. The cause of a network
-failure is a fresh `TransportError` carrying only the client error's reason
+failure is a fresh `GitHubTransportError` carrying only the client error's reason
 tag and a fixed message, never the `HttpClientError` itself, because that
 error holds the request, Basic credential and body included. Token-reply
 decoding uses `Schema.decodeUnknownOption` and drops the failure, since a
