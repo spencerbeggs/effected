@@ -460,7 +460,15 @@ Every failure is `GitHubUserAuth.GitHubUserAuthFinalError` (GitHub refused; its 
 
 ## Errors
 
-`GitHubError.GitHubError` covers REST, `GraphQL.GitHubGraphQLError` covers GraphQL, `GitHubApp.GitHubAppError` covers app authentication, `GitHubUserAuth.GitHubUserAuthFinalError` / `.GitHubUserAuthTemporaryError` cover the OAuth user flow, `TokenPermissions.TokenPermissionError` comes from the permission comparator, and `RepositoryPatch.RepositoryPatchError` from the patch builder — shared errors, not one per resource. A few methods add an error of their own, such as `WorkflowDispatch.RunTimeoutError` from `dispatchAndWait`:
+`GitHubError.GitHubError` covers REST, `GraphQL.GitHubGraphQLError` covers GraphQL, `GitHubApp.GitHubAppError` covers app authentication, `GitHubUserAuth.GitHubUserAuthFinalError` / `.GitHubUserAuthTemporaryError` cover the OAuth user flow, `TokenPermissions.TokenPermissionError` comes from the permission comparator, and `RepositoryPatch.RepositoryPatchError` from the patch builder — shared errors, not one per resource. Some modules add an error of their own:
+
+- `Repo.InvalidRepoRefError` from `Repo.parse`, `Repo.parseResult`, `Repo.layerFromSlug` and `Repo.layerFromConfig`, for a slug that is not `owner/repo`.
+- `ChangelogInfo.InvalidChangelogRefError` from `commit` and `pullRequest` of `ChangelogInfo`, for a sha or a number that cannot name a commit or a pull request. Nothing is sent.
+- `GitCommit.TreeTruncatedError` from `GitCommit.readTree`, for a tree that GitHub cut off.
+- `WorkflowArtifact.ArtifactGoneError` from `WorkflowArtifact.download`, for an expired artifact.
+- `WorkflowDispatch.RunTimeoutError` from `WorkflowDispatch.dispatchAndWait`, for a run not seen to finish in time.
+
+Recover from a REST failure by its `kind`:
 
 ```ts
 import { GitHubError } from "@effected/github";

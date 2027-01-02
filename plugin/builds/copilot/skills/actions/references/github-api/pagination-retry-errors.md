@@ -190,6 +190,16 @@ the document's `variables` schema refuses, or one JSON cannot hold, such as a
 [GitHub App tokens](../github-app-tokens.md) for `GitHubApp.GitHubAppError` and `resources.md` for
 `TokenPermissions`.
 
+Five modules declare an error of their own, which one or a few operations raise:
+
+| Error | Raised by | When |
+| --- | --- | --- |
+| `Repo.InvalidRepoRefError` | `Repo.parse`, `.parseResult`, `.layerFromSlug`, `.layerFromConfig` | The slug is not `owner/repo`; `input` holds it |
+| `ChangelogInfo.InvalidChangelogRefError` | `commit` and `pullRequest` of `ChangelogInfo` | The sha is not 4 to 64 hexadecimal characters, or the number is not a positive integer; nothing is sent |
+| `GitCommit.TreeTruncatedError` | `GitCommit.readTree` | GitHub cut the tree off. Read it one directory at a time, with `recursive: false` |
+| `WorkflowArtifact.ArtifactGoneError` | `WorkflowArtifact.download` | The artifact has expired |
+| `WorkflowDispatch.RunTimeoutError` | `WorkflowDispatch.dispatchAndWait` | The run was not seen to finish before `timeout` |
+
 **Migration caveat**: a consumer that today catches a resource-specific
 error tag will catch `GitHubError.GitHubError` after porting — across a real survey of
 consumer repos, a resource-specific tag was matched exactly once, and that
