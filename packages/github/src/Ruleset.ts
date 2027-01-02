@@ -34,12 +34,42 @@ export interface Info {
 }
 
 /**
+ * One actor allowed to bypass a ruleset.
+ *
+ * @public
+ */
+export interface BypassActor {
+	/**
+	 * The actor's numeric id, such as one from {@link Ruleset.Shape.teamId} or
+	 * {@link Ruleset.Shape.roleId}.
+	 *
+	 * @remarks
+	 * GitHub requires it for an `Integration`, a `RepositoryRole`, a `Team` and
+	 * a `User`, wants `null` for a `DeployKey`, and ignores it for an
+	 * `OrganizationAdmin`.
+	 */
+	readonly actor_id?: number | null | undefined;
+	/** What kind of actor it is. */
+	readonly actor_type: "Integration" | "OrganizationAdmin" | "RepositoryRole" | "Team" | "DeployKey" | "User";
+	/**
+	 * When it may bypass the ruleset; GitHub's default is `"always"`.
+	 *
+	 * @remarks
+	 * `"pull_request"` is for pull requests only, and applies to branch rulesets
+	 * and never to a `DeployKey`. `"exempt"` does not run the rules for the actor
+	 * at all, and creates no bypass audit entry.
+	 */
+	readonly bypass_mode?: "always" | "pull_request" | "exempt" | undefined;
+}
+
+/**
  * What a ruleset write sends.
  *
  * @remarks
- * `conditions`, `rules` and `bypass_actors` are open records: GitHub's rule
- * vocabulary is large, versioned and expanding, and pinning it here would date
- * the package rather than protect the caller.
+ * `conditions` and `rules` are open records: GitHub's rule vocabulary is
+ * large, versioned and expanding, and pinning it here would date the package
+ * rather than protect the caller. `bypass_actors` is typed, because its ids are
+ * looked up, and a value that is not an id must not reach GitHub.
  *
  * @public
  */
@@ -55,7 +85,7 @@ export interface Payload {
 	/** The rules it enforces. Passed to GitHub as given. */
 	readonly rules?: unknown;
 	/** Actors allowed to bypass it. Passed to GitHub as given. */
-	readonly bypass_actors?: unknown;
+	readonly bypass_actors?: ReadonlyArray<BypassActor> | undefined;
 }
 
 /**
@@ -438,8 +468,8 @@ export interface Shape {
 	 * one to another. To show which names there are, read the list yourself:
 	 * `GET /orgs/{org}/organization-roles`, with `GitHubClient.requestDecoded`.
 	 *
-	 * Unwrap the `Option` before the id goes into a ruleset's `bypass_actors`:
-	 * that field is typed `unknown`, so the compiler accepts the `Option` itself.
+	 * Unwrap the `Option` before the id goes into a {@link Ruleset.BypassActor}:
+	 * its `actor_id` takes the number alone.
 	 */
 	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError.GitHubError, Repo>;
 

@@ -106,6 +106,22 @@ describe("Ruleset.upsert", () => {
 			});
 		}),
 	);
+
+	it.effect("sends the bypass actors as given", () =>
+		Effect.gen(function* () {
+			const bypass_actors: ReadonlyArray<Ruleset.BypassActor> = [
+				{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+				{ actor_id: null, actor_type: "DeployKey" },
+			];
+			const { requested } = yield* run(
+				Effect.flatMap(Ruleset.Ruleset, (r) => r.upsert({ ...PAYLOAD, bypass_actors })),
+				{ "POST /repos/{owner}/{repo}/rulesets": {} },
+				{ "GET /repos/{owner}/{repo}/rulesets": [] },
+			);
+
+			assert.deepStrictEqual(requested[1]?.params.bypass_actors, bypass_actors);
+		}),
+	);
 });
 
 describe("Ruleset.list and delete", () => {

@@ -390,6 +390,7 @@
 | `Ruleset` | Namespace | Repository rulesets, and the rules in force on a branch. | repository rulesets and the rules in force on a branch |
 | `Ruleset.BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
 | `Ruleset.BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
+| `Ruleset.BypassActor` | Interface | One actor allowed to bypass a ruleset. | |
 | `Ruleset.CreationRule` | Class | `creation`: only actors with bypass permission may create a matching ref. | branch ruleset creation rule, only bypass actors may create a matching ref |
 | `Ruleset.DeletionRule` | Class | `deletion`: only actors with bypass permission may delete a matching ref. | branch ruleset deletion rule, only bypass actors may delete a matching ref |
 | `Ruleset.Info` | Interface | A ruleset, as listing returns it. | |

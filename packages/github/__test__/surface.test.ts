@@ -494,6 +494,7 @@ describe("the module surfaces", () => {
 			"summaryFromRules",
 		]);
 		assertSame<keyof Ruleset.Info, "id" | "name" | "source_type">();
+		assertSame<keyof Ruleset.BypassActor, "actor_id" | "actor_type" | "bypass_mode">();
 		assertSame<keyof Ruleset.Payload, "name" | "target" | "enforcement" | "conditions" | "rules" | "bypass_actors">();
 		assertSame<ReturnType<typeof Ruleset.summaryFromRules>, Ruleset.BranchRulesSummary>();
 		assertSame<Ruleset.BranchRule["_tag"], keyof typeof ruleTags>();
