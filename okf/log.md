@@ -47,6 +47,7 @@
 * Updated @effected/github REST client
 * Updated @effected/github errors and retry
 * Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/github App authentication
 
 ## 2027-01-01
 

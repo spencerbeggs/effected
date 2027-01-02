@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T02:58:12Z
+  at: 2027-01-02T04:07:21Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-23T19:01:50Z
 x-okfit-integrity:
   generated:
-    body: 8b90bff66148c98b
+    body: 3e40b44c1aa95413
   verified:
     by: human:spencer
     at: 2026-12-23T19:01:50Z
@@ -234,7 +234,8 @@ header in the span's attributes only. The OTLP exporter sends no result.
 **A success reply that is not what GitHub documents is a `GitHubAppError`**,
 never a defect: `token` for a mint, `installation` for a reply that is no list
 or has an entry with no usable id, `identity` for the app or its bot user. Replies are read
-as unknown, whatever octokit's types say. `GitHubApp.identity` leaves out a bot
+as unknown, whatever octokit's types say. An app with no slug is such a reply, so
+`GitHubApp.identity` never looks up the user `[bot]`. It leaves out a bot
 user it cannot read, as it does one it cannot fetch.
 
 ## Verifying Actions OIDC tokens

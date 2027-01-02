@@ -146,7 +146,7 @@ tempted to reach for `as`.
   read in the package paginates, and a first-page-only read is a bug class here,
   not a shortcut.
 - **`GitHubApp`** — `token(request)` and `scopedToken(request)` (the scoped form
-  revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id), `installations`. `TokenRequest`
+  revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id; `identity` fails on an app reply with no slug), `installations`. `TokenRequest`
   is `{ appId, privateKey: Redacted } & { installationId?, owner?, permissions?, repositories?, repositoryIds? }`.
   `permissions` (`{ contents: "read" }`) and `repositories` (names without the
   owner) or `repositoryIds` narrow the token. An empty map or list, and names

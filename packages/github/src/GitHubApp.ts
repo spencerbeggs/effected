@@ -855,6 +855,9 @@ export interface GitHubAppShape {
 	 * Supply `installationToken` when you have one: `GET /users/{slug}[bot]`
 	 * rejects an app JWT, so without it the lookup runs unauthenticated at
 	 * GitHub's 60-requests-per-hour-per-IP limit.
+	 *
+	 * An app that GitHub answers with no slug or no name fails with kind
+	 * `"identity"`. A bot user that cannot be read is left out of the answer.
 	 */
 	readonly identity: (
 		request: AppCredentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
@@ -1229,10 +1232,9 @@ function makeAppWith(
 	) {
 		const appClient = yield* asApp(request, options);
 		const app = yield* appClient.request("GET /app", {}).pipe(Effect.catch(appFailure("identity")));
-		const fields = fieldsOf(app);
-		const slug = fields.slug ?? "";
-		const { name } = fields;
-		if (typeof slug !== "string" || typeof name !== "string") {
+		const { slug, name } = fieldsOf(app);
+		// An empty slug would look up the user `[bot]`, which is no app's.
+		if (typeof slug !== "string" || slug === "" || typeof name !== "string") {
 			return yield* GitHubAppError.of("identity", "GitHub returned an unexpected app");
 		}
 		// `GET /users/{slug}[bot]` rejects an app JWT, so this bears the

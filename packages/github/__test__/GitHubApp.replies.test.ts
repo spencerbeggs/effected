@@ -160,6 +160,29 @@ layer(CryptoLive)("GitHubApp and a reply GitHub should not send", (it) => {
 		}),
 	);
 
+	it.effect("identity fails on an app with no slug, and looks up no user", () =>
+		Effect.gen(function* () {
+			for (const body of [{ name: "My App" }, { slug: null, name: "My App" }, { slug: "", name: "My App" }]) {
+				const script = scriptedFetch([
+					{ status: 200, body },
+					{ status: 200, body: { id: 7, login: "[bot]" } },
+				]);
+				const exit = yield* Effect.flatMap(GitHubApp, (app) => app.identity(CREDENTIALS)).pipe(
+					Effect.provide(
+						GitHubApp.layerWith({ retry: RetryPolicy.none }).pipe(Layer.provide(fetchClient(script.fetch))),
+					),
+					Effect.exit,
+				);
+				assert.strictEqual(failureOf(exit).kind, "identity", inspect(body));
+				assert.deepStrictEqual(
+					script.calls.map((call) => call.path),
+					["/app"],
+					inspect(body),
+				);
+			}
+		}),
+	);
+
 	it.effect("identity omits a bot user it cannot read, and botUser fails on one", () =>
 		Effect.gen(function* () {
 			const app = { status: 200, body: { slug: "my-app", name: "My App" } };
