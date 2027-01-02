@@ -39,10 +39,10 @@ sources:
     resource: ../measurements/github-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:57:26Z
+  at: 2027-01-02T15:21:06Z
 x-okfit-integrity:
   generated:
-    body: 8a870dec4c665ab8
+    body: 250c1d8bea0b4b41
 ---
 
 # Convert a package to one namespace per module
@@ -259,7 +259,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    - Each `absent` string must be in the built code of the budgeted package itself. A string that only a kit dependency holds is refused (`images` cannot list one of `crypto`'s messages).
    - `marker` is a string literal of the member's own code. A span name serves, spelled as the source has it, since a conversion leaves it alone; in a package with no spans use an error message or a service key. A member with no string literal cannot be budgeted, so pick another. Where every member of a module is built from the same code, a piece of minified code can serve, as `maxRetries:0` does for `github`'s `RetryPolicy.none`: it cannot pass by accident, but a change of minifier can fail it, so say why beside the line's other member in the test.
-   - Each `absent` string is one from code the member does not use. Write it without quotes, because a minifier changes them and the string then matches nothing. The budget test fails on one the built package does not hold. That check counts a comment the build keeps, so choose a string that no TSDoc or comment also says, or the check can be satisfied by the comment alone. See each one fail once, for each entry and bundler that lists it: point the entry at a member that does use the code, run the test, and restore the entry.
+   - Each `absent` string is one from code the member does not use. Write it without quotes, because a minifier changes them and the string then matches nothing. The budget test fails on one the built package does not hold. That check reads the built code without its comments, so a string that only a comment holds is refused too. See each one fail once, for each entry and bundler that lists it: point the entry at a member that does use the code, run the test, and restore the entry.
    - A module with one export takes no subpath entry: the control needs a second member of the same specifier whose bundle does not hold the marker. `markdown`'s codec modules are such modules.[^markdown] The second member needs no string literal of its own, so `source` budgets `SourceEdit.applyAll` with `isInside` as its control.
    - A member that reaches the whole package, as a graph's `make` does, has nothing to list under `absent` and proves nothing about unused code. Pick a smaller one, such as an error class.
    - List `absent` for both bundlers on the subpath entry. On the root entry, esbuild keeps every member of a namespace reached through an index ([the measurement](../measurements/files-pilot-conversion.md)),[^pilot] and drops a namespace the consumer does not name. So decide the root entry string by string: every string goes in the `rolldown` list, and in the `esbuild` list too only when the consumer names no namespace that holds its code.
