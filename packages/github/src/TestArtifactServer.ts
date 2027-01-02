@@ -92,14 +92,14 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
  *
  * @example
  * ```ts
- * import { GitHubClient, Repo, RepoRef, TestArtifactServer, WorkflowArtifact } from "@effected/github";
+ * import { GitHubClient, Repo, RepoRef, RetryPolicy, TestArtifactServer, WorkflowArtifact } from "@effected/github";
  * import { Effect, Layer, Redacted } from "effect";
  *
  * const program = Effect.gen(function* () {
  *   const server = TestArtifactServer.make({
  *     artifacts: { 77: [{ storage: 503 }, { bytes: Uint8Array.of(1, 2, 3) }] },
  *   });
- *   const client = GitHubClient.layerFromToken({ token: Redacted.make("test-token"), retry: "off" });
+ *   const client = GitHubClient.layerFromToken({ token: Redacted.make("test-token"), retry: RetryPolicy.none });
  *   const artifacts = WorkflowArtifact.layer.pipe(Layer.provide(client), Layer.provide(server.layer));
  *
  *   const download = Effect.flatMap(WorkflowArtifact, (service) => service.download(77, { maxBytes: 1024 }));

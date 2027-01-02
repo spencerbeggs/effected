@@ -13,11 +13,12 @@ import {
 	Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
-import type { RecordedCall } from "../src/GitHubClient.js";
+import type { GitHubAppOptions } from "../src/GitHubApp.js";
+import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
-import { GraphQLDocument } from "../src/GraphQL.js";
+import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import { Repo } from "../src/Repo.js";
 import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
@@ -39,13 +40,13 @@ const INSTANT_RETRY = RetryPolicy.make({
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
 	use: (client: GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
-	options: { retry?: RetryPolicy | "off"; apiVersion?: string } = {},
+	options: { retry?: RetryPolicy; apiVersion?: string } = {},
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: TOKEN,
-			retry: options.retry ?? "off",
+			retry: options.retry ?? RetryPolicy.none,
 			...(options.apiVersion !== undefined ? { apiVersion: options.apiVersion } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
@@ -588,6 +589,32 @@ describe("GitHubClient.graphql variable confinement", () => {
 		}),
 	);
 
+	it.effect("refuses a variable JSON cannot hold, and sends nothing under the default retry policy", () =>
+		Effect.gen(function* () {
+			const cyclic: Record<string, unknown> = {};
+			cyclic.self = cyclic;
+			for (const owner of [10n, cyclic]) {
+				const script = scriptedFetch([ANSWER]);
+				const fiber = yield* Effect.forkChild(
+					Effect.provide(
+						Effect.flatMap(GitHubClient, (client) => Effect.flip(client.graphql(ByOwner, { owner }))),
+						GitHubClient.layerFromToken({ token: TOKEN }).pipe(Layer.provide(fetchClient(script.fetch))),
+					),
+				);
+				// No clock is moved, so a call that waits for a retry has not ended here.
+				yield* TestClock.adjust(Duration.zero);
+				const settled = fiber.pollUnsafe();
+				if (settled === undefined) return assert.fail("the refusal is waiting to be retried");
+				const error = yield* settled;
+				assert.instanceOf(error, GitHubGraphQLError);
+				assert.deepStrictEqual([error.kind, error.operation, error.retryable], ["refused", "byOwner", false]);
+				assert.notProperty(error, "status");
+				assert.deepStrictEqual(error.errors, []);
+				assert.strictEqual(script.count(), 0);
+			}
+		}),
+	);
+
 	it.effect("on GitHub Enterprise Server, GraphQL goes to /api/graphql on the configured host", () =>
 		Effect.gen(function* () {
 			const script = scriptedFetch([ANSWER]);
@@ -595,13 +622,38 @@ describe("GitHubClient.graphql variable confinement", () => {
 				Effect.flatMap(GitHubClient, (client) => client.graphql(ByOwner, { owner: "acme" })),
 				GitHubClient.layerFromToken({
 					token: TOKEN,
-					retry: "off",
+					retry: RetryPolicy.none,
 					baseUrl: "https://ghe.example/api/v3",
 				}).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			assert.strictEqual(script.calls[0]?.url, "https://ghe.example/api/graphql");
 		}),
 	);
+});
+
+describe("RetryPolicy.none", () => {
+	it.effect("sends a failure GitHub might recover from once", () =>
+		withClient(
+			[{ status: 500, body: {} }],
+			(client, script) =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }));
+					assert.strictEqual(error.kind, "transport");
+					assert.isTrue(error.retryable);
+					assert.strictEqual(script.count(), 1);
+				}),
+			{ retry: RetryPolicy.none },
+		),
+	);
+
+	it("is the only way to say it: retry takes a policy", () => {
+		// @ts-expect-error a policy, not a word
+		const client: GitHubClientOptions = { token: TOKEN, retry: "off" };
+		// @ts-expect-error a policy, not a word
+		const app: GitHubAppOptions = { retry: "off" };
+		assert.isObject(client);
+		assert.isObject(app);
+	});
 });
 
 describe("GitHubClient.layerFromConfig", () => {
@@ -611,7 +663,9 @@ describe("GitHubClient.layerFromConfig", () => {
 			const program = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			).pipe(
-				Effect.provide(GitHubClient.layerFromConfig({ retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch)))),
+				Effect.provide(
+					GitHubClient.layerFromConfig({ retry: RetryPolicy.none }).pipe(Layer.provide(fetchClient(script.fetch))),
+				),
 			);
 			const repo = yield* program.pipe(
 				Effect.provideService(
@@ -645,7 +699,7 @@ describe("GitHubClient.layerFromConfig", () => {
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			).pipe(
 				Effect.provide(
-					GitHubClient.layerFromConfig({ name: "MY_TOKEN", retry: "off" }).pipe(
+					GitHubClient.layerFromConfig({ name: "MY_TOKEN", retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(script.fetch)),
 					),
 				),
@@ -1024,6 +1078,68 @@ describe("GitHubFixtures.failure", () => {
 				assert.strictEqual(requested[0]?.params.status, "in_progress", "the params of the failed call");
 				assert.strictEqual(requested[2]?.params.probe, 1);
 			}),
+	);
+
+	it.effect("answers an empty list for a 409 on a paginated route, as the live client does on a first page", () =>
+		Effect.gen(function* () {
+			const requested: Array<RecordedCall> = [];
+			const empty = GitHubFixtures.failure({ status: 409, body: { message: "Git Repository is empty." } });
+			const layer = GitHubClient.layerFixture({
+				request: { "GET /repos/{owner}/{repo}/commits": empty },
+				paginate: { "GET /repos/{owner}/{repo}/commits": empty },
+				requested,
+			});
+			yield* Effect.provide(
+				Effect.gen(function* () {
+					const client = yield* GitHubClient;
+					const params = { owner: "o", repo: "r" };
+					assert.deepStrictEqual(yield* client.paginate("GET /repos/{owner}/{repo}/commits", params), []);
+					assert.deepStrictEqual(
+						yield* Stream.runCollect(client.paginateStream("GET /repos/{owner}/{repo}/commits", params)),
+						[],
+					);
+					assert.deepStrictEqual(
+						requested.map((call) => call.kind),
+						["paginate", "paginate"],
+					);
+					// A single request has no list to be empty.
+					const single = yield* Effect.flip(client.request("GET /repos/{owner}/{repo}/commits", params));
+					assert.strictEqual(single.status, 409);
+				}),
+				layer,
+			);
+		}),
+	);
+
+	it.effect("fails a 409 on an attestation route, and any other status on a paginated route", () =>
+		Effect.gen(function* () {
+			const route = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
+			const layer = GitHubClient.layerFixture({
+				paginate: {
+					[route]: GitHubFixtures.failure({ status: 409, body: { message: "Conflict" } }),
+					"GET /repos/{owner}/{repo}/commits": GitHubFixtures.failure({ status: 422 }),
+				},
+			});
+			yield* Effect.provide(
+				Effect.gen(function* () {
+					const client = yield* GitHubClient;
+					const params = { owner: "o", repo: "r", subject_digest: "sha256:abc" };
+					for (const error of [
+						yield* Effect.flip(client.paginate(route, params)),
+						yield* Effect.flip(Stream.runCollect(client.paginateStream(route, params))),
+					]) {
+						assert.strictEqual(error.kind, "rejected");
+						assert.strictEqual(error.status, 409);
+						assert.strictEqual(error.operation, route);
+					}
+					const other = yield* Effect.flip(
+						client.paginate("GET /repos/{owner}/{repo}/commits", { owner: "o", repo: "r" }),
+					);
+					assert.strictEqual(other.status, 422);
+				}),
+				layer,
+			);
+		}),
 	);
 
 	it.effect("recognizes a failure made by another copy of the package", () =>

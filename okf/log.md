@@ -32,6 +32,25 @@
 * Updated commands' workspaces edge inverts rather than dragging four packages integrated
 * Updated walker
 * Updated A declared-family key must be a name ajv can register, and its payload cannot carry an $id
+* Updated "Wait for the kit" leaves raw spawns and duplicated regex behind
+* Updated @effected/github
+* Updated @effected/github owns the octokit runtime
+* Updated Import Effect modules by subpath in kit source
+* Updated Merge a package into another
+* Updated Releases are changeset-driven and scope-agnostic
+* Added The issue-reference grammar lives in @effected/github
+* Updated effected
+* Updated github's github-references compat re-export is droppable, not breaking
+* Updated github-references was extracted from github for install weight
+* Updated savvy-web/systems
+* Updated silk-release-action
+* Updated @effected/github REST client
+* Updated @effected/github errors and retry
+* Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/github App authentication
+* Updated @effected/github resource services
+* Updated @effected/github GraphQL
+* Updated GitHub ignores a status sent to a completed check run but applies its output and conclusion
 
 ## 2027-01-01
 

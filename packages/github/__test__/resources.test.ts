@@ -95,7 +95,7 @@ describe("GitCommit", () => {
 					{ status: 200, body: { object: { sha: "head", type: "commit" } } },
 					{ status: 200, body: { sha: "head", tree: { sha: "headtree" }, parents: [] } },
 					{ status: 201, body: { sha: "newtree" } },
-					{ status: 201, body: { sha: "newcommit" } },
+					{ status: 201, body: { sha: "newcommit", html_url: "https://github.com/acme/widget/commit/newcommit" } },
 					{ status: 200, body: {} },
 				],
 				GitCommit,
@@ -107,7 +107,7 @@ describe("GitCommit", () => {
 						changes: [FileContent.make({ path: "a.txt", content: "x" })],
 					}),
 			);
-			assert.strictEqual(value, "newcommit");
+			assert.strictEqual(value.sha, "newcommit");
 			assert.strictEqual(JSON.parse(script.calls[2]?.body ?? "{}").base_tree, "headtree");
 			assert.deepStrictEqual(JSON.parse(script.calls[3]?.body ?? "{}").parents, ["head"]);
 			// Not forced: a branch that moved underneath you is a conflict worth
@@ -197,7 +197,7 @@ describe("GitTag", () => {
 					GitTag.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.include(error.reason, "deeper than 5");
 			assert.strictEqual(script.count(), 6, "one ref read plus five peels, then it stops");
 		}),

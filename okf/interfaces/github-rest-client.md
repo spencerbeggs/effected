@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T02:58:12Z
+  at: 2027-01-02T06:40:45Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 98ae5185554f6c42
+    body: 61f76f54d457532a
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -216,7 +216,7 @@ The rules are written once, in `packages/github/src/internal/confinement.ts`
 (`rawRequestRefusal`, `refusedRequest`); the transport supplies its own
 URL expansion to them.
 
-Every refusal is a `GitHubError` of `kind: "rejected"` with no status and
+Every refusal is a `GitHubError` of `kind: "refused"` with no status and
 nothing on the wire, matching `uploadAsset`'s refusal of a foreign upload
 URL. A refused page fails the walk rather than ending it, because a walk that
 stopped early would return a truncated collection as if it were complete.
@@ -224,7 +224,11 @@ stopped early would return a truncated collection as if it were complete.
 The shipped doubles, `GitHubClient.makeTest` (and `layerTest`) and
 `GitHubClient.layerFixture`, apply the same functions in front of their four
 raw members, so a consumer's suite on a double sees the refusal production
-would raise. A double has no configured base, so it is held to github.com's
+would raise. They also run `internal/wireBody.ts`, the one place a method and a
+body become what is sent: a body JSON cannot hold (a `bigint`, a cycle) and a
+method that is not HTTP's are `refused` on a double as on the live client, and
+so are such variables of a double's `graphql`. A page carries no body, so a
+paged route is checked for its method alone. A double has no configured base, so it is held to github.com's
 REST root (`expandOnDotcom` in `internal/transport.ts`, the route expansion
 over github.com's defaults, which never sends): an absolute-URL route on a double must name
 `api.github.com`. A refused call never reaches the override, the fixture or
@@ -250,7 +254,7 @@ resolves).
 address is a credential, so the two requests go through `getOnce`
 (`packages/github/src/internal/http.ts`), which follows no redirect, bounds the
 body, opens no span and turns every failure, defects included, into a
-`TransportFailure`. It does that in an uninterruptible region: with an
+`GitHubTransportError`. It does that in an uninterruptible region: with an
 interruption pending, core skips an ordinary recovery handler and keeps a
 failure a dying finalizer turned into a defect, request and all. The public
 surface cannot carry the download, so the client carries it as a second
@@ -290,7 +294,7 @@ hand-written double, `makeTest`, a fixture) carries none: it is read as
 github.com for the cross-check below, and the upload goes to its own
 `requestDecoded`, so a double records it. The release's own `uploadUrl` is
 response data, so it is never the route. It is a cross-check: its origin must equal the derived host's, or
-the upload fails `kind: "rejected"` with no status before any request. That
+the upload fails `kind: "refused"` with no status before any request. That
 is what refuses a GHES release reached through an unmarked client, rather
 than sending the GHES token to github.com.
 
@@ -325,8 +329,8 @@ A route GitHub does not document in its OpenAPI schema, or one whose live
 shape differs from it, goes through a decoding request that takes a
 **mandatory** schema. Two real cases: release-asset upload (omitted by
 `@octokit/types`' generator because it takes a raw binary body on the upload host)
-and the attestation reads (a pinned API version, so the live contract
-differs from the description).
+and the attestation reads (the client's API version is newer than the one the
+generated types describe, so the live contract differs from the description).
 
 A hand-written route owns its query parameters in the template. Outside the
 generated map, nothing tells route expansion that a given parameter is a query
@@ -406,7 +410,10 @@ and it carries a compare endpoint's `page` continuation (until
 `page * per_page` reaches `total_commits`), the envelope normalization (an
 envelope yields its one array, a comparison its `commits`, and an envelope of
 counts alone an empty page), and the empty-repository 409, which ends
-the walk empty. Unlike the plugin, it fails `decode` on a success reply that
+the walk empty. Only a first page's 409 does so, and never an attestation
+listing's: anywhere else it fails the walk, because a cut list would read as a
+whole one. Unlike the plugin, it fails `decode` when a page names as next one
+the walk has already read, which would loop. Also unlike the plugin, it fails `decode` on a success reply that
 holds no list, which would otherwise read as an empty one.
 `__test__/pageWalk.test.ts` pins each. The page bound and
 header capture live in the engine.

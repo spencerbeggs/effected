@@ -29,20 +29,22 @@ into a self-contained layer just to participate in the bracket.
 The bracket, in shape:
 
 ```ts
-Effect.gen(function* () {
-  const run = yield* create(name, headSha);
-  const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-  const conclude: ConcludeCheckRun = (conclusion, output, options) =>
-    Ref.set(recorded, { conclusion, output, options });
-  return yield* use(run.id, conclude).pipe(
-    Effect.onExit((exit) =>
-      Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
-    ),
-  );
-})
+Effect.uninterruptibleMask((restore) =>
+  Effect.gen(function* () {
+    const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
+    const creating = yield* Effect.forkChild(create(name, headSha), { startImmediately: true });
+    // An interrupt here waits up to 10 seconds for the id, then concludes the run or stops the create.
+    const run = yield* restore(Fiber.join(creating)).pipe(Effect.onInterrupt(() => concludeIfCreated(creating)));
+    return yield* restore(use(run.id, conclude)).pipe(
+      Effect.onExit((exit) =>
+        Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
+      ),
+    );
+  }),
+)
 ```
 
-**The bracket always reaches a terminal state, and it takes an exit-aware
+**The bracket concludes on every exit, and it takes an exit-aware
 finalizer to do it.** Left to itself, `concludeFor` reads the `Exit`:
 
 | `use` exits | Default conclusion | Error channel |
@@ -51,9 +53,15 @@ finalizer to do it.** Left to itself, `concludeFor` reads the `Exit`:
 | typed failure, or a defect | `"failure"` | ignored |
 | interrupt only | `"cancelled"` | ignored |
 
-`Effect.onExit` runs its finalizer **uninterruptibly**, which is what lets
-the concluding `PATCH` survive the very interrupt that triggered it. Left as
-a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
+An interrupt while the run is being created waits **at most ten seconds** for
+GitHub's answer. A run answered in that time is concluded `"cancelled"` without
+starting `use`; after it the create is stopped and the interrupt goes through.
+The finalizer runs **uninterruptibly**, so the concluding `PATCH` survives the
+very interrupt that triggered it, for **at most 30 seconds**, retries included.
+Past them it is stopped, and the run may stay `in_progress`. With no interrupt
+the `PATCH` has no limit of its own. The runner kills a cancelled job about ten
+seconds after its first signal, so keep a sweep for runs left open when that
+matters. Left as a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
 workflow, a job timeout, a losing branch of a race — or a defect would leave
 the check run `in_progress` forever; GitHub never reaps such a run, so it
 blocks branch protection until someone deletes it by hand.

@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T01:28:50Z
+  at: 2027-01-02T04:03:07Z
 x-okfit-integrity:
   generated:
-    body: 78eee9611f7ed0ba
+    body: db3272dba87d8167
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -61,7 +61,7 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   client; [owning the REST transport](github-owns-its-rest-transport.md)
   replaced octokit and the adapter with it.[^transport-ts]
 - `GitHubUserAuth` sends through the same wrapped client directly, and a
-  network failure keeps only a `TransportFailure` with the client error's
+  network failure keeps only a `GitHubTransportError` with the client error's
   reason tag and a fixed message.[^user-auth]
 
 ## Alternatives rejected
@@ -126,7 +126,7 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
     `packages/github` onto Effect's `HttpClient` in the telemetry branch,
     and keep core's HTTP client span.
 [^http-ts]: `packages/github/src/internal/http.ts` — `githubClient`,
-    `sendOver` and `TransportFailure`.
+    `sendOver` and `GitHubTransportError`.
 [^transport-ts]: `packages/github/src/internal/transport.ts` — the transport
     options and `exchange`, which sends through `sendOver`.
 [^user-auth]: `packages/github/src/GitHubUserAuth.ts` — `send` and the

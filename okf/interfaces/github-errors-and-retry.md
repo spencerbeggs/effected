@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:11:13Z
+  at: 2027-01-02T06:08:51Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: ec36fd6e8a5bf0c1
+    body: 5fd93a1ca652f650
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -61,8 +61,8 @@ call time against `Clock`, so a test about GitHub's actual answer runs the
 real classifier rather than a hand-built error.
 
 The load-bearing field is `kind`: not-found, already-exists, rejected,
-unauthorized, rate-limited, transport, decode
-(`packages/github/src/GitHubError.ts:53`). It is what replaces every string
+refused, unauthorized, rate-limited, transport, decode
+(`GitHubErrorKind` in `packages/github/src/GitHubError.ts`). It is what replaces every string
 sniff, and the sizing follows what consumers actually read — a reason
 string, a status, an operation name and a tag — so nothing beyond those is
 mandatory. `operation` names the resource method or the raw route; `reason`
@@ -72,6 +72,18 @@ with ergonomic statics filling them from the value the mapper already has.
 - **`retryable` is derived, not stored** — the kind already carries it —
   while a server-advised delay survives as an optional field because the
   retry schedule reads it off the error.
+- **`refused` is the package saying no, and it never carries a status.** An
+  empty branch or tag name, a directory or an over-size file read as text, and
+  a tag that resolves to no commit fail with it, built by
+  `GitHubError.refused(operation, reason)`. No status is invented for a refusal
+  GitHub did not make. `retryable` is false, so the retry policy never repeats
+  one. Every local refusal is one: also a request the client will not send to
+  another host, an upload to another origin, a download through an `HttpClient`
+  that follows redirects, an unusable label name, a role name the organization
+  does not have, and a poll that could not end. So `rejected` is always an answer
+  from GitHub. `GitHubGraphQLError` has the kind too, for variables JSON cannot
+  hold: as a `transport` failure the default policy would repeat a request that
+  can never be built.
 - **"Already exists" is first-class on both channels**, REST and GraphQL. It
   closes a consumer that lowercased a message and grepped it for two
   words — and the upsert operations make even that unnecessary.
@@ -95,7 +107,7 @@ with ergonomic statics filling them from the value the mapper already has.
   used to build an error by hand is a one-liner.
 - **A REST error keeps no wire throwable.** `fromResponse` builds the error
   from the status, headers and body alone and keeps no `cause`; a transport
-  failure keeps only the credential-free `TransportFailure` (a reason tag and
+  failure keeps only the credential-free `GitHubTransportError` (a reason tag and
   a fixed message) and has no status. `GitHubError.fromOctokit` went with
   octokit's runtime ([owning the REST transport](../decisions/github-owns-its-rest-transport.md)).
 - **A kept GraphQL cause is a credential-free copy.**
@@ -133,6 +145,15 @@ nobody provides it.
   inherits it and no resource retries on its own.
 - **Only transport and rate-limited failures retry.** There is no path on
   which a permission denial is retried.
+- **`retry-after` is seconds or an HTTP date.** `internal/headers.ts` reads a
+  number itself, because core's `Headers.parseRetryAfter` refuses forms the kit
+  takes (a fraction, an exponent), and hands everything else to core. A date is
+  measured from the Effect `Clock`. One at or before now is no advice, because a
+  runner whose clock is ahead of GitHub's would otherwise retry with no pause:
+  the rate-limit reset is read next, and then the computed backoff applies. A
+  reset at or before now is no advice for the same reason. A number of zero
+  stays a wait of zero. A 403 with either form, or with a spent budget and its
+  reset, is rate-limited, not unauthorized, a past date or reset included.
 - **A server-advised delay wins over the computed backoff**, unless it
   exceeds a ceiling — in which case the error is re-failed rather than
   slept through, because a long rate-limit reset must surface as a failure

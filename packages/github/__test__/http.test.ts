@@ -3,7 +3,7 @@ import { Cause, Deferred, Effect, Fiber } from "effect";
 import type { HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import type { WireRequest } from "../src/internal/http.js";
-import { TransportFailure, sendOver } from "../src/internal/http.js";
+import { GitHubTransportError, sendOver } from "../src/internal/http.js";
 
 /**
  * The send function the REST and GraphQL transport uses, over the application's `HttpClient`.
@@ -274,7 +274,7 @@ describe("sendOver: a transport failure carries no credential", () => {
 		),
 	);
 
-	it.effect("fails with a fresh TransportFailure: fixed message, reason tag, no cause, no request", () =>
+	it.effect("fails with a fresh GitHubTransportError: fixed message, reason tag, no cause, no request", () =>
 		Effect.gen(function* () {
 			const failure = yield* Effect.flip(
 				sendOver(failing)(
@@ -285,7 +285,7 @@ describe("sendOver: a transport failure carries no credential", () => {
 					}),
 				),
 			);
-			assert.instanceOf(failure, TransportFailure);
+			assert.instanceOf(failure, GitHubTransportError);
 			assert.strictEqual(failure.reason, "TransportError");
 			assert.strictEqual(failure.message, "GitHub request failed (TransportError)");
 			assert.isUndefined(failure.cause);

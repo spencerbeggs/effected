@@ -38,7 +38,7 @@ const DELIVERIES: Reply = { status: 200, body: [] };
 const withAppClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
 	use: (client: GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
-	options: { retry?: RetryPolicy | "off"; privateKey?: Redacted.Redacted<string> } = {},
+	options: { retry?: RetryPolicy; privateKey?: Redacted.Redacted<string> } = {},
 ) =>
 	Effect.gen(function* () {
 		yield* TestClock.setTime(NOW_MILLIS);
@@ -47,7 +47,7 @@ const withAppClient = <A, E>(
 			Effect.flatMap(GitHubClient, (client) => use(client, script)),
 			GitHubApp.appClientLayer(
 				{ ...CREDENTIALS, ...(options.privateKey !== undefined ? { privateKey: options.privateKey } : {}) },
-				{ retry: options.retry ?? "off" },
+				{ retry: options.retry ?? RetryPolicy.none },
 			).pipe(Layer.provide(fetchClient(script.fetch))),
 		);
 	});
@@ -84,7 +84,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 			const { spans } = yield* SpanCapture.run(
 				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})).pipe(
 					Effect.provide(
-						GitHubApp.appClientLayer(CREDENTIALS, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
+						GitHubApp.appClientLayer(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
+							Layer.provide(fetchClient(script.fetch)),
+						),
 					),
 				),
 			);
@@ -150,7 +152,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 				yield* list;
 			}).pipe(
 				Effect.provide(
-					GitHubApp.appClientLayer(credentials, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
+					GitHubApp.appClientLayer(credentials, { retry: RetryPolicy.none }).pipe(
+						Layer.provide(fetchClient(script.fetch)),
+					),
 				),
 			);
 			const signedByNext = [0, 1, 2].map((index) => {
@@ -194,7 +198,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})),
-				GitHubApp.appClientLayer(CREDENTIALS, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
+				GitHubApp.appClientLayer(CREDENTIALS, { retry: RetryPolicy.none }).pipe(
+					Layer.provide(fetchClient(script.fetch)),
+				),
 			);
 			assert.strictEqual(script.count(), 1, "only the request itself; nothing on release");
 		}),

@@ -64,10 +64,8 @@ Commits, trees and blobs in the Git Database API.
 | `get` | `(sha) => Effect<CommitRef>` | `CommitRef = {sha, treeSha, parents}` — built so no caller casts for `tree.sha` as a `base_tree` |
 | `readTree` | `(tree, {recursive?}?) => Effect<ReadonlyArray<TreeEntry>, GitHubError \| TreeTruncatedError>` | `tree` is a tree's sha, or a commit's sha, branch or tag. `TreeEntry = {path, mode, type, sha, size?}`. Every level unless `recursive: false`. A tree GitHub cut off is a failure, never a short list |
 | `createTree` | `({changes, baseTree?}) => Effect<string>` (tree sha) | `changes: ReadonlyArray<FileChange>` — a `FileContent \| FileDeletion` tagged union |
-| `createCommit` | `({message, tree, parents}) => Effect<string>` (commit sha) | |
-| `createCommitWithUrl` | `({message, tree, parents}) => Effect<CreatedCommit>` | `CreatedCommit = {sha, htmlUrl}`; `htmlUrl` is the creation reply's `html_url`, so it is right on GitHub Enterprise Server too. `createCommit` shares the creation call but never runs the `html_url` check, so it never fails on a missing URL. A reply with no `html_url` fails the `WithUrl` member as `kind: "decode"` (the message names the commit sha, which exists); the sha-only member still succeeds |
-| `commitFilesWithUrl` | `({branch, message, changes}) => Effect<CreatedCommit>` | `commitFiles` returning the commit's URL as well as its sha |
-| `commitFiles` | `({branch, message, changes}) => Effect<string>` (commit sha) | Read branch → build tree on its commit's tree → create commit → move ref, as one operation; the ref move is not forced — a branch that moved underneath you is a real conflict. **"Commit onto a branch you own", not a rebase**: never spell a rebase as `GitBranch.upsert(branch, targetHead)` then `commitFiles` — between the calls the branch *is* the target head and GitHub auto-closes an open PR with an empty diff; compose `get` → `createTree` → `createCommit` (target as parent) → one `upsert` to the finished sha |
+| `createCommit` | `({message, tree, parents}) => Effect<CreatedCommit>` | `CreatedCommit = {sha, htmlUrl}`; `htmlUrl` is the creation reply's `html_url`, so it is right on GitHub Enterprise Server too. A reply with no `html_url` fails `kind: "decode"` after the commit was created (the message names its sha): do not create it again |
+| `commitFiles` | `({branch, message, changes}) => Effect<CreatedCommit>` | Read branch → build tree on its commit's tree → create commit → move ref, as one operation; a reply with no `html_url` fails as on `createCommit`, after the branch has moved; the ref move is not forced — a branch that moved underneath you is a real conflict. **"Commit onto a branch you own", not a rebase**: never spell a rebase as `GitBranch.upsert(branch, targetHead)` then `commitFiles` — between the calls the branch *is* the target head and GitHub auto-closes an open PR with an empty diff; compose `get` → `createTree` → `createCommit` (target as parent) → one `upsert` to the finished sha |
 
 ## `GitHubCommit`
 
@@ -83,7 +81,10 @@ a commit says is `GitHubCommit`.
 | `changedFiles` | `(ref, options?: {page?}) => Effect<ReadonlyArray<CommitFile>>` | Paginates by file, 300/page — GitHub's own constraint, so a one-commit `compare` is permanently truncated at 300 files no matter what you pass |
 
 `CommitFile = {path, status, additions, deletions, previousPath?}`; `status`
-is one of `added/removed/modified/renamed/copied/changed/unchanged`.
+is one of `added/removed/modified/renamed/copied/changed/unchanged`. A status outside
+that list fails `kind: "decode"`, from `compare`, `changedFiles` and
+`PullRequest.listFiles` alike, and so does a comparison `status` other than
+`diverged`, `ahead`, `behind` or `identical`.
 
 ## `GitHubRepository`
 
@@ -140,13 +141,13 @@ options). `client.request` is the raw surface: its `Rest.RequestExtras`
 (`headers`, `mediaType`) are real options, so never spread an untrusted map
 into its params; pass it as `data` when the route has a body. An option that
 would move the request (`baseUrl`, `url`, `request`, `method`) is refused
-there with a `rejected` `GitHubError` and nothing sent.
+there with a `refused` `GitHubError` and nothing sent.
 
 ## `GitHubContent`
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `getFile` | `(path, options?: {ref?}) => Effect<string>` | Rejects a directory listing, a non-`file` type, and any encoding other than `base64` — an over-size file comes back `encoding: "none"` and would decode to silent garbage |
+| `getFile` | `(path, options?: {ref?}) => Effect<string>` | Fails `kind: "refused"` on a directory listing, a non-`file` type, and any encoding other than `base64` — an over-size file comes back `encoding: "none"` and would decode to silent garbage |
 | `getFileOption` | `(path, options?) => Effect<Option<string>>` | Absence (404) as `Option.none` — "the file isn't there" is not an error for a config read |
 
 ## `GitHubIssue`
@@ -156,10 +157,10 @@ there with a `rejected` `GitHubError` and nothing sent.
 | `get` | `(number) => Effect<IssueInfo>` | |
 | `list` | `(options?: {state?, labels?, page?}) => Effect<ReadonlyArray<IssueInfo>>` | |
 | `close` | `(number, reason?: "completed"\|"not_planned") => Effect<void>` | |
-| `labelOption` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository |
+| `label` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
-| `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it |
-| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice |
+| `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page |
+| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference. A pull request of the same number in another repository is not a match |
 
 `IssueInfo = {number, title, state, labels, url, nodeId}` — `labels`
 normalizes GitHub's `string | {name}` union to plain names.
@@ -173,7 +174,7 @@ normalizes GitHub's `string | {name}` union to plain names.
 | `getByTagOption` | `(tag) => Effect<Option<ReleaseInfo>>` | |
 | `list` | `(options?: {page?}) => Effect<ReadonlyArray<ReleaseInfo>>` | |
 | `update` | `(id, patch) => Effect<ReleaseInfo>` | |
-| `uploadAsset` | `(release, asset: {name, data, contentType, label?}) => Effect<ReleaseAsset>` | Sends to the upload host derived from the client's configured base (`uploads.github.com`, or `<ghes>/api/uploads`), never the release's `uploadUrl`, which must agree or the upload is refused `rejected`; this holds for `GitHubApp.clientLayer`/`appClientLayer` clients too, and after a token rotation. A test double answers through its own `requestDecoded`. Release-asset upload isn't in the generated route map, so the template carries the query itself: `assets{?name}` (`{?name,label}` when `label` is set) — a `name` passed only as a parameter gets silently dropped by octokit and GitHub answers 400. `label` is the release page's display label |
+| `uploadAsset` | `(release, asset: {name, data, contentType, label?}) => Effect<ReleaseAsset>` | Sends to the upload host derived from the client's configured base (`uploads.github.com`, or `<ghes>/api/uploads`), never the release's `uploadUrl`, which must agree or the upload fails `kind: "refused"`; this holds for `GitHubApp.clientLayer`/`appClientLayer` clients too, and after a token rotation. A test double answers through its own `requestDecoded`. Release-asset upload isn't in the generated route map, so the template carries the query itself: `assets{?name}` (`{?name,label}` when `label` is set) — a `name` passed only as a parameter gets silently dropped by octokit and GitHub answers 400. `label` is the release page's display label |
 | `listAssets` | `(id, options?: {page?}) => Effect<ReadonlyArray<ReleaseAsset>>` | Forwards `PageOptions` |
 
 `ReleaseInfo = {id, tag, name, body, draft, prerelease, url, uploadUrl}`;
@@ -230,9 +231,9 @@ Uses `CheckRunOutput` (pure class — see `SKILL.md`) for the rendered body.
 | --- | --- | --- |
 | `create` | `(name, headSha, options?) => Effect<CheckRunRef>` | Starts `in_progress`, unless `options.status` queues it; `options` also sets `externalId` / `detailsUrl` / `output` / `actions` |
 | `get` | `(id) => Effect<CheckRunRef>` | |
-| `update` | `(id, output?, options?) => Effect<void>` | Output is truncated to GitHub's byte budget before the request goes out; omitted, no `output` key is sent, so `options` alone moves `status` / `detailsUrl` / `actions` |
-| `complete` | `(id, conclusion, output?, options?) => Effect<void>` | Stamps `completed_at` from `Clock`; `options.detailsUrl` links the finished run, `options.actions` gives it up to three buttons |
-| `withCheckRun` | `<A,E,R>(name, headSha, use: (id, conclude) => Effect<A,E,R>) => Effect<A, E\|GitHubError, R\|Repo>` | Bracket: concludes `success` on success, `failure` on a typed failure or defect, `cancelled` on an interrupt; a verdict recorded through `conclude` wins on every path. `use` keeps its own `R` and its own `A` |
+| `update` | `(id, output?, options?) => Effect<CheckRunRef>` | Answers the run as GitHub reports it after the PATCH; an answer that cannot be read fails `kind: "decode"` after the write landed, so catch that kind where the write is all you need and do not send it again. Output is truncated to GitHub's byte budget before the request goes out; omitted, no `output` key is sent, so `options` alone moves `status` / `detailsUrl` / `actions` |
+| `complete` | `(id, conclusion, output?, options?) => Effect<CheckRunRef>` | Answers the finished run, with the same `"decode"` case as `update`. Stamps `completed_at` from `Clock`; `options.detailsUrl` links the finished run, `options.actions` gives it up to three buttons |
+| `withCheckRun` | `<A,E,R>(name, headSha, use: (id, conclude) => Effect<A,E,R>) => Effect<A, E\|GitHubError, R\|Repo>` | Bracket: concludes `success` on success, `failure` on a typed failure or defect, `cancelled` on an interrupt; a verdict recorded through `conclude` wins on every path. It does not read the answer to its conclusion, so it never fails on one. An interrupt while the run is being created waits up to ten seconds for its id, so that the run can be concluded; after an interrupt the concluding request has 30 seconds. `use` keeps its own `R` and its own `A` |
 
 `CheckRunRef = {id, name, url, status, externalId?}`, decoded from the
 response: a response missing a field fails with a `decode` `GitHubError`. For the full bracket contract
@@ -249,7 +250,7 @@ mechanics) see [action reporting](../reporting.md)'s reference.
 | `cancelRun` | `(runId) => Effect<"cancelled" \| "alreadyCompleted">` | 202 is `"cancelled"`; GitHub's 409 for a finished run is `"alreadyCompleted"`, not a failure |
 | `rerun` | `(runId, options?: {fromAttempt?}) => Effect<"rerun" \| "refused">` | Re-runs every job as a new attempt under the same run id. 201 is `"rerun"`. On a 409, a 422 or a 403 that is not a rate limit it reads the run once, because a refusal can be the echo of a re-run whose reply was lost: with `fromAttempt`, `"rerun"` when `runAttempt > fromAttempt`; without it, when `runAttempt > 1` or the status is not `completed` (this looser rule reports a run re-run earlier and refused now as `"rerun"`); otherwise `"refused"`. Pass the `runAttempt` you last read. A rate limit, a 5xx or a transport failure fails retryably and is never `"refused"`; a failed read of the run fails the call |
 | `list` | `Effect<ReadonlyArray<WorkflowInfo>>` | The repository's workflows, each `{id, name, path, state}`; a repository with none answers an empty array, not a failure |
-| `dispatchAndWait` | `(workflow, ref, options?: {inputs?, poll?: PollOptions}) => Effect<WorkflowRunStatus>` | Dispatches with run details and polls exactly the reported run; only on a 204 does it fall back to finding the run by creation time, where concurrent dispatches of one workflow on one ref can be confused; `PollOptions = {interval? = 10s, timeout? = 5m}`. The wait is `Effect.repeat` with a `while` predicate over the success value, not a sentinel error for "not done yet" — a genuine timeout fails `kind: "rejected"`, status 408 |
+| `dispatchAndWait` | `(workflow, ref, options?: {inputs?, poll?: PollOptions}) => Effect<WorkflowRunStatus, GitHubError \| RunTimeoutError>` | Dispatches with run details and polls exactly the reported run; only on a 204 does it fall back to finding the run among the workflow's own `workflow_dispatch` runs, by branch and creation time (the workflow given as a numeric id or a whole file name), where concurrent dispatches of one workflow on one ref can be confused; `PollOptions = {interval? = 10s, timeout? = 5m}`. "Not done yet" is a success value, not a sentinel error. `timeout` counts from the dispatch's answer, requests and retries included; when it runs out, one last check is made (a single request, ten seconds at most, a new App token's mint and its retries included), and a run it does not find finished fails `RunTimeoutError {workflow, ref, timeout}`; the run itself is not cancelled. An `interval` or a `timeout` of zero fails `kind: "refused"` with nothing dispatched |
 
 `WorkflowRunStatus = {id, status, conclusion?, url, runAttempt?, triggeringActor?}`,
 `.isDone` true once `status === "completed"`. `runAttempt` is 1 on the first
@@ -265,8 +266,8 @@ of scope for this page).
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `upload` | `(bundle: unknown) => Effect<AttestationRecord>` | Pins a fixed `X-GitHub-Api-Version`; uses `requestDecoded` |
-| `listForSubject` | `(sha256, options?: {predicateType?}) => Effect<ReadonlyArray<AttestationListEntry>>` | 404 and 422 both mean "none", degraded to an empty list rather than an error |
+| `upload` | `(bundle: unknown) => Effect<AttestationRecord>` | `{ id, url }`, the `url` on the GitHub the client's `baseUrl` names; an answer with no id fails `kind: "decode"`. |
+| `listForSubject` | `(sha256, options?: {predicateType?}) => Effect<ReadonlyArray<AttestationListEntry>>` | Reads every page; a page that fails, fails the call. 404 and 422 on the first both mean "none", degraded to an empty list rather than an error; a listed entry with no `bundle_url` and no `id` fails `kind: "decode"` |
 
 `sha256` is normalized to `sha256:<hex>` if the caller didn't prefix it.
 

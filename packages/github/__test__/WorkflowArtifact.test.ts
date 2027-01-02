@@ -204,7 +204,7 @@ describe("WorkflowArtifact.download", () => {
 				run(network([redirect(), bytes()]).fetch, 1024, {}, (client) => HttpClient.followRedirects(client)),
 			);
 			assert.instanceOf(error, GitHubError);
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.include(error.reason, "redirect");
 		}),
 	);
@@ -215,7 +215,7 @@ describe("WorkflowArtifact.download", () => {
 				const { fetch } = network([redirect(), status(code, `refused ${ADDRESS}`)]);
 				const error = yield* Effect.flip(run(fetch, 1024, {}, (client) => HttpClient.followRedirects(client)));
 				assert.instanceOf(error, GitHubError, String(code));
-				assert.deepStrictEqual([error.kind, error.status], ["rejected", undefined], String(code));
+				assert.deepStrictEqual([error.kind, error.status], ["refused", undefined], String(code));
 				assert.notInclude(inspect(error, { depth: null, showHidden: true }), SIGNATURE);
 			}
 		}),
@@ -243,7 +243,7 @@ describe("WorkflowArtifact.download", () => {
 			const { fetch, seen } = network(Array.from({ length: 50 }, () => loop));
 			const error = yield* Effect.flip(run(fetch));
 			assert.instanceOf(error, GitHubError);
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.isBelow(seen.length, 12);
 		}),
 	);

@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2027-01-02T06:22:03Z
 x-okfit-integrity:
   generated:
-    body: 0afc8c59ae2ca793
+    body: f7c6fe5c4cd3959d
 ---
 
 # @effected/github
@@ -36,8 +36,8 @@ Three properties define the package:
    coordinate and most resource services import only the package's own
    transport; the JWT signer and the sealed-box primitives are each confined
    to one module. See [Bundle reachability](#bundle-reachability).
-3. **Errors are sized to what consumers read**: a reason string, a status, an
-   operation name and a structural `kind` — see
+3. **Errors are sized to what consumers read**: a reason string, an operation
+   name, a structural `kind` and, when GitHub sent one, a status — see
    [errors and retry](../interfaces/github-errors-and-retry.md).
 
 Scope is closed by the consumer repositories, not by GitHub's API. An endpoint
@@ -80,7 +80,6 @@ package named for it.
 | `@octokit/types` | the generated endpoint map; ships no JavaScript — types only. The only `@octokit/*` dependency |
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
 | `@effected/semver` (`workspace:^`) | semver-aware tag selection; it brings no external dependency, so the edge is free |
-| `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); with an `effect` peer only and no `node:` import |
 | `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
 | `@effected/telemetry` (`workspace:^`) | `SpanSeal.seal`, which ends each span without the operation's success value; pure, with an `effect` peer only |
@@ -134,7 +133,8 @@ The tree-shakability invariant is measured:
 | the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, the REST transport |
 | the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) `@effected/crypto` (for `HttpRedaction`), `@effected/http` and `@effected/telemetry` | the REST transport, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
-| the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
+| the [issue-reference grammar](#issue-references) | nothing but `effect` | everything else in the package |
+| the pure classes | nothing but `effect`, `effect/http/Headers` included (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
 
 Measured as a one-import rolldown bundle of `GitHubClient.layerFromToken`
 (2026-12-14): 938,715 B with octokit's runtime (8 `@octokit/*` modules,
@@ -157,12 +157,10 @@ Three mechanisms carry it:
 3. **The pure surface is genuinely pure.** The permission comparator, bot
    identity, the repo reference, the comment marker, the check-run output
    budgeter and the retry policy are schema classes in modules importing
-   nothing but `effect` (the repo reference also `@effected/telemetry`). The closing-reference grammar is the case that
-   moved out entirely — see [`github-references`](github-references.md) —
-   because hosting a pure vendor rule "in the kit" turned out not to mean
-   "in this package": keeping it here cost nothing to `github`'s own
-   consumers and cost the client-free ones the whole client tree. `github`
-   keeps a six-name compat re-export and nothing else.
+   nothing but `effect` (the repo reference also `@effected/telemetry`), and
+   the [issue-reference grammar](#issue-references) is plain functions in one
+   that does the same. A bundle of one grammar function is at most 2.4 kB and
+   holds no code of the client.[^grammar-bundle]
 
 This invariant gets a test rather than a promise:
 `packages/github/__test__/reachability.test.ts` walks the runtime import
@@ -184,8 +182,8 @@ drop it," not "it is absent from any particular consumer's bundle."
 
 Module-per-concept, no barrels, `src/index.ts` re-exports only. `src/` holds
 the route vocabulary and the client, the App module, the repo coordinate,
-resilience, GraphQL, one module per resource service, and the pure permission
-comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
+resilience, GraphQL, one module per resource service, the issue-reference
+grammar, and the pure permission comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
 REST transport (`transport.ts`), the generated paginating-route map, the
 pagination engine, the crypto leaf, the id funnel and header parsing.
 
@@ -222,25 +220,44 @@ because GitHub answers both with 404.
 `ChangelogInfo` replaces `@changesets/get-github-info` for changelog lines.
 `commit(sha)` and `pullRequest(n)` return `Option`s of the author login, the
 associated pull request or commit, and the formatted links. Their query text
-and link strings match `get-github-info` 1.0.1 exactly. Lookups made
+and link strings match `get-github-info` 1.0.1, except that the commit fragment
+also asks for `pageInfo { hasNextPage }`. Lookups made
 concurrently are batched into one aliased GraphQL query per repository, up to
 50 at a time, through a `RequestResolver`; calls made one after another are
 not batched, and nothing is cached. The token and host come from
 `GitHubClient` (on GitHub Enterprise Server, through its `baseUrl`) and the
 repository from `Repo`; it never reads `process.env`. It departs from upstream
-on purpose in three places:
+on purpose in four places:
 
 - a missing pull request answers `None`, and the batch is sent again without
   it, where upstream fails the whole batch;
 - a sha naming a tree or a blob answers `None`;
-- a missing repository fails with kind `notFound`.
+- a missing repository fails with kind `notFound`;
+- the earliest-merged pull request of a commit is picked among all of them,
+  where upstream looks at the first 50. Past 50, one more query per page is sent
+  for that commit, for up to four commits of a batch at once
+  (`internal/graphqlConcurrency.ts`, which `PullRequest` shares).
 
-`GitCommit.createCommit` and `commitFiles` return the sha. Their `WithUrl`
-counterparts return a `CreatedCommit` carrying the sha and the `htmlUrl` GitHub
-replied with, so the host is right on GitHub Enterprise Server; a reply with no
-`html_url` fails with a `GitHubError` naming the commit already created. The
-shape has both pairs as required members, so a hand-rolled test double must
-provide all four or use `GitCommit.makeTest`.
+Each lookup of a batch is completed with its own exit, so a follow-up page that
+fails, or one commit's answer that does not decode, fails that lookup alone. A
+failure of the batch's own query still fails every lookup in it.
+
+`GitCommit.createCommit` and `commitFiles` return a `CreatedCommit` carrying the
+sha and the `htmlUrl` GitHub replied with, so the host is right on GitHub
+Enterprise Server. A reply with no `html_url` fails with a `GitHubError` of kind
+`decode` naming the commit already created; for `commitFiles` the branch has
+moved onto it by then, and the TSDoc says so, since a caller that commits again
+would write the change twice. `CheckRun.complete` and `update` answer the
+decoded `CheckRunRef` on the same terms: a reply that cannot be read fails
+`decode` after the write has landed. The concluding write of `withCheckRun`
+does not read the reply.
+
+The three `RepositorySecurity` setters take `{ enabled }`.
+`GitHubIssue.label(name)` reads one label as an `Option`, `none` when the
+repository has none of that name. The `retry` option of the client and of the
+App layers takes a `RetryPolicy`, and `RetryPolicy.none` turns retries off.
+The option bags of the pull request, commit and release writes are named,
+exported types, and every merge method is the `MergeMethod` type.
 
 `GitHubRepository.applySettings` sends a REST key only when it is in
 `src/internal/repositoryRestSettingKeys.ts`, a committed file generated by
@@ -276,13 +293,44 @@ because the public raw
 surface (`request`, `requestDecoded`, `paginate`, `paginateStream`) is
 confined to the configured API host: it has no `baseUrl` extra, and it
 refuses a reserved option, an absolute-URL route or a pagination `Link` on
-another origin with a `rejected` `GitHubError` and nothing sent
+another origin with a `refused` `GitHubError` and nothing sent
 (`__test__/TokenConfinement.test.ts`).
 `__test__/repositoryRestSettingKeys.test.ts` regenerates the file in memory
 and fails on drift, including a header that names `DEFAULT_API_VERSION`;
 re-run the generator (`pnpm --filter @effected/github exec tsx
 lib/scripts/generate-rest-setting-keys.ts`) after bumping the octokit types
 or the default version.
+
+## Refusals, waits and long lists
+
+- **A local refusal is `kind: "refused"` with no status.** `GitHubError` and
+  `GitHubGraphQLError` both have the kind, neither retries it, and `rejected`
+  is an answer from GitHub
+  ([errors and retry](../interfaces/github-errors-and-retry.md)). On the
+  GraphQL side it is a variable JSON cannot hold.
+- **`WorkflowDispatch.dispatchAndWait` is bounded by `poll.timeout` as a
+  duration**, requests and their retries counted. It makes a last check when
+  the time runs out, fails with `RunTimeoutError` when that check does not find
+  the run finished, and refuses an `interval` or `timeout` that is not longer
+  than zero before it dispatches.
+- **`CheckRun.withCheckRun` holds an interrupt for at most ten seconds** while
+  the create is unanswered, to learn the id of the run it has to conclude, and
+  for at most 30 seconds while the conclusion is. Both
+  of these are in [the resource services](../interfaces/github-resources.md).
+- **A connection is read to its end.** `GitHubIssue.linkedIssues`,
+  `isCrossReferencedBy` and `ChangelogInfo.commit` page past the first 50, and
+  a walk that meets a cursor it has already asked for fails `decode`
+  ([GraphQL](../interfaces/github-graphql.md)).
+- **`retry-after` is read as seconds or as an HTTP date**
+  ([errors and retry](../interfaces/github-errors-and-retry.md)).
+- **An attestation's web address is on the configured host**:
+  `https://github.com` for github.com, `https://<name>.ghe.com` for
+  `https://api.<name>.ghe.com`, and otherwise the origin of the configured base
+  URL (`webBaseUrlFor`, `src/internal/uploads.ts`). The `ghe.com` form has not
+  been tried against a live server.
+- **A failure with no usable answer is `kind: "transport"`.** Its cause is a
+  credential-free `GitHubTransportError`, or a `PageUrlError` when the next
+  page's URL could not be built. Neither class is exported.
 
 ## The OAuth user flow
 
@@ -322,12 +370,12 @@ not `GitHubError`'s `kind`, and its token endpoint refuses with HTTP 200, so
 `classify` cannot express it. Do not route these replies through `classify`.
 
 Failures are two errors, and the split is the reason the service exists.
-`GitHubUserAuthTemporary` (`network`, `timeout`, `status`, `malformed`) is
+`GitHubUserAuthTemporaryError` (`network`, `timeout`, `status`, `malformed`) is
 not a refusal of the grant: retry, keep the tokens. A refresh is the caveat:
 GitHub refresh tokens are single-use and rotate on success, so a refresh that
 GitHub processed but whose reply was lost or rejected (a 2xx `malformed`, or
 a `network` or `timeout` after the request arrived) has already spent the
-refresh token, and its retry answers `bad_refresh_token` (`reconnect`). `GitHubUserAuthFinal` keeps
+refresh token, and its retry answers `bad_refresh_token` (`reconnect`). `GitHubUserAuthFinalError` keeps
 GitHub's `error` code and description and carries a `remedy`:
 `"reconnect"` for a dead code, refresh token or grant (`bad_refresh_token`,
 `bad_verification_code`, `expired_token`, a 422 on revoke), and
@@ -350,7 +398,7 @@ No credential reaches an error. Every description and every kept cause goes
 through a scrub that replaces the call's own client secret, code, verifier,
 tokens and Basic credential, then any GitHub-prefixed token shape (`ghu_`,
 `ghr_`, `github_pat_`, …), then `HttpRedaction.text`. The cause of a network
-failure is a fresh `TransportFailure` carrying only the client error's reason
+failure is a fresh `GitHubTransportError` carrying only the client error's reason
 tag and a fixed message, never the `HttpClientError` itself, because that
 error holds the request, Basic credential and body included. Token-reply
 decoding uses `Schema.decodeUnknownOption` and drops the failure, since a
@@ -366,8 +414,8 @@ the `hangingFetch("body")` metrics test pins it.
 Every request carries `x-github-api-version`, set by the transport's
 `exchange` in `src/internal/transport.ts` from
 `GitHubClientOptions.apiVersion` / `GitHubAppOptions.apiVersion` (default
-`2026-03-10`). It fills the header only when the call did not set one,
-so `Attestation`'s per-call pin wins. Without it GitHub serves its oldest
+`2026-03-10`). It fills the header only when the call did not set one, and no
+resource in the package sets its own. Without it GitHub serves its oldest
 calendar version.
 The option must match `YYYY-MM-DD`; anything else dies at client (or
 `GitHubApp` layer) construction with a defect naming the option. The
@@ -448,6 +496,156 @@ runnable anywhere.
   package's tag-name-to-version extraction is a parsing convention, not the
   tag-format authority.
 
+## Issue references
+
+`src/IssueReferences.ts` is GitHub's issue-reference grammar as pure
+functions: the nine closing keywords, a separate non-closing reference set,
+and three dialects that read them. Strings in, values out, with no service,
+no layer and no `R`. It was a package of its own until
+[the merge](../decisions/issue-references-in-github.md).
+
+The module imports nothing but `effect`, and no other module of `src/` but
+the index imports it. `packages/github/__test__/reachability.test.ts` holds
+both, and that the index exports every name of the grammar. The inline and
+bare-line dialects are one regular expression each; the list functions are a
+character scan with none.
+
+One regex for all three is the tempting simplification, and it is wrong in
+a way nobody would notice: accepting the colon inline would harvest
+references GitHub will not link, so a pipeline would report an issue as
+closing when merging the pull request actually leaves it open. The dialects
+differ because their producers differ — prose is written by humans for
+GitHub's scanner, a generated region is written by tooling for humans — and
+that is the rule to apply if a fourth dialect appears.
+
+- **Inline-in-prose** (`harvestIssueReferences`)
+  scans running text — `"fixes #12 and closes #13"` — with mandatory
+  whitespace and no colon, because that is the spelling GitHub's own
+  scanner honours when it decides what a pull request closes. Each hit
+  carries offsets; a digit run outside the safe-integer range is skipped
+  rather than parsed, since rounding it silently yields a different,
+  existing issue number.
+- **Bare-line** (`parseBareLineReference`) takes
+  the whole trimmed line as the reference — `"Closes: #12"` — with an
+  optional colon, because a generated references region writes one
+  reference per line and the colon reads better there. It deliberately
+  carries no offsets: the line *is* the reference, so an offset would be a
+  constant restated.
+- **The closing-list dialect** reads one whole line
+  naming several issues — `Closes #247, #248 and #251` — through two entry
+  points over one engine: `parseClosingList(line)` answers a `ClosingList`
+  (closing keywords only), and `parseReferenceList(line)` answers a
+  `ReferenceList`, the superset that also accepts the non-closing
+  `REFERENCE_KEYWORDS` (`ref`, `refs`, `references`), because GitHub's
+  linker links `Refs #N` without closing it. `closing` is the
+  discriminator, and `parseClosingList` is the closing-only view of the
+  same engine rather than a second parser — a commitlint rule needs the
+  strict closing view, a changesets harvester needs the categorized
+  superset, and a consumer that fused the two would either link nothing for
+  `Refs` or claim `Refs` closes something.
+
+### The list grammar
+
+A whole-line dialect, the bare-line posture rather than the prose one —
+after trimming, the entire line must be `<keyword>[:] <ref-list>`:
+
+- Keyword is case-insensitive, and the result carries the canonical
+  lowercase form.
+- The colon is optional, as in bare-line.
+- Whitespace is `[ \t]` only, so embedded newlines cannot smuggle a second
+  line into a single parse.
+- List items are `#<digits>`, separated by `,`, by `and`, or by the Oxford
+  `, and`. At least one item is required, and `#` is mandatory.
+- Trailing prose rejects the line — a whole-line dialect that ignored a
+  tail would report a partial reading of a line it did not actually
+  understand.
+- Duplicates are preserved; deduplication is the caller's business.
+- Any item whose digits exceed `Number.MAX_SAFE_INTEGER` rejects the whole
+  line — the deliberate contrast with `harvestIssueReferences`, which
+  skips an unsafe match in prose, because in prose the surrounding text is
+  not a claim about the skipped number, while a list line's partial
+  reading would misrepresent it as referencing fewer issues than it does.
+
+The keyword tables are derived from the two keyword constants rather than
+spelled a second time, so a keyword added to either set cannot drift from
+the grammar that reads it, and `closing` is membership in
+`CLOSING_KEYWORDS`, tested once against a widened set so no call site
+casts.
+
+### Drift settlements
+
+Downstream hand-rolled copies of this grammar disagreed with each other.
+The kit is the place that settles the disagreement, and each settlement is
+a ruling, not an average:
+
+| Question | Settlement |
+| --- | --- |
+| Keyword set | The canonical nine GitHub documents; narrower downstream variants converge upward. |
+| Bare `closes: 123` | Rejected — `#` is mandatory, since GitHub requires it for a same-repo closing reference. |
+| The `Refs` category | A separate, non-closing keyword set, surfaced through `parseReferenceList` with `closing: false`. |
+| ReDoS posture | The list functions are a single left-to-right character scan with no regular expressions, so worst-case time is linear by construction. No dialect truncates its input. |
+
+One accepted behaviour delta, agreed downstream in advance: the kit's
+`[ \t]+` separator is tighter than a `\s+` some downstream copies used — a
+whole-line dialect whose separator class contains newlines is not really a
+whole-line dialect. The inline harvester keeps that separator class
+unchanged and admits the wider `\s` set in exactly one place, the
+keyword-to-first-item gap, where the inline posture requires it.
+
+### The companion surfaces
+
+Four surfaces sit beside the dialects, all additive, none reopening a
+ruling above:
+
+- **`harvestReferenceLists(text)`** — the closing-list
+  grammar worn inline (`Closes #123, Fixes #456` on one line), a gap
+  neither original dialect covered on its own. Results are
+  `HarvestedReferenceList` — a `ReferenceList` widened with `start`/`end`
+  offsets. Word boundaries hold on both sides of the keyword; the
+  keyword-to-first-item gap admits any whitespace including newlines, while
+  list continuation keeps `[ \t]` only, so a list cannot cross a newline;
+  an unsafe item anywhere skips the entire candidate rather than yielding a
+  partial list; and the `and` separator stays lowercase-only in prose, so
+  `closes #1 AND #2` harvests only `#1` — loosening it is a grammar change,
+  not a local tweak.
+- **`parseBareLines`, `parseClosingLists`, `parseReferenceLists`** — the
+  per-line application every call site was writing as a `split("\n")` plus
+  an `Option`-collect loop. No line numbers, deliberately: most consumers
+  only aggregate the references, and a consumer that needs positions keeps
+  its own split loop.
+- **`keywordFamily(keyword)`** — the
+  close/fix/resolve/ref projection consumers were spelling as
+  `keyword.startsWith("fix")`, replaced by an explicit total `Record` keyed
+  by every keyword, so a keyword added to either set without a family entry
+  is a compile error rather than a silent miscategorization.
+- **`collectReferenceLists(text)`** — the per-line composition of the
+  whole-line and inline postures, for a text that mixes generated trailer
+  lines with human prose. Per line, `parseReferenceList` is tried first —
+  colon-tolerant, the line dialect's posture — and only a line that is not
+  a whole-line list falls through to `harvestReferenceLists` on that same
+  line. A line that matches whole-line never also gets harvested, so a
+  colon-less trailer line, valid under both readings, contributes its list
+  exactly once.
+
+### Out of scope of the grammar
+
+- **Cross-repo and full-URL references.** Neither dialect's consumers emit
+  them, and guessing their shape would freeze an API nobody has driven.
+- **Issue-state classification.** Issue state is not grammar; a second
+  consumer should drive it, and the first will likely want it from the
+  client rather than from a parser.
+- **A `@changesets/get-github-info` replacement.** That is API-tier work —
+  it queries GitHub — so it is `ChangelogInfo`, never part of the grammar.
+
+### Tests of the grammar
+
+`ClosingList.test.ts`, `IssueReferences.test.ts` and `KeywordFamily.test.ts`
+carry the drift settlements as executable rulings. A hostility case pins the
+list scan: a pathological long line parses in linear time and is not
+truncated. `keywordFamily` is asserted over every keyword rather than
+sampled, and `collectReferenceLists` over a colon-less line, which contributes
+once.
+
 ## Testing
 
 `@effect/vitest`, `it.effect`, `assert.*` — never `expect`; tests in
@@ -477,8 +675,9 @@ runnable anywhere.
 - `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
-  github.com's REST root) with the same `kind: "rejected"` error, through
-  the shared `src/internal/confinement.ts`; a refused call is not recorded
+  github.com's REST root, a body or GraphQL variables JSON cannot hold) with
+  the same `kind: "refused"` error, through the shared
+  `src/internal/confinement.ts` and `src/internal/wireBody.ts`; a refused call is not recorded
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).
 - `TestArtifactServer` is an `HttpClient` for `WorkflowArtifact.download`
   alone: the API route and the storage host it redirects to, in memory, with
@@ -559,14 +758,17 @@ error at import time while typechecking clean
 
 ## See also
 
-- [`github-references`](github-references.md) — the extracted issue-reference
-  grammar and the compat re-export back into this package.
+- [the issue-reference grammar is in `github`](../decisions/issue-references-in-github.md)
 - [why `github` owns its REST transport](../decisions/github-owns-its-rest-transport.md)
 - [why `github` owned the octokit runtime](../decisions/github-owns-octokit-runtime.md) (superseded)
 - [the sealed-box primitives are copied into `github`](../decisions/sealed-box-primitives-copied.md)
 - [the GraphQL schema is not owned here](../limitations/github-graphql-schema-not-owned.md)
 - [branch reset closes an open pull request](../gotchas/branch-reset-closes-pull-request.md)
 - [repaired fixtures go green on an impossible state](../gotchas/repaired-fixtures-go-green-on-impossible-state.md)
-- [the compat re-export is droppable](../decisions/github-compat-re-export-droppable.md)
 - [the github-split program](../glossary/github-split.md)
 - [tiers retired for three gates](../decisions/tiers-retired-for-three-gates.md)
+
+[^grammar-bundle]: Measured on 2027-01-02 with `measure` of
+    `lib/scripts/bundle-budgets.ts`, `effect` external, from the package root:
+    `collectReferenceLists` 2,363 bytes under rolldown and 2,408 under esbuild,
+    `harvestIssueReferences` 519 and 538, `keywordFamily` 419 and 487.

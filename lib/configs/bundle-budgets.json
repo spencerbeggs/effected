@@ -1203,5 +1203,17 @@
 		},
 		"rolldown": 2500,
 		"esbuild": 2500
+	},
+	{
+		"package": "@effected/github",
+		"entry": ".",
+		"member": "GitHubClient.layerFromToken",
+		"marker": "effected.github.GitHubClient.request",
+		"absent": {
+			"rolldown": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"],
+			"esbuild": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"]
+		},
+		"rolldown": 44500,
+		"esbuild": 45500
 	}
 ]

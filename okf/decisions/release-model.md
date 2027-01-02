@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/github-actions/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 46c8ad87b2aa9c2f
+    body: 2d31dfc8053cc33c
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -151,9 +151,10 @@ without them. What scoped each instead:
   `@effected/*` edge, ever.
 - `github-references` is the kit's first extraction driven by install
   weight rather than by design: a pure grammar left `github` because an
-  octokit-free consumer could not reach it, and `github` keeps a
-  droppable compat re-export so the move was not breaking for the
-  consumer that had adopted it in its old home.
+  octokit-free consumer could not reach it, and `github` kept a
+  compat re-export so the move was not breaking for the consumer that had
+  adopted it in its old home. It has since
+  [gone back into `github`](issue-references-in-github.md).
 - `schema-org` is the newest. It was named into existence by `tsdoctor`,
   the register's only library monorepo, and is the kit's second package
   with a published subpath entrypoint.

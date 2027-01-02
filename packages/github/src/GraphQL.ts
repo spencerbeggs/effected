@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
-import { retryAfterMillisFrom } from "./internal/headers.js";
+import { retryAfterMillisFrom, saysTooOften } from "./internal/headers.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { scrubThrowable } from "./internal/scrub.js";
@@ -49,12 +49,16 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	 * @remarks
 	 * `"alreadyExists"` exists here for the same reason it exists on the REST
 	 * error: it lets a caller make a create idempotent without lowercasing the
-	 * message and grepping it.
+	 * message and grepping it. `"refused"` is a check in this package, not GitHub:
+	 * the variables hold a value JSON cannot, and the document was not sent.
+	 * `"decode"` is an answer this package could not read or trust: one outside
+	 * the document's schema, or a page cursor that would repeat the walk.
 	 */
 	kind: Schema.Literals([
 		"alreadyExists",
 		"notFound",
 		"rejected",
+		"refused",
 		"unauthorized",
 		"rateLimited",
 		"transport",
@@ -80,7 +84,18 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 		return this.kind === "transport" || this.kind === "rateLimited";
 	}
 
-	/** A response arrived but did not match the document's declared schema. */
+	/**
+	 * A check in this package refused the call, and the document was not sent. Never retried.
+	 *
+	 * @remarks
+	 * A GitHub App client renews a spent token before the call reaches this check, and a failed renewal is
+	 * reported in its own kind instead.
+	 */
+	static refused(operation: string, reason: string): GitHubGraphQLError {
+		return new GitHubGraphQLError({ kind: "refused", operation, reason, errors: [] });
+	}
+
+	/** An answer arrived that could not be read or trusted, such as one outside the document's schema. */
 	static decode(operation: string, reason: string, cause?: unknown): GitHubGraphQLError {
 		return new GitHubGraphQLError({
 			kind: "decode",
@@ -123,7 +138,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 					: String(source);
 		const retryAfterMillis = retryAfterMillisFrom(headers, nowMillis);
 		return new GitHubGraphQLError({
-			kind: classify(status, entries, reason, retryAfterMillis),
+			kind: classify(status, entries, reason, saysTooOften(headers, retryAfterMillis)),
 			operation,
 			reason,
 			errors: entries,
@@ -163,7 +178,7 @@ const classify = (
 	status: number | undefined,
 	entries: ReadonlyArray<GraphQLErrorEntry>,
 	reason: string,
-	retryAfterMillis: number | undefined,
+	tooOften: boolean,
 ): GitHubGraphQLError["kind"] => {
 	const lowered = reason.toLowerCase();
 	if (
@@ -179,7 +194,7 @@ const classify = (
 	if (status === 404) return "notFound";
 	if (status === 401) return "unauthorized";
 	if (status === 429) return "rateLimited";
-	if (status === 403) return retryAfterMillis !== undefined ? "rateLimited" : "unauthorized";
+	if (status === 403) return tooOften ? "rateLimited" : "unauthorized";
 	if (status >= 500) return "transport";
 	return "rejected";
 };
@@ -364,7 +379,7 @@ export interface GraphQLConnectionVariables {
  * connection, and `connection` picks that connection out of the decoded
  * answer. The cursor advances only on a decoded page, so a retried call
  * re-requests the same page. A page claiming `hasNextPage` with no
- * `endCursor`, or one answering the cursor it was asked for, fails
+ * `endCursor`, or with one the walk has already asked for, fails
  * `kind: "decode"` rather than ending early or looping.
  *
  * Every call goes through `client.graphql`, so it carries the document's
@@ -410,20 +425,21 @@ export const paginateConnectionStream = <A, W extends Record<string, unknown>, N
 	const source = (): PageSource<N, GitHubGraphQLError> => {
 		let after: string | null = null;
 		let finished = false;
+		const askedFor = new Set<string>();
 		return {
 			next: Effect.suspend(() => {
 				if (finished) return Effect.succeed(Option.none());
-				const asked = after;
-				return Effect.flatMap(client.graphql(document, { ...variables, first, after: asked }), (data) => {
+				if (after !== null) askedFor.add(after);
+				return Effect.flatMap(client.graphql(document, { ...variables, first, after }), (data) => {
 					const page = connection(data);
 					const { hasNextPage, endCursor } = page.pageInfo;
-					if (hasNextPage && (endCursor === null || endCursor === asked)) {
+					if (hasNextPage && (endCursor === null || askedFor.has(endCursor))) {
 						return Effect.fail(
 							GitHubGraphQLError.decode(
 								document.name,
 								endCursor === null
 									? "a page reported hasNextPage with no endCursor"
-									: "a page answered the cursor it was asked for, which would loop",
+									: "a page answered a cursor that was already asked for, which would loop",
 							),
 						);
 					}

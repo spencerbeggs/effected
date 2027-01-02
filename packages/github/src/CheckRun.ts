@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -497,7 +498,7 @@ export interface CheckRunShape {
 	readonly get: (id: number) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
 	/**
 	 * Update an in-flight run: its output, its status, its details URL, or any
-	 * combination.
+	 * combination. Answers the run as GitHub reports it after the PATCH.
 	 *
 	 * @remarks
 	 * Omit `output` (pass `undefined`) to change only the status or details
@@ -509,49 +510,31 @@ export interface CheckRunShape {
 	 * skipped, so every call is one request and a caller's error handling sees
 	 * a missing run or a revoked token the same way either way.
 	 *
+	 * **An answer that cannot be read fails `kind: "decode"` after the update
+	 * has landed.** Catch that kind where the write is all you need, and do not
+	 * send the update again because of it.
+	 *
 	 * A 404 is retried three times over 1.75s, as for `complete`: GitHub can
 	 * answer 404 for a run created moments earlier.
 	 *
 	 * **On a completed run.** The status is usually ignored, and can reopen a
 	 * run completed a moment before; an `output` is written over the final one
-	 * either way (see {@link UpdateCheckRunOptions.status}). This member does
-	 * not check; use {@link CheckRunShape.updateIfOpen} to leave a finished run
-	 * alone.
+	 * either way (see {@link UpdateCheckRunOptions.status}). The answer is then
+	 * the still-completed run, or a reopened one ({@link CheckRunRef.reopened}).
+	 * This member does not check; use {@link CheckRunShape.updateIfOpen} to
+	 * leave a finished run alone.
 	 */
 	readonly update: (
 		id: number,
 		output?: CheckRunOutput,
 		options?: UpdateCheckRunOptions,
-	) => Effect.Effect<void, GitHubError, Repo>;
-	/**
-	 * {@link CheckRunShape.update}, answering the run as GitHub reports it
-	 * after the PATCH.
-	 *
-	 * @remarks
-	 * The same single request, with the same omission rules; the difference is
-	 * only that GitHub's response is decoded into a {@link CheckRunRef} rather
-	 * than discarded. A separate member rather than a new return type on
-	 * `update`, so a test double that stubs `update` with `Effect.void` keeps
-	 * compiling.
-	 *
-	 * Like `update`, it does not check whether the run has already completed:
-	 * on a completed run GitHub usually ignores the status but still writes
-	 * the `output` over the final one. The answer is then the still-completed
-	 * run, or a reopened one ({@link CheckRunRef.reopened}) when the completion
-	 * was a moment before. {@link CheckRunShape.updateIfOpen} is the guarded
-	 * form.
-	 */
-	readonly updateRef: (
-		id: number,
-		output?: CheckRunOutput,
-		options?: UpdateCheckRunOptions,
 	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
 	/**
-	 * {@link CheckRunShape.updateRef}, skipped when the run has already
+	 * {@link CheckRunShape.update}, skipped when the run has already
 	 * completed.
 	 *
 	 * @remarks
-	 * Reads the run first (`GET`), and sends the same PATCH `updateRef` would
+	 * Reads the run first (`GET`), and sends the same PATCH `update` would
 	 * only when the run's status is not `"completed"`. The answer says which
 	 * happened and carries the run either way: the PATCH's response when it
 	 * wrote, or the completed run the read found when it skipped.
@@ -576,7 +559,7 @@ export interface CheckRunShape {
 	 * you hold when it is `true`.
 	 *
 	 * Both requests retry a 404 three times over 1.75s, as `update` does, for a
-	 * run created moments earlier. Costs one request more than `updateRef`.
+	 * run created moments earlier. Costs one request more than `update`.
 	 */
 	readonly updateIfOpen: (
 		id: number,
@@ -640,7 +623,8 @@ export interface CheckRunShape {
 		externalIds: ReadonlyArray<string>,
 	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>;
 	/**
-	 * Finish a run, stamping `completed_at` from `Clock`.
+	 * Finish a run, stamping `completed_at` from `Clock`. Answers the finished
+	 * run as GitHub reports it after the PATCH.
 	 *
 	 * @remarks
 	 * Omit `output` (pass `undefined`) to conclude without touching the run's
@@ -655,24 +639,14 @@ export interface CheckRunShape {
 	 *
 	 * On a run that has already completed, GitHub applies the new conclusion
 	 * and output: completing twice rewrites the verdict rather than failing.
+	 *
+	 * **An answer that cannot be read fails `kind: "decode"` after the run has
+	 * been concluded.** Catch that kind where the conclusion is all you need,
+	 * and do not conclude the run again because of it.
+	 * {@link CheckRunShape.withCheckRun} does not read the answer, so it never
+	 * fails that way.
 	 */
 	readonly complete: (
-		id: number,
-		conclusion: (typeof CheckConclusion.literals)[number],
-		output?: CheckRunOutput,
-		options?: CompleteCheckRunOptions,
-	) => Effect.Effect<void, GitHubError, Repo>;
-	/**
-	 * {@link CheckRunShape.complete}, answering the finished run as GitHub
-	 * reports it after the PATCH.
-	 *
-	 * @remarks
-	 * The same single request, with the same `completed_at` stamp and output
-	 * byte cap; GitHub's response is decoded into a {@link CheckRunRef} rather
-	 * than discarded. A separate member for the same reason as
-	 * {@link CheckRunShape.updateRef}.
-	 */
-	readonly completeRef: (
 		id: number,
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output?: CheckRunOutput,
@@ -682,12 +656,25 @@ export interface CheckRunShape {
 	 * Run `use` inside a check run, concluding it however `use` exits.
 	 *
 	 * @remarks
-	 * **Every exit reaches a terminal state.** Left to itself the bracket
+	 * **Every exit concludes the run.** Left to itself the bracket
 	 * concludes `"success"` on success, `"failure"` on a typed failure or a
 	 * defect, and `"cancelled"` on an interrupt. A run left `in_progress` is
 	 * never reaped by GitHub and blocks branch protection until someone deletes
 	 * it by hand, so the finalizer is exit-aware rather than a `tap`/`tapError`
 	 * pair — which fires on the first two only.
+	 *
+	 * **An interrupt while the run is being created waits up to ten seconds** for
+	 * GitHub's answer. A run answered in that time is concluded `"cancelled"`
+	 * without starting `use`. Otherwise the create is stopped and the interrupt
+	 * goes through, and a run GitHub stored without answering in time stays
+	 * `in_progress`.
+	 *
+	 * **After an interrupt the concluding request has 30 seconds**, retries
+	 * included. Past them it is stopped, the interrupt goes through, and the run
+	 * may stay `in_progress`. So an interrupt is held for 30 seconds at most, or
+	 * for 40 when it arrives while the run is being created. When `use`
+	 * succeeds or fails the request has no such limit, and an interrupt that
+	 * arrives while it is under way waits for it.
 	 *
 	 * **`use` can override that verdict**, which is how the other four
 	 * conclusions are reachable. `conclude` records one; a recorded verdict
@@ -734,7 +721,7 @@ export interface CheckRunShape {
 
 /**
  * Create, update and conclude GitHub check runs, including the
- * {@link CheckRunShape.withCheckRun} bracket that always reaches a terminal state.
+ * {@link CheckRunShape.withCheckRun} bracket that concludes its run on every exit.
  *
  * @remarks
  * Provide it with {@link CheckRun.layer}, which needs a `GitHubClient`; each
@@ -754,13 +741,11 @@ export class CheckRun extends Context.Service<CheckRun, CheckRunShape>()("@effec
 		create: overrides.create ?? (() => dies("create")),
 		get: overrides.get ?? (() => dies("get")),
 		update: overrides.update ?? (() => dies("update")),
-		updateRef: overrides.updateRef ?? (() => dies("updateRef")),
 		updateIfOpen: overrides.updateIfOpen ?? (() => dies("updateIfOpen")),
 		list: overrides.list ?? (() => dies("list")),
 		findByExternalId: overrides.findByExternalId ?? (() => dies("findByExternalId")),
 		findAllByExternalId: overrides.findAllByExternalId ?? (() => dies("findAllByExternalId")),
 		complete: overrides.complete ?? (() => dies("complete")),
-		completeRef: overrides.completeRef ?? (() => dies("completeRef")),
 		withCheckRun: overrides.withCheckRun ?? (() => dies("withCheckRun")),
 	});
 
@@ -806,6 +791,18 @@ interface RecordedConclusion {
 }
 
 /**
+ * How long an interrupted bracket still waits for GitHub's answer to the
+ * create, for the id it needs to conclude the run.
+ */
+const CREATE_GRACE = Duration.seconds(10);
+
+/**
+ * How long an interrupted bracket waits for GitHub to answer the write that
+ * concludes the run, the client's retries included.
+ */
+const CONCLUDE_GRACE = Duration.seconds(30);
+
+/**
  * What the bracket concludes when `use` recorded nothing.
  *
  * @remarks
@@ -832,6 +829,14 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
 	};
 };
 
+/** The completing PATCH with its answer left unread: what the bracket's finalizer sends. */
+type SettleCheckRun = (
+	id: number,
+	conclusion: (typeof CheckConclusion.literals)[number],
+	output?: CheckRunOutput,
+	options?: CompleteCheckRunOptions,
+) => Effect.Effect<void, GitHubError, Repo>;
+
 /**
  * Conclude a bracketed run: the verdict `use` recorded, or the exit's default.
  *
@@ -842,8 +847,11 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
  * `"neutral"` must not be overwritten by a `"cancelled"` just because the job
  * was torn down afterwards.
  *
- * `Effect.onExit` runs its finalizer **uninterruptibly**, which is what lets
- * the concluding request survive the interrupt that triggered it.
+ * It runs in a finalizer, **uninterruptibly**, which is what lets the concluding
+ * request survive the interrupt that triggered it. Somebody waits for that
+ * interrupt to go through, so an exit that holds one waits
+ * {@link CONCLUDE_GRACE} at most and then stops the request. An exit without one
+ * waits as long as the request takes.
  *
  * Only the success path keeps the error channel: failing to record a success
  * is a real failure the caller should see. On the other paths the call is
@@ -856,12 +864,27 @@ const concludeFor = <A, E>(
 	id: number,
 	exit: Exit.Exit<A, E>,
 	recorded: RecordedConclusion | undefined,
-	complete: CheckRunShape["complete"],
+	settle: SettleCheckRun,
 ): Effect.Effect<void, GitHubError, Repo> => {
 	const settled = recorded ?? defaultConclusion(name, exit);
-	const write = complete(id, settled.conclusion, settled.output, settled.options);
-	return Exit.isSuccess(exit) ? write : Effect.ignore(write);
+	const write = settle(id, settled.conclusion, settled.output, settled.options);
+	if (Exit.isSuccess(exit)) return write;
+	return Exit.hasInterrupts(exit) ? withinGrace(Effect.ignore(write)) : Effect.ignore(write);
 };
+
+/**
+ * `write`, stopped once {@link CONCLUDE_GRACE} has passed.
+ *
+ * @remarks
+ * On a fiber of its own, because a finalizer is uninterruptible and a timeout
+ * cannot stop what is. A child, and ended here, so it never outlives the bracket.
+ */
+const withinGrace = <R>(write: Effect.Effect<void, never, R>): Effect.Effect<void, never, R> =>
+	Effect.gen(function* () {
+		const writing = yield* Effect.forkChild(write, { startImmediately: true });
+		const ended = yield* Effect.timeoutOption(Fiber.await(writing), CONCLUDE_GRACE);
+		return yield* Option.isSome(ended) ? ended.value : Fiber.interrupt(writing);
+	});
 
 const decodeRef = Schema.decodeUnknownEffect(CheckRunRef);
 
@@ -1061,63 +1084,53 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	}, SpanSeal.seal);
 
 	/**
-	 * The completing PATCH, answering GitHub's raw response.
+	 * The completing PATCH, whose response `read` turns into the answer.
 	 *
 	 * @remarks
-	 * Shared by `complete`, which discards the response, and `completeRef`,
-	 * which decodes it. Only the second can fail on an unexpected response:
-	 * `complete` runs inside the bracket's finalizer, and a run GitHub has
-	 * already concluded must not fail the program over a field it did not ask
-	 * to read.
+	 * `complete` decodes the response and can fail on an unexpected one. `settle`
+	 * discards it: it runs inside the bracket's finalizer, and a run GitHub has
+	 * already concluded must not fail the program over a field it did not ask to
+	 * read.
 	 */
-	const completePatch = (
+	const completeWith = Effect.fn("effected.github.CheckRun.complete")(function* <A>(
+		read: (raw: RawCheckRun) => Effect.Effect<A, GitHubError>,
 		id: number,
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output: CheckRunOutput | undefined,
 		options: CompleteCheckRunOptions | undefined,
-	) =>
-		Effect.gen(function* () {
-			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({
-				[Attr.owner]: owner,
-				[Attr.repo]: repo,
-				[Attr.checkRunId]: id,
-				[Attr.conclusion]: conclusion,
-			});
-			// Built once, so a retried PATCH keeps the first attempt's completed_at.
-			const body = {
-				owner,
-				repo,
-				check_run_id: id,
-				status: "completed",
-				conclusion,
-				completed_at: yield* isoNow,
-				...(output !== undefined ? { output: wireOutput(output) } : {}),
-				...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
-				...wireActions(options?.actions),
-			} as const;
-			return yield* retryStaleNotFound(client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body));
+	) {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({
+			[Attr.owner]: owner,
+			[Attr.repo]: repo,
+			[Attr.checkRunId]: id,
+			[Attr.conclusion]: conclusion,
 		});
-
-	const complete = Effect.fn("effected.github.CheckRun.complete")(function* (
-		id: number,
-		conclusion: (typeof CheckConclusion.literals)[number],
-		output?: CheckRunOutput,
-		options?: CompleteCheckRunOptions,
-	) {
-		yield* completePatch(id, conclusion, output, options);
+		// Built once, so a retried PATCH keeps the first attempt's completed_at.
+		const body = {
+			owner,
+			repo,
+			check_run_id: id,
+			status: "completed",
+			conclusion,
+			completed_at: yield* isoNow,
+			...(output !== undefined ? { output: wireOutput(output) } : {}),
+			...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
+			...wireActions(options?.actions),
+		} as const;
+		const raw = yield* retryStaleNotFound(
+			client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body),
+		);
+		return yield* read(raw);
 	}, SpanSeal.seal);
 
-	const completeRef = Effect.fn("effected.github.CheckRun.completeRef")(function* (
-		id: number,
-		conclusion: (typeof CheckConclusion.literals)[number],
-		output?: CheckRunOutput,
-		options?: CompleteCheckRunOptions,
-	) {
-		return yield* refOf("CheckRun.completeRef", yield* completePatch(id, conclusion, output, options));
-	}, SpanSeal.seal);
+	const complete: CheckRunShape["complete"] = (id, conclusion, output, options) =>
+		completeWith((raw) => refOf("CheckRun.complete", raw), id, conclusion, output, options);
 
-	/** The updating PATCH, answering GitHub's raw response; see `completePatch` for why it is shared. */
+	const settle: SettleCheckRun = (id, conclusion, output, options) =>
+		completeWith(() => Effect.void, id, conclusion, output, options);
+
+	/** The updating PATCH, answering GitHub's raw response; `update` and `updateIfOpen` send the same one. */
 	const updatePatch = (id: number, output: CheckRunOutput | undefined, options: UpdateCheckRunOptions | undefined) =>
 		Effect.gen(function* () {
 			const { owner, repo } = yield* Repo;
@@ -1173,15 +1186,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			output?: CheckRunOutput,
 			options?: UpdateCheckRunOptions,
 		) {
-			yield* updatePatch(id, output, options);
-		}, SpanSeal.seal),
-
-		updateRef: Effect.fn("effected.github.CheckRun.updateRef")(function* (
-			id: number,
-			output?: CheckRunOutput,
-			options?: UpdateCheckRunOptions,
-		) {
-			return yield* refOf("CheckRun.updateRef", yield* updatePatch(id, output, options));
+			return yield* refOf("CheckRun.update", yield* updatePatch(id, output, options));
 		}, SpanSeal.seal),
 
 		updateIfOpen: Effect.fn("effected.github.CheckRun.updateIfOpen")(function* (
@@ -1199,8 +1204,6 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			const run = yield* refOf("CheckRun.updateIfOpen", yield* updatePatch(id, output, options));
 			return { updated: true, run };
 		}, SpanSeal.seal),
-
-		completeRef,
 
 		list: Effect.fn("effected.github.CheckRun.list")(function* (ref: string, options?: ListCheckRunsOptions) {
 			const { owner, repo } = yield* Repo;
@@ -1271,16 +1274,33 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			headSha: string,
 			use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
 		) =>
-			Effect.gen(function* () {
-				const run = yield* create(name, headSha);
-				const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-				const conclude: ConcludeCheckRun = (conclusion, output, options) =>
-					Ref.set(recorded, { conclusion, output, options });
-				return yield* use(run.id, conclude).pipe(
-					Effect.onExit((exit) =>
-						Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
-					),
-				);
-			}),
+			Effect.uninterruptibleMask((restore) =>
+				Effect.gen(function* () {
+					const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
+					// On a fiber of its own, so that an interrupt of this one does not reach it: once GitHub has made the
+					// run, only the answer names the id that can conclude it. A child, so it never outlives the bracket.
+					const creating = yield* Effect.forkChild(create(name, headSha), { startImmediately: true });
+					const run = yield* restore(Fiber.join(creating)).pipe(
+						Effect.onInterrupt(() =>
+							Effect.gen(function* () {
+								yield* Effect.timeoutOption(Fiber.await(creating), CREATE_GRACE);
+								// Ends a create still waiting for its answer, and does nothing to one that is done.
+								yield* Fiber.interrupt(creating);
+								const created = yield* Fiber.await(creating);
+								if (Exit.isSuccess(created)) {
+									yield* concludeFor(name, created.value.id, Exit.interrupt(), undefined, settle);
+								}
+							}),
+						),
+					);
+					const conclude: ConcludeCheckRun = (conclusion, output, options) =>
+						Ref.set(recorded, { conclusion, output, options });
+					return yield* restore(Effect.suspend(() => use(run.id, conclude))).pipe(
+						Effect.onExit((exit) =>
+							Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, settle)),
+						),
+					);
+				}),
+			),
 	};
 };

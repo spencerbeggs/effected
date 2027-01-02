@@ -1081,8 +1081,8 @@ describe("GitHubIssue GraphQL documents", () => {
 							data: {
 								repository: {
 									pullRequest: {
-										allLinked: { nodes: [node(1), node(2)] },
-										manuallyLinked: { nodes: [node(2)] },
+										allLinked: { nodes: [node(1), node(2)], pageInfo: { hasNextPage: false } },
+										manuallyLinked: { nodes: [node(2)], pageInfo: { hasNextPage: false } },
 									},
 								},
 							},
@@ -1104,7 +1104,14 @@ describe("GitHubIssue GraphQL documents", () => {
 			const body = (number: number) => ({
 				data: {
 					repository: {
-						issue: { timelineItems: { nodes: [{ source: { __typename: "PullRequest", number } }] } },
+						issue: {
+							timelineItems: {
+								nodes: [
+									{ source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } } },
+								],
+								pageInfo: { hasNextPage: false, endCursor: null },
+							},
+						},
 					},
 				},
 			});
@@ -1285,8 +1292,8 @@ describe("WorkflowDispatch", () => {
 			);
 			yield* TestClock.adjust(Duration.seconds(30));
 			const error = yield* Fiber.join(fiber);
-			assert.strictEqual(error.kind, "rejected");
-			assert.include(error.reason, "did not finish");
+			assert.strictEqual(error._tag, "RunTimeoutError");
+			assert.include(error.message, "was not seen to finish");
 		}),
 	);
 });
@@ -1340,15 +1347,6 @@ describe("WorkflowDispatch.list", () => {
 });
 
 describe("Attestation", () => {
-	it.effect("pins the api version on every call", () =>
-		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 201, body: { id: 3 } }], Attestation, Attestation, (attestations) =>
-				attestations.upload({ dsseEnvelope: {} }),
-			);
-			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], "2026-03-10");
-		}),
-	);
-
 	it.effect("reads a 404 as no attestations", () =>
 		Effect.gen(function* () {
 			const { value } = yield* drive(
@@ -2248,7 +2246,7 @@ describe("WorkflowDispatch.dispatchAndWait run identity", () => {
 			yield* TestClock.adjust(Duration.seconds(10));
 			const status = yield* Fiber.join(fiber);
 			assert.strictEqual(status.id, 5);
-			assert.strictEqual(script.calls[1]?.path, "/repos/acme/widget/actions/runs");
+			assert.strictEqual(script.calls[1]?.path, "/repos/acme/widget/actions/workflows/ci.yml/runs");
 			assert.strictEqual(script.queryOf(1).get("branch"), "main");
 			assert.isTrue(script.queryOf(1).get("created")?.startsWith(">=") ?? false);
 		}),

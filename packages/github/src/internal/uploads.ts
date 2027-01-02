@@ -80,6 +80,12 @@ export const withUploadChannel = <S extends object>(shape: S, channel: UploadCha
  */
 export const uploadChannelOf = (client: object): UploadChannel | undefined => (client as Carrier)[UPLOAD_CHANNEL];
 
+/**
+ * Whether a configured REST base URL is github.com's. Parsed rather than compared as text, since a host may be
+ * written in any case and a default port may be written out.
+ */
+const isDotcom = (baseUrl: string): boolean => originOf(baseUrl) === DOTCOM_API_BASE_URL;
+
 /** `url` with every trailing slash removed — a loop, not a regex. */
 const trimTrailingSlashes = (url: string): string => {
 	let end = url.length;
@@ -99,11 +105,31 @@ const trimTrailingSlashes = (url: string): string => {
  * @internal
  */
 export const uploadsBaseUrlFor = (baseUrl: string | undefined): string => {
-	if (baseUrl === undefined) return DOTCOM_UPLOADS_BASE_URL;
+	if (baseUrl === undefined || isDotcom(baseUrl)) return DOTCOM_UPLOADS_BASE_URL;
 	const trimmed = trimTrailingSlashes(baseUrl);
-	if (trimmed === DOTCOM_API_BASE_URL) return DOTCOM_UPLOADS_BASE_URL;
 	if (trimmed.endsWith(GHES_REST_SUFFIX)) return `${trimmed.slice(0, -GHES_REST_SUFFIX.length)}/api/uploads`;
 	return trimmed;
+};
+
+/** The web host of github.com. */
+const DOTCOM_WEB_BASE_URL = "https://github.com";
+
+/**
+ * Where a person opens GitHub's pages, for a configured REST base URL.
+ *
+ * @remarks
+ * - absent, or `https://api.github.com` → `https://github.com`;
+ * - a data-residency root `https://api.<name>.ghe.com` → `https://<name>.ghe.com`;
+ * - anything else, a GHES root `https://<host>/api/v3` included → the origin of
+ *   the configured base.
+ *
+ * @internal
+ */
+export const webBaseUrlFor = (baseUrl: string | undefined): string => {
+	if (baseUrl === undefined || isDotcom(baseUrl)) return DOTCOM_WEB_BASE_URL;
+	const origin = originOf(baseUrl);
+	if (origin === undefined) return DOTCOM_WEB_BASE_URL;
+	return origin.endsWith(".ghe.com") ? origin.replace("://api.", "://") : origin;
 };
 
 /**

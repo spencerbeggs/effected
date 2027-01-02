@@ -27,18 +27,18 @@ const FEATURES = [
 
 describe("RepositorySecurity setters", () => {
 	for (const { setter, segment } of FEATURES) {
-		it.effect(`${setter}(true) PUTs and (false) DELETEs /${segment}`, () =>
+		it.effect(`${setter} PUTs /${segment} when enabled and DELETEs it when not`, () =>
 			Effect.gen(function* () {
 				// The HTTP verb IS the value; there is no body either way.
 				const on = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[setter](true)),
+					Effect.flatMap(RepositorySecurity, (s) => s[setter]({ enabled: true })),
 					{ [`PUT /repos/{owner}/{repo}/${segment}`]: {} },
 				);
 				assert.strictEqual(on.requested[0]?.route, `PUT /repos/{owner}/{repo}/${segment}`);
 				assert.deepStrictEqual(on.requested[0]?.params, { owner: "acme", repo: "widget" });
 
 				const off = yield* run(
-					Effect.flatMap(RepositorySecurity, (s) => s[setter](false)),
+					Effect.flatMap(RepositorySecurity, (s) => s[setter]({ enabled: false })),
 					{ [`DELETE /repos/{owner}/{repo}/${segment}`]: {} },
 				);
 				assert.strictEqual(off.requested[0]?.route, `DELETE /repos/{owner}/{repo}/${segment}`);

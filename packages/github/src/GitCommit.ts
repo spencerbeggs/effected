@@ -126,6 +126,59 @@ export class TreeTruncatedError extends Schema.TaggedError<TreeTruncatedError>()
 }
 
 /**
+ * Options for {@link GitCommitShape.readTree}.
+ *
+ * @public
+ */
+export interface ReadTreeOptions {
+	/** `false` reads only the entries directly in the tree. Unset, every level is read. */
+	readonly recursive?: boolean | undefined;
+}
+
+/**
+ * What {@link GitCommitShape.createTree} builds.
+ *
+ * @public
+ */
+export interface CreateTreeOptions {
+	/** The files to write and to remove. */
+	readonly changes: ReadonlyArray<FileChange>;
+	/**
+	 * The sha of the tree to change, such as {@link CommitRef.treeSha}. Unset,
+	 * the new tree holds only what `changes` writes.
+	 */
+	readonly baseTree?: string | undefined;
+}
+
+/**
+ * What {@link GitCommitShape.createCommit} creates.
+ *
+ * @public
+ */
+export interface CreateCommitOptions {
+	/** The commit message. */
+	readonly message: string;
+	/** The sha of the tree the commit points at. */
+	readonly tree: string;
+	/** The parent commits' shas, in order; empty for a root commit. */
+	readonly parents: ReadonlyArray<string>;
+}
+
+/**
+ * What {@link GitCommitShape.commitFiles} commits, and where.
+ *
+ * @public
+ */
+export interface CommitFilesOptions {
+	/** The branch to commit onto, which exists already. */
+	readonly branch: string;
+	/** The commit message. */
+	readonly message: string;
+	/** The files to write and to remove. */
+	readonly changes: ReadonlyArray<FileChange>;
+}
+
+/**
  * Commits and trees in GitHub's Git Database API.
  *
  * @public
@@ -145,33 +198,32 @@ export interface GitCommitShape {
 	 */
 	readonly readTree: (
 		tree: string,
-		options?: { readonly recursive?: boolean | undefined },
+		options?: ReadTreeOptions,
 	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError | TreeTruncatedError, Repo>;
 	/** Build a tree, optionally on top of an existing one. */
-	readonly createTree: (options: {
-		readonly changes: ReadonlyArray<FileChange>;
-		readonly baseTree?: string | undefined;
-	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** Create a commit object. */
-	readonly createCommit: (options: {
-		readonly message: string;
-		readonly tree: string;
-		readonly parents: ReadonlyArray<string>;
-	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** {@link GitCommitShape.createCommit}, also returning the commit's `html_url`. */
-	readonly createCommitWithUrl: (options: {
-		readonly message: string;
-		readonly tree: string;
-		readonly parents: ReadonlyArray<string>;
-	}) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly createTree: (options: CreateTreeOptions) => Effect.Effect<string, GitHubError, Repo>;
 	/**
-	 * Write `changes` onto `branch` as one commit, returning its sha.
+	 * Create a commit object, returning its sha and its web URL.
+	 *
+	 * @remarks
+	 * A reply with no `html_url` fails `kind: "decode"` **after the commit was
+	 * created**; the `reason` names its sha. Do not create it again because of
+	 * that failure.
+	 */
+	readonly createCommit: (options: CreateCommitOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	/**
+	 * Write `changes` onto `branch` as one commit, returning its sha and
+	 * its web URL.
 	 *
 	 * @remarks
 	 * The four-call sequence — read the branch, build a tree on its commit's
 	 * tree, create the commit, move the ref — as one operation. The ref update is
 	 * **not** forced: a branch that moved underneath you is a conflict worth
 	 * hearing about, not one to overwrite.
+	 *
+	 * A reply with no `html_url` fails `kind: "decode"` **after the branch has
+	 * moved onto the new commit**; the `reason` names its sha. Do not commit
+	 * again because of that failure.
 	 *
 	 * **This is "commit onto a branch you own", not a rebase.** Putting a commit
 	 * on top of *another* branch's head — the release-branch pattern — is a
@@ -184,17 +236,7 @@ export interface GitCommitShape {
 	 * those calls the branch *is* the target head, an open pull request from it
 	 * has an empty diff, and GitHub auto-closes PRs in that state.
 	 */
-	readonly commitFiles: (options: {
-		readonly branch: string;
-		readonly message: string;
-		readonly changes: ReadonlyArray<FileChange>;
-	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** {@link GitCommitShape.commitFiles}, also returning the commit's `html_url`. */
-	readonly commitFilesWithUrl: (options: {
-		readonly branch: string;
-		readonly message: string;
-		readonly changes: ReadonlyArray<FileChange>;
-	}) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly commitFiles: (options: CommitFilesOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
 }
 
 /**
@@ -217,7 +259,7 @@ export interface GitCommitShape {
  *     branch: "docs/notes",
  *     message: "docs: add notes",
  *     changes: [FileContent.make({ path: "NOTES.md", content: "# Notes\n" })],
- *   }); // the new commit's sha
+ *   }); // the new commit's sha and htmlUrl
  * });
  * ```
  *
@@ -236,9 +278,7 @@ export class GitCommit extends Context.Service<GitCommit, GitCommitShape>()("@ef
 		readTree: overrides.readTree ?? (() => dies("readTree")),
 		createTree: overrides.createTree ?? (() => dies("createTree")),
 		createCommit: overrides.createCommit ?? (() => dies("createCommit")),
-		createCommitWithUrl: overrides.createCommitWithUrl ?? (() => dies("createCommitWithUrl")),
 		commitFiles: overrides.commitFiles ?? (() => dies("commitFiles")),
-		commitFilesWithUrl: overrides.commitFilesWithUrl ?? (() => dies("commitFilesWithUrl")),
 	});
 
 	/** {@link GitCommit.makeTest} behind a `Layer`. */
@@ -273,10 +313,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		});
 	}, SpanSeal.seal);
 
-	const readTree = Effect.fn("effected.github.GitCommit.readTree")(function* (
-		tree: string,
-		options?: { readonly recursive?: boolean | undefined },
-	) {
+	const readTree = Effect.fn("effected.github.GitCommit.readTree")(function* (tree: string, options?: ReadTreeOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.treeSha]: tree });
 		// Decoded, because GitHub's types make `truncated` easy to miss. GitHub reads
@@ -289,10 +326,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return read.truncated ? yield* new TreeTruncatedError({ tree }) : read.tree;
 	}, SpanSeal.seal);
 
-	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: {
-		readonly changes: ReadonlyArray<FileChange>;
-		readonly baseTree?: string | undefined;
-	}) {
+	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: CreateTreeOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
 			[Attr.owner]: owner,
@@ -308,11 +342,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		return tree.sha;
 	}, SpanSeal.seal);
 
-	const createRaw = Effect.fn("effected.github.GitCommit.createCommit")(function* (options: {
-		readonly message: string;
-		readonly tree: string;
-		readonly parents: ReadonlyArray<string>;
-	}) {
+	const createRaw = Effect.fn("effected.github.GitCommit.createCommit")(function* (options: CreateCommitOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.treeSha]: options.tree });
 		const commit = yield* client.request("POST /repos/{owner}/{repo}/git/commits", {
@@ -322,16 +352,12 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			tree: options.tree,
 			parents: [...options.parents],
 		});
-		// Unvalidated: the sha-only members must not start failing on a reply
-		// that carries a sha and no URL. Only the `WithUrl` members check it.
+		// Unvalidated: `commitFiles` must move the branch onto the commit before a
+		// missing URL fails the call.
 		return { sha: commit.sha, htmlUrl: commit.html_url as string | undefined };
 	}, SpanSeal.seal);
 
-	const commitFilesRaw = Effect.fn("effected.github.GitCommit.commitFiles")(function* (options: {
-		readonly branch: string;
-		readonly message: string;
-		readonly changes: ReadonlyArray<FileChange>;
-	}) {
+	const commitFilesRaw = Effect.fn("effected.github.GitCommit.commitFiles")(function* (options: CommitFilesOptions) {
 		const { owner, repo } = yield* Repo;
 		const short = options.branch.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
 		yield* Effect.annotateCurrentSpan({
@@ -379,11 +405,9 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		get,
 		readTree,
 		createTree,
-		createCommit: (options) => Effect.map(createRaw(options), (commit) => commit.sha),
-		createCommitWithUrl: (options) =>
-			Effect.flatMap(createRaw(options), (commit) => withUrl("GitCommit.createCommitWithUrl", commit)),
-		commitFiles: (options) => Effect.map(commitFilesRaw(options), (commit) => commit.sha),
-		commitFilesWithUrl: (options) =>
-			Effect.flatMap(commitFilesRaw(options), (commit) => withUrl("GitCommit.commitFilesWithUrl", commit)),
+		createCommit: (options) =>
+			Effect.flatMap(createRaw(options), (commit) => withUrl("GitCommit.createCommit", commit)),
+		commitFiles: (options) =>
+			Effect.flatMap(commitFilesRaw(options), (commit) => withUrl("GitCommit.commitFiles", commit)),
 	};
 };

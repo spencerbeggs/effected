@@ -2,14 +2,14 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { NonEmptyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Request from "effect/Request";
 import * as RequestResolver from "effect/RequestResolver";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import { GitHubGraphQLError, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "./GraphQL.js";
+import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -115,7 +115,9 @@ export interface ChangelogInfoShape {
 	 * `Option.none()` when the repository has no such commit (or the sha names
 	 * something that is not a commit). Lookups that run concurrently are sent as
 	 * one aliased GraphQL query, up to 50 per query: run them with
-	 * `Effect.forEach(..., { concurrency: "unbounded" })` to get the batch.
+	 * `Effect.forEach(..., { concurrency: "unbounded" })` to get the batch. A
+	 * failed query fails every lookup in it. Past that each lookup has its own
+	 * outcome: a commit whose further pull requests cannot be read fails alone.
 	 */
 	readonly commit: (
 		sha: string,
@@ -140,9 +142,12 @@ export interface ChangelogInfoShape {
  * The kit's `@changesets/get-github-info`. The token and the server come from
  * the `GitHubClient` the layer is built over, and the repository from `Repo`;
  * nothing is read from the environment. The query is upstream's, alias for
- * alias, so concurrent lookups cost one round trip per 50.
+ * alias, so concurrent lookups cost one round trip per 50. A commit in more
+ * than 50 pull requests costs further round trips, which read them all, for up
+ * to four commits of a batch at once.
  *
- * Two answers differ from upstream's, both toward the lookup convention: a
+ * Three answers differ from upstream's. Upstream picks among the first 50 pull
+ * requests of a commit, this among them all. And two follow the lookup convention: a
  * pull request number the repository does not have is `Option.none()` (GitHub
  * reports it as an error, which upstream throws for the whole batch), and a
  * sha naming a tree or blob is `Option.none()` (upstream builds links to
@@ -233,7 +238,10 @@ const AssociatedPull = Schema.Struct({
 const CommitNode = Schema.Struct({
 	commitUrl: Schema.String,
 	associatedPullRequests: Schema.NullOr(
-		Schema.Struct({ nodes: Schema.NullOr(Schema.Array(Schema.NullOr(AssociatedPull))) }),
+		Schema.Struct({
+			nodes: Schema.NullOr(Schema.Array(Schema.NullOr(AssociatedPull))),
+			pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean }),
+		}),
 	),
 	author: Schema.NullOr(Schema.Struct({ user: Schema.NullOr(Actor) })),
 });
@@ -263,6 +271,9 @@ fragment CommitFragment on Commit {
         url
       }
     }
+    pageInfo {
+      hasNextPage
+    }
   }
   author {
     user {
@@ -288,7 +299,8 @@ fragment PullFragment on PullRequest {
 `;
 
 /**
- * Upstream's `makeQuery` for one repository, character for character.
+ * Upstream's `makeQuery` for one repository, character for character but for
+ * the `pageInfo` in {@link COMMIT_FRAGMENT}.
  *
  * @remarks
  * Values are inlined, as upstream does, and that is safe only because of what
@@ -319,6 +331,39 @@ const documentFor = (owner: string, repo: string, lookups: ReadonlyArray<Lookup>
 		document: queryFor(owner, repo, lookups),
 		response: BatchResponse,
 	})<Record<string, never>>();
+
+/** A commit's pull requests page by page: asked for only when the batch's first page did not hold them all. */
+const AssociatedPullsDocument = GraphQLDocument.make({
+	name: "changelogInfoPulls",
+	document: `query ($owner: String!, $repo: String!, $sha: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    object(expression: $sha) {
+      ... on Commit {
+        associatedPullRequests(first: $first, after: $after) {
+          nodes { number url mergedAt author { login url } }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+}`,
+	response: Schema.Struct({
+		repository: Schema.Struct({
+			object: Schema.Struct({
+				associatedPullRequests: Schema.Struct({
+					nodes: Schema.Array(Schema.NullOr(AssociatedPull)),
+					pageInfo: GraphQLPageInfo,
+				}),
+			}),
+		}),
+	}),
+})<{
+	readonly owner: string;
+	readonly repo: string;
+	readonly sha: string;
+	readonly first: number;
+	readonly after: string | null;
+}>();
 
 const decodeCommit = Schema.decodeUnknownEffect(Schema.NullOr(Schema.Union([CommitNode, NotACommit])));
 const decodePull = Schema.decodeUnknownEffect(Schema.NullOr(PullNode));
@@ -352,11 +397,12 @@ const byMergedAt = (a: { readonly mergedAt: string | null }, b: { readonly merge
 const isCommit = (answer: typeof CommitNode.Type | typeof NotACommit.Type): answer is typeof CommitNode.Type =>
 	"commitUrl" in answer;
 
-const commitInfo = (sha: string, answer: CommitAnswer): Option.Option<CommitChangelogInfo> => {
-	if (answer === null || !isCommit(answer)) return Option.none();
-	const node = answer;
-	const pulls = (node.associatedPullRequests?.nodes ?? []).filter((pull) => pull !== null);
-	const pull = Option.fromNullishOr([...pulls].sort(byMergedAt)[0]);
+const commitInfo = (
+	sha: string,
+	node: typeof CommitNode.Type,
+	pulls: ReadonlyArray<typeof AssociatedPull.Type | null>,
+): Option.Option<CommitChangelogInfo> => {
+	const pull = Option.fromNullishOr(pulls.filter((found) => found !== null).sort(byMergedAt)[0]);
 	const author = Option.orElse(
 		Option.flatMap(pull, (found) => Option.fromNullishOr(found.author)),
 		() => Option.fromNullishOr(node.author?.user),
@@ -420,6 +466,25 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 					}),
 				);
 
+	/** A commit's answer, with the rest of its pull requests when the batch named only the first of them. */
+	const commitAnswer = (
+		{ owner, repo, sha }: CommitLookup,
+		answer: CommitAnswer,
+	): Effect.Effect<Option.Option<CommitChangelogInfo>, GitHubGraphQLError> => {
+		if (answer === null || !isCommit(answer)) return Effect.succeed(Option.none());
+		const first = answer.associatedPullRequests;
+		if (first?.pageInfo.hasNextPage !== true) return Effect.succeed(commitInfo(sha, answer, first?.nodes ?? []));
+		return Effect.map(
+			paginateConnection(
+				client,
+				AssociatedPullsDocument,
+				{ owner, repo, sha },
+				(data) => data.repository.object.associatedPullRequests,
+			),
+			(pulls) => commitInfo(sha, answer, pulls),
+		);
+	};
+
 	const resolver = RequestResolver.makeGrouped<Lookup, string>({
 		key: ({ request }) => `${request.owner}/${request.repo}`,
 		resolver: (entries: NonEmptyArray<Request.Entry<Lookup>>) =>
@@ -433,26 +498,34 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 					[Attr.lookupCount]: distinct.length,
 				});
 				const found = yield* answers(owner, repo, distinct);
-				const decoded = new Map<string, Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>>();
-				for (const lookup of distinct) {
-					const alias = aliasOf(lookup);
-					const raw = found.get(alias) ?? null;
-					const info =
-						lookup._tag === "CommitLookup"
-							? yield* Effect.map(decodeCommit(raw), (answer) => commitInfo(lookup.sha, answer))
-							: yield* Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
-					decoded.set(alias, info);
-				}
-				for (const entry of entries) {
-					entry.completeUnsafe(Exit.succeed(decoded.get(aliasOf(entry.request)) ?? Option.none<never>()));
-				}
-			}).pipe(
-				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
-				),
-				SpanSeal.seal,
-				Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" }),
-			),
+				// Each lookup ends with its own exit, so one that fails fails no other, and none waits for another's pages.
+				yield* Effect.forEach(
+					distinct,
+					(lookup) => {
+						const alias = aliasOf(lookup);
+						const raw = found.get(alias) ?? null;
+						const info: Effect.Effect<
+							Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>,
+							GitHubGraphQLError | Schema.SchemaError
+						> =
+							lookup._tag === "CommitLookup"
+								? Effect.flatMap(decodeCommit(raw), (answer) => commitAnswer(lookup, answer))
+								: Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
+						return info.pipe(
+							Effect.catchTag("SchemaError", (error) =>
+								Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
+							),
+							Effect.exit,
+							Effect.flatMap((exit) =>
+								Effect.sync(() => {
+									for (const entry of entries) if (aliasOf(entry.request) === alias) entry.completeUnsafe(exit);
+								}),
+							),
+						);
+					},
+					{ concurrency: GRAPHQL_CONCURRENCY, discard: true },
+				);
+			}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" })),
 	}).pipe(RequestResolver.batchN(BATCH_SIZE));
 
 	return {

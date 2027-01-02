@@ -1,14 +1,14 @@
 ---
 name: effected-packages
 description: >-
-  Use before writing a helper the @effected kit's 57 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
+  Use before writing a helper the @effected kit's 56 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
   directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens, OAuth
   sign-in, memoized derived values. Also when choosing dependencies.
 ---
 
 # The @effected package index
 
-`@effected/*` is an Effect v4-first app kit: 57 packages (52 libraries, the `pnpm-plugin-effected` companion, and the
+`@effected/*` is an Effect v4-first app kit: 56 packages (51 libraries, the `pnpm-plugin-effected` companion, and the
 four packages of the `effected` tool). Every `effect` dependency comes from one pnpm catalog range, held to one Effect
 minor.
 
@@ -102,8 +102,7 @@ test code that uses it.
 | `@effected/schemastore` | Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents and catalog entries from Effect Schema sources | [schemastore.md](references/schemastore.md) |
 | `@effected/store` | Durable local state for Effect: a schema-versioned, migrated SQLite store and a TTL cache with tag invalidation, eviction, and a cache event stream | [store.md](references/store.md) |
 | `@effected/workspaces` | Monorepo workspace tooling as Effect services — root discovery, package enumeration, the dependency graph, package-manager detection, pnpm catalog resolution, lockfile IO and git-based change detection | [workspaces.md](references/workspaces.md) |
-| `@effected/github` | Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers | [github.md](references/github.md) |
-| `@effected/github-references` | GitHub's issue-reference grammar as pure functions: inline-in-prose harvesting, bare-line parsing and the closing-list dialect | [github-references.md](references/github-references.md) |
+| `@effected/github` | Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers, and GitHub's issue-reference grammar (`Closes #12`) as pure functions | [github.md](references/github.md) |
 | `@effected/github-actions` | The GitHub Actions runtime: env, inputs, outputs, state, logging, cache, artifacts, blob storage, OIDC and the token bridge | [github-actions.md](references/github-actions.md) |
 | `@effected/github-commands` | The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one | [github-commands.md](references/github-commands.md) |
 | `@effected/sbom` | CycloneDX 1.6 SBOM construction, SLSA provenance, NTIA validation and Sigstore signing as typed services | [sbom.md](references/sbom.md) |

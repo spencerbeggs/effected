@@ -138,17 +138,17 @@ describe("CheckRunRef projection of a malformed output", () => {
 	// GitHub's schema makes `output` a required object. A null one is malformed
 	// input and must fail typed: a defect here escapes every GitHubError handler,
 	// including the bracket's finalizer.
-	for (const operation of ["get", "updateRef", "completeRef", "create"] as const) {
+	for (const operation of ["get", "update", "complete", "create"] as const) {
 		it.effect(`${operation} fails with a decode error on output: null`, () =>
 			Effect.gen(function* () {
 				const { value } = yield* drive([{ status: 200, body: wireRun({ output: null }) }], (check) =>
 					Effect.flip(
 						operation === "get"
 							? check.get(4)
-							: operation === "updateRef"
-								? check.updateRef(4)
-								: operation === "completeRef"
-									? check.completeRef(4, "success")
+							: operation === "update"
+								? check.update(4)
+								: operation === "complete"
+									? check.complete(4, "success")
 									: check.create("n", "sha"),
 					),
 				);
@@ -186,50 +186,76 @@ describe("CheckRunRef projection of a malformed output", () => {
 	);
 });
 
-describe("CheckRun.updateRef / completeRef", () => {
-	it.effect("updateRef answers the PATCH response and sends what update sends", () =>
+describe("CheckRun.update and complete answer the run", () => {
+	it.effect("update answers the PATCH response, over one request", () =>
 		Effect.gen(function* () {
-			const reply: Reply = { status: 200, body: wireRun({ status: "in_progress", conclusion: null }) };
-			const output = CheckRunOutput.make({ title: "t", summary: "s" });
-			const viaRef = yield* drive([reply], (check) =>
-				check.updateRef(4, output, { detailsUrl: "https://example.com/d" }),
+			const { value, script } = yield* drive(
+				[{ status: 200, body: wireRun({ status: "in_progress", conclusion: null }) }],
+				(check) =>
+					check.update(4, CheckRunOutput.make({ title: "t", summary: "s" }), { detailsUrl: "https://example.com/d" }),
 			);
-			const viaVoid = yield* drive([reply], (check) =>
-				check.update(4, output, { detailsUrl: "https://example.com/d" }),
-			);
-			assert.strictEqual(viaRef.value.status, "in_progress");
-			assert.strictEqual(viaRef.value.id, 4);
-			assert.strictEqual(viaRef.script.calls[0]?.method, "PATCH");
-			assert.strictEqual(viaRef.script.calls[0]?.body, viaVoid.script.calls[0]?.body);
-			assert.lengthOf(viaRef.script.calls, 1);
+			assert.instanceOf(value, CheckRunRef);
+			assert.deepStrictEqual([value.id, value.status], [4, "in_progress"]);
+			assert.lengthOf(script.calls, 1);
+			assert.strictEqual(script.calls[0]?.method, "PATCH");
+			const body = JSON.parse(script.calls[0]?.body ?? "{}");
+			assert.deepStrictEqual([body.output, body.details_url], [{ title: "t", summary: "s" }, "https://example.com/d"]);
 		}),
 	);
 
-	it.effect("completeRef answers the finished run", () =>
+	it.effect("complete answers the finished run", () =>
 		Effect.gen(function* () {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: wireRun({ conclusion: "success", status: "completed" }) }],
-				(check) => check.completeRef(4, "success"),
+				(check) => check.complete(4, "success"),
 			);
-			assert.strictEqual(value.conclusion, "success");
-			assert.strictEqual(value.status, "completed");
+			assert.instanceOf(value, CheckRunRef);
+			assert.deepStrictEqual([value.conclusion, value.status], ["success", "completed"]);
+			assert.lengthOf(script.calls, 1);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
 			assert.deepStrictEqual([body.status, body.conclusion], ["completed", "success"]);
 			assert.isString(body.completed_at);
 		}),
 	);
 
-	// update and complete discard the response: complete runs in the bracket's
-	// finalizer, and must not fail over a field nobody asked to read.
-	it.effect("update and complete do not decode the response", () =>
+	const unreadable: Reply = { status: 200, body: { id: 4, name: "n", status: "mystery" } };
+
+	for (const operation of ["update", "complete"] as const) {
+		it.effect(`${operation} fails decode on an answer it cannot read, after the one write went out`, () =>
+			Effect.gen(function* () {
+				const { value, script } = yield* drive([unreadable], (check) =>
+					Effect.flip(operation === "update" ? check.update(4) : check.complete(4, "success")),
+				);
+				assert.deepStrictEqual([value.kind, value.operation], ["decode", `CheckRun.${operation}`]);
+				assert.deepStrictEqual(
+					script.calls.map((call) => call.method),
+					["PATCH"],
+				);
+			}),
+		);
+	}
+
+	// The bracket has no use for the answer, and a run GitHub has concluded must
+	// not fail the program over a field nobody asked to read.
+	it.effect("withCheckRun succeeds when the answer to its conclusion cannot be read", () =>
 		Effect.gen(function* () {
-			const odd: Reply = { status: 200, body: { id: 4, name: "n", status: "mystery" } };
-			yield* drive([odd], (check) => check.update(4));
-			yield* drive([odd], (check) => check.complete(4, "success"));
-			const control = yield* drive([odd], (check) => Effect.flip(check.updateRef(4)));
-			assert.deepStrictEqual([control.value.kind, control.value.operation], ["decode", "CheckRun.updateRef"]);
+			const { value, script } = yield* drive([{ status: 201, body: wireRun() }, unreadable], (check) =>
+				check.withCheckRun("lint", "abc", () => Effect.succeed("done")),
+			);
+			assert.strictEqual(value, "done");
+			assert.deepStrictEqual(
+				script.calls.map((call) => call.method),
+				["POST", "PATCH"],
+			);
 		}),
 	);
+
+	it("has no second member for the run", () => {
+		const members = Object.keys(CheckRun.makeTest());
+		assert.include(members, "complete");
+		assert.notInclude(members, "completeRef");
+		assert.notInclude(members, "updateRef");
+	});
 });
 
 // GitHub's checks API can 404 a PATCH sent right after the POST that created
@@ -277,7 +303,7 @@ describe("CheckRun PATCH after a fresh create", () => {
 			const { script, base } = harness([notFound, { status: 200, body: wireRun() }]);
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) => check.updateRef(4)),
+					Effect.flatMap(CheckRun, (check) => check.update(4)),
 					CheckRun.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -293,7 +319,7 @@ describe("CheckRun PATCH after a fresh create", () => {
 	it.effect("does not retry a status other than 404", () =>
 		Effect.gen(function* () {
 			const exit = yield* driveTimed([{ status: 422, body: { message: "Invalid" } }], (check) =>
-				Effect.flip(check.completeRef(4, "success")),
+				Effect.flip(check.complete(4, "success")),
 			);
 			assert.strictEqual(exit._tag, "Success");
 			if (exit._tag !== "Success") return;
@@ -363,7 +389,7 @@ describe("CheckRun.makeTest", () => {
 	it.effect("dies when run, naming an unstubbed new member", () =>
 		Effect.gen(function* () {
 			const double = CheckRun.makeTest();
-			for (const member of ["updateRef", "updateIfOpen", "completeRef", "list", "findAllByExternalId"] as const) {
+			for (const member of ["update", "updateIfOpen", "complete", "list", "findAllByExternalId"] as const) {
 				const call = double[member] as (...args: Array<unknown>) => Effect.Effect<unknown, unknown>;
 				const exit = yield* Effect.exit(call(1, "x"));
 				assert.match(defectMessage(exit) ?? "", new RegExp(`${member}\\(\\) was called but not stubbed`));
@@ -495,7 +521,7 @@ describe("CheckRun.updateIfOpen", () => {
 		}),
 	);
 
-	it.effect("reads, then sends the PATCH updateRef sends when the run is open", () =>
+	it.effect("reads, then sends the PATCH update sends when the run is open", () =>
 		Effect.gen(function* () {
 			const patched: Reply = { status: 200, body: wireRun({ status: "in_progress", conclusion: null }) };
 			const { value, script } = yield* drive(
@@ -503,7 +529,7 @@ describe("CheckRun.updateIfOpen", () => {
 				(check) => check.updateIfOpen(4, output, { status: "in_progress", detailsUrl: "https://example.com/d" }),
 			);
 			const plain = yield* drive([patched], (check) =>
-				check.updateRef(4, output, { status: "in_progress", detailsUrl: "https://example.com/d" }),
+				check.update(4, output, { status: "in_progress", detailsUrl: "https://example.com/d" }),
 			);
 			assert.isTrue(value.updated);
 			assert.strictEqual(value.run.status, "in_progress");
@@ -615,10 +641,8 @@ describe("CheckRun actions", () => {
 	> = {
 		create: (check, options) => check.create("lint", "abc", options),
 		update: (check, options) => check.update(4, undefined, options),
-		updateRef: (check, options) => check.updateRef(4, undefined, options),
 		updateIfOpen: (check, options) => check.updateIfOpen(4, undefined, options),
 		complete: (check, options) => check.complete(4, "failure", undefined, options),
-		completeRef: (check, options) => check.completeRef(4, "failure", undefined, options),
 		withCheckRun: (check, options) =>
 			check.withCheckRun("lint", "abc", (_id, conclude) => conclude("failure", undefined, options)),
 	};

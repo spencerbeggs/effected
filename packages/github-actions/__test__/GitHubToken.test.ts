@@ -4,6 +4,7 @@ import { AppIdentity, GitHubApp, GitHubAppError, GitHubClient, InstallationToken
 import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
+import type { ClientLayerOptions } from "../src/index.js";
 import { ActionOutputs, ActionState, ActionStateError, GitHubToken, GitHubTokenError } from "../src/index.js";
 
 /** A fixed instant to reason about expiry from — the clock starts at the epoch otherwise. */
@@ -301,6 +302,12 @@ describe("GitHubToken", () => {
 				assert.deepStrictEqual(seen, ["token ghs_installation"]);
 			}),
 		);
+	});
+
+	it("clientLayer's retry takes a policy, not a word", () => {
+		// @ts-expect-error a policy, not a word
+		const options: ClientLayerOptions = { retry: "off" };
+		assert.isObject(options);
 	});
 
 	describe("dispose", () => {

@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-22T22:37:09Z
+  at: 2027-01-02T06:42:21Z
 x-okfit-integrity:
   generated:
-    body: 160b4442ae159ef2
+    body: a6d4896f26ab58d9
 ---
 
 # @effected/github resource services
@@ -161,10 +161,26 @@ members' documentation carries it.
   and `MergeQueueRule.mergeMethod` go straight back into a write.
   `setAutoMerge` encodes through the same codec, so the mapping is written
   once.
-- **A poll-to-completion loop has no sentinel error.** The loop repeats with
-  a predicate over the success value and a genuine timeout fails as an
-  ordinary rejected error, rather than encoding "not done yet" as an error
-  value.
+- **A poll-to-completion loop has no sentinel error.** The loop tests
+  the success value, rather than encoding "not done yet" as an error value.
+  `WorkflowDispatch.dispatchAndWait` counts the time its requests and their
+  retries take against the timeout, on the clock's monotonic time, and drops a
+  check still waiting when it runs out. It then makes one last check, so a run
+  that finished after the previous check is still found. That check is one
+  request: `SingleAttempt` (`internal/singleAttempt.ts`) makes the transport
+  skip its retries, and ten seconds bound it. A rotating App client whose token
+  is spent by then mints a new one first, and `makeRotatingClient` takes that
+  mint out of the single attempt, since the check has not been sent yet. A mint
+  that still fails on the network, a 5xx or a rate limit ends the wait as running
+  out does; one GitHub refuses fails as `unauthorized`. Running out fails with
+  `RunTimeoutError`, never with a status GitHub did not send. The run is not
+  cancelled. An interval or a timeout that
+  is not longer than zero is `refused` before the dispatch. When the dispatch
+  answers 204 and names no run, the run is looked for in one page of ten of the
+  workflow's own runs (`/actions/workflows/{workflow_id}/runs`, filtered by
+  event, branch and creation time on GitHub's side), so a busy repository cannot
+  hide it. GitHub documents an id or a file name for that route, so a workflow
+  given as a path is listed by its last segment.
 
 ## Reads that say how a change will land
 
@@ -348,6 +364,24 @@ the caller should see, whereas on the other paths the completing call is
 ignored — neither an interrupt nor an existing failure should be replaced by
 whatever went wrong while reporting it.
 
+The create runs on a child fiber, which the bracket joins interruptibly. An
+interrupt that arrives after GitHub stored the run and before the callback
+starts would otherwise leave it in progress with its id lost, because only the
+answer names the id. The interrupted bracket therefore waits `CREATE_GRACE`,
+ten seconds on the Effect `Clock`, for that answer and concludes the run as
+cancelled when it comes. Past the grace it interrupts the create and lets the
+interrupt through, so neither a create that never answers nor a client sleeping
+before a retry holds a cancelled program. A run stored but not answered in that
+time is left in progress.
+
+The concluding request is uninterruptible. When the exit holds an interrupt, even
+beside a failure from a cleanup, it runs on a child fiber for at most
+`CONCLUDE_GRACE`, 30 seconds on the `Clock` with the client's retries counted,
+and is then stopped: the interrupt goes through and the run is left as it is. So
+an interrupt is held for 30 seconds, or 40 when it arrives during the create.
+When `use` succeeds or fails the request has no limit, and an interrupt that arrives
+while it is under way waits for it.
+
 The callback receives a conclude handle as a second parameter rather than
 returning an outcome the bracket maps, so a findings-derived verdict — a
 strict-warnings input escalating a neutral conclusion — can be recorded
@@ -377,16 +411,15 @@ Outside the bracket, the run's surface is additive over the original
   sent as `details_url` only when given, so a finished run can link to the
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
-- Every write (`create`, `update`, `updateRef`, `updateIfOpen`, `complete`,
-  `completeRef`) takes `actions`, the run's buttons, and `conclude` passes them
+- Every write (`create`, `update`, `updateIfOpen`, `complete`) takes `actions`, the run's buttons, and `conclude` passes them
   through `withCheckRun` in `complete`'s options. `CheckRunAction` measures
   GitHub's length limits (label 20, description 40, identifier 20), and
   `CheckRunActions` is a union of tuples of zero to three, so a fourth button
   is a compile error or a decode failure, never dropped as an over-long
   annotation list is. An omitted option sends no `actions` key and an empty
   list is sent as given. The webhook a click sends is the App's to receive.
-- Every member that answers a run (`create`, `get`, `findByExternalId`,
-  `findAllByExternalId`, `updateIfOpen`)
+- Every member that answers a run (`create`, `get`, `update`, `complete`,
+  `findByExternalId`, `findAllByExternalId`, `updateIfOpen`)
   **decodes** the response into `CheckRunRef` rather than constructing it, so
   a response missing a field fails with a typed `decode` error naming the
   operation instead of dying.
@@ -408,7 +441,7 @@ Outside the bracket, the run's surface is additive over the original
   leaves it completed, but an output in the same PATCH overwrites the final
   report and a conclusion overwrites the verdict
   ([the probe](../measurements/check-run-update-on-completed-run.md)).
-  `update` and `updateRef` send the PATCH as asked. `updateIfOpen` is the
+  `update` sends the PATCH as asked. `updateIfOpen` is the
   guarded form, which protects a finished run's report from a late write:
   it reads the run, skips the PATCH when the run is `completed`, and
   answers `{ updated, run }`, either the PATCH's run or the completed run it
@@ -418,8 +451,8 @@ Outside the bracket, the run's surface is additive over the original
   that gap, GitHub can apply the status and leave the run open with its
   conclusion still set; `CheckRunRef.reopened` tests an answer for that
   shape, and the caller completes the run again from the verdict it holds. It is a separate member, not
-  an option on `updateRef`. A return type that changed with an option would
-  break every double that stubs `update` or `updateRef` with a plain effect.
+  an option on `update`. A return type that changed with an option would
+  break every double that stubs `update` with a plain effect.
   Its read retries a 404 as the PATCH routes do.
 - Times (`started_at`, `completed_at`) come from `Clock`, so `TestClock`
   drives them.
@@ -436,13 +469,14 @@ Outside the bracket, the run's surface is additive over the original
   that only GitHub can set it, so a read refusing it would fail on any
   commit with an abandoned run. A status or conclusion outside the sets is
   a typed decode failure, not an unknown string.
-- `updateRef` and `completeRef` answer the PATCH response decoded; `update`
-  and `complete` still discard it. They are separate members rather than a
-  new return type because consumers stub `complete` with a void effect in
-  test doubles, and because `complete` runs in the bracket's finalizer,
-  where a run GitHub already concluded must not fail over a field nobody
-  asked to read. Both pairs share one request builder, so their wire
-  bodies cannot drift.
+- `update` and `complete` answer the PATCH response decoded. A response
+  that cannot be read fails `decode` after the write has landed, and their
+  TSDoc says so, since a caller that sends the write again would repeat it.
+  The bracket's finalizer sends the completing PATCH through a private
+  `settle`, which discards the response: a run GitHub already concluded
+  must not fail the program over a field nobody asked to read. `settle`
+  and `complete` share one request builder and one span name, so neither
+  the wire bodies nor the traces can drift.
 - `list(ref, options?)` reads the runs on a commit, filtered by name, app
   and status on GitHub's side, every page unless bounded. Its `filter`
   defaults to GitHub's own `latest`, unlike `findByExternalId`, which
@@ -491,10 +525,19 @@ comparison returns the extras and the caller decides what to log.
 
 Attestation upload and listing are the REST half of a three-way split —
 signing and SBOM assembly are `@effected/sbom`'s, and the mint-sign-build-attest
-pipeline is consumer composition. Two behaviours are deliberate: the pinned
-API version, which is why this surface uses the decoding request with an
-owned schema rather than a generated response type, and two distinct
-statuses both meaning "no attestations", degraded to an empty list.
+pipeline is consumer composition. Two behaviours are deliberate: an owned schema rather
+than a generated response type, because the generated types describe another API
+version than the one the client sends, and two distinct statuses both meaning "no
+attestations", degraded to an empty list. The listing walks every page, and those
+two statuses mean none only before an entry has been read: after one, they fail
+the call like any other failure, so a listing is complete or a failure. A
+listed entry with neither a `bundle_url` nor an `id` fails `kind: "decode"`
+rather than being left out: a verifier that silently sees fewer attestations
+than exist is the unsafe direction. An
+attestation's web address is built by `webBaseUrlFor`
+(`src/internal/uploads.ts`) from the base URL the client was configured with,
+never from a fixed github.com, and an upload GitHub answers without an id fails
+the decode.
 
 Artifact metadata's endpoint is org-scoped rather than repository-scoped,
 and the organization is nonetheless resolved from the repo coordinate's

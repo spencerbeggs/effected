@@ -16,9 +16,9 @@ bundle, ends its spans without success values through `@effected/telemetry`
 (a runtime dependency), and signs the App JWT with `@effected/jwt` over core
 `effect/jose` (so App auth runs on Workers too, and its layers require core's
 `Signature` service); `@octokit/rest` and `@octokit/auth-app`
-are deliberately absent and must never be reintroduced. Its pure edges are
-`@effected/semver` (for `GitTag.latestSemver`) and `@effected/github-references`
-(a droppable compat re-export of six moved names).
+are deliberately absent and must never be reintroduced. `@effected/semver` is
+there for `GitTag.latestSemver`. The package also holds GitHub's
+[issue-reference grammar](#issue-references), which needs no client.
 
 ## Import
 
@@ -55,6 +55,7 @@ App credentials also need a `Signature` layer (see `GitHubApp` below).
 | `RepositorySecret`, `RepositoryVariable`, `Ruleset`, `DeploymentEnvironment`, `RepositorySecurity`, `CodeScanning` | writing a repository's configuration, repeatedly, across a fleet |
 | `TokenPermissions` | checking a token's grants against what an operation needs, before the call fails at GitHub |
 | `GitHubError`, `RetryPolicy`, `RateLimitSnapshot` | routing failures and tuning retry |
+| `collectReferenceLists`, `harvestIssueReferences`, `parseClosingList` and the rest of the [issue-reference grammar](#issue-references) | reading `Closes #12` out of a commit message, PR body or changelog, with no client |
 | `GraphQLDocument` | a typed GraphQL query — a name, a document and a response codec |
 | `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that need no layer and reach nothing but `effect` (`RepoRef` also `@effected/telemetry`) |
 
@@ -76,11 +77,12 @@ tempted to reach for `as`.
   error), and `request`, `requestDecoded`, `paginate` and `paginateStream`
   refuse a cast `baseUrl` / `url` / `request` / `method`, an absolute-URL
   route on another origin, and a pagination `Link` header naming another
-  origin, each as `GitHubError` `kind: "rejected"` with nothing sent. A
+  origin, each as `GitHubError` `kind: "refused"` with nothing sent. A
   request to another GitHub host is a second client configured for it; a
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
-  the same error, held to github.com's API host. **Interrupting any call
+  the same error, held to github.com's API host, and refuse a body or GraphQL
+  variables JSON cannot hold (a `bigint`, a cycle) as the live client does. **Interrupting any call
   (`request`, `paginate`, `paginateStream`, `graphql`) interrupts its request on
   the application's `HttpClient`, body read included, and is not retried, so
   `Effect.timeout` around a call is safe**. `RestData<R>`,
@@ -89,7 +91,7 @@ tempted to reach for `as`.
 - **A route outside the generated map goes through `requestDecoded(route,
   params, schema)`, and the schema is mandatory** — the escape hatch is from the
   route table, never from typing. Two real cases: release-asset upload and the
-  pinned-api-version attestation reads.
+  attestation calls, whose answers the route types do not describe.
 - **A hand-written route owns its query parameters in the template.** Nothing
   outside the map tells the client that `name` is a query parameter, so
   `assets{?name}` must spell it or route expansion drops it and GitHub answers 400.
@@ -122,20 +124,23 @@ tempted to reach for `as`.
   different repository. **Resolution is per call, not at layer construction** —
   that is precisely what makes the scoped override work.
 - **`GitHubError`** — one error for every REST resource: `kind` (`notFound |
-  alreadyExists | rejected | unauthorized | rateLimited | transport | decode`),
+  alreadyExists | rejected | refused | unauthorized | rateLimited | transport | decode`),
   `operation`, `reason`, optional `status`, `retryAfterMillis`, `validation`,
   `cause`. Classification happens **once**, in `GitHubError`'s shared
   classifier, reached through
   `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
   (a REST answer, which the client's transport passes for every failure: header names in any case, `nowMillis` required because it
   turns a rate-limit reset into a delay); nothing else in the package reads a
-  status code. `GitHubError.hasKind(...kinds)`
+  status code. `refused` is a check in the package saying no, with no `status`:
+  a request to another host, an empty branch or tag name, a directory read as a
+  file, a tag that resolves to no commit. `rejected` is always GitHub's answer. `GitHubError.hasKind(...kinds)`
   builds a predicate for `Effect.catchIf`, and
   `GitHubError.hasValidationCode(...codes)` does the same over a 422's
   `validation` entries (`GitHubValidationEntry`, codes named by
   `GitHubValidationCode`) — only `already_exists` gets its own `kind`, so the
   other codes are read there, never out of `reason`. GraphQL fails with `GitHubGraphQLError`
-  (carries `errors: GraphQLErrorEntry[]`), App auth with `GitHubAppError`
+  (carries `errors: GraphQLErrorEntry[]`; `kind: "refused"` for a variable JSON
+  cannot hold, with nothing sent), App auth with `GitHubAppError`
   (`kind: jwt | token | permission | revoke | identity | installation`), and the pure
   comparator with `TokenPermissionError`.
 - **`RetryPolicy` / `RateLimitSnapshot` / `PageOptions`** — `RetryPolicy.default`
@@ -145,7 +150,7 @@ tempted to reach for `as`.
   read in the package paginates, and a first-page-only read is a bug class here,
   not a shortcut.
 - **`GitHubApp`** — `token(request)` and `scopedToken(request)` (the scoped form
-  revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id), `installations`. `TokenRequest`
+  revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id; `identity` fails on an app reply with no slug), `installations`. `TokenRequest`
   is `{ appId, privateKey: Redacted } & { installationId?, owner?, permissions?, repositories?, repositoryIds? }`.
   `permissions` (`{ contents: "read" }`) and `repositories` (names without the
   owner) or `repositoryIds` narrow the token. An empty map or list, and names
@@ -243,8 +248,8 @@ tempted to reach for `as`.
   `revokeGrant({ accessToken })` → `void`, each failing `GitHubUserAuthError`. It
   sends through the application's `HttpClient` (required in `R`), never through
   `GitHubClient`, so a Worker that only signs users in links neither the REST
-  transport nor the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
-  credential-free `TransportFailure` (a fixed message and a reason tag).
+  transport nor the JWT signer. A network failure is `GitHubUserAuthTemporaryError` whose `cause` is a
+  credential-free `GitHubTransportError` (a fixed message and a reason tag).
   `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
   defaults to ten seconds; the URLs are for GitHub Enterprise Server); doubles are
@@ -254,13 +259,13 @@ tempted to reach for `as`.
   and `NonExpiringUserTokens` (an app that does not expire user tokens),
   discriminated on `expiry`. Both encode to JSON for persistence, with the tokens as
   plain strings and the times as ISO instants; encrypting that at rest is the
-  caller's job. `GitHubUserAuthFinal` (`operation`, `code`, `description?`,
+  caller's job. `GitHubUserAuthFinalError` (`operation`, `code`, `description?`,
   `status`, `remedy: "reconnect" | "reconfigure"`) is a refusal, including the
   HTTP 200 `error` body GitHub answers a bad code or refresh token with.
   **Branch on `remedy`, never on the tag alone:** `incorrect_client_credentials` is
-  final too, and a handler that drops tokens on every `GitHubUserAuthFinal` signs
+  final too, and a handler that drops tokens on every `GitHubUserAuthFinalError` signs
   everyone out the moment the client secret is rotated.
-  `GitHubUserAuthTemporary` (`operation`, `kind: "network" | "timeout" | "status" |
+  `GitHubUserAuthTemporaryError` (`operation`, `kind: "network" | "timeout" | "status" |
   "malformed"`, `status?`, `cause?`) means retry later and keep the tokens. One
   temporary failure has already spent the refresh token: GitHub rotates it on every
   refresh it processes, so a refresh that failed after reaching GitHub answers
@@ -327,8 +332,9 @@ tempted to reach for `as`.
   not in the answer is not in the tree; read one level at a time with
   `recursive: false` then), `createTree({ changes, baseTree? })`,
   `createCommit({ message, tree, parents })`, `commitFiles({ branch, message,
-  changes })` (each with a `…WithUrl` sibling returning `CreatedCommit`
-  `{ sha, htmlUrl }`), over a `FileChange` union of `FileContent` (with `FileMode`
+  changes })` (each returns `CreatedCommit` `{ sha, htmlUrl }`; a reply with no
+  `html_url` fails `kind: "decode"` after the commit, and the branch move, have
+  landed, so do not commit again), over a `FileChange` union of `FileContent` (with `FileMode`
   `100644 | 100755 | 120000`) and `FileDeletion`. **Never spell a rebase as
   `GitBranch.upsert` then `commitFiles`**: that leaves a window in which the
   branch *is* the base, an open PR from it has an empty diff, and GitHub
@@ -347,16 +353,19 @@ tempted to reach for `as`.
   pass `{ mergeCommits: true }`** to `get`, `update`, `list` or
   `listAssociatedWithCommit`; only that call can fail with `GitHubGraphQLError`,
   and the overloads type it so. Without the option the error is `GitHubError`
-  alone.
+  alone. What the writes take has names to annotate with:
+  `CreatePullRequestOptions`, `UpsertPullRequestOptions`, `PullRequestPatch`,
+  `UpdatePullRequestOptions`, `MergePullRequestOptions` and the type `MergeMethod`.
 - **`PullRequestComment` / `CommentMarker`** — `create`, `upsert(issueNumber,
   marker, body)`, `find`, `delete`. The marker is the existence check, appended
   in exactly `upsert`'s spelling; **two spellings of one sentinel is a duplicate
   comment every run**, invisible until it has happened a dozen times.
 - **`GitHubIssue`** — `get`, `list`, `close(number, reason?)`, `comment`,
-  `labelOption(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
+  `label(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
   creates it, so ask first to add only labels that exist),
   `commentOnce(issueNumber, marker, body)` → `CommentOnceResult { wrote,
-  comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL).
+  comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL,
+  both read past the first page).
   **`commentOnce` creates or skips and never edits**; `upsert` edits in place.
   Pick by what the comment *is*: a status comment must converge on current
   truth, a one-time announcement must never be rewritten. Do not substitute
@@ -367,9 +376,10 @@ tempted to reach for `as`.
 - **`CheckRun`** — `create(name, headSha, { status?, externalId?, detailsUrl?, output?, actions? }?)`
   (in progress by default, or `"queued"`), `get`, `update(id, output, { status?,
   detailsUrl?, actions? }?)` (completing stays on `complete`),
-  `complete(id, conclusion, output?, { detailsUrl?, actions? }?)`, `updateRef` / `completeRef` (the same
-  PATCH, answering the decoded `CheckRunRef`; `update` and `complete` discard
-  the response), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
+  `complete(id, conclusion, output?, { detailsUrl?, actions? }?)` (both answer the
+  run as a `CheckRunRef`, and fail `kind: "decode"` on an answer they cannot read,
+  after the write has landed: catch that kind where the write is all you need,
+  and do not send it again), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
   (reads the run and skips the PATCH when it has completed; the read and the
   write are two requests, so a completion landing between them is still
   overwritten, and GitHub can then leave the run open with its conclusion
@@ -382,7 +392,8 @@ tempted to reach for `as`.
   a bracket handing `use` an `id` and a `conclude` callback. `conclude`
   **records, it does not send**: the finalizer writes the verdict exactly once,
   on whichever path `use` leaves by, so an explicit conclusion survives a later
-  failure or an interrupt. It takes `complete`'s options as its third argument,
+  failure or an interrupt. After an interrupt the write has 30 seconds, then the
+  interrupt goes through and the run may stay open. It takes `complete`'s options as its third argument,
   and its error channel is `never`. **Buttons**: `actions` on any of these writes
   takes up to three `CheckRunAction.make({ label, description, identifier })`
   (at most 20, 40 and 20 characters), shown once the run completes. A fourth
@@ -401,7 +412,7 @@ tempted to reach for `as`.
   to a dangling `&`; the upload host is derived from the client's configured
   base — `uploads.github.com` on github.com, `https://<host>/api/uploads` on
   GitHub Enterprise Server — and a release whose `uploadUrl` names another
-  origin fails `kind: "rejected"` before anything is sent), `listAssets`.
+  origin fails `kind: "refused"` before anything is sent), `listAssets`.
 - **`WorkflowArtifact`** — `download(artifactId, { maxBytes })` → the zip's bytes.
   An expired artifact fails with `ArtifactGoneError`, an archive over the limit
   with `ResponseBody.HttpBodyTooLargeError` from `@effected/http`. The bytes come from a
@@ -425,11 +436,16 @@ tempted to reach for `as`.
   `{ id, status, conclusion?, url, runAttempt?, triggeringActor? }`.
   `list`, `dispatchAndWait(workflow, ref, { inputs?, poll? })` with
   `PollOptions { interval?, timeout? }` (polls the reported run; the
-  creation-time search is only the 204 fallback). `list` reports GitHub's state string
+  creation-time search is only the 204 fallback; a run not finished when
+  `timeout` runs out, requests counted, fails `RunTimeoutError` and keeps
+  running; the last check, one request, is made at that moment). `list` reports GitHub's state string
   **without interpreting it** — whether a disabled workflow "counts" is a
   server-side rule this package cannot test.
 - **`Attestation` / `ArtifactMetadata`** — `upload(bundle: unknown)` →
-  `AttestationRecord` and `listForSubject(sha256, { predicateType? })`; the
+  `AttestationRecord { id, url }` and `listForSubject(sha256, { predicateType? })`.
+  An `url` is on the GitHub the client's `baseUrl` names, and an answer with no
+  id fails `kind: "decode"`, as does a listed entry with no `bundle_url` and no
+  `id`. The listing is every page or a failure. The
   bundle crosses the seam **structurally**, so there is no `@effected/sbom` edge
   in either direction. `ArtifactMetadata.createStorageRecord(StorageRecordInput)`
   answers the raw bytes.
@@ -441,7 +457,7 @@ tempted to reach for `as`.
   open `config` as the `PUT`'s `data` body, and dies with a `RangeError` on an
   request option name, `owner`, `repo`, `environment_name` or `__proto__`),
   `RepositorySecurity` (three
-  getter/setter pairs) and `CodeScanning` (`configure`, `languages`). Two rules
+  getter/setter pairs; a setter takes `{ enabled }`) and `CodeScanning` (`configure`, `languages`). Two rules
   that cost real damage: **filter rulesets on `source_type` before matching by
   name** — the list mixes organization-inherited rulesets with the repository's
   own, and matching by name alone let a repository-scoped upsert `PUT` the
@@ -497,6 +513,71 @@ answers in order, the last one repeated: `{ bytes, declareLength? }`,
 request's `host`, `artifactId`, `url` and `headers`: assert that no `storage`
 one has `authorization`. The default retry policy waits on the `Clock`.
 
+## Issue references
+
+GitHub's issue-reference grammar as pure functions: the nine closing keywords,
+the three separate reference keywords, and **three dialects** for reading them
+out of commit messages, PR bodies and generated trailer blocks. Strings in,
+values out: no client, no layer, no `Effect` to run, and nothing but `effect`
+in the bundle of a consumer that imports only these. **Reach for this before
+hand-rolling a regex**: a hand-rolled copy reports links GitHub never made.
+
+### The three dialects
+
+Route by producer:
+
+| Dialect | Function | Shape | Colon | Offsets |
+| --- | --- | --- | --- | --- |
+| Inline-in-prose | `harvestIssueReferences`, `harvestReferenceLists` | `fixes #12 and closes #13` inside running text | **rejected** | yes |
+| Bare-line | `parseBareLineReference` | the whole trimmed line is the reference: `Closes: #12` | optional | no |
+| Closing-list | `parseReferenceList`, `parseClosingList` | one whole line naming several: `Closes #247, #248 and #251` | optional | no |
+
+**One regex for all three is the tempting simplification and it fails invisibly.** Accepting the colon inline harvests references GitHub will *not* link, so a pipeline reports an issue closing that merging leaves open.
+
+### Which function
+
+| Reach for | When |
+| --- | --- |
+| `collectReferenceLists(text)` | **the default for a whole commit body or PR description** — the trailer/prose interleave, done right |
+| `harvestIssueReferences(text)` | inline prose, one issue per hit, with offsets for highlighting or rewriting |
+| `harvestReferenceLists(text)` | inline prose where one keyword names several issues; hits carry `start`/`end` |
+| `parseBareLineReference(line)` / `parseBareLines(text)` | a generated region where each line *is* one reference |
+| `parseReferenceList(line)` / `parseReferenceLists(text)` | a whole line naming several issues, closing **or** `Refs:` |
+| `parseClosingList(line)` / `parseClosingLists(text)` | the same, filtered to closing keywords only |
+| `keywordFamily(keyword)` | collapse twelve spellings to `"close" \| "fix" \| "resolve" \| "ref"` |
+| `CLOSING_KEYWORDS` / `REFERENCE_KEYWORDS` | the canonical sets themselves |
+
+### The functions
+
+- **`CLOSING_KEYWORDS`** — the canonical nine, lowercase: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves`, `resolved`. `ClosingKeyword` is the derived union. **`REFERENCE_KEYWORDS`** (`ref`, `refs`, `references`) is a **separate, non-closing** set with its own `ReferenceKeyword` type. Never merge them: a `Refs:` line links without closing, and treating it as closing over-reports.
+- **`harvestIssueReferences(text)`** → `ReadonlyArray<IssueReference>` — every inline reference in document order. `IssueReference` is `{ issueNumber, keyword: ClosingKeyword, start, end }`. Closing keywords only; **no colon** accepted; whitespace between keyword and `#` is mandatory. Reads only the *first* issue of a multi-issue inline list — use `harvestReferenceLists` for that shape.
+- **`harvestReferenceLists(text)`** → `ReadonlyArray<HarvestedReferenceList>` — the list grammar worn inline. `HarvestedReferenceList` extends `ReferenceList` with `start`/`end`. Both keyword sets, `closing` reported by set membership; word boundaries hold on both sides (`recloses #1` does not match); the keyword→first-item gap accepts **any** whitespace including newlines, while list continuation accepts `[ \t]` only, so a list can never cross a line. A list ends at its last valid item: `closes #1 and fixes #2` yields `closes: [1]` then `fixes: [2]`.
+- **`parseReferenceList(line)`** → `Option<ReferenceList>` — the whole-line dialect, both keyword sets. `ReferenceList` is `{ keyword, closing: boolean, issueNumbers }`. Colon-tolerant; separators are `,`, ` and `, or the Oxford `, and`; whitespace is `[ \t]` only. Trailing prose **rejects the whole line** rather than yielding a partial reading. **`parseClosingList(line)`** → `Option<ClosingList>` is the closing-only *view* of the same engine (a `Refs:` line gives `Option.none()` here, `closing: false` there), not a second parser.
+- **`parseBareLineReference(line)`** → `Option<BareLineReference>` — `{ issueNumber, keyword: ClosingKeyword }`, no offsets by design: the line *is* the reference, so an offset would restate a constant. Colon optional.
+- **`parseBareLines`, `parseReferenceLists`, `parseClosingLists`** — apply the matching single-line parser across a whole text, one result per matching line, in document order. **No line numbers**, deliberately.
+- **`collectReferenceLists(text)`** → `ReadonlyArray<ReferenceList>` — the composition consumers otherwise hand-roll. Per line: whole-line `parseReferenceList` first (colon-tolerant), and only a line it rejects is harvested inline. That ordering is the **once-per-posture guarantee** — reversing the two probes double-counts a colon-less trailer line. No offsets; use `harvestReferenceLists` directly if you need spans.
+- **`keywordFamily(keyword)`** → `IssueKeywordFamily` — a total `Record` lookup over all twelve keywords, never a `startsWith`, so a new keyword without a family entry is a compile error rather than a silent miscategorization.
+
+```ts
+import { collectReferenceLists, keywordFamily } from "@effected/github";
+
+const body = "Rework the parser.\n\nCloses #247, #248 and #251\nRefs: #12";
+for (const list of collectReferenceLists(body)) {
+  console.log(list.keyword, keywordFamily(list.keyword), list.closing, list.issueNumbers);
+}
+// closes close true [247, 248, 251]
+// refs   ref   false [12]
+```
+
+### Grammar gotchas
+
+- **`#` is mandatory in every dialect.** `closes: 123` is rejected — GitHub will not link it, and the hand-rolled copy that accepted it reported links GitHub never made.
+- **Duplicates are preserved.** Whether `#12, #12` means one issue or two is the caller's business; collapsing them destroys evidence a caller may be linting for.
+- **The unsafe-integer asymmetry is deliberate.** Past `Number.MAX_SAFE_INTEGER`, inline prose **skips that one match**; a list candidate or a whole line is **rejected entirely** — a skipped number claims nothing, a list claims a set. Never "fix" them into agreement.
+- **The inline `and` separator is lowercase-only.** `closes #1 AND #2` harvests only `#1`. Loosening it is a grammar change, not a local fix.
+- **The list functions use no regular expression**: one left-to-right character scan, linear by construction. **No input is truncated** in any dialect, so do not add a length cap "for safety".
+- **Out of scope on purpose:** cross-repo (`owner/repo#N`) and full-URL references, and issue-*state* classification — state is not grammar. To ask GitHub about an issue, use `GitHubIssue`.
+
 ## Gotchas
 
 - **Never add an import from `GitHubClient.ts` to `GitHubApp.ts`.** A
@@ -518,6 +599,3 @@ one has `authorization`. The default retry policy waits on the `Clock`.
   `updateSettings` accepts both a bare `"enabled"` in `security_and_analysis`
   and GitHub's own `{ status: "enabled" }`; the first version silently discarded
   the typed form while the request still returned 200.
-- **The six issue-reference names re-exported here are compat only**, droppable
-  at a later bump. New code takes `@effected/github-references` directly; the
-  closing-list dialect is deliberately not re-exported.

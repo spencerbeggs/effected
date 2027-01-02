@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import type { GitHubError } from "./GitHubError.js";
+import { GitHubError } from "./GitHubError.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
@@ -97,6 +97,8 @@ export class CommitComparison extends Schema.Class<CommitComparison>("CommitComp
 	files: Schema.Array(CommitFile),
 }) {}
 
+const isComparisonStatus = Schema.is(CommitComparison.fields.status);
+
 /**
  * Read commits, list them, compare two refs and list the files a commit touched.
  *
@@ -120,6 +122,11 @@ export interface GitHubCommitShape {
 	 * truncated at 300 files no matter what you pass. That is GitHub's
 	 * constraint; use {@link GitHubCommitShape.changedFiles} to page every file
 	 * of one commit.
+	 *
+	 * Fails `decode` when GitHub reports a comparison status
+	 * {@link CommitComparison} does not list, or a file status {@link FileStatus}
+	 * does not, as {@link GitHubCommitShape.changedFiles} and
+	 * `PullRequest.listFiles` do for the second.
 	 */
 	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError, Repo>;
 	/** The files one commit touched, paginated by file. */
@@ -214,18 +221,32 @@ export interface RawFile {
 	readonly previous_filename?: string | undefined;
 }
 
+const isFileStatus = Schema.is(FileStatus);
+
 /**
- * Project a `diff-entry` to a {@link CommitFile}. Shared with
+ * Project `diff-entry`s to {@link CommitFile}s, failing `decode` in
+ * `operation`'s name on a status {@link FileStatus} does not list. Shared with
  * `PullRequest.listFiles`; not re-exported from the package entrypoint.
  */
-export const fileOf = (raw: RawFile): CommitFile =>
-	CommitFile.make({
-		path: raw.filename,
-		status: raw.status as CommitFile["status"],
-		additions: raw.additions,
-		deletions: raw.deletions,
-		...(raw.previous_filename !== undefined ? { previousPath: raw.previous_filename } : {}),
-	});
+export const filesOf = (
+	operation: string,
+	files: ReadonlyArray<RawFile>,
+): Effect.Effect<ReadonlyArray<CommitFile>, GitHubError> =>
+	Effect.forEach(files, (raw) =>
+		isFileStatus(raw.status)
+			? Effect.succeed(
+					CommitFile.make({
+						path: raw.filename,
+						status: raw.status,
+						additions: raw.additions,
+						deletions: raw.deletions,
+						...(raw.previous_filename !== undefined ? { previousPath: raw.previous_filename } : {}),
+					}),
+				)
+			: Effect.fail(
+					GitHubError.decode(operation, `GitHub answered an unknown file status: ${JSON.stringify(raw.status)}`),
+				),
+	);
 
 const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 	get: Effect.fn("effected.github.GitHubCommit.get")(function* (ref: string) {
@@ -263,12 +284,18 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			repo,
 			basehead: `${base}...${head}`,
 		});
+		if (!isComparisonStatus(comparison.status)) {
+			return yield* GitHubError.decode(
+				"GitHubCommit.compare",
+				`GitHub answered an unknown comparison status: ${JSON.stringify(comparison.status)}`,
+			);
+		}
 		return CommitComparison.make({
 			status: comparison.status,
 			aheadBy: comparison.ahead_by,
 			behindBy: comparison.behind_by,
 			commits: comparison.commits.map(summarize),
-			files: (comparison.files ?? []).map(fileOf),
+			files: yield* filesOf("GitHubCommit.compare", comparison.files ?? []),
 		});
 	}, SpanSeal.seal),
 
@@ -295,10 +322,10 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 					return client
 						.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref, page, per_page: perPage })
 						.pipe(
-							Effect.map((commit) => {
-								const files = commit.files ?? [];
+							Effect.flatMap((commit) => filesOf("GitHubCommit.changedFiles", commit.files ?? [])),
+							Effect.map((files) => {
 								if (files.length < perPage) finished = true;
-								return files.length === 0 ? Option.none<ReadonlyArray<CommitFile>>() : Option.some(files.map(fileOf));
+								return files.length === 0 ? Option.none<ReadonlyArray<CommitFile>>() : Option.some(files);
 							}),
 						);
 				}),

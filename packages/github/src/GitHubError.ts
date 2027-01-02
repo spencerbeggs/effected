@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { headerNumber, headerString, retryAfterMillisFrom } from "./internal/headers.js";
+import { headerNumber, headerString, retryAfterMillisFrom, saysTooOften } from "./internal/headers.js";
 
 /**
  * Why a GitHub call failed, as a value you can branch on.
@@ -16,15 +16,23 @@ export const GitHubErrorKind = Schema.Literals([
 	"notFound",
 	/** The resource already exists (422/409 saying so). What makes `upsert` implementable. */
 	"alreadyExists",
-	/** GitHub understood and refused: validation, policy, conflict. */
+	/** GitHub understood the request and refused it: validation, policy, conflict. Only ever its own answer. */
 	"rejected",
+	/**
+	 * A check in this package refused the call, not GitHub: a request it will not send, such as one to another
+	 * host, or a reply it cannot use, such as a directory read as a file. Never carries a `status`.
+	 */
+	"refused",
 	/** Credentials are missing, wrong, or lack the required scope. */
 	"unauthorized",
 	/** A rate limit — primary or secondary. Retryable, usually with a server-advised delay. */
 	"rateLimited",
 	/** The request never got a usable answer: 5xx, a network failure, an abort. Retryable. */
 	"transport",
-	/** A response arrived but did not match the schema it was decoded against. */
+	/**
+	 * An answer arrived that this package could not read or trust: one outside the schema or shape it expects, a
+	 * page walk that would repeat a page, or an entry or a redirect with no usable address. Never carries a `status`.
+	 */
 	"decode",
 ]);
 
@@ -100,7 +108,11 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	operation: Schema.String,
 	/** Human-readable cause, for logs and messages. Never a routing surface. */
 	reason: Schema.String,
-	/** GitHub's HTTP status, when the request reached GitHub at all. */
+	/**
+	 * GitHub's HTTP status, when the API answered the request with a failure. Absent otherwise: on a `refused` or
+	 * `decode` error, on a `transport` error with no such answer (a network failure, an abort, a failed download
+	 * from storage), and when a GitHub App client could not mint its token.
+	 */
 	status: Schema.optionalKey(Schema.Int),
 	/**
 	 * A server-advised delay before retrying, in milliseconds.
@@ -163,7 +175,12 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 		return new GitHubError({ kind: "rejected", operation, reason, status });
 	}
 
-	/** A response did not match the schema it was decoded against. */
+	/** A check in this package refused the call. Carries no status, because GitHub refused nothing. */
+	static refused(operation: string, reason: string): GitHubError {
+		return new GitHubError({ kind: "refused", operation, reason });
+	}
+
+	/** An answer arrived that could not be read or trusted. Carries no status. */
 	static decode(operation: string, reason: string, cause?: unknown): GitHubError {
 		return new GitHubError({
 			kind: "decode",
@@ -322,7 +339,7 @@ const factsFrom = (
 /** Classify `facts` and build the error: the one place a `GitHubError` is classified. */
 const fromFacts = (operation: string, facts: Throwable, nowMillis: number): GitHubError => {
 	const retryAfterMillis = retryAfterMillisFrom(facts.headers, nowMillis);
-	const kind = classify(facts, retryAfterMillis);
+	const kind = classify(facts, saysTooOften(facts.headers, retryAfterMillis));
 	return new GitHubError({
 		kind,
 		operation,
@@ -404,10 +421,7 @@ const ALREADY_EXISTS = "already exists";
 /** GitHub's documented validation-error code for a duplicate resource. */
 const ALREADY_EXISTS_CODE = "already_exists";
 
-const classify = (
-	facts: Throwable,
-	retryAfterMillis: number | undefined,
-): (typeof GitHubErrorKind.literals)[number] => {
+const classify = (facts: Throwable, tooOften: boolean): (typeof GitHubErrorKind.literals)[number] => {
 	const { status } = facts;
 	if (status === undefined) return "transport";
 	if (status === 404) return "notFound";
@@ -417,7 +431,7 @@ const classify = (
 		// A 403 is GitHub's answer to BOTH "you may not" and "you have asked too
 		// often". Only the headers tell them apart: an exhausted budget carries a
 		// zeroed remaining count or an explicit delay.
-		return retryAfterMillis !== undefined ? "rateLimited" : "unauthorized";
+		return tooOften ? "rateLimited" : "unauthorized";
 	}
 	if (status === 401) return "unauthorized";
 	if (status === 422 || status === 409) {

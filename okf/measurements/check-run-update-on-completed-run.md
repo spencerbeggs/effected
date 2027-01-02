@@ -25,10 +25,10 @@ sources:
     last_modified: "2026-12-18T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:05:24Z
+  at: 2027-01-02T05:24:08Z
 x-okfit-integrity:
   generated:
-    body: 2f6be9cfd1cd3503
+    body: 8e3bf1ff4701f7eb
 ---
 
 # GitHub ignores a status sent to a completed check run but applies its output and conclusion
@@ -104,4 +104,4 @@ not a documented contract. Re-run it when the API version moves.
 [^update-reference]: GitHub REST reference, "Update a check run": <https://docs.github.com/en/rest/checks/runs#update-a-check-run>, read 2026-12-15.
 [^checks-guide]: GitHub REST guide, "Using the REST API to interact with checks": <https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks>, read 2026-12-15.
 [^reopened]: Reported in spencerbeggs/effected#1747 from savvy-web's integration scenarios, 2026-12-18.
-[^check-run-ts]: `packages/github/src/CheckRun.ts`, the TSDoc on `UpdateCheckRunOptions.status`, `update`, `updateRef` and `updateIfOpen`.
+[^check-run-ts]: `packages/github/src/CheckRun.ts`, the TSDoc on `UpdateCheckRunOptions.status`, `update` and `updateIfOpen`.

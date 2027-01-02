@@ -83,11 +83,11 @@ export interface ReadOptions {
 
 /** How to build a client from a persisted token. @public */
 export interface ClientLayerOptions extends ReadOptions {
-	/** Retry behavior. Defaults to the client's own policy; `"off"` disables it. */
-	readonly retry?: RetryPolicy | "off" | undefined;
+	/** Retry behavior. Defaults to the client's own policy; `RetryPolicy.none` of `@effected/github` disables it. */
+	readonly retry?: RetryPolicy | undefined;
 	/** A GitHub Enterprise API root. */
 	readonly baseUrl?: string | undefined;
-	/** Appended to octokit's own user agent. */
+	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
 }
 

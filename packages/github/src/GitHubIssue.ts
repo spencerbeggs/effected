@@ -4,10 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument } from "./GraphQL.js";
+import { GraphQLDocument, GraphQLPageInfo, paginateConnection, paginateConnectionStream } from "./GraphQL.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -79,12 +80,15 @@ const IssueNodes = Schema.Struct({
 	url: Schema.String,
 });
 
+/** The first page of both lists, in one request. */
+const LinkedIssuesPage = Schema.Struct({
+	nodes: Schema.Array(IssueNodes),
+	pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean }),
+});
+
 const LinkedIssuesResponse = Schema.Struct({
 	repository: Schema.Struct({
-		pullRequest: Schema.Struct({
-			allLinked: Schema.Struct({ nodes: Schema.Array(IssueNodes) }),
-			manuallyLinked: Schema.Struct({ nodes: Schema.Array(IssueNodes) }),
-		}),
+		pullRequest: Schema.Struct({ allLinked: LinkedIssuesPage, manuallyLinked: LinkedIssuesPage }),
 	}),
 });
 
@@ -93,16 +97,44 @@ const LinkedIssuesDocument = GraphQLDocument.make({
 	document: `query ($owner: String!, $repo: String!, $prNumber: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $prNumber) {
-      allLinked: closingIssuesReferences(first: 50) { nodes { id number title state url } }
-      manuallyLinked: closingIssuesReferences(first: 50, userLinkedOnly: true) { nodes { id number title state url } }
+      allLinked: closingIssuesReferences(first: 100) { nodes { id number title state url } pageInfo { hasNextPage } }
+      manuallyLinked: closingIssuesReferences(first: 100, userLinkedOnly: true) { nodes { id number title state url } pageInfo { hasNextPage } }
     }
   }
 }`,
 	response: LinkedIssuesResponse,
 })<{ readonly owner: string; readonly repo: string; readonly prNumber: number }>();
 
+/** One of the two lists, page by page: asked for only when it did not fit in {@link LinkedIssuesDocument}'s answer. */
+const LinkedIssuesPagesDocument = GraphQLDocument.make({
+	name: "linkedIssuesPages",
+	document: `query ($owner: String!, $repo: String!, $prNumber: Int!, $userLinkedOnly: Boolean!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $prNumber) {
+      linked: closingIssuesReferences(first: $first, after: $after, userLinkedOnly: $userLinkedOnly) {
+        nodes { id number title state url }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`,
+	response: Schema.Struct({
+		repository: Schema.Struct({
+			pullRequest: Schema.Struct({
+				linked: Schema.Struct({ nodes: Schema.Array(IssueNodes), pageInfo: GraphQLPageInfo }),
+			}),
+		}),
+	}),
+})<{
+	readonly owner: string;
+	readonly repo: string;
+	readonly prNumber: number;
+	readonly userLinkedOnly: boolean;
+}>();
+
 const CrossReferencedResponse = Schema.Struct({
 	repository: Schema.Struct({
+		nameWithOwner: Schema.optionalKey(Schema.String),
 		issue: Schema.Struct({
 			timelineItems: Schema.Struct({
 				nodes: Schema.Array(
@@ -111,10 +143,12 @@ const CrossReferencedResponse = Schema.Struct({
 							Schema.Struct({
 								__typename: Schema.optionalKey(Schema.String),
 								number: Schema.optionalKey(Schema.Int),
+								repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
 							}),
 						),
 					}),
 				),
+				pageInfo: GraphQLPageInfo,
 			}),
 		}),
 	}),
@@ -122,20 +156,28 @@ const CrossReferencedResponse = Schema.Struct({
 
 const CrossReferencedDocument = GraphQLDocument.make({
 	name: "issueCrossReferences",
-	document: `query ($owner: String!, $repo: String!, $issueNumber: Int!) {
+	document: `query ($owner: String!, $repo: String!, $issueNumber: Int!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
+    nameWithOwner
     issue(number: $issueNumber) {
-      timelineItems(last: 50, itemTypes: CROSS_REFERENCED_EVENT) {
+      timelineItems(first: $first, after: $after, itemTypes: CROSS_REFERENCED_EVENT) {
         nodes {
           __typename
-          ... on CrossReferencedEvent { source { __typename ... on PullRequest { number } } }
+          ... on CrossReferencedEvent { source { __typename ... on PullRequest { number repository { nameWithOwner } } } }
         }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
 }`,
 	response: CrossReferencedResponse,
-})<{ readonly owner: string; readonly repo: string; readonly issueNumber: number }>();
+})<{
+	readonly owner: string;
+	readonly repo: string;
+	readonly issueNumber: number;
+	readonly first: number;
+	readonly after: string | null;
+}>();
 
 /**
  * A label a repository defines.
@@ -180,9 +222,10 @@ export interface GitHubIssueShape {
 	 * Adding a label GitHub does not know to an issue or a pull request creates
 	 * it, so ask first to add only labels that exist. GitHub compares names
 	 * without case, and answers a repository the token cannot see as it answers
-	 * a missing label, so that reads as `none` too.
+	 * a missing label, so that reads as `none` too. An empty name, `.` and `..`
+	 * fail `kind: "refused"` with nothing sent.
 	 */
-	readonly labelOption: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
+	readonly label: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
 	/** Post a comment and return its id. */
 	readonly comment: (number: number, body: string) => Effect.Effect<number, GitHubError, Repo>;
 	/**
@@ -211,14 +254,18 @@ export interface GitHubIssueShape {
 		marker: CommentMarker,
 		body: string,
 	) => Effect.Effect<CommentOnceResult, GitHubError, Repo>;
-	/** The issues a pull request closes, with `userLinked` telling you who linked them. */
+	/** Every issue a pull request closes, however many, with `userLinked` telling you who linked them. */
 	readonly linkedIssues: (prNumber: number) => Effect.Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError, Repo>;
 	/**
-	 * Has `prNumber` already been cross-referenced on this issue?
+	 * Has this repository's pull request `prNumber` already been cross-referenced on this issue?
 	 *
 	 * @remarks
+	 * A pull request of another repository can be cross-referenced too, and one
+	 * with the same number is not a match.
+	 *
 	 * An idempotence guard over the issue's timeline, so that re-running a
-	 * workflow does not comment twice.
+	 * workflow does not comment twice. It reads the timeline from its start and
+	 * stops at the first match, so `false` means the whole timeline was read.
 	 *
 	 * Two hazards before building on it:
 	 *
@@ -274,7 +321,7 @@ export class GitHubIssue extends Context.Service<GitHubIssue, GitHubIssueShape>(
 		get: overrides.get ?? (() => dies("get")),
 		list: overrides.list ?? (() => dies("list")),
 		close: overrides.close ?? (() => dies("close")),
-		labelOption: overrides.labelOption ?? (() => dies("labelOption")),
+		label: overrides.label ?? (() => dies("label")),
 		comment: overrides.comment ?? (() => dies("comment")),
 		commentOnce: overrides.commentOnce ?? (() => dies("commentOnce")),
 		linkedIssues: overrides.linkedIssues ?? (() => dies("linkedIssues")),
@@ -364,16 +411,12 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		});
 	}, SpanSeal.seal),
 
-	labelOption: Effect.fn("effected.github.GitHubIssue.labelOption")(function* (name: string) {
+	label: Effect.fn("effected.github.GitHubIssue.label")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		// Each of these makes the URL of another route: a dot segment is never percent-encoded.
 		if (name === "" || name === "." || name === "..") {
-			return yield* new GitHubError({
-				kind: "rejected",
-				operation: "GitHubIssue.labelOption",
-				reason: "a label's name is not empty, `.` or `..`",
-			});
+			return yield* GitHubError.refused("GitHubIssue.label", "a label's name is not empty, `.` or `..`");
 		}
 		return yield* client
 			.requestDecoded("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }, LabelResponse)
@@ -437,8 +480,19 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: prNumber });
 		const result = yield* client.graphql(LinkedIssuesDocument, { owner, repo, prNumber });
-		const manual = new Set(result.repository.pullRequest.manuallyLinked.nodes.map((node) => node.number));
-		return result.repository.pullRequest.allLinked.nodes.map((node) =>
+		const { allLinked, manuallyLinked } = result.repository.pullRequest;
+		const every = (page: typeof LinkedIssuesPage.Type, userLinkedOnly: boolean) =>
+			page.pageInfo.hasNextPage
+				? paginateConnection(
+						client,
+						LinkedIssuesPagesDocument,
+						{ owner, repo, prNumber, userLinkedOnly },
+						(data) => data.repository.pullRequest.linked,
+					)
+				: Effect.succeed(page.nodes);
+		const all = yield* every(allLinked, false);
+		const manual = new Set((yield* every(manuallyLinked, true)).map((node) => node.number));
+		return all.map((node) =>
 			LinkedIssue.make({
 				number: node.number,
 				title: node.title,
@@ -461,9 +515,26 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			[Attr.issueNumber]: issueNumber,
 			[Attr.pullNumber]: prNumber,
 		});
-		const result = yield* client.graphql(CrossReferencedDocument, { owner, repo, issueNumber });
-		return result.repository.issue.timelineItems.nodes.some(
-			(node) => node.source?.__typename === "PullRequest" && node.source.number === prNumber,
-		);
+		const found = yield* paginateConnectionStream(
+			client,
+			CrossReferencedDocument,
+			{ owner, repo, issueNumber },
+			({ repository }) => {
+				// GitHub answers for a renamed repository under its new name, which is the one a source carries.
+				const own = (repository.nameWithOwner ?? `${owner}/${repo}`).toLowerCase();
+				const { nodes, pageInfo } = repository.issue.timelineItems;
+				return {
+					nodes: nodes.filter(
+						({ source }) =>
+							source?.__typename === "PullRequest" &&
+							source.number === prNumber &&
+							source.repository?.nameWithOwner.toLowerCase() === own,
+					),
+					pageInfo,
+				};
+			},
+			// Stops asking for pages at the first match.
+		).pipe(Stream.runHead);
+		return Option.isSome(found);
 	}, SpanSeal.seal),
 });

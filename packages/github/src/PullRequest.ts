@@ -7,11 +7,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import type { CommitFile } from "./GitHubCommit.js";
-import { fileOf } from "./GitHubCommit.js";
+import { filesOf } from "./GitHubCommit.js";
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { MergeMethod } from "./MergeMethod.js";
 import { MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
@@ -364,11 +366,84 @@ const MergeStatesByIds = GraphQLDocument.make({
 /** GraphQL's `nodes(ids:)` accepts at most this many ids per call. */
 const NODES_PER_QUERY = 100;
 
-/** How many `nodes(ids:)` calls a list read keeps in flight. */
-const NODES_CONCURRENCY = 4;
-
 /** GraphQL spells the merge methods in capitals: the encode side of {@link MergeMethodFromGitHub}. */
 const toGitHubMergeMethod = Schema.encodeSync(MergeMethodFromGitHub);
+
+/**
+ * What {@link PullRequestShape.create} opens.
+ *
+ * @public
+ */
+export interface CreatePullRequestOptions {
+	/** The pull request's title. */
+	readonly title: string;
+	/** The branch with the changes: a name, or `owner:branch` for a fork's. */
+	readonly head: string;
+	/** The branch the changes go into. */
+	readonly base: string;
+	/** The description, in markdown. Unset, GitHub leaves it empty. */
+	readonly body?: string | undefined;
+	/** Open it as a draft. */
+	readonly draft?: boolean | undefined;
+}
+
+/**
+ * What {@link PullRequestShape.upsert} updates, or opens when there is none.
+ *
+ * @public
+ */
+export interface UpsertPullRequestOptions {
+	/** The pull request's title. */
+	readonly title: string;
+	/** The branch with the changes: a name, or `owner:branch` for a fork's. */
+	readonly head: string;
+	/** The branch the changes go into. */
+	readonly base: string;
+	/** The description, in markdown. Unset, an open pull request keeps the one it has. */
+	readonly body?: string | undefined;
+	/** Open it as a draft. An open pull request stays as it is. */
+	readonly draft?: boolean | undefined;
+}
+
+/**
+ * The fields {@link PullRequestShape.update} changes; a field left out is not sent.
+ *
+ * @public
+ */
+export interface PullRequestPatch {
+	/** The new title. */
+	readonly title?: string | undefined;
+	/** The new description, in markdown. */
+	readonly body?: string | undefined;
+	/** Close the pull request, or open it again. */
+	readonly state?: "open" | "closed" | undefined;
+	/** The branch the changes go into from now on. */
+	readonly base?: string | undefined;
+}
+
+/**
+ * Options for {@link PullRequestShape.update}.
+ *
+ * @public
+ */
+export interface UpdatePullRequestOptions {
+	/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
+	readonly mergeCommits?: boolean | undefined;
+}
+
+/**
+ * Options for {@link PullRequestShape.merge}.
+ *
+ * @public
+ */
+export interface MergePullRequestOptions {
+	/** How to merge. Unset, GitHub chooses. */
+	readonly method?: MergeMethod | undefined;
+	/** The merge commit's title. Unset, GitHub writes one. */
+	readonly commitTitle?: string | undefined;
+	/** The merge commit's message, below the title. Unset, GitHub writes one. */
+	readonly commitMessage?: string | undefined;
+}
 
 /**
  * Read, list, create, update, merge and label pull requests, and control
@@ -450,7 +525,8 @@ export interface PullRequestShape {
 	 * Each entry is a full {@link CommitFile} — path **and** status, plus the
 	 * line counts and any pre-rename path — the same projection
 	 * `GitHubCommit.changedFiles` returns, because GitHub answers both
-	 * endpoints with the same `diff-entry` shape.
+	 * endpoints with the same `diff-entry` shape. Fails `decode` on a file status
+	 * `FileStatus` does not list.
 	 */
 	readonly listFiles: (
 		number: number,
@@ -486,13 +562,7 @@ export interface PullRequestShape {
 		): Effect.Effect<ReadonlyArray<PullRequestInfo>, GitHubError | GitHubGraphQLError, Repo>;
 	};
 	/** Open a pull request from `head` into `base`. */
-	readonly create: (input: {
-		readonly title: string;
-		readonly head: string;
-		readonly base: string;
-		readonly body?: string | undefined;
-		readonly draft?: boolean | undefined;
-	}) => Effect.Effect<PullRequestInfo, GitHubError, Repo>;
+	readonly create: (input: CreatePullRequestOptions) => Effect.Effect<PullRequestInfo, GitHubError, Repo>;
 	/**
 	 * Patch a pull request; only the fields given are sent.
 	 *
@@ -505,29 +575,13 @@ export interface PullRequestShape {
 	readonly update: {
 		(
 			number: number,
-			patch: {
-				readonly title?: string | undefined;
-				readonly body?: string | undefined;
-				readonly state?: "open" | "closed" | undefined;
-				readonly base?: string | undefined;
-			},
-			options?: {
-				/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: false | undefined;
-			},
+			patch: PullRequestPatch,
+			options?: UpdatePullRequestOptions & { readonly mergeCommits?: false | undefined },
 		): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
 		(
 			number: number,
-			patch: {
-				readonly title?: string | undefined;
-				readonly body?: string | undefined;
-				readonly state?: "open" | "closed" | undefined;
-				readonly base?: string | undefined;
-			},
-			options?: {
-				/** Fill `mergeCommitSha` on a merged pull request from GraphQL. Defaults to `false`. */
-				readonly mergeCommits?: boolean | undefined;
-			},
+			patch: PullRequestPatch,
+			options?: UpdatePullRequestOptions,
 		): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
 	};
 	/**
@@ -539,22 +593,9 @@ export interface PullRequestShape {
 	 * carries a GraphQL-filled `mergeCommitSha`: the pull request it touches is
 	 * open, so it has none to fill.
 	 */
-	readonly upsert: (input: {
-		readonly title: string;
-		readonly head: string;
-		readonly base: string;
-		readonly body?: string | undefined;
-		readonly draft?: boolean | undefined;
-	}) => Effect.Effect<UpsertedPullRequest, GitHubError, Repo>;
+	readonly upsert: (input: UpsertPullRequestOptions) => Effect.Effect<UpsertedPullRequest, GitHubError, Repo>;
 	/** Merge a pull request and return the merge commit sha. `method` defaults to GitHub's choice. */
-	readonly merge: (
-		number: number,
-		options?: {
-			readonly method?: "merge" | "squash" | "rebase" | undefined;
-			readonly commitTitle?: string | undefined;
-			readonly commitMessage?: string | undefined;
-		},
-	) => Effect.Effect<string, GitHubError, Repo>;
+	readonly merge: (number: number, options?: MergePullRequestOptions) => Effect.Effect<string, GitHubError, Repo>;
 	/** Add labels to a pull request (as an issue), keeping the ones already there. */
 	readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Effect.Effect<void, GitHubError, Repo>;
 	/** Request reviews from users and/or teams (team slugs). */
@@ -601,7 +642,7 @@ export interface PullRequestShape {
 	 */
 	readonly setAutoMerge: (
 		pullRequest: PullRequestInfo,
-		method: "merge" | "squash" | "rebase" | "off",
+		method: MergeMethod | "off",
 	) => Effect.Effect<void, GitHubGraphQLError, Repo>;
 }
 
@@ -751,7 +792,7 @@ const qualifyHead = (owner: string, head: string): string => (head.includes(":")
 
 /*
  * The implementation's spellings of the option shapes {@link PullRequestShape}
- * inlines. Private: the public interface restates them so no declaration it
+ * inlines on its reads. Private: the public interface restates them so no declaration it
  * emits names a non-exported type. `M` narrows `mergeCommits` for the overload
  * that makes no GraphQL call.
  */
@@ -768,13 +809,6 @@ interface ListOptions<M extends boolean | undefined = boolean | undefined> exten
 
 interface AssociatedOptions<M extends boolean | undefined = boolean | undefined> extends MergeCommitsOption<M> {
 	readonly page?: PageOptions | undefined;
-}
-
-interface UpdatePatch {
-	readonly title?: string | undefined;
-	readonly body?: string | undefined;
-	readonly state?: "open" | "closed" | undefined;
-	readonly base?: string | undefined;
 }
 
 const make = (client: GitHubClient["Service"]): PullRequestShape => {
@@ -807,7 +841,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 								),
 							),
 				),
-			{ concurrency: NODES_CONCURRENCY },
+			{ concurrency: GRAPHQL_CONCURRENCY },
 		).pipe(Effect.map((answers) => answers.flat()));
 	};
 
@@ -881,13 +915,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		return listFilled(options);
 	}
 
-	const create = Effect.fn("effected.github.PullRequest.create")(function* (input: {
-		readonly title: string;
-		readonly head: string;
-		readonly base: string;
-		readonly body?: string | undefined;
-		readonly draft?: boolean | undefined;
-	}) {
+	const create = Effect.fn("effected.github.PullRequest.create")(function* (input: CreatePullRequestOptions) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({
 			[Attr.owner]: owner,
@@ -909,7 +937,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	const updateFilled = Effect.fn("effected.github.PullRequest.update")(function* (
 		number: number,
-		patch: UpdatePatch,
+		patch: PullRequestPatch,
 		options?: MergeCommitsOption,
 	) {
 		const { owner, repo } = yield* Repo;
@@ -932,17 +960,17 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 	function update(
 		number: number,
-		patch: UpdatePatch,
+		patch: PullRequestPatch,
 		options?: MergeCommitsOption<false | undefined>,
 	): Effect.Effect<PullRequestInfo, GitHubError, Repo>;
 	function update(
 		number: number,
-		patch: UpdatePatch,
+		patch: PullRequestPatch,
 		options?: MergeCommitsOption,
 	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo>;
 	function update(
 		number: number,
-		patch: UpdatePatch,
+		patch: PullRequestPatch,
 		options?: MergeCommitsOption,
 	): Effect.Effect<PullRequestInfo, GitHubError | GitHubGraphQLError, Repo> {
 		return updateFilled(number, patch, options);
@@ -1027,16 +1055,10 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			);
 			// The same `diff-entry` wire shape the single-commit read answers with,
 			// so the same projection turns it into `CommitFile`s.
-			return files.map(fileOf);
+			return yield* filesOf("PullRequest.listFiles", files);
 		}, SpanSeal.seal),
 
-		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: {
-			readonly title: string;
-			readonly head: string;
-			readonly base: string;
-			readonly body?: string | undefined;
-			readonly draft?: boolean | undefined;
-		}) {
+		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: UpsertPullRequestOptions) {
 			const existing = yield* list({
 				head: input.head,
 				base: input.base,
@@ -1056,11 +1078,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 		merge: Effect.fn("effected.github.PullRequest.merge")(function* (
 			number: number,
-			options?: {
-				readonly method?: "merge" | "squash" | "rebase" | undefined;
-				readonly commitTitle?: string | undefined;
-				readonly commitMessage?: string | undefined;
-			},
+			options?: MergePullRequestOptions,
 		) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
@@ -1167,7 +1185,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 
 		setAutoMerge: Effect.fn("effected.github.PullRequest.setAutoMerge")(function* (
 			pullRequest: PullRequestInfo,
-			method: "merge" | "squash" | "rebase" | "off",
+			method: MergeMethod | "off",
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.pullNumber]: pullRequest.number, [Attr.mergeMethod]: method });
 			if (method === "off") {

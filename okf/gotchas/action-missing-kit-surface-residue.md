@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T01:55:28Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: cafc85fbe7e7ee09
+    body: 69f2284d3f906255
 ---
 
 # "Wait for the kit" leaves raw spawns and duplicated regex behind
@@ -40,8 +40,8 @@ not by any compile error or test failure, because both forms typecheck
 and run correctly on their own terms. Both gaps have since closed:
 mutating git operations belong in [`@effected/git`](../modules/git.md),
 and closes-keyword parsing belongs in
-[`@effected/github-references`](../modules/github-references.md). Neither
-package existed when the original workarounds were written, and nothing
+[`@effected/github`](../modules/github.md#issue-references). Neither
+surface existed when the original workarounds were written, and nothing
 about a clean build or a passing suite would have surfaced that they now
 do.
 

@@ -5,7 +5,7 @@ import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
-import { Headers, HttpMethod } from "effect/http";
+import { Headers } from "effect/http";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
@@ -13,16 +13,17 @@ import { GitHubError, readRateLimitHeaders } from "../GitHubError.js";
 import { GitHubGraphQLError } from "../GraphQL.js";
 import type { RetryPolicy, RetryableFailure } from "../Resilience.js";
 import { RateLimitSnapshot } from "../Resilience.js";
-import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
-import { DEFAULT_ACCEPT, asRecord, endpoint, isPlainObject } from "./endpoint.js";
-import type { TransportFailure, WireResponse } from "./http.js";
+import { DEFAULT_ACCEPT, asRecord, endpoint } from "./endpoint.js";
+import type { GitHubTransportError, WireResponse } from "./http.js";
 import { getOnce, sendOver } from "./http.js";
 import { outbound, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
+import { SingleAttempt } from "./singleAttempt.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
+import { graphqlBody, wireRequest } from "./wireBody.js";
 
 /**
  * The REST and GraphQL transport: route expansion, the request call, and the
@@ -95,7 +96,7 @@ export interface Transport {
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
-	 * origin fails the walk `rejected` before it is requested.
+	 * origin fails the walk `refused` before it is requested.
 	 */
 	readonly pageSource: <A>(operation: string, route: string, params: Record<string, unknown>) => PageSource<A>;
 	/**
@@ -134,7 +135,8 @@ const DOTCOM_DEFAULTS = defaultsFor(undefined, undefined);
  * which have no transport of their own but must refuse exactly what an
  * unconfigured live client refuses.
  */
-export const expandOnDotcom: ExpandRoute = (route, params) => endpoint(DOTCOM_DEFAULTS, route, params);
+export const expandOnDotcom = (route: string, params: Record<string, unknown>): EndpointRequest =>
+	endpoint(DOTCOM_DEFAULTS, route, params);
 
 /**
  * The `authorization` header a token sends, or `undefined` for none.
@@ -211,19 +213,8 @@ const readAnswer = (method: string, response: WireResponse): { readonly ok: bool
 /** A failed request: an HTTP answer to classify, or no usable answer at all. */
 type Failure =
 	| { readonly _tag: "Answer"; readonly answer: Answer }
-	| { readonly _tag: "Transport"; readonly failure: TransportFailure | PageUrlFailure }
+	| { readonly _tag: "Transport"; readonly failure: GitHubTransportError | PageUrlError }
 	| { readonly _tag: "Refused"; readonly reason: string };
-
-/** The request body as text or bytes: a plain object or array as JSON, text and bytes as they are. */
-const serializeBody = (body: unknown): string | Uint8Array | undefined => {
-	if (body === undefined) return undefined;
-	if (isPlainObject(body) || Array.isArray(body)) return JSON.stringify(body);
-	if (typeof body === "string") return body;
-	if (body instanceof Uint8Array) return body;
-	if (body instanceof ArrayBuffer) return new Uint8Array(body);
-	if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-	throw new TypeError(`unsupported request body (${Object.prototype.toString.call(body)})`);
-};
 
 /**
  * Build a transport over the application's client.
@@ -250,8 +241,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		 * and read its answer.
 		 *
 		 * @remarks
-		 * The pin fills `x-github-api-version` only when the call did not set one
-		 * (the attestation routes pin their own); `authorization` is set last, so
+		 * The pin fills `x-github-api-version` only when the call did not set one;
+		 * `authorization` is set last, so
 		 * no call header replaces it. Every answer's rate-limit headers are
 		 * recorded, a failure's included.
 		 */
@@ -266,19 +257,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		const exchange = (request: EndpointRequest): Effect.Effect<Answer, Failure> =>
 			Effect.suspend(() => {
 				const headers = headersOf(request);
-				let body: string | Uint8Array | undefined;
-				try {
-					body = serializeBody(request.body);
-				} catch (error) {
-					return Effect.fail<Failure>({ _tag: "Refused", reason: String((error as Error).message) });
-				}
-				const method = request.method;
-				if (!HttpMethod.isHttpMethod(method)) {
-					return Effect.fail<Failure>({
-						_tag: "Refused",
-						reason: `unsupported request method ${JSON.stringify(method)}`,
-					});
-				}
+				const wire = wireRequest(request);
+				if (wire._tag === "Refused") return Effect.fail<Failure>(wire);
+				const { method, body } = wire;
 				return send({ method, url: request.url, headers, body }).pipe(
 					Effect.mapError((failure): Failure => ({ _tag: "Transport", failure })),
 					Effect.flatMap((response) => {
@@ -325,16 +306,20 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			method: string,
 			effect: Effect.Effect<A, E>,
 		): Effect.Effect<A, E> =>
-			// Each run after the first is a retry this client performs.
-			HttpMetrics.countRetries(outbound, method, effect, (counted) =>
-				counted.pipe(
-					Effect.tapError((error) =>
-						policy.retries(error)
-							? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
-							: Effect.void,
-					),
-					Effect.retry(policy.schedule<E>()),
-				),
+			Effect.flatMap(SingleAttempt, (once) =>
+				once
+					? effect
+					: // Each run after the first is a retry this client performs.
+						HttpMetrics.countRetries(outbound, method, effect, (counted) =>
+							counted.pipe(
+								Effect.tapError((error) =>
+									policy.retries(error)
+										? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
+										: Effect.void,
+								),
+								Effect.retry(policy.schedule<E>()),
+							),
+						),
 			);
 
 		const apiOrigin = originOf(defaults.baseUrl);
@@ -457,9 +442,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// are normalised to the inner array: the search-shaped
 			// `{ total_count, items }` envelopes and their kin, and a comparison's
 			// `{ total_commits, commits }`, which carries no `Link` and continues by
-			// page number on the response's own URL. A 409 (GitHub's answer to a
-			// commit listing on an empty repository) ends the walk with an empty
-			// page.
+			// page number on the response's own URL. A 409 on the first page may end
+			// the walk with an empty page: see `conflictIsEmptyList`.
 			//
 			// The cursor advances only on a SUCCESSFUL page, so retrying `next`
 			// re-requests the same page rather than skipping it. Every page, the
@@ -471,6 +455,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			const first = expand(route, params);
 			const method = routeMethod(route);
 			let url: string | undefined = first.url;
+			const read = new Set<string>();
 			const page = (target: string): Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError> => {
 				const origin = originOf(target);
 				if (origin !== apiOrigin) {
@@ -486,10 +471,11 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						Effect.try({
 							try: () => {
 								const data = normalizePage(answer.data);
+								read.add(target);
 								url = nextPageUrl(answer, defaults.baseUrl);
 								return data;
 							},
-							catch: (error): Failure => ({ _tag: "Transport", failure: new PageUrlFailure(error) }),
+							catch: (error): Failure => ({ _tag: "Transport", failure: new PageUrlError(error) }),
 						}),
 					),
 					Effect.flatMap((data) =>
@@ -500,7 +486,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					),
 					Effect.catch((failure) => {
 						if (failure._tag === "GitHubError") return Effect.fail(failure);
-						if (failure._tag === "Answer" && failure.answer.status === 409) {
+						if (failure._tag === "Answer" && read.size === 0 && conflictIsEmptyList(route, failure.answer.status)) {
 							url = undefined;
 							return Effect.succeed(Option.some<ReadonlyArray<A>>([]));
 						}
@@ -509,11 +495,14 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				);
 			};
 			return {
-				next: Effect.suspend(() =>
-					url === undefined || url === ""
-						? Effect.succeed(Option.none<ReadonlyArray<A>>())
-						: withRetry(operation, method, page(url)),
-				),
+				next: Effect.suspend(() => {
+					if (url === undefined || url === "") return Effect.succeed(Option.none<ReadonlyArray<A>>());
+					// Followed again it would loop, and ending here would answer a cut list as a whole one.
+					if (read.has(url)) {
+						return Effect.fail(GitHubError.decode(operation, "the next page is one the walk has already read"));
+					}
+					return withRetry(operation, method, page(url));
+				}),
 			};
 		};
 
@@ -536,15 +525,17 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							// nowhere else: no variable is ever read as a request option. (A
 							// variable named `baseUrl` once sent the authenticated call, token
 							// attached, to that host, through octokit's own `graphql`.)
-							data: Object.keys(variables).length > 0 ? { query: document, variables } : { query: document },
+							data: graphqlBody(document, variables),
 						}),
 					),
 				).pipe(
 					Effect.flatMap((answer) => readGraphQLAnswer(answer)),
 					Effect.catch((failure) =>
-						Effect.flatMap(Clock.currentTimeMillis, (now) =>
-							Effect.fail(GitHubGraphQLError.fromThrowable(operation, graphqlThrowable(failure), now)),
-						),
+						failure._tag === "Refused"
+							? Effect.fail(GitHubGraphQLError.refused(operation, failure.reason))
+							: Effect.flatMap(Clock.currentTimeMillis, (now) =>
+									Effect.fail(GitHubGraphQLError.fromThrowable(operation, graphqlThrowable(failure), now)),
+								),
 					),
 				),
 			);
@@ -594,10 +585,10 @@ const nextPageUrl = (answer: Answer, baseUrl: string): string | undefined => {
 };
 
 /** A comparison page whose own URL does not parse, so its continuation cannot be built. */
-class PageUrlFailure extends Error {
+class PageUrlError extends Error {
 	constructor(cause: unknown) {
 		super(`a page's continuation URL could not be built (${cause instanceof Error ? cause.name : "unknown"})`);
-		this.name = "PageUrlFailure";
+		this.name = "PageUrlError";
 	}
 }
 
@@ -638,12 +629,10 @@ const readGraphQLAnswer = (answer: Answer): Effect.Effect<unknown, Failure> => {
  * (or `HTTP <status>`), as `GitHubError.fromResponse` reads a REST failure. A
  * transport failure is kept as it is: it is credential-free by construction.
  */
-const graphqlThrowable = (failure: Failure): unknown => {
+const graphqlThrowable = (failure: Exclude<Failure, { readonly _tag: "Refused" }>): unknown => {
 	switch (failure._tag) {
 		case "Transport":
 			return failure.failure;
-		case "Refused":
-			return new Error(failure.reason);
 		case "Answer": {
 			const { answer } = failure;
 			const body = asRecord(answer.data) ?? {};
@@ -685,6 +674,14 @@ const isUnder = (baseUrl: string, url: string): boolean => {
 
 const isOk = (status: number): boolean => status >= 200 && status < 300;
 
+/**
+ * Whether a failure of a list's FIRST page says the list is empty: a 409, GitHub's answer to a commit listing on an
+ * empty repository. Attestations hang on no commit, and a 409 read as none would tell a verifier something GitHub did
+ * not say, so there it fails. The fixture client reads the same rule.
+ */
+export const conflictIsEmptyList = (route: string, status: number): boolean =>
+	status === 409 && !route.includes("/attestations/");
+
 /** A redirect's target when it is an absolute https URL. */
 const storageAddress = (location: string | undefined): string | undefined => {
 	if (location === undefined || !URL.canParse(location)) return undefined;
@@ -692,5 +689,5 @@ const storageAddress = (location: string | undefined): string | undefined => {
 };
 
 /** Retryable, and without a `status`, which would read as GitHub's own answer. */
-const storageFailure = (operation: string, reason: string, cause?: TransportFailure): GitHubError =>
+const storageFailure = (operation: string, reason: string, cause?: GitHubTransportError): GitHubError =>
 	new GitHubError({ kind: "transport", operation, reason, ...(cause === undefined ? {} : { cause }) });

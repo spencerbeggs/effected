@@ -74,7 +74,7 @@ export const ENVIRONMENT_PUT_ROUTE_PARAMS: ReadonlySet<string> = new Set(["owner
  */
 export const reservedBodyKey = (key: string, routeParams: ReadonlySet<string>, noun: string): string | undefined =>
 	OCTOKIT_REQUEST_OPTION_KEYS.has(key)
-		? `is an octokit request option, not ${noun}`
+		? `is a request option, not ${noun}`
 		: routeParams.has(key)
 			? `is the route's own path parameter, not ${noun}`
 			: key === "__proto__"
@@ -116,6 +116,6 @@ export const RAW_PASSTHROUGH_OPTION_KEYS: ReadonlySet<string> = new Set(["header
 export const reservedRawParam = (key: string): string | undefined =>
 	OCTOKIT_REQUEST_OPTION_KEYS.has(key) && !RAW_PASSTHROUGH_OPTION_KEYS.has(key)
 		? key === "url"
-			? "is read by octokit as the request URL; send a body field called url inside data"
-			: "is an octokit request option the raw surface does not accept"
+			? "is read as the request URL; send a body field called url inside data"
+			: "is a request option the raw surface does not accept"
 		: undefined;

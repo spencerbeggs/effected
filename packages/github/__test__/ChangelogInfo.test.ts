@@ -13,7 +13,8 @@ import { REPO, defectMessage, harness } from "./harness.js";
  * running `@changesets/get-github-info@1.0.1`'s `getCommitInfo` and
  * `getPullRequestInfo` against a stubbed `fetch` that recorded the request
  * body and answered with the same `data` these tests reply with. They are
- * upstream's answers, not ones written to agree with this module.
+ * upstream's answers, not ones written to agree with this module. The one
+ * addition is `pageInfo { hasNextPage }` in the commit fragment.
  */
 
 const COMMIT_FRAGMENT = `fragment CommitFragment on Commit {
@@ -27,6 +28,9 @@ const COMMIT_FRAGMENT = `fragment CommitFragment on Commit {
         login
         url
       }
+    }
+    pageInfo {
+      hasNextPage
     }
   }
   author {
@@ -90,17 +94,20 @@ ${COMMIT_FRAGMENT}${PULL_FRAGMENT}`;
 const GH = "https://github.com";
 const GHE = "https://ghe.example";
 
+const ONE_PAGE = { hasNextPage: false };
+
 /** The `data` both upstream and this module were answered with. */
 const BATCH_DATA = {
 	repo__0: {
 		commit__aaaaaaa1111111: {
 			commitUrl: `${GHE}/acme/widget/commit/aaaaaaa1111111`,
-			associatedPullRequests: { nodes: [] },
+			associatedPullRequests: { nodes: [], pageInfo: ONE_PAGE },
 			author: { user: { login: "alice", url: `${GHE}/alice` } },
 		},
 		commit__bbbbbbb2222222: {
 			commitUrl: `${GH}/acme/widget/commit/bbbbbbb2222222`,
 			associatedPullRequests: {
+				pageInfo: ONE_PAGE,
 				nodes: [
 					{ number: 9, url: `${GH}/acme/widget/pull/9`, mergedAt: null, author: { login: "open", url: `${GH}/open` } },
 					{
@@ -122,13 +129,14 @@ const BATCH_DATA = {
 		commit__ccccccc3333333: {
 			commitUrl: `${GH}/acme/widget/commit/ccccccc3333333`,
 			associatedPullRequests: {
+				pageInfo: ONE_PAGE,
 				nodes: [{ number: 3, url: `${GH}/acme/widget/pull/3`, mergedAt: "2026-01-01T00:00:00Z", author: null }],
 			},
 			author: { user: { login: "fallback", url: `${GH}/fallback` } },
 		},
 		commit__ddddddd4444444: {
 			commitUrl: `${GH}/acme/widget/commit/ddddddd4444444`,
-			associatedPullRequests: { nodes: [] },
+			associatedPullRequests: { nodes: [], pageInfo: ONE_PAGE },
 			author: { user: null },
 		},
 		commit__eeeeeee5555555: null,
@@ -504,6 +512,7 @@ describe("ChangelogInfo on GitHub Enterprise Server", () => {
 						commit__fffffff6: {
 							commitUrl: `${GHE}/acme/widget/commit/fffffff6aaaa`,
 							associatedPullRequests: {
+								pageInfo: ONE_PAGE,
 								nodes: [
 									{
 										number: 12,

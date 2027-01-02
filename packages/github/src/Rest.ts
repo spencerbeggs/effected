@@ -33,7 +33,7 @@ export type Route = keyof Endpoints;
  * There is no knob that moves a request: **a client's token only ever goes to
  * the host it was configured with.** The transport reads `baseUrl` and `url`
  * off the flat parameters as the request's host, so the raw surface refuses either
- * name, and an absolute-URL route, with a `rejected` `GitHubError` and nothing
+ * name, and an absolute-URL route, with a `refused` `GitHubError` and nothing
  * sent. A request to another GitHub host is a second client configured for it.
  *
  * @public

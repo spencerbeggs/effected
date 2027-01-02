@@ -147,6 +147,25 @@ describe("paginateConnection", () => {
 		5_000,
 	);
 
+	it.effect("fails decode at the first cursor it has already asked for, however long the cycle", () =>
+		Effect.gen(function* () {
+			// Three cursors, round and round; the script ends after 30 pages, so a missed cycle fails rather than hangs.
+			const pages = Array.from({ length: 30 }, (_, index) => page([`n${index}`], `c${index % 3}`, index < 29));
+			const { script, base } = harness(pages);
+			const error = yield* Effect.flip(
+				Effect.provide(
+					Effect.flatMap(GitHubClient, (client) =>
+						paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
+					),
+					base,
+				),
+			);
+			assert.strictEqual(error.kind, "decode");
+			assert.include(error.reason, "loop");
+			assert.strictEqual(script.count(), 4, "the fourth page names the first cursor again");
+		}),
+	);
+
 	it.effect("fails with GitHub's GraphQL error, classified, on a failed page", () =>
 		Effect.gen(function* () {
 			const error = yield* walkFailure([

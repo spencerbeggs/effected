@@ -24,7 +24,7 @@ were real. These two survive because real call sites need exactly them:
 **A client's token only ever goes to the host it was configured with.**
 There is no `baseUrl` extra: passing one is a compile error. The raw members
 (`request`, `requestDecoded`, `paginate`, `paginateStream`) refuse, with a
-`GitHubError` of `kind: "rejected"`, no status and nothing sent:
+`GitHubError` of `kind: "refused"`, no status and nothing sent:
 
 - a `baseUrl`, `url`, `request` or `method` parameter that arrives through a
   cast;
@@ -42,9 +42,11 @@ channel the built client carries, derived from the configured base.
 
 **The test doubles refuse the same calls.** `GitHubClient.makeTest`,
 `layerTest` and `layerFixture` apply the live client's checks before an
-override or a fixture answers, and fail with the same `kind: "rejected"`
+override or a fixture answers, and fail with the same `kind: "refused"`
 error. A double has no configured base, so it is held to github.com: an
-absolute-URL route on a double must name `api.github.com`. A refused call is
+absolute-URL route on a double must name `api.github.com`. A body or GraphQL
+variables that JSON cannot hold (a `bigint`, a cycle) fail the same way on a
+double, `graphql` with its own error. A refused call is
 not recorded in `fixtures.requested`.
 
 **Interrupting a walk aborts its in-flight page.** `paginate` and
@@ -97,8 +99,9 @@ themselves.
 
 ## Resilience: one policy, in the client; resources never retry
 
-`RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy |
-"off" }` option — every resource inherits it and none carries its own.
+`RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy }`
+option — every resource inherits it and none carries its own. Pass
+`RetryPolicy.none` to turn retrying off.
 Fields: `maxRetries` (0–10, default 4), `baseDelay` (default 1s), `maxDelay`
 (default 30s), `respectRetryAfter` (default true), `maxServerAdvisedDelay`
 (default 60s).
@@ -112,8 +115,8 @@ plain two-field literal instead of a constructed error, and what lets the
 policy classify a failure without knowing which error type produced it. The
 schedule is built to receive the failure that triggered the retry, which is
 what lets delay be a function of the error rather than only of attempt
-count. A server-advised delay (`retry-after` /
-rate-limit reset) wins outright when `respectRetryAfter` is set — unless it
+count. A server-advised delay (`retry-after`, in
+seconds or as an HTTP date still to come, or a rate-limit reset still to come) wins outright when `respectRetryAfter` is set — unless it
 exceeds `maxServerAdvisedDelay`, in which case the error is re-failed rather
 than slept through: a 45-minute primary rate-limit window must surface as a
 failure, not a hang. Otherwise delay is full jitter in
@@ -133,7 +136,11 @@ exhausted-budget case correctly.
 ## Errors: one `GitHubError`, classified once
 
 `GitHubErrorKind` is a closed literal union: `notFound`, `alreadyExists`,
-`rejected`, `unauthorized`, `rateLimited`, `transport`, `decode`.
+`rejected`, `refused`, `unauthorized`, `rateLimited`, `transport`, `decode`.
+`refused` is a check in the package saying no, not GitHub (a request to another
+host, an empty branch or tag name, a directory read as a file, a role name the
+organization does not have), and it never carries a `status`. `rejected` is
+always GitHub's own answer.
 Classification happens once, in `GitHubError`'s shared classifier, reached
 through `GitHubError.fromResponse(operation, { status, headers?, body? },
 nowMillis)` for a raw response (the client's own transport calls it for every
@@ -145,7 +152,8 @@ way at call time.
 
 Ergonomic statics cover every hand-construction site: `GitHubError.notFound(operation,
 subject)` (status 404), `.alreadyExists(operation, subject)` (status 422),
-`.rejected(operation, status, reason)`, `.decode(operation, reason, cause?)`.
+`.rejected(operation, status, reason)`, `.refused(operation, reason)` (no status),
+`.decode(operation, reason, cause?)`.
 Two predicate builders serve `Effect.catchIf` guards: `.hasKind(...kinds)`
 routes on `kind`, and `.hasValidationCode(...codes)` routes on a 422's
 validation entries.
@@ -161,8 +169,10 @@ so branch on `hasValidationCode` when the distinction matters, never on
 referred to (a commit sha, an assignee), not the one it acted on. Some 422s
 ("Update is not a fast forward") are prose only and carry no `validation`.
 
-`GitHubGraphQLError` mirrors the same `kind` vocabulary plus `notFound` and
-keeps `errors: ReadonlyArray<{message, type?}>`. `GitHubAppError` (auth) and
+`GitHubGraphQLError` has the same `kind` vocabulary and keeps
+`errors: ReadonlyArray<{message, type?, path?}>`. Its `refused` is a variable
+JSON cannot hold, such as a `bigint` or a cycle: nothing is sent and nothing is
+retried. Build one with `GitHubGraphQLError.refused(operation, reason)`. `GitHubAppError` (auth) and
 `TokenPermissionError` (the pure comparator) are separate classes — see
 [GitHub App tokens](../github-app-tokens.md) for `GitHubAppError` and `resources.md` for
 `TokenPermissions`.

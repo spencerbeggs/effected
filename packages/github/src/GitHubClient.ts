@@ -17,9 +17,10 @@ import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
 import { withDownload } from "./internal/downloads.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
-import { expandOnDotcom, makeTransport } from "./internal/transport.js";
+import { conflictIsEmptyList, expandOnDotcom, makeTransport } from "./internal/transport.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
+import { graphqlBody, wireRefusal } from "./internal/wireBody.js";
 import type { RateLimitSnapshot } from "./Resilience.js";
 import { RetryPolicy } from "./Resilience.js";
 import type * as Rest from "./Rest.js";
@@ -48,7 +49,7 @@ export interface GitHubClientShape {
 	 * @remarks
 	 * The request carries this client's token to the configured base URL and
 	 * nowhere else. A `baseUrl` or `url` parameter (through a cast), or a
-	 * route that resolves to another origin, fails `kind: "rejected"` with no
+	 * route that resolves to another origin, fails `kind: "refused"` with no
 	 * status and nothing sent.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
@@ -81,15 +82,14 @@ export interface GitHubClientShape {
 	 * The `schema` is **mandatory**. This is an escape hatch from the route
 	 * table, never from typing: the payload still arrives decoded, and a shape
 	 * mismatch fails as `kind: "decode"` rather than surfacing as a value nobody
-	 * checked. The attestations read uses it, because pinning
-	 * `X-GitHub-Api-Version` puts the response on a contract the generated types
-	 * do not describe.
+	 * checked. The attestation calls use it, because the api-version the client
+	 * sends puts the response on a contract the generated types do not describe.
 	 *
 	 * The token goes to the configured base URL and nowhere else. An
 	 * absolute-URL route (`"POST https://host/path"`, which the transport would
 	 * send as written) on another origin, a `baseUrl`, `url`, `request` or `method`
 	 * parameter, or a template that expands to another host fails
-	 * `kind: "rejected"` with no status and nothing sent. A body field the
+	 * `kind: "refused"` with no status and nothing sent. A body field the
 	 * transport would otherwise read as an option, such as a webhook configuration's
 	 * `url`, goes inside `data`, which is sent as the whole body.
 	 */
@@ -108,7 +108,7 @@ export interface GitHubClientShape {
 	 * Every page goes to the configured host. A route or parameter that
 	 * resolves elsewhere is refused before the first request, and a `Link`
 	 * header whose next page names another origin fails the walk
-	 * `kind: "rejected"` before that page is requested, rather than sending the
+	 * `kind: "refused"` before that page is requested, rather than sending the
 	 * token there or ending the walk early as if the collection were complete.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
@@ -181,8 +181,8 @@ export interface GitHubClientShape {
 export interface GitHubClientOptions {
 	/** The token every request authenticates with. */
 	readonly token: Redacted.Redacted<string>;
-	/** Retry behavior. Defaults to {@link RetryPolicy.default}; `"off"` disables it. */
-	readonly retry?: RetryPolicy | "off" | undefined;
+	/** Retry behavior. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	readonly retry?: RetryPolicy | undefined;
 	/** A GitHub Enterprise API root, e.g. `https://github.acme.com/api/v3`. */
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
@@ -288,6 +288,9 @@ export class GitHubFixtures {
 	 * to a hand-built `GitHubError` when the test is about GitHub's actual
 	 * response: the classification is then the package's, not the test's.
 	 *
+	 * Under `paginate`, a 409 is an empty list and no failure, except on an
+	 * attestation route, as it is on the live client's first page.
+	 *
 	 * @example
 	 * ```ts
 	 * import { GitHubClient, GitHubFixtures } from "@effected/github";
@@ -336,6 +339,13 @@ export interface GitHubFixtures {
 	/**
 	 * Keyed by route; the value is the whole collection, paged on demand — or a
 	 * `GitHubError` or {@link RawFailure} the paginated read fails with.
+	 *
+	 * @remarks
+	 * A {@link RawFailure} is GitHub's answer to the first page. As in the live
+	 * client, a 409 there is therefore an empty list and no failure (GitHub's
+	 * answer to a commit listing on an empty repository), except on an
+	 * attestation route, where it fails. A recorded `GitHubError` fails the read
+	 * whatever its status.
 	 */
 	readonly paginate?: Readonly<Record<string, ReadonlyArray<unknown> | GitHubError | RawFailure>> | undefined;
 	/** Keyed by document name; the value is the raw payload to decode. */
@@ -391,9 +401,6 @@ export interface GitHubFixtures {
 	readonly requested?: Array<RecordedCall> | undefined;
 }
 
-const resolvePolicy = (retry: RetryPolicy | "off" | undefined): RetryPolicy =>
-	retry === undefined ? RetryPolicy.default : retry === "off" ? RetryPolicy.none : retry;
-
 const perPageOf = (options: PageOptions | undefined): number => options?.perPage ?? DEFAULT_PER_PAGE;
 
 const dies = unstubbed(
@@ -404,28 +411,31 @@ const dies = unstubbed(
 const DOTCOM_API_ORIGIN = originOf(DOTCOM_API_BASE_URL);
 
 // Why a double must refuse this call, under the live client's own rules
-// (`internal/confinement.ts`). A double has no configured base, so it is held
-// to github.com's REST root, exactly as an unconfigured live client is.
-const doubleRefusal = (route: string, params: unknown): string | undefined =>
-	rawRequestRefusal(
-		expandOnDotcom,
-		route,
-		typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {},
-		DOTCOM_API_ORIGIN,
-	);
+// (`internal/confinement.ts`, then `internal/wireBody.ts`). A double has no
+// configured base, so it is held to github.com's REST root, exactly as an
+// unconfigured live client is. A page is sent with no body, so only the method
+// of a paged route can refuse it on the wire.
+const doubleRefusal = (surface: "call" | "page", route: string, params: unknown): string | undefined => {
+	const record = typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
+	const confined = rawRequestRefusal(expandOnDotcom, route, record, DOTCOM_API_ORIGIN);
+	if (confined !== undefined) return confined;
+	const request = expandOnDotcom(route, record);
+	return wireRefusal(surface === "call" ? request : { method: request.method });
+};
 
 /**
- * `shape` with the live client's token-confinement refusals applied in front of
- * its four raw members, so a suite on a double sees the `rejected` failure
- * production would raise. A refused call never reaches the double's handler,
- * stub, fixture or `requested` log, as a refused live call never reaches the
- * wire.
+ * `shape` with the live client's refusals applied in front of its four raw
+ * members and of `graphql`: the token-confinement rules, and the check that the
+ * request can be written for the wire. So a suite on a double sees the
+ * `refused` failure production would raise. A refused call never reaches the
+ * double's handler, stub, fixture or `requested` log, as a refused live call
+ * never reaches the wire.
  */
 const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 	...shape,
 	request: <R extends Rest.Route>(route: R, params: Rest.Params<R>) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("call", route, params);
 			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.request(route, params);
 		}),
 	requestDecoded: <A, I>(
@@ -434,22 +444,30 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 		schema: Schema.Codec<A, I>,
 	) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("call", route, params);
 			return reason !== undefined
 				? Effect.fail(refusedRequest(route, reason))
 				: shape.requestDecoded(route, params, schema);
 		}),
 	paginate: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("page", route, params);
 			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.paginate(route, params, options);
 		}),
 	paginateStream: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
 		Stream.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("page", route, params);
 			return reason !== undefined
 				? Stream.fail(refusedRequest(route, reason))
 				: shape.paginateStream(route, params, options);
+		}),
+	graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) =>
+		Effect.suspend(() => {
+			const body = graphqlBody(document.document, document.encodeVariables(variables));
+			const reason = wireRefusal({ method: "POST", body });
+			return reason !== undefined
+				? Effect.fail(GitHubGraphQLError.refused(document.name, reason))
+				: shape.graphql(document, variables);
 		}),
 });
 
@@ -571,7 +589,10 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * It refuses what the live client refuses, before any override runs: a
 	 * `baseUrl`, `url`, `request` or `method` parameter (a body field called
 	 * `url` goes inside `data`), or a route that resolves off github.com's REST
-	 * root, fails `kind: "rejected"` with no status. A double has no
+	 * root, fails `kind: "refused"` with no status. So does a body JSON cannot
+	 * hold, such as a `bigint` or a value that holds itself, and a method that is
+	 * not an HTTP method; `graphql` refuses such variables with a
+	 * {@link GitHubGraphQLError} of the same kind. A double has no
 	 * configured base, so an absolute-URL route must name `api.github.com`.
 	 *
 	 * For recorded responses that page for real, use
@@ -614,7 +635,7 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 *
 	 * It refuses what the live client refuses, exactly as
 	 * {@link GitHubClient.makeTest} does. A refused call fails
-	 * `kind: "rejected"` and is **not** recorded in `requested`: it is never
+	 * `kind: "refused"` and is **not** recorded in `requested`: it is never
 	 * served, as a refused live call never reaches the wire.
 	 */
 	static readonly layerFixture = (fixtures: GitHubFixtures): Layer.Layer<GitHubClient> =>
@@ -661,7 +682,7 @@ export const makeClientShape = (
 		const apiVersion = yield* resolveApiVersion(options.apiVersion);
 		const transport = yield* makeTransport({
 			token: options.token,
-			retry: resolvePolicy(options.retry),
+			retry: options.retry ?? RetryPolicy.default,
 			baseUrl: options.baseUrl,
 			userAgent: options.userAgent,
 			client: yield* HttpClient.HttpClient,
@@ -791,7 +812,12 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 
 		const recorded = fixtures.paginate?.[route];
 		if (recorded instanceof GitHubError) return Stream.fail(recorded);
-		if (isRawFailure(recorded)) return Stream.fromEffect(failWith(route, recorded));
+		if (isRawFailure(recorded)) {
+			// A recorded failure stands for the walk's first page, so the live rule for one applies.
+			return conflictIsEmptyList(route, recorded.status)
+				? (Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError>)
+				: Stream.fromEffect(failWith(route, recorded));
+		}
 		const items = recorded;
 		if (items === undefined) {
 			switch (fixtures.unstubbed ?? "die") {

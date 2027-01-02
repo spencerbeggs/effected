@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { originOf, uploadChannelOf, uploadsBaseUrlFor } from "./internal/uploads.js";
@@ -53,20 +54,33 @@ export class ReleaseAsset extends Schema.Class<ReleaseAsset>("ReleaseAsset")({
 }) {}
 
 /**
+ * What {@link GitHubReleaseShape.create} publishes.
+ *
+ * @public
+ */
+export interface CreateReleaseOptions {
+	/** The tag to release. GitHub creates one that does not exist, on the default branch. */
+	readonly tag: string;
+	/** The release's title. Unset, GitHub shows the tag. */
+	readonly name?: string | undefined;
+	/** The release notes, in markdown. */
+	readonly body?: string | undefined;
+	/** Keep it unpublished. */
+	readonly draft?: boolean | undefined;
+	/** Mark it as not ready for production. */
+	readonly prerelease?: boolean | undefined;
+	/** Let GitHub write the title, unless `name` gives one, and the notes, which follow any `body` given. */
+	readonly generateReleaseNotes?: boolean | undefined;
+}
+
+/**
  * Create, read, list and update releases, and upload and list their assets.
  *
  * @public
  */
 export interface GitHubReleaseShape {
 	/** Create a release for `tag`. Unset fields are left to GitHub's defaults. */
-	readonly create: (input: {
-		readonly tag: string;
-		readonly name?: string | undefined;
-		readonly body?: string | undefined;
-		readonly draft?: boolean | undefined;
-		readonly prerelease?: boolean | undefined;
-		readonly generateReleaseNotes?: boolean | undefined;
-	}) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly create: (input: CreateReleaseOptions) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
 	/** Read the release for `tag`. Fails `notFound` when there is none. */
 	readonly getByTag: (tag: string) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
 	/** As {@link GitHubReleaseShape.getByTag}, with absence as `Option.none`. */
@@ -108,7 +122,7 @@ export interface GitHubReleaseShape {
 	 * (`https://<host>/api/v3`) to `https://<host>/api/uploads`, and any other
 	 * base to itself. The release's own `uploadUrl` is response data, so it is
 	 * never the route; its origin must equal the derived host's, or the call
-	 * fails `kind: "rejected"` with no status and nothing is sent.
+	 * fails `kind: "refused"` with no status and nothing is sent.
 	 *
 	 * The client's public `requestDecoded` cannot reach the upload host: it
 	 * refuses every host but the configured API host. A client this package
@@ -190,7 +204,7 @@ export class GitHubRelease extends Context.Service<GitHubRelease, GitHubReleaseS
 const dies = unstubbed("GitHubRelease.makeTest");
 
 interface RawRelease {
-	readonly id: number;
+	readonly id: number | bigint;
 	readonly tag_name: string;
 	readonly name?: string | null | undefined;
 	readonly body?: string | null | undefined;
@@ -202,7 +216,7 @@ interface RawRelease {
 
 const project = (raw: RawRelease): ReleaseInfo =>
 	ReleaseInfo.make({
-		id: raw.id,
+		id: numericId(raw.id),
 		tag: raw.tag_name,
 		// GitHub sends null for an unset name or body; the empty string is what
 		// every caller does with it anyway.
@@ -221,8 +235,13 @@ const AssetResponse = Schema.Struct({
 	size: Schema.Int,
 });
 
-const assetOf = (raw: { id: number; name: string; browser_download_url: string; size: number }): ReleaseAsset =>
-	ReleaseAsset.make({ id: raw.id, name: raw.name, url: raw.browser_download_url, size: raw.size });
+const assetOf = (raw: {
+	id: number | bigint;
+	name: string;
+	browser_download_url: string;
+	size: number;
+}): ReleaseAsset =>
+	ReleaseAsset.make({ id: numericId(raw.id), name: raw.name, url: raw.browser_download_url, size: raw.size });
 
 const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	const getByTag = Effect.fn("effected.github.GitHubRelease.getByTag")(function* (tag: string) {
@@ -235,14 +254,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	return {
 		getByTag,
 
-		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: {
-			readonly tag: string;
-			readonly name?: string | undefined;
-			readonly body?: string | undefined;
-			readonly draft?: boolean | undefined;
-			readonly prerelease?: boolean | undefined;
-			readonly generateReleaseNotes?: boolean | undefined;
-		}) {
+		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: CreateReleaseOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: input.tag });
 			const created = yield* client.request("POST /repos/{owner}/{repo}/releases", {
@@ -322,14 +334,12 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			const offered = originOf(release.uploadUrl);
 			if (expected === undefined || offered !== expected) {
 				return yield* Effect.fail(
-					new GitHubError({
-						kind: "rejected",
-						operation: "GitHubRelease.uploadAsset",
-						reason:
-							offered === undefined
-								? `release ${release.id} has no absolute upload URL; refusing to upload`
-								: `release ${release.id}'s upload URL is on ${offered}, not this client's upload host ${expected ?? uploadsBaseUrl}; refusing to send the token there`,
-					}),
+					GitHubError.refused(
+						"GitHubRelease.uploadAsset",
+						offered === undefined
+							? `release ${release.id} has no absolute upload URL; refusing to upload`
+							: `release ${release.id}'s upload URL is on ${offered}, not this client's upload host ${expected ?? uploadsBaseUrl}; refusing to send the token there`,
+					),
 				);
 			}
 			// `name` MUST be in the template: this route is outside the generated

@@ -4,7 +4,7 @@
 
 ## Maintenance
 
-### Updates 56 catalog:effected versions
+### Updates 55 catalog:effected versions
 
 - `@effected/app` ^0.53.1 -> ^0.53.2 (peer ^0.53.0)
 - `@effected/bun` ^0.4.1 -> ^0.4.2 (peer ^0.4.0)
@@ -23,7 +23,6 @@
 - `@effected/github` ^0.47.1 -> ^0.47.2 (peer ^0.47.0)
 - `@effected/github-actions` ^0.47.1 -> ^0.47.2 (peer ^0.47.0)
 - `@effected/github-commands` ^0.11.2 -> ^0.11.3 (peer ^0.11.0)
-- `@effected/github-references` ^0.17.1 -> ^0.17.2 (peer ^0.17.0)
 - `@effected/glob` ^0.28.1 -> ^0.28.2 (peer ^0.28.0)
 - `@effected/http` ^0.1.4 -> ^0.1.5 (peer ^0.1.0)
 - `@effected/images` ^0.14.1 -> ^0.14.2 (peer ^0.14.0)

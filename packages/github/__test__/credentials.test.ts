@@ -4,7 +4,8 @@ import { Effect, Layer, Redacted, Result, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
-import { TransportFailure } from "../src/internal/http.js";
+import { GitHubTransportError } from "../src/internal/http.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -49,7 +50,7 @@ const withClient = <A, E>(
 ): Effect.Effect<A, E> =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
-		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 			Layer.provide(fetchClient(script.fetch)),
 		),
 	);
@@ -109,13 +110,13 @@ describe("a failed REST call carries no credential", () => {
 		),
 	);
 
-	it.effect("a transport failure keeps only the credential-free TransportFailure", () =>
+	it.effect("a transport failure keeps only the credential-free GitHubTransportError", () =>
 		Effect.gen(function* () {
 			const fetch: typeof globalThis.fetch = () => Promise.reject(new Error(`socket closed holding ${TOKEN}`));
 			const error = yield* Effect.flip(
 				Effect.provide(
 					Effect.flatMap(GitHubClient, createHook),
-					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(fetch)),
 					),
 				),
@@ -123,7 +124,7 @@ describe("a failed REST call carries no credential", () => {
 			assert.strictEqual(error.kind, "transport");
 			assert.isUndefined(error.status);
 			assert.strictEqual(error.reason, "GitHub request failed (TransportError)");
-			assert.instanceOf(error.cause, TransportFailure);
+			assert.instanceOf(error.cause, GitHubTransportError);
 			assertNoSecret(error, [TOKEN, HOOK_SECRET]);
 		}),
 	);

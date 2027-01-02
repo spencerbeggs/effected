@@ -7,7 +7,7 @@ import { GitHubError } from "../src/GitHubError.js";
 
 // The shipped doubles refuse what the live client refuses. A double sends
 // nothing, so without these checks a consumer's suite on one passed calls that
-// production fails `rejected` — and never learned it. Each refusal is asserted
+// production fails `refused` — and never learned it. Each refusal is asserted
 // on each double, with the double's own handler or fixture proven untouched.
 
 const Anything = Schema.Unknown;
@@ -61,7 +61,7 @@ const doubles: ReadonlyArray<Double> = [
 	},
 ];
 
-/** Run `call` on a fresh `double`; assert it failed `rejected`, unreached. */
+/** Run `call` on a fresh `double`; assert it failed `refused`, unreached. */
 const assertRefused = (
 	double: Double,
 	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>,
@@ -71,7 +71,7 @@ const assertRefused = (
 		const { layer, reached } = double.make();
 		const error = yield* Effect.flip(Effect.flatMap(GitHubClient, call)).pipe(Effect.provide(layer));
 		assert.instanceOf(error, GitHubError, label);
-		assert.strictEqual(error.kind, "rejected", label);
+		assert.strictEqual(error.kind, "refused", label);
 		assert.isUndefined(error.status, label);
 		assert.strictEqual(reached(), 0, `${label}: the double's handler must not be reached`);
 		return error;
@@ -182,10 +182,7 @@ describe("the shipped doubles keep the live client's confinement", () => {
 				"operation",
 			);
 			assert.strictEqual(error.operation, "GET /repos/{owner}/{repo}");
-			assert.strictEqual(
-				error.reason,
-				'the parameter "baseUrl" is an octokit request option the raw surface does not accept',
-			);
+			assert.strictEqual(error.reason, 'the parameter "baseUrl" is a request option the raw surface does not accept');
 		}),
 	);
 });

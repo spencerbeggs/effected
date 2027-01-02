@@ -13,6 +13,10 @@
  * deliveries, and `GitHubUserAuth` runs the OAuth web flow an app uses to act
  * as a user.
  *
+ * {@link harvestIssueReferences}, {@link parseClosingList} and the functions
+ * beside them read GitHub's issue references (`fixes #12`) out of text. They
+ * are pure: no client, no layer and no Effect to run.
+ *
  * @example
  * ```ts
  * import { GitHubClient } from "@effected/github";
@@ -31,16 +35,6 @@
  * @packageDocumentation
  */
 
-// Six issue-reference names from `@effected/github-references` are re-exported
-// here for existing consumers; the closing-list dialect is deliberately not.
-export {
-	type BareLineReference,
-	CLOSING_KEYWORDS,
-	type ClosingKeyword,
-	type IssueReference,
-	harvestIssueReferences,
-	parseBareLineReference,
-} from "@effected/github-references";
 export {
 	ActionsOidc,
 	ActionsOidcClaims,
@@ -91,7 +85,10 @@ export {
 } from "./DeploymentEnvironment.js";
 export { type BranchOutcome, GitBranch, type GitBranchShape } from "./GitBranch.js";
 export {
+	type CommitFilesOptions,
 	CommitRef,
+	type CreateCommitOptions,
+	type CreateTreeOptions,
 	CreatedCommit,
 	FileChange,
 	FileContent,
@@ -99,6 +96,7 @@ export {
 	FileMode,
 	GitCommit,
 	type GitCommitShape,
+	type ReadTreeOptions,
 	TreeEntry,
 	TreeTruncatedError,
 } from "./GitCommit.js";
@@ -144,7 +142,13 @@ export {
 	LabelInfo,
 	LinkedIssue,
 } from "./GitHubIssue.js";
-export { GitHubRelease, type GitHubReleaseShape, ReleaseAsset, ReleaseInfo } from "./GitHubRelease.js";
+export {
+	type CreateReleaseOptions,
+	GitHubRelease,
+	type GitHubReleaseShape,
+	ReleaseAsset,
+	ReleaseInfo,
+} from "./GitHubRelease.js";
 export {
 	type AppliedSettings,
 	type ApplySettingsOptions,
@@ -168,11 +172,11 @@ export {
 	ExpiringUserTokens,
 	GitHubUserAuth,
 	type GitHubUserAuthError,
-	GitHubUserAuthFinal,
+	GitHubUserAuthFinalError,
 	GitHubUserAuthOperation,
 	type GitHubUserAuthOptions,
 	type GitHubUserAuthShape,
-	GitHubUserAuthTemporary,
+	GitHubUserAuthTemporaryError,
 	GitHubUserTokens,
 	NonExpiringUserTokens,
 	type UserAuthExchangeRequest,
@@ -199,10 +203,34 @@ export {
 	paginateConnectionStream,
 } from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
+export {
+	type BareLineReference,
+	CLOSING_KEYWORDS,
+	type ClosingKeyword,
+	type ClosingList,
+	type HarvestedReferenceList,
+	type IssueKeywordFamily,
+	type IssueReference,
+	REFERENCE_KEYWORDS,
+	type ReferenceKeyword,
+	type ReferenceList,
+	collectReferenceLists,
+	harvestIssueReferences,
+	harvestReferenceLists,
+	keywordFamily,
+	parseBareLineReference,
+	parseBareLines,
+	parseClosingList,
+	parseClosingLists,
+	parseReferenceList,
+	parseReferenceLists,
+} from "./IssueReferences.js";
 export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {
 	AutoMergeRequest,
+	type CreatePullRequestOptions,
+	type MergePullRequestOptions,
 	MergeQueueEntry,
 	MergeQueueEntryState,
 	MergeStateStatus,
@@ -210,9 +238,12 @@ export {
 	PullRequestHeadRepo,
 	PullRequestInfo,
 	PullRequestMergeState,
+	type PullRequestPatch,
 	type PullRequestShape,
 	type PullRequestWithMergeState,
 	ReviewDecision,
+	type UpdatePullRequestOptions,
+	type UpsertPullRequestOptions,
 	type UpsertedPullRequest,
 } from "./PullRequest.js";
 export {
@@ -281,6 +312,7 @@ export {
 	DispatchedRun,
 	type PollOptions,
 	type RerunOptions,
+	RunTimeoutError,
 	WorkflowDispatch,
 	type WorkflowDispatchShape,
 	type WorkflowInfo,

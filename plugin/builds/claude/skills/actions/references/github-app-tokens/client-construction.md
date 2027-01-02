@@ -106,10 +106,11 @@ export interface GitHubAppShape {
   spent wait on one rotation rather than each minting. Rotating **revokes the token it
   replaces** before minting the next one, so at most one live token exists
   at a time, and the layer's scope finalizer revokes the last of them on
-  release. A credential failure surfaces as `GitHubError { kind:
-  "unauthorized" }` carrying the underlying `GitHubAppError` as `cause` —
-  "could not authenticate" already reads as an authorization failure to a
-  request caller, so no method's error channel widens for it.
+  release. A mint that fails surfaces as a `GitHubError` carrying the
+  underlying `GitHubAppError` as `cause`, so no method's error channel widens
+  for it: `kind: "unauthorized"` when the credentials were refused,
+  `"transport"` or `"rateLimited"` (and `retryable`) when the mint hit a
+  network failure, a 5xx or a rate limit and its own retries ran out.
 - `GitHubApp.scopedToken` ties a token's life to a `Scope` — right for a
   single-process action, wrong for a multi-process one. `GitHubToken` (see
   `references/token-lifecycle.md`) explicitly does not use it.

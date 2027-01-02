@@ -37,7 +37,7 @@ export interface DeploymentEnvironmentShape {
 	 * target: wait timers, reviewers, deployment-branch policies and whatever
 	 * GitHub adds next.
 	 *
-	 * It is sent as the request BODY and nothing else. octokit reads `baseUrl`,
+	 * It is sent as the request BODY and nothing else. The client reads `baseUrl`,
 	 * `url`, `method`, `headers`, `request` and `mediaType` off a call's flat
 	 * parameters as the request itself, and a `data` key as the whole body, so a
 	 * config spread beside the coordinates could send the authenticated `PUT` to
@@ -123,7 +123,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.environment]: name });
 
-		// A name octokit would read as a request option, or the route's own path
+		// A name the client would read as a request option, or the route's own path
 		// parameter, is never an environment setting. The body travels as `data`
 		// below, so it could not reach the request anyway; refusing it as well is
 		// defence in depth, and stops a config that names one from reporting

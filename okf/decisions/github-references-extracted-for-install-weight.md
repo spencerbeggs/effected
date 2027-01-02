@@ -3,13 +3,14 @@ type: Decision
 title: github-references was extracted from github for install weight
 description: Why a pure vendor rule moved out of the client package it was born in.
 status: stable
+superseded_by: issue-references-in-github.md
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 5c2c3c1d90b759e9
+    body: db779f3d795968dc
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -20,6 +21,9 @@ verified:
 ---
 
 # github-references was extracted from github for install weight
+
+> Superseded by [the issue-reference grammar lives in `@effected/github`](issue-references-in-github.md): `github` has no
+> octokit runtime and no third-party crypto any more, so the install weight this decision avoided is gone.
 
 ## Context
 
@@ -34,7 +38,7 @@ The kit's standing rule is that pure-but-GitHub-shaped vendor logic belongs
 in the kit rather than being re-derived by every consumer — a downstream
 copy of this exact grammar had already drifted from GitHub's own linking
 rules in several ways (see
-[the drift settlements](../modules/github-references.md#drift-settlements)).
+[the drift settlements](../modules/github.md#drift-settlements)).
 That rule says the grammar belongs *somewhere* in the kit; it does not say
 where.
 

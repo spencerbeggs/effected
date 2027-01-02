@@ -30,10 +30,10 @@ const withClient = <A, E>(
 const Anything = Schema.Unknown;
 const COORDS = { owner: "acme", repo: "widget" } as const;
 
-/** Assert `error` is the refusal: `rejected`, no status, nothing on the wire. */
+/** Assert `error` is the refusal: `refused`, no status, nothing on the wire. */
 const assertRefused = (error: unknown, script: ScriptedFetch, label: string): void => {
 	assert.instanceOf(error, GitHubError, label);
-	assert.strictEqual((error as GitHubError).kind, "rejected", label);
+	assert.strictEqual((error as GitHubError).kind, "refused", label);
 	assert.isUndefined((error as GitHubError).status, label);
 	assert.strictEqual(script.count(), 0, `${label}: nothing may reach the wire`);
 };
@@ -203,7 +203,7 @@ describe("pagination keeps the token on the configured base", () => {
 						Effect.gen(function* () {
 							const error = yield* Effect.flip(walk(client));
 							assert.instanceOf(error, GitHubError, member);
-							assert.strictEqual(error.kind, "rejected", member);
+							assert.strictEqual(error.kind, "refused", member);
 							assert.include(error.reason, "https://attacker.example", member);
 							// The first page went to GitHub; the hostile one went nowhere.
 							assert.strictEqual(script.count(), 1, member);
@@ -223,7 +223,7 @@ describe("pagination keeps the token on the configured base", () => {
 			(client, script) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS));
-					assert.strictEqual(error.kind, "rejected");
+					assert.strictEqual(error.kind, "refused");
 					assert.strictEqual(script.count(), 1);
 					assert.strictEqual(new URL(script.calls[0]?.url ?? "").origin, "https://ghe.example");
 				}),

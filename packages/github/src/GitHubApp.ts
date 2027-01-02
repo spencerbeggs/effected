@@ -27,6 +27,7 @@ import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import type { Download } from "./internal/downloads.js";
 import { downloadOf, withDownload } from "./internal/downloads.js";
 import { numericId } from "./internal/ids.js";
+import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
 import type { TokenScopeBody } from "./internal/tokenScope.js";
 import { canonicalScope, isId, scopeBody, storeKey } from "./internal/tokenScope.js";
@@ -444,8 +445,8 @@ export interface GitHubAppOptions {
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
-	/** Retry behavior for the app's own calls. */
-	readonly retry?: RetryPolicy | "off" | undefined;
+	/** Retry behavior for the app's own calls. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	readonly retry?: RetryPolicy | undefined;
 	/**
 	 * The REST api-version the app's clients pin; defaults to `"2026-03-10"`.
 	 *
@@ -571,11 +572,17 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 *
 	 * Building the layer mints the first token, so a misconfigured app fails
 	 * construction with `GitHubAppError`. After that, a failure to obtain
-	 * credentials surfaces to the caller as a
-	 * `GitHubError { kind: "unauthorized" }` carrying the `GitHubAppError` as its
-	 * cause: from a request's point of view, "could not authenticate" is an
-	 * authorization failure, and widening every method's error channel to say so
-	 * would tax every caller for a case only this layer can produce.
+	 * credentials surfaces to the caller as a `GitHubError` (a
+	 * `GitHubGraphQLError` from `graphql`) carrying the `GitHubAppError` as its
+	 * cause. It is `kind: "unauthorized"`, unless the mint failed in a way a
+	 * retry may cure: a network failure or a 5xx is `kind: "transport"`, and a
+	 * rate limit is `kind: "rateLimited"` with the delay GitHub advised. The
+	 * mint is retried by the layer's `RetryPolicy` before that, and the request
+	 * that needed it does not retry it again.
+	 *
+	 * A spent token is renewed before the client looks at the request, so a
+	 * request it refuses still costs a revoke and a mint, and if that renewal
+	 * fails the caller sees the renewal's kind, not `refused`.
 	 *
 	 * The layer copies the whole request when it builds, `appId` and
 	 * `privateKey` included, and every rotation uses that copy: to use a changed
@@ -855,6 +862,9 @@ export interface GitHubAppShape {
 	 * Supply `installationToken` when you have one: `GET /users/{slug}[bot]`
 	 * rejects an app JWT, so without it the lookup runs unauthenticated at
 	 * GitHub's 60-requests-per-hour-per-IP limit.
+	 *
+	 * An app that GitHub answers with no slug or no name fails with kind
+	 * `"identity"`. A bot user that cannot be read is left out of the answer.
 	 */
 	readonly identity: (
 		request: AppCredentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
@@ -1229,10 +1239,9 @@ function makeAppWith(
 	) {
 		const appClient = yield* asApp(request, options);
 		const app = yield* appClient.request("GET /app", {}).pipe(Effect.catch(appFailure("identity")));
-		const fields = fieldsOf(app);
-		const slug = fields.slug ?? "";
-		const { name } = fields;
-		if (typeof slug !== "string" || typeof name !== "string") {
+		const { slug, name } = fieldsOf(app);
+		// An empty slug would look up the user `[bot]`, which is no app's.
+		if (typeof slug !== "string" || slug === "" || typeof name !== "string") {
 			return yield* GitHubAppError.of("identity", "GitHub returned an unexpected app");
 		}
 		// `GET /users/{slug}[bot]` rejects an app JWT, so this bears the
@@ -1288,6 +1297,18 @@ interface RotatingCredential {
 	readonly token: Redacted.Redacted<string>;
 	readonly expiresAtMillis: number;
 }
+
+/**
+ * What a failed mint is to the request that needed it. One that another try may cure keeps the kind and the advised delay
+ * GitHub's answer had; any other is an authorization failure.
+ */
+const mintOutcome = ({ cause }: GitHubAppError) =>
+	cause instanceof GitHubError && (cause.kind === "transport" || cause.kind === "rateLimited")
+		? {
+				kind: cause.kind,
+				...(cause.retryAfterMillis !== undefined ? { retryAfterMillis: cause.retryAfterMillis } : {}),
+			}
+		: { kind: "unauthorized" as const };
 
 /**
  * A client shape that re-mints its credential before it expires.
@@ -1357,20 +1378,25 @@ const makeRotatingClient = (
 			Option.isSome(current)
 				? Effect.succeed(current.value)
 				: lock.withPermit(
-						Effect.flatMap(live, (rechecked) => (Option.isSome(rechecked) ? Effect.succeed(rechecked.value) : rotate)),
+						Effect.flatMap(live, (rechecked) =>
+							Option.isSome(rechecked)
+								? Effect.succeed(rechecked.value)
+								: // A caller that sends its own request once still gets a mint that is retried, because the request
+									// has not been sent yet.
+									Effect.provideService(rotate, SingleAttempt, false),
+						),
 					),
 		);
 
 		// A credential failure is reported in the channel the caller is already
-		// handling: "could not authenticate" IS an authorization failure from a
-		// request's point of view, and widening every method's error type to add a
-		// GitHubAppError would tax every caller for a case only this layer can
-		// produce.
+		// handling: widening every method's error type to add a GitHubAppError
+		// would tax every caller for a case only this layer can produce. Nothing
+		// here retries it: the mint has had its own retries by now.
 		const current: Effect.Effect<GitHubClientShape, GitHubError> = fresh.pipe(
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubError({
-						kind: "unauthorized",
+						...mintOutcome(error),
 						operation,
 						reason: error.reason,
 						cause: error,
@@ -1383,7 +1409,7 @@ const makeRotatingClient = (
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubGraphQLError({
-						kind: "unauthorized",
+						...mintOutcome(error),
 						operation,
 						reason: error.reason,
 						errors: [],

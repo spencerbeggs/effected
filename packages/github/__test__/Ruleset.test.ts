@@ -167,13 +167,14 @@ describe("Ruleset bypass-actor lookups", () => {
 
 	it.effect("roleId fails listing what WAS available, since role ids are per-org", () =>
 		Effect.gen(function* () {
-			const exit = yield* run(
+			const error = yield* run(
 				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
 				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "other" }] } },
-			).pipe(Effect.exit);
+			).pipe(Effect.flip);
 
-			assert.include(JSON.stringify(exit), "available: other");
-			assert.include(JSON.stringify(exit), "missing");
+			assert.strictEqual(error.reason, "organization role 'missing' in 'acme' (available: other) not found");
+			// GitHub answered the list, so no 404 of its own stands behind this.
+			assert.deepStrictEqual([error.kind, error.status], ["refused", undefined]);
 		}),
 	);
 

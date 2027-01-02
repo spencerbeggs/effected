@@ -7,6 +7,7 @@ import { Base64 } from "effect/encoding";
 import type { HttpClient } from "effect/http";
 import { GitHubApp } from "../src/GitHubApp.js";
 import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -189,7 +190,9 @@ describe("GitHubApp.revoke spans hold no credential", () => {
 				const { spans } = yield* record(
 					Effect.flatMap(GitHubApp, (app) => app.revoke(Redacted.make(INSTALLATION))).pipe(
 						Effect.provide(
-							GitHubApp.layerWith({ retry: "off" }).pipe(Layer.provide([fetchClient(script.fetch), CryptoLive])),
+							GitHubApp.layerWith({ retry: RetryPolicy.none }).pipe(
+								Layer.provide([fetchClient(script.fetch), CryptoLive]),
+							),
 						),
 					),
 				);

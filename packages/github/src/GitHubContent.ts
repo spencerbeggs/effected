@@ -28,7 +28,7 @@ export interface GitHubContentShape {
 	 * omitted.
 	 *
 	 * @remarks
-	 * Fails `notFound` when the path does not exist, and `rejected` when it is a
+	 * Fails `notFound` when the path does not exist, and `refused` when it is a
 	 * directory, is not a regular file, or is too large for the contents API
 	 * (which answers an empty body above roughly a megabyte).
 	 *
@@ -114,11 +114,11 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		// A directory comes back as an array. Reading one as a file would be a
 		// silent type confusion.
 		if (Array.isArray(content)) {
-			return yield* Effect.fail(GitHubError.rejected("GitHubContent.getFile", 422, `${path} is a directory`));
+			return yield* Effect.fail(GitHubError.refused("GitHubContent.getFile", `${path} is a directory`));
 		}
 		if (content.type !== "file") {
 			return yield* Effect.fail(
-				GitHubError.rejected("GitHubContent.getFile", 422, `${path} is a ${content.type}, not a file`),
+				GitHubError.refused("GitHubContent.getFile", `${path} is a ${content.type}, not a file`),
 			);
 		}
 		// Over about a megabyte GitHub answers with `encoding: "none"` and an empty
@@ -126,9 +126,8 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		// like a legitimately empty file, so it is refused instead.
 		if (content.encoding !== "base64") {
 			return yield* Effect.fail(
-				GitHubError.rejected(
+				GitHubError.refused(
 					"GitHubContent.getFile",
-					422,
 					`${path} came back with encoding ${JSON.stringify(content.encoding)} — it is probably too large for the contents API`,
 				),
 			);

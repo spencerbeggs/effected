@@ -276,11 +276,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.11.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
-				"@effected/github-references": {
-					dependency: "^0.17.2",
-					peer: { value: "^0.17.0", strategy: "lock-minor" },
-					source: "workspace",
-				},
 				"@effected/glob": {
 					dependency: "^0.28.2",
 					peer: { value: "^0.28.0", strategy: "lock-minor" },

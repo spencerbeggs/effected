@@ -3,13 +3,14 @@ type: Decision
 title: "github's github-references compat re-export is droppable, not breaking"
 description: Why the six-name re-export in @effected/github exists, and why removing it later is not a breaking change for the consumer that already adopted the new home.
 status: stable
+superseded_by: issue-references-in-github.md
 tags: [bundle, compat]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: ea48fe796670ea49
+    body: 648ca4d9656c9f1f
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -20,6 +21,9 @@ verified:
 ---
 
 # github's github-references compat re-export is droppable, not breaking
+
+> Superseded by [the issue-reference grammar lives in `@effected/github`](issue-references-in-github.md): `github` has the
+> whole grammar as its own, so the six names are no longer a re-export.
 
 ## Context
 

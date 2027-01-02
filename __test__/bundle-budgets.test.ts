@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the seventy-four one-member consumers, each with a number per bundler", () => {
+	it("cover the seventy-five one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -125,6 +125,7 @@ describe("the budgets", () => {
 				"@effected/commands/OutputVeil veil",
 				"@effected/schemastore CanonicalJson.serializeResult",
 				"@effected/schemastore/CanonicalJson serializeResult",
+				"@effected/github GitHubClient.layerFromToken",
 			],
 		);
 		for (const budget of budgets) {
@@ -302,6 +303,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/commands/OutputVeil": "unveil",
 			"@effected/schemastore": "SchemastoreVersion.get",
 			"@effected/schemastore/CanonicalJson": "JsonDepthExceededError",
+			"@effected/github": "GitHubError",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.

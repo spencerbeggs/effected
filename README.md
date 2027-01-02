@@ -26,7 +26,7 @@ Every package is `unstable`; see [release strategy](#release-strategy).
 | [@effected/store](packages/store) | unstable | Durable local state on SQLite: a schema-versioned migrated store and a TTL cache with eviction, over one shared migration ledger |
 | [@effected/workspaces](packages/workspaces) | unstable | Monorepo tooling as Effect services: root discovery, the dependency graph, package-manager detection, pnpm catalogs, lockfile IO and git change detection |
 | [@effected/app](packages/app) | unstable | The application control plane: one layer wiring XDG-namespaced directories, a migrated SQLite store, a TTL cache and a config file to the same place |
-| [@effected/github](packages/github) | unstable | Typed GitHub REST and GraphQL services over the octokit core request surface, with app auth and resource helpers |
+| [@effected/github](packages/github) | unstable | Typed GitHub REST and GraphQL services over the application's HttpClient, with app auth, resource helpers and GitHub's issue-reference grammar as pure functions |
 | [@effected/github-actions](packages/github-actions) | unstable | The GitHub Actions runtime: env, inputs, outputs, state, logging, cache, artifacts, blob storage, OIDC and the token bridge |
 | [@effected/sbom](packages/sbom) | unstable | CycloneDX 1.6 SBOM construction, SLSA provenance, NTIA validation and Sigstore signing as typed services |
 | [@effected/schemastore](packages/schemastore) | unstable | Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents from Effect Schema sources, with ajv strict-mode validation and a content-comparing emit pipeline |
@@ -66,7 +66,6 @@ Every package is `unstable`; see [release strategy](#release-strategy).
 | [@effected/facts](packages/facts) | unstable | A memoized derivation graph: named sources, facts computed from them, keyed families and one-batch commits that recompute only what a change reaches |
 | [@effected/oauth](packages/oauth) | unstable | OAuth sign-in for a CLI or a local MCP server: PKCE and no client secret, a loopback callback, and one stored sign-in that several processes share |
 | [@effected/memfs](packages/memfs) | unstable | An isolated virtual POSIX volume behind Effect's core FileSystem service: the kit's filesystem test double, for tests and dry-run programs |
-| [@effected/github-references](packages/github-references) | unstable | GitHub's issue-reference grammar as pure functions: inline-in-prose harvesting with offsets, bare-line parsing and the closing-list dialect |
 | [@effected/github-commands](packages/github-commands) | unstable | The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one |
 | [@effected/kit](packages/kit) | unstable | Platform-free primitives shared by every front end of an Effect v4 tool: distribution identity, remediation and launch context |
 | [@effected/telemetry](packages/telemetry) | unstable | Telemetry helpers for a library that opens its own spans: keep a success value or an error out of a span's exit, count subprocesses, and read an error's type and message without throwing |

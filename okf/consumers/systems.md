@@ -7,10 +7,10 @@ status: stable
 tags: [bundle, dx]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 27d605f681a9b5dc
+    body: 24830992756505cb
 ---
 
 # savvy-web/systems
@@ -27,7 +27,7 @@ against the checkout at `/Users/spencer/workspaces/savvy-web/systems`,
 
 Nearly the whole monorepo tier. `packages/silk-effects` alone reaches
 [`@effected/commands`](../modules/commands.md), [`git`](../modules/git.md),
-[`github-references`](../modules/github-references.md),
+`github-references` (now [part of `github`](../modules/github.md#issue-references)),
 [`glob`](../modules/glob.md), [`jsonc`](../modules/jsonc.md),
 [`markdown`](../modules/markdown.md), `package-json`,
 [`templates`](../modules/templates.md), `walker`,
@@ -70,14 +70,17 @@ into the kit as this consumer adopted them:
   ([`@effected/github`](../modules/github.md)).
 - Three hand-rolled issue-reference grammars → the two shipped dialects
   plus a closing-list dialect
-  ([`@effected/github-references`](../modules/github-references.md)).
+  ([`@effected/github`](../modules/github.md#issue-references)).
 
 The last of these is the kit's one install-weight-driven extraction: the
 grammar already existed inside `@effected/github`, but
 `packages/silk-effects` has zero octokit dependency and is the foundation
 of three downstream packages in `systems`, so adopting `github` directly
 would have dragged octokit's runtime closure into four installs for a page
-of regex. The kit extracted the grammar to a pure package instead.
+of regex. The kit extracted the grammar to a pure package, and
+[put it back](../decisions/issue-references-in-github.md) once `github` had no
+octokit runtime. The release that carries the merge has no
+`@effected/github-references`, so `systems` changes its import with it.
 
 Adoption reported zero discrepancies against the kit's grammar rulings —
 the canonical closing keywords, the mandatory `#`, and `Refs` as a

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
@@ -24,7 +25,7 @@ const withClient = <A, E>(
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: Redacted.make("ghs_walk"),
-			retry: "off",
+			retry: RetryPolicy.none,
 			...(baseUrl !== undefined ? { baseUrl } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
@@ -61,6 +62,51 @@ describe("the Link-header walk", () => {
 					);
 				}),
 		),
+	);
+
+	it.effect("fails the walk when a page names one already read, whether the last page or an earlier one", () =>
+		Effect.gen(function* () {
+			const at = (page: number) => `https://api.github.com/repositories/1/pulls?page=${page}`;
+			const pulls = (number: number, next: number): Reply => ({
+				status: 200,
+				body: [{ number }],
+				headers: linkNext(at(next)),
+			});
+			// A walk that loops ends on the 500, past the replies it was meant to ask for.
+			for (const replies of [
+				[pulls(1, 2), pulls(2, 2), { status: 500 }],
+				[pulls(1, 2), pulls(2, 3), pulls(3, 2), { status: 500 }],
+			]) {
+				yield* withClient(replies, (client, script) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS));
+						assert.deepStrictEqual([error.kind, error.status], ["decode", undefined]);
+						assert.strictEqual(script.count(), replies.length - 1);
+					}),
+				);
+				// A bound that is reached first asks for nothing more, so nothing is wrong yet.
+				const bounded = yield* withClient(replies, (client) =>
+					client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS, PageOptions.make({ maxPages: 2 })),
+				);
+				assert.strictEqual(bounded.length, 2);
+			}
+		}),
+	);
+
+	it.effect("a 409 is an empty repository on the first page, and a failure on a later one", () =>
+		Effect.gen(function* () {
+			const empty: Reply = { status: 409, body: { message: "Git Repository is empty." } };
+			const commits = (replies: ReadonlyArray<Reply>) =>
+				withClient(replies, (client) => client.paginate("GET /repos/{owner}/{repo}/commits", COORDS));
+			assert.deepStrictEqual(yield* commits([empty]), []);
+			const first: Reply = {
+				status: 200,
+				body: [{ sha: "a" }],
+				headers: linkNext("https://api.github.com/repositories/1/commits?page=2"),
+			};
+			const error = yield* Effect.flip(commits([first, empty]));
+			assert.strictEqual(error.status, 409);
+		}),
 	);
 
 	it.effect("a relative next link stays under the configured base", () =>
@@ -194,6 +240,27 @@ describe("the Link-header walk", () => {
 					assert.deepStrictEqual<unknown>(seats, [{ plan_type: "business" }]);
 				}),
 		),
+	);
+
+	it.effect("a comparison page whose own URL does not parse fails with a PageUrlError as the cause", () =>
+		Effect.gen(function* () {
+			const script = scriptedFetch([{ status: 200, body: { total_commits: 6, commits: [{ sha: "a" }] } }]);
+			const fetch: typeof globalThis.fetch = async (input, init) => {
+				const scripted = await script.fetch(input, init);
+				// A copy: the scripted response already has its own, fixed, `url`.
+				const response = new Response(scripted.body, scripted);
+				Object.defineProperty(response, "url", { value: "no url" });
+				return response;
+			};
+			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_walk"), retry: RetryPolicy.none }).pipe(
+				Layer.provide(fetchClient(fetch)),
+			);
+			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+				client.paginate("GET /repos/{owner}/{repo}/compare/{basehead}", { ...COORDS, basehead: "a...b" }),
+			).pipe(Effect.provide(layer), Effect.flip);
+			assert.strictEqual(error.kind, "transport");
+			assert.strictEqual((error.cause as Error).name, "PageUrlError");
+		}),
 	);
 
 	it.effect("a success reply that holds no list fails the walk instead of reading as an empty one", () =>

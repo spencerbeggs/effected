@@ -7,13 +7,13 @@ import { REPO, defectMessage, harness } from "./harness.js";
 
 const read = (reply: Reply, name: string) => {
 	const { script, base } = harness([reply]);
-	return Effect.flatMap(GitHubIssue, (issues) => issues.labelOption(name)).pipe(
+	return Effect.flatMap(GitHubIssue, (issues) => issues.label(name)).pipe(
 		Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 		Effect.map((label) => ({ label, script })),
 	);
 };
 
-describe("GitHubIssue.labelOption", () => {
+describe("GitHubIssue.label", () => {
 	it.effect("reads a label by its name, spaces and slashes included", () =>
 		Effect.gen(function* () {
 			const body = { id: 1, name: "area/a b", color: "ff0000", description: "Area", default: false };
@@ -45,11 +45,11 @@ describe("GitHubIssue.labelOption", () => {
 		Effect.gen(function* () {
 			for (const name of ["", ".", ".."]) {
 				const { script, base } = harness([{ status: 200, body: [] }]);
-				const error = yield* Effect.flatMap(GitHubIssue, (issues) => issues.labelOption(name)).pipe(
+				const error = yield* Effect.flatMap(GitHubIssue, (issues) => issues.label(name)).pipe(
 					Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 					Effect.flip,
 				);
-				assert.strictEqual(error.kind, "rejected", name);
+				assert.deepStrictEqual([error.kind, error.operation], ["refused", "GitHubIssue.label"], name);
 				assert.strictEqual(script.count(), 0, name);
 			}
 		}),
@@ -62,10 +62,14 @@ describe("GitHubIssue.labelOption", () => {
 		}),
 	);
 
+	it("is the only spelling", () => {
+		assert.notProperty(GitHubIssue.makeTest(), "labelOption");
+	});
+
 	it.effect("dies unstubbed, naming itself", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(GitHubIssue.makeTest().labelOption("x")).pipe(Effect.provide(Repo.layer(REPO)));
-			assert.include(defectMessage(exit) ?? "", "labelOption");
+			const exit = yield* Effect.exit(GitHubIssue.makeTest().label("x")).pipe(Effect.provide(Repo.layer(REPO)));
+			assert.include(defectMessage(exit) ?? "", "label()");
 		}),
 	);
 });

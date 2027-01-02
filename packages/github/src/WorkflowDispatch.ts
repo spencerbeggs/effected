@@ -1,19 +1,43 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
+
+/**
+ * The wait for a dispatched run ran out before the run was seen to finish.
+ *
+ * @remarks
+ * The workflow was dispatched. Its run may still be going, and nothing cancels
+ * it, or it may have finished: the last check can go unanswered, or fail in a
+ * way a retry might have cured. Dispatching again starts a second run.
+ *
+ * @public
+ */
+export class RunTimeoutError extends Schema.TaggedError<RunTimeoutError>()("RunTimeoutError", {
+	/** The workflow that was dispatched, as the caller named it. */
+	workflow: Schema.String,
+	/** The ref it was dispatched on. */
+	ref: Schema.String,
+	/** The `timeout` of {@link PollOptions}, or its default. */
+	timeout: Schema.DurationFromMillis,
+}) {
+	override get message(): string {
+		return `workflow ${this.workflow} was not seen to finish within ${Duration.format(this.timeout)}`;
+	}
+}
 
 /**
  * Where a workflow run has got to.
@@ -96,14 +120,25 @@ export interface WorkflowInfo {
  * @public
  */
 export interface PollOptions {
-	/** How often to check. Defaults to ten seconds. */
+	/** How long to pause between checks. Defaults to ten seconds. Must be longer than zero. */
 	readonly interval?: Duration.Duration | undefined;
-	/** How long to keep checking. Defaults to five minutes. */
+	/**
+	 * How long to wait, from the dispatch's answer on, requests and their
+	 * retries included. Defaults to five minutes. Must be longer than zero.
+	 *
+	 * @remarks
+	 * A last check is made when it runs out, so a run that finished in time is
+	 * found whatever the `interval`. That check is one request, not retried and
+	 * given ten seconds at most, and the wait can end that much later. A token
+	 * renewal the check needs is retried inside the same ten seconds.
+	 */
 	readonly timeout?: Duration.Duration | undefined;
 }
 
 const DEFAULT_INTERVAL = Duration.seconds(10);
 const DEFAULT_TIMEOUT = Duration.minutes(5);
+/** How long the check made at the timeout may take. */
+const LAST_CHECK_LIMIT = Duration.seconds(10);
 
 /**
  * What {@link WorkflowDispatchShape.rerun} may be told about the run.
@@ -242,24 +277,31 @@ export interface WorkflowDispatchShape {
 	 * Dispatch, find the run it created, and wait for it to finish.
 	 *
 	 * @remarks
-	 * The wait is `Effect.repeat` with a predicate over the **success** value, so
-	 * "not finished yet" is never an error. If the run is not found finished
-	 * within `poll.timeout`, it fails with a `rejected` `GitHubError` (status
-	 * 408).
+	 * "Not finished yet" is never an error. The run is checked at once, after
+	 * each `poll.interval`, and a last time when `poll.timeout` runs out. If that
+	 * last check does not find it finished, gets no answer within ten seconds, or
+	 * fails in a way a retry might have cured, the wait fails with
+	 * {@link RunTimeoutError}. The timeout counts the time requests and their
+	 * retries take, and a request still in progress when it runs out is aborted
+	 * for the last check. The run itself is not cancelled.
+	 *
+	 * A `poll.interval` or `poll.timeout` that is not longer than zero fails with
+	 * a `refused` `GitHubError`, and nothing is dispatched.
 	 *
 	 * The run is identified by {@link WorkflowDispatchShape.dispatchWithRun}:
 	 * when GitHub reports the run it created, exactly that run is polled, so
 	 * concurrent dispatches cannot be confused. When it does not (a 204 from an
 	 * older api-version), the run is found
-	 * instead by branch, creation time and workflow path — and on that fallback
-	 * alone, concurrent dispatches of the same workflow on the same ref can be
-	 * confused.
+	 * instead among the workflow's own `workflow_dispatch` runs, by branch and
+	 * creation time. `workflow` is then a numeric id, a whole file name, or a
+	 * path whose last segment is the file name. On that fallback alone, concurrent dispatches of the same workflow
+	 * on the same ref can be confused.
 	 */
 	readonly dispatchAndWait: (
 		workflow: string,
 		ref: string,
 		options?: { readonly inputs?: Record<string, string> | undefined; readonly poll?: PollOptions | undefined },
-	) => Effect.Effect<WorkflowRunStatus, GitHubError, Repo>;
+	) => Effect.Effect<WorkflowRunStatus, GitHubError | RunTimeoutError, Repo>;
 }
 
 /**
@@ -334,6 +376,27 @@ const statusOf = (raw: {
 		...(raw.run_attempt != null ? { runAttempt: raw.run_attempt } : {}),
 		...(raw.triggering_actor != null ? { triggeringActor: raw.triggering_actor.login } : {}),
 	});
+
+/** A run's `path` can name its ref after the file, as `.github/workflows/ci.yml@main`. */
+const PATH_REF = /(\.ya?ml)@.*$/;
+
+/**
+ * Is this a run of `workflow`, which GitHub takes as an id or a file name? A
+ * name matches whole path segments, so `ci.yml` is not `other-ci.yml`, and a
+ * run that reports no path is no workflow's.
+ */
+const isRunOf = (
+	workflow: string,
+	run: { readonly path?: string | null | undefined; readonly workflow_id?: number | bigint | undefined },
+): boolean => {
+	if (/^\d+$/.test(workflow)) return String(run.workflow_id) === workflow;
+	const path = run.path?.replace(PATH_REF, "$1");
+	return path === workflow || (path?.endsWith(`/${workflow}`) ?? false);
+};
+
+/** Has the run been found, and has it finished? */
+const isFinished = (found: Option.Option<WorkflowRunStatus>): found is Option.Some<WorkflowRunStatus> =>
+	Option.isSome(found) && found.value.isDone;
 
 /** The statuses GitHub refuses a re-run with; a 403 among them only when it is not a rate limit. */
 const isRerunRefusal = (error: GitHubError): boolean =>
@@ -500,14 +563,19 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			const { owner, repo } = yield* Repo;
 			const interval = options?.poll?.interval ?? DEFAULT_INTERVAL;
 			const timeout = options?.poll?.timeout ?? DEFAULT_TIMEOUT;
-			const attempts = Math.max(1, Math.ceil(Duration.toMillis(timeout) / Duration.toMillis(interval)));
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
 				[Attr.repo]: repo,
 				[Attr.workflow]: workflow,
 				[Attr.ref]: ref,
-				[Attr.attempts]: attempts,
 			});
+			for (const [option, length] of Object.entries({ interval, timeout })) {
+				if (Duration.isPositive(length)) continue;
+				return yield* GitHubError.refused(
+					"WorkflowDispatch.dispatchAndWait",
+					`poll.${option} must be longer than zero, got ${Duration.format(length)}`,
+				);
+			}
 
 			// `dispatchedAt` is read before the dispatch so that, on the 204 fallback
 			// where the run has to be found by when it was created, a run created in
@@ -520,35 +588,56 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 					// same workflow on the same ref cannot be mistaken for it.
 					Effect.map(runStatus(dispatched.value.runId), Option.some)
 				: // No run details (an older GitHub Enterprise Server): find the run by
-					// creation time, branch and workflow path.
+					// creation time and branch among the workflow's own dispatched runs,
+					// so the repository's other runs cannot push it off the page.
 					Effect.gen(function* () {
 						const runs = yield* client.paginate(
-							"GET /repos/{owner}/{repo}/actions/runs",
-							{ owner, repo, created: `>=${dispatchedAt}`, branch: ref },
+							"GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
+							{
+								owner,
+								repo,
+								// GitHub documents an id or a file name here.
+								workflow_id: workflow.slice(workflow.lastIndexOf("/") + 1),
+								event: "workflow_dispatch",
+								created: `>=${dispatchedAt}`,
+								branch: ref,
+							},
 							PageOptions.make({ perPage: 10, maxPages: 1 }),
 						);
-						const match = runs.find((run) => run.path?.endsWith(workflow) ?? true);
+						const match = runs.find((run) => isRunOf(workflow, run));
 						return match === undefined ? Option.none<WorkflowRunStatus>() : Option.some(statusOf(match));
 					});
 
-			const settled = yield* Effect.repeat(findRun, {
-				// Repeat WHILE the answer is "not yet" — a predicate over the success
-				// value, so "pending" never has to masquerade as an error.
-				while: (found) => Option.isNone(found) || !found.value.isDone,
-				schedule: Schedule.spaced(interval),
-				times: attempts,
+			let attempts = 0;
+			const check = Effect.suspend(() => {
+				attempts += 1;
+				return Effect.andThen(Effect.annotateCurrentSpan({ [Attr.attempts]: attempts }), findRun);
 			});
+			// A clock that is only ever moved forward, so a corrected system time does not change how long this waits.
+			const nowMillis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1_000_000);
+			const deadline = (yield* nowMillis) + Duration.toMillis(timeout);
+			const pause = Duration.toMillis(interval);
 
-			if (Option.isNone(settled) || !settled.value.isDone) {
-				return yield* Effect.fail(
-					GitHubError.rejected(
-						"WorkflowDispatch.dispatchAndWait",
-						408,
-						`workflow ${workflow} did not finish within ${Duration.format(timeout)}`,
-					),
-				);
+			while (true) {
+				// A check still waiting at the deadline is given up for the last one, whose answer is newer.
+				const checked = yield* Effect.timeoutOption(check, Duration.millis(deadline - (yield* nowMillis)));
+				if (Option.isSome(checked) && isFinished(checked.value)) return checked.value.value;
+				const left = Math.max(0, deadline - (yield* nowMillis));
+				yield* Effect.sleep(Duration.millis(Math.min(pause, left)));
+				if (left <= pause) break;
 			}
-			return settled.value;
+
+			const last = yield* check.pipe(
+				Effect.provideService(SingleAttempt, true),
+				Effect.timeoutOption(LAST_CHECK_LIMIT),
+				// What another attempt might have answered is not known, which is what running out means.
+				Effect.catchIf(
+					(error) => error.retryable,
+					() => Effect.succeedNone,
+				),
+			);
+			if (Option.isSome(last) && isFinished(last.value)) return last.value.value;
+			return yield* new RunTimeoutError({ workflow, ref, timeout });
 		}, SpanSeal.seal),
 	};
 };

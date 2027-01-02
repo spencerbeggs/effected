@@ -3,26 +3,14 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import type { GitHubError } from "./GitHubError.js";
+import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
+import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
-
-/**
- * The api-version this surface pins.
- *
- * @remarks
- * The legacy shape, which inlines the whole bundle in the listing, is deprecated
- * with a stated sunset. Pinning the version means the response is on a contract
- * the generated types do not describe — which is why this module is the one that
- * uses `requestDecoded` with owned schemas rather than the route table.
- *
- * Sent as a per-call header, which wins over the client's own
- * `apiVersion`, so these reads stay on this contract even when a consumer
- * pins the client to another version.
- */
-const API_VERSION = "2026-03-10";
 
 /**
  * A stored attestation.
@@ -30,9 +18,9 @@ const API_VERSION = "2026-03-10";
  * @public
  */
 export class AttestationRecord extends Schema.Class<AttestationRecord>("AttestationRecord")({
-	/** GitHub's id for it, when the response carried one. */
-	id: Schema.optionalKey(Schema.Int),
-	/** Where a human can look at it. */
+	/** GitHub's id for it. */
+	id: Schema.Int,
+	/** Where a person can look at it, on the GitHub the client talks to. */
 	url: Schema.String,
 }) {}
 
@@ -42,25 +30,25 @@ export class AttestationRecord extends Schema.Class<AttestationRecord>("Attestat
  * @public
  */
 export class AttestationListEntry extends Schema.Class<AttestationListEntry>("AttestationListEntry")({
-	/** Where the bundle lives. */
+	/** Where the bundle lives, or the attestation's web page when the listing named no bundle address. */
 	url: Schema.String,
 	/** The in-toto predicate type, when the listing reported one. */
 	predicateType: Schema.optionalKey(Schema.String),
 }) {}
 
-const UploadResponse = Schema.Struct({ id: Schema.optionalKey(Schema.Int) });
+// Both routes decode against a schema of our own: the generated route types
+// describe GitHub's oldest api-version, not the one the client sends.
+const UploadResponse = Schema.Struct({ id: Schema.Int });
 
-const ListResponse = Schema.Struct({
-	attestations: Schema.optionalKey(
-		Schema.Array(
-			Schema.Struct({
-				id: Schema.optionalKey(Schema.Int),
-				bundle_url: Schema.optionalKey(Schema.String),
-				predicate_type: Schema.optionalKey(Schema.String),
-			}),
-		),
-	),
-});
+const ListedAttestations = Schema.Array(
+	Schema.Struct({
+		id: Schema.optionalKey(Schema.Int),
+		bundle_url: Schema.optionalKey(Schema.String),
+		predicate_type: Schema.optionalKey(Schema.String),
+	}),
+);
+
+const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 
 /**
  * The attestation REST surface.
@@ -68,20 +56,27 @@ const ListResponse = Schema.Struct({
  * @remarks
  * Upload and listing only. Building a statement, signing it and producing the
  * bundle belong to `@effected/sbom`; assembling those into a pipeline belongs to
- * the consumer.
+ * the consumer. Both calls go out under the client's `apiVersion`.
  *
  * @public
  */
 export interface AttestationShape {
-	/** Store a signed bundle against the repository. */
+	/** Store a signed bundle against the repository. Fails `decode` when GitHub's answer names no id. */
 	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError, Repo>;
 	/**
 	 * Everything attested about a subject digest.
 	 *
 	 * @remarks
+	 * Every page is read, and a page that cannot be read fails the whole call, so
+	 * the answer is never part of the list.
+	 *
 	 * **404 and 422 both mean "none"**, not "broken" — GitHub answers a digest it
 	 * has never seen either way depending on the path, and a caller asking "is
 	 * this attested?" wants an empty list for both.
+	 *
+	 * An entry GitHub lists with neither a bundle address nor an id fails the
+	 * whole call `kind: "decode"`, because leaving it out would say that fewer
+	 * attestations exist than GitHub listed.
 	 */
 	readonly listForSubject: (
 		sha256: string,
@@ -119,57 +114,71 @@ export class Attestation extends Context.Service<Attestation, AttestationShape>(
 
 const dies = unstubbed("Attestation.makeTest");
 
+/** An attestation's web page, on the GitHub the client was configured for. */
+const pageOf = (client: GitHubClient["Service"], { slug }: RepoRef, id: number): string =>
+	`${webBaseUrlFor(uploadChannelOf(client)?.baseUrl)}/${slug}/attestations/${id}`;
+
 const make = (client: GitHubClient["Service"]): AttestationShape => ({
 	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
-		const { owner, repo } = yield* Repo;
+		const target = yield* Repo;
+		const { owner, repo } = target;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const stored = yield* client.requestDecoded(
 			"POST /repos/{owner}/{repo}/attestations",
-			{ owner, repo, bundle, headers: { "x-github-api-version": API_VERSION } },
+			{ owner, repo, bundle },
 			UploadResponse,
 		);
-		return AttestationRecord.make({
-			...(stored.id !== undefined ? { id: stored.id } : {}),
-			url: `https://github.com/${owner}/${repo}/attestations/${stored.id ?? ""}`,
-		});
+		return AttestationRecord.make({ id: stored.id, url: pageOf(client, target, stored.id) });
 	}, SpanSeal.seal),
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
 		options?: { readonly predicateType?: string | undefined },
 	) {
-		const { owner, repo } = yield* Repo;
+		const target = yield* Repo;
+		const { owner, repo } = target;
 		const digest = sha256.startsWith("sha256:") ? sha256 : `sha256:${sha256}`;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
-		const listed = yield* client
-			.requestDecoded(
-				"GET /repos/{owner}/{repo}/attestations/{subject_digest}",
-				{
-					owner,
-					repo,
-					subject_digest: digest,
-					...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
-					headers: { "x-github-api-version": API_VERSION },
-				},
-				ListResponse,
-			)
+		const raw: Array<unknown> = [];
+		yield* client
+			.paginateStream(LIST, {
+				owner,
+				repo,
+				subject_digest: digest,
+				...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
+			})
 			.pipe(
+				Stream.runForEach((item) => Effect.sync(() => raw.push(item))),
+				// Only an answer about the subject itself says "none": once an entry has been read, the same status means that
+				// the rest could not be.
 				Effect.catchIf(
-					(error) => error.kind === "notFound" || (error.status === 422 && error.kind === "rejected"),
-					() => Effect.succeed({ attestations: [] as ReadonlyArray<never> }),
+					(error) =>
+						raw.length === 0 && (error.kind === "notFound" || (error.status === 422 && error.kind === "rejected")),
+					() => Effect.void,
 				),
 			);
-		return (listed.attestations ?? []).flatMap((entry) => {
-			const url =
-				entry.bundle_url ??
-				(entry.id !== undefined ? `https://github.com/${owner}/${repo}/attestations/${entry.id}` : undefined);
-			if (url === undefined) return [];
-			return [
+		const found = yield* Schema.decodeUnknownEffect(ListedAttestations)(raw).pipe(
+			Effect.catchTag("SchemaError", (error) =>
+				Effect.fail(GitHubError.decode(LIST, "response did not match its schema", error)),
+			),
+		);
+		const entries: Array<AttestationListEntry> = [];
+		for (const [index, entry] of found.entries()) {
+			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
+			// Left out, it would tell a verifier that fewer attestations exist than GitHub listed.
+			if (url === undefined) {
+				return yield* GitHubError.decode(
+					"Attestation.listForSubject",
+					`listed attestation ${index + 1} of ${found.length} has no bundle_url and no id`,
+				);
+			}
+			entries.push(
 				AttestationListEntry.make({
 					url,
 					...(entry.predicate_type !== undefined ? { predicateType: entry.predicate_type } : {}),
 				}),
-			];
-		});
+			);
+		}
+		return entries;
 	}, SpanSeal.seal),
 });

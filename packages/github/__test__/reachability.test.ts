@@ -313,13 +313,88 @@ describe("bundle reachability", () => {
 
 	it("the pure classes reach nothing but effect", () => {
 		assert.deepStrictEqual([...reachableBareImports("Resilience.ts")].sort(), ["effect"], "Resilience.ts");
-		assert.deepStrictEqual([...reachableBareImports("GitHubError.ts")].sort(), ["effect"], "GitHubError.ts");
+		// `effect/http/Headers` reads a `retry-after` date. Core's own `Schema`
+		// imports it, so a module that declares a schema carries it already.
+		assert.deepStrictEqual(
+			[...reachableBareImports("GitHubError.ts")].sort(),
+			["effect", "effect/http/Headers"],
+			"GitHubError.ts",
+		);
 		// `@effected/crypto` for `HttpRedaction`, which the kept-cause scrubber
 		// builds on; it is pure, with an `effect` peer and nothing else.
 		assert.deepStrictEqual(
 			[...reachableBareImports("GraphQL.ts")].sort(),
-			["@effected/crypto/HttpRedaction", "effect"],
+			["@effected/crypto/HttpRedaction", "effect", "effect/http/Headers"],
 			"GraphQL.ts",
+		);
+	});
+
+	it("the issue reference grammar reaches nothing but effect", () => {
+		// A commit-message rule or a changeset harvester imports the grammar and
+		// calls no API, so the module must bring it no client code. The walk
+		// visiting one file says the module has no sibling either; the client
+		// reaching several is the control that the walk follows relative imports.
+		assert.isAbove(walk("GitHubClient.ts").size, 1, "control: the walk follows relative imports");
+		// Every specifier the module's own text names: a type-only import, a bare
+		// `import "..."` and a dynamic `import(...)` count too.
+		const named = ModuleGraph.specifiers(readFileSync(resolve(SRC, "IssueReferences.ts"), "utf8"));
+		assert.isNotEmpty(named, "control: the scan finds the module's imports");
+		assert.deepStrictEqual([...new Set(named.map(ModuleGraph.foldCoreModule))], ["effect"]);
+		assert.deepStrictEqual([...walk("IssueReferences.ts")], [resolve(SRC, "IssueReferences.ts")]);
+		assert.deepStrictEqual([...reachableBareImports("IssueReferences.ts")], ["effect"]);
+	});
+
+	it("no module but the entrypoint imports the issue reference grammar", () => {
+		// The other direction: a consumer of the client does not pay for the
+		// grammar. The entrypoint is the control that the filter finds an importer.
+		const importers = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+			.filter((name) => name.endsWith(".ts"))
+			.filter((name) =>
+				runtimeSpecifiers(readFileSync(resolve(SRC, name), "utf8")).some((specifier) =>
+					specifier.endsWith("/IssueReferences.js"),
+				),
+			);
+		assert.deepStrictEqual(importers, ["index.ts"]);
+	});
+
+	it("the entrypoint exports every name of the issue reference grammar", async () => {
+		const values = [
+			"CLOSING_KEYWORDS",
+			"REFERENCE_KEYWORDS",
+			"collectReferenceLists",
+			"harvestIssueReferences",
+			"harvestReferenceLists",
+			"keywordFamily",
+			"parseBareLineReference",
+			"parseBareLines",
+			"parseClosingList",
+			"parseClosingLists",
+			"parseReferenceList",
+			"parseReferenceLists",
+		];
+		const types = [
+			"BareLineReference",
+			"ClosingKeyword",
+			"ClosingList",
+			"HarvestedReferenceList",
+			"IssueKeywordFamily",
+			"IssueReference",
+			"ReferenceKeyword",
+			"ReferenceList",
+		];
+		const entry: Record<string, unknown> = await import("../src/index.js");
+		assert.deepStrictEqual(
+			values.filter((name) => entry[name] === undefined),
+			[],
+			"value(s) the entrypoint does not export",
+		);
+		// A type leaves nothing to look up at run time, so the export clause is read instead.
+		const [, clause = ""] =
+			/export \{([^}]*)\} from "\.\/IssueReferences\.js"/.exec(readFileSync(resolve(SRC, "index.ts"), "utf8")) ?? [];
+		const named = clause.split(",").map((name) => name.trim());
+		assert.sameMembers(
+			named.filter((name) => name !== ""),
+			[...values, ...types.map((name) => `type ${name}`)],
 		);
 	});
 
