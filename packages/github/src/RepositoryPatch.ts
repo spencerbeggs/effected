@@ -141,7 +141,7 @@ export class RepositoryPatchError extends Schema.TaggedError<RepositoryPatchErro
 	reason: Schema.String,
 }) {
 	override get message(): string {
-		return `RepositoryPatch.makeUnsafe: "${this.key}" ${this.reason}`;
+		return `RepositoryPatch: "${this.key}" ${this.reason}`;
 	}
 }
 

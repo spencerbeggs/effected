@@ -723,7 +723,7 @@ describe("request-option confinement", () => {
 				] as const) {
 					const label = `${where} ${key}`;
 					const { exit, script } = yield* wire((r) => Effect.suspend(() => r.updateSettings(build())));
-					assert.include(defectMessage(exit) ?? "", `RepositoryPatch.makeUnsafe: "${key}"`, label);
+					assert.include(defectMessage(exit) ?? "", `RepositoryPatch: "${key}"`, label);
 					assert.lengthOf(script.calls, 0, label);
 				}
 			}

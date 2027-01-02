@@ -39,7 +39,7 @@ describe("the refusal of a request option", () => {
 		assert.throws(
 			() => RepositoryPatch.makeUnsafe({}, { extra: { headers: {} } as never }),
 			RepositoryPatch.RepositoryPatchError,
-			'RepositoryPatch.makeUnsafe: "headers" is a request option, not a repository setting; it is never sent',
+			'RepositoryPatch: "headers" is a request option, not a repository setting; it is never sent',
 		);
 	});
 

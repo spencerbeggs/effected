@@ -119,7 +119,7 @@ describe("RepositoryPatch.makeResult", () => {
 				{ key: result.failure.key, kind: result.failure.kind, reason: result.failure.reason },
 				{ key, kind, reason },
 			);
-			assert.strictEqual(result.failure.message, `RepositoryPatch.makeUnsafe: "${key}" ${reason}`);
+			assert.strictEqual(result.failure.message, `RepositoryPatch: "${key}" ${reason}`);
 			const thrown = thrownBy(() => RepositoryPatch.makeUnsafe(draft, options));
 			assert.notInstanceOf(thrown, RangeError);
 			assert.instanceOf(thrown, RepositoryPatch.RepositoryPatchError);
