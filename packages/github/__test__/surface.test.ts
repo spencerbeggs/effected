@@ -388,6 +388,7 @@ describe("the module surfaces", () => {
 			"layerTest",
 			"makeTest",
 		]);
+		assert.deepStrictEqual(GitCommit.FileMode.literals, ["100644", "100755", "120000"]);
 		assertSame<keyof GitCommit.ReadTreeOptions, "recursive">();
 		assertSame<keyof GitCommit.CreateTreeOptions, "changes" | "baseTree">();
 		assertSame<keyof GitCommit.CreateCommitOptions, "message" | "tree" | "parents">();
@@ -405,6 +406,15 @@ describe("the module surfaces", () => {
 			"layer",
 			"layerTest",
 			"makeTest",
+		]);
+		assert.deepStrictEqual(GitHubCommit.FileStatus.literals, [
+			"added",
+			"removed",
+			"modified",
+			"renamed",
+			"copied",
+			"changed",
+			"unchanged",
 		]);
 		assertSame<keyof GitHubCommit.ListOptions, "ref" | "path" | "page">();
 		assertSame<ReturnType<typeof GitHubCommit.makeTest>, GitHubCommit.Shape>();
@@ -428,6 +438,25 @@ describe("the module surfaces", () => {
 			"securityAnalysisStatusFields",
 			"transformSecurityAndAnalysis",
 		]);
+		assert.deepStrictEqual(
+			[...GitHubRepository.securityAnalysisStatusFields],
+			[
+				"advanced_security",
+				"code_security",
+				"secret_scanning",
+				"secret_scanning_push_protection",
+				"secret_scanning_ai_detection",
+				"secret_scanning_non_provider_patterns",
+				"secret_scanning_delegated_alert_dismissal",
+				"secret_scanning_delegated_bypass",
+				"dependabot_security_updates",
+			],
+		);
+		assert.deepStrictEqual(GitHubRepository.graphqlOnlySettings, {
+			has_sponsorships: "hasSponsorshipsEnabled",
+			has_pull_requests: "hasPullRequestsEnabled",
+			has_discussions: "hasDiscussionsEnabled",
+		});
 		assertSame<GitHubRepository.Visibility, "public" | "private" | "internal">();
 		assertSame<GitHubRepository.OwnerType, "User" | "Organization">();
 		assertSame<GitHubRepository.Settings, Rest.Data<"GET /repos/{owner}/{repo}">>();
