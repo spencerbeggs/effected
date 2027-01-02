@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
-import { requireFileEvents } from "./support/file-events.js";
+import { requireFileEvents } from "../support/file-events.js";
 
 const CLI = resolve(import.meta.dirname, "../..");
 const BIN = join(CLI, "dist/prod/npm/pkg/bin/effected.js");

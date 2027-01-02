@@ -1,7 +1,7 @@
-// What a `--watch` e2e case does when this machine's file events are late, with the host passed in.
+// What a `--watch` case does when this machine's file events are late, with the host passed in.
 
 import { assert, describe, it } from "@effect/vitest";
-import { lateEventsOutcome } from "./e2e/support/file-events.js";
+import { lateEventsOutcome } from "./support/file-events.js";
 
 describe("lateEventsOutcome", () => {
 	const cases: ReadonlyArray<readonly [NodeJS.Platform, string | undefined, "fail" | "skip"]> = [
