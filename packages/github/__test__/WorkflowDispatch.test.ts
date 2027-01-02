@@ -209,14 +209,19 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 		}),
 	);
 
-	it.effect("refuses an interval that is not longer than zero, and dispatches nothing", () =>
+	it.effect("refuses an interval or a timeout that is not longer than zero, and dispatches nothing", () =>
 		Effect.gen(function* () {
-			for (const interval of [Duration.zero, Duration.seconds(-1)]) {
+			for (const [named, poll] of [
+				["interval", { interval: Duration.zero, timeout: Duration.seconds(10) }],
+				["interval", { interval: Duration.seconds(-1), timeout: Duration.seconds(10) }],
+				["timeout", { interval: Duration.seconds(1), timeout: Duration.zero }],
+				["timeout", { timeout: Duration.seconds(-1) }],
+			] as const) {
 				// The run finishes in the end, so a poll with no pause between its reads ends here rather than hanging.
 				const { sent, wait } = onTheClock({
 					readTakes: Duration.zero,
 					finishedAfter: 50,
-					poll: { interval, timeout: Duration.seconds(10) },
+					poll,
 				});
 				const fiber = yield* Effect.forkChild(wait);
 				yield* TestClock.adjust(Duration.seconds(20));
@@ -225,7 +230,8 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 				if (Result.isSuccess(settled)) return assert.fail("it polled");
 				if (settled.failure._tag !== "GitHubError") return assert.fail(`failed with ${settled.failure._tag}`);
 				assert.strictEqual(settled.failure.kind, "refused");
-				assert.include(settled.failure.reason, "interval");
+				assert.include(settled.failure.reason, `poll.${named}`);
+				assert.isUndefined(settled.failure.status);
 			}
 		}),
 	);

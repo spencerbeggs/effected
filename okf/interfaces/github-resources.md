@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:50:26Z
+  at: 2027-01-02T04:51:52Z
 x-okfit-integrity:
   generated:
-    body: 00a1cc2bc8e4a54a
+    body: 4393ad78700d1de8
 ---
 
 # @effected/github resource services
@@ -170,8 +170,8 @@ members' documentation carries it.
   request: `SingleAttempt` (`internal/singleAttempt.ts`) makes the transport
   skip its retries, and ten seconds bound it. Running out fails with
   `RunTimeoutError`, never with a status GitHub did not send. The run is not
-  cancelled. An interval that is not
-  longer than zero is `refused` before the dispatch.
+  cancelled. An interval or a timeout that
+  is not longer than zero is `refused` before the dispatch.
 
 ## Reads that say how a change will land
 

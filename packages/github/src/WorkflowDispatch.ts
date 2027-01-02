@@ -6,7 +6,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -124,7 +123,7 @@ export interface PollOptions {
 	readonly interval?: Duration.Duration | undefined;
 	/**
 	 * How long to wait, from the dispatch's answer on, requests and their
-	 * retries included. Defaults to five minutes.
+	 * retries included. Defaults to five minutes. Must be longer than zero.
 	 *
 	 * @remarks
 	 * A last check is made when it runs out, so a run that finished in time is
@@ -284,8 +283,8 @@ export interface WorkflowDispatchShape {
 	 * retries take, and a request still in progress when it runs out is aborted
 	 * for the last check. The run itself is not cancelled.
 	 *
-	 * A `poll.interval` that is not longer than zero fails with a `refused`
-	 * `GitHubError`, and nothing is dispatched.
+	 * A `poll.interval` or `poll.timeout` that is not longer than zero fails with
+	 * a `refused` `GitHubError`, and nothing is dispatched.
 	 *
 	 * The run is identified by {@link WorkflowDispatchShape.dispatchWithRun}:
 	 * when GitHub reports the run it created, exactly that run is polled, so
@@ -568,10 +567,11 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 				[Attr.workflow]: workflow,
 				[Attr.ref]: ref,
 			});
-			if (!Duration.isPositive(interval)) {
+			for (const [option, length] of Object.entries({ interval, timeout })) {
+				if (Duration.isPositive(length)) continue;
 				return yield* GitHubError.refused(
 					"WorkflowDispatch.dispatchAndWait",
-					`poll.interval must be longer than zero, got ${Duration.format(interval)}`,
+					`poll.${option} must be longer than zero, got ${Duration.format(length)}`,
 				);
 			}
 
