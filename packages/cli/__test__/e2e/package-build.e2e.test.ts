@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
+import { lateFileEvents } from "./support/file-events.js";
 
 const CLI = resolve(import.meta.dirname, "../..");
 const BIN = join(CLI, "dist/prod/npm/pkg/bin/effected.js");
@@ -158,11 +159,12 @@ describe("the built effected bin", () => {
 		);
 	});
 
-	it("package build --watch does not rebuild from its own writes", { timeout: 300_000 }, async () => {
+	it("package build --watch does not rebuild from its own writes", { timeout: 300_000 }, async (ctx) => {
 		// An in-package localPaths: every build copies the API model there, so an unexcluded one would rebuild forever.
 		writeFileSync(join(cwd, "effected.toml"), '[package.build.meta]\nlocalPaths = ["docs/models"]\n');
-		// macOS can deliver the event for this write after the watch has started, when its event service is behind.
-		await new Promise((wake) => setTimeout(wake, SETTLE_MS));
+		// macOS can deliver the events for these writes after the watch has started, when its event service is behind.
+		const late = await lateFileEvents(cwd, SETTLE_MS);
+		if (late !== undefined) ctx.skip(late);
 		const run = watch(["package", "build", "--watch", "--format", "json", "--no-exe"], cwd);
 		const context = () => `stdout:\n${run.stdoutLines().join("\n")}\nstderr:\n${run.stderr()}`;
 		await until(() => run.stdoutLines().length >= 1, 180_000, context);
