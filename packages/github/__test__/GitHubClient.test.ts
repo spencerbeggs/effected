@@ -1080,6 +1080,68 @@ describe("GitHubFixtures.failure", () => {
 			}),
 	);
 
+	it.effect("answers an empty list for a 409 on a paginated route, as the live client does on a first page", () =>
+		Effect.gen(function* () {
+			const requested: Array<RecordedCall> = [];
+			const empty = GitHubFixtures.failure({ status: 409, body: { message: "Git Repository is empty." } });
+			const layer = GitHubClient.layerFixture({
+				request: { "GET /repos/{owner}/{repo}/commits": empty },
+				paginate: { "GET /repos/{owner}/{repo}/commits": empty },
+				requested,
+			});
+			yield* Effect.provide(
+				Effect.gen(function* () {
+					const client = yield* GitHubClient;
+					const params = { owner: "o", repo: "r" };
+					assert.deepStrictEqual(yield* client.paginate("GET /repos/{owner}/{repo}/commits", params), []);
+					assert.deepStrictEqual(
+						yield* Stream.runCollect(client.paginateStream("GET /repos/{owner}/{repo}/commits", params)),
+						[],
+					);
+					assert.deepStrictEqual(
+						requested.map((call) => call.kind),
+						["paginate", "paginate"],
+					);
+					// A single request has no list to be empty.
+					const single = yield* Effect.flip(client.request("GET /repos/{owner}/{repo}/commits", params));
+					assert.strictEqual(single.status, 409);
+				}),
+				layer,
+			);
+		}),
+	);
+
+	it.effect("fails a 409 on an attestation route, and any other status on a paginated route", () =>
+		Effect.gen(function* () {
+			const route = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
+			const layer = GitHubClient.layerFixture({
+				paginate: {
+					[route]: GitHubFixtures.failure({ status: 409, body: { message: "Conflict" } }),
+					"GET /repos/{owner}/{repo}/commits": GitHubFixtures.failure({ status: 422 }),
+				},
+			});
+			yield* Effect.provide(
+				Effect.gen(function* () {
+					const client = yield* GitHubClient;
+					const params = { owner: "o", repo: "r", subject_digest: "sha256:abc" };
+					for (const error of [
+						yield* Effect.flip(client.paginate(route, params)),
+						yield* Effect.flip(Stream.runCollect(client.paginateStream(route, params))),
+					]) {
+						assert.strictEqual(error.kind, "rejected");
+						assert.strictEqual(error.status, 409);
+						assert.strictEqual(error.operation, route);
+					}
+					const other = yield* Effect.flip(
+						client.paginate("GET /repos/{owner}/{repo}/commits", { owner: "o", repo: "r" }),
+					);
+					assert.strictEqual(other.status, 422);
+				}),
+				layer,
+			);
+		}),
+	);
+
 	it.effect("recognizes a failure made by another copy of the package", () =>
 		Effect.gen(function* () {
 			// Two resolved copies of @effected/github mean two RawFailure classes, so

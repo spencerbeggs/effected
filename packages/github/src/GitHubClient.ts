@@ -17,7 +17,7 @@ import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
 import { withDownload } from "./internal/downloads.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
-import { expandOnDotcom, makeTransport } from "./internal/transport.js";
+import { conflictIsEmptyList, expandOnDotcom, makeTransport } from "./internal/transport.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
 import { graphqlBody, wireRefusal } from "./internal/wireBody.js";
@@ -288,6 +288,9 @@ export class GitHubFixtures {
 	 * to a hand-built `GitHubError` when the test is about GitHub's actual
 	 * response: the classification is then the package's, not the test's.
 	 *
+	 * Under `paginate`, a 409 is an empty list and no failure, except on an
+	 * attestation route, as it is on the live client's first page.
+	 *
 	 * @example
 	 * ```ts
 	 * import { GitHubClient, GitHubFixtures } from "@effected/github";
@@ -336,6 +339,13 @@ export interface GitHubFixtures {
 	/**
 	 * Keyed by route; the value is the whole collection, paged on demand — or a
 	 * `GitHubError` or {@link RawFailure} the paginated read fails with.
+	 *
+	 * @remarks
+	 * A {@link RawFailure} is GitHub's answer to the first page. As in the live
+	 * client, a 409 there is therefore an empty list and no failure (GitHub's
+	 * answer to a commit listing on an empty repository), except on an
+	 * attestation route, where it fails. A recorded `GitHubError` fails the read
+	 * whatever its status.
 	 */
 	readonly paginate?: Readonly<Record<string, ReadonlyArray<unknown> | GitHubError | RawFailure>> | undefined;
 	/** Keyed by document name; the value is the raw payload to decode. */
@@ -802,7 +812,12 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 
 		const recorded = fixtures.paginate?.[route];
 		if (recorded instanceof GitHubError) return Stream.fail(recorded);
-		if (isRawFailure(recorded)) return Stream.fromEffect(failWith(route, recorded));
+		if (isRawFailure(recorded)) {
+			// A recorded failure stands for the walk's first page, so the live rule for one applies.
+			return conflictIsEmptyList(route, recorded.status)
+				? (Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError>)
+				: Stream.fromEffect(failWith(route, recorded));
+		}
 		const items = recorded;
 		if (items === undefined) {
 			switch (fixtures.unstubbed ?? "die") {

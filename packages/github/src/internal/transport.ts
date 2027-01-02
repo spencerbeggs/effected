@@ -443,10 +443,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// are normalised to the inner array: the search-shaped
 			// `{ total_count, items }` envelopes and their kin, and a comparison's
 			// `{ total_commits, commits }`, which carries no `Link` and continues by
-			// page number on the response's own URL. A 409 on the first page (GitHub's
-			// answer to a commit listing on an empty repository) ends the walk with
-			// an empty page. Attestations hang on no commit, and a 409 read as none
-			// would tell a verifier something GitHub did not say, so there it fails.
+			// page number on the response's own URL. A 409 on the first page may end
+			// the walk with an empty page: see `conflictIsEmptyList`.
 			//
 			// The cursor advances only on a SUCCESSFUL page, so retrying `next`
 			// re-requests the same page rather than skipping it. Every page, the
@@ -457,7 +455,6 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			if (reason !== undefined) return { next: Effect.fail(refusedRequest(operation, reason)) };
 			const first = expand(route, params);
 			const method = routeMethod(route);
-			const conflictIsEmpty = !route.includes("/attestations/");
 			let url: string | undefined = first.url;
 			const read = new Set<string>();
 			const page = (target: string): Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError> => {
@@ -490,7 +487,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					),
 					Effect.catch((failure) => {
 						if (failure._tag === "GitHubError") return Effect.fail(failure);
-						if (failure._tag === "Answer" && failure.answer.status === 409 && read.size === 0 && conflictIsEmpty) {
+						if (failure._tag === "Answer" && read.size === 0 && conflictIsEmptyList(route, failure.answer.status)) {
 							url = undefined;
 							return Effect.succeed(Option.some<ReadonlyArray<A>>([]));
 						}
@@ -677,6 +674,14 @@ const isUnder = (baseUrl: string, url: string): boolean => {
 };
 
 const isOk = (status: number): boolean => status >= 200 && status < 300;
+
+/**
+ * Whether a failure of a list's FIRST page says the list is empty: a 409, GitHub's answer to a commit listing on an
+ * empty repository. Attestations hang on no commit, and a 409 read as none would tell a verifier something GitHub did
+ * not say, so there it fails. The fixture client reads the same rule.
+ */
+export const conflictIsEmptyList = (route: string, status: number): boolean =>
+	status === 409 && !route.includes("/attestations/");
 
 /** A redirect's target when it is an absolute https URL. */
 const storageAddress = (location: string | undefined): string | undefined => {
