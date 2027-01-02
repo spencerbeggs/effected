@@ -616,15 +616,12 @@ for (const list of IssueReferences.collectReferenceLists(body)) {
   together, which is why `layerClient` lives in `GitHubApp`. The same suite pins
   the sealed-box primitives to `RepositorySecret` alone, and asserts every module in
   `src/` is re-exported from `src/index.ts`.
-- **Layers wrap the factory in an arrow** — `Layer.effect(CheckRun,
-  Effect.map(GitHubClient, (client) => make(client)))`. Passing `make` directly
+- **Layers wrap the factory in an arrow** — in the package's own source,
+  `Layer.effect(CheckRun, Effect.map(GitHubClient, (client) => make(client)))`. Passing `make` directly
   throws `Cannot access 'make' before initialization` at import time while
   typechecking clean.
 - **There is no repository-settings service.** The endpoint belongs to
-  `GitHubRepository`, and `GitHubRepository.Settings` is the type it reads. A
-  module or class given the same name as a type collides, and nothing says so:
-  `tsc`, the bundler and API Extractor all accept a collision when a valid
-  export of that name exists.
+  `GitHubRepository`, and `GitHubRepository.Settings` is the type it reads.
 - **A normalizer must pass its own declared parameter type through untouched.**
   `updateSettings` accepts both a bare `"enabled"` in `security_and_analysis`
   and GitHub's own `{ status: "enabled" }`; the first version silently discarded

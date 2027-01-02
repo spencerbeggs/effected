@@ -15,14 +15,32 @@ exclude: ["*.md"]
 ```ts
 // before
 import { CheckRunOutput, GitHubClient, RetryPolicy } from "@effected/github";
-const client = yield* GitHubClient;
-const layer = GitHubClient.layerFromToken(token, { retry: RetryPolicy.default });
-const output = CheckRunOutput.make({ title, summary });
+import { Effect, Redacted } from "effect";
 
+declare const token: Redacted.Redacted<string>;
+declare const title: string;
+declare const summary: string;
+
+const program = Effect.gen(function* () {
+  const client = yield* GitHubClient;
+});
+const layer = GitHubClient.layerFromToken({ token, retry: RetryPolicy.default });
+const output = CheckRunOutput.make({ title, summary });
+```
+
+```ts
 // after
 import { CheckRun, GitHubClient, RetryPolicy } from "@effected/github";
-const client = yield* GitHubClient.GitHubClient;
-const layer = GitHubClient.layerFromToken(token, { retry: RetryPolicy.standard });
+import { Effect, Redacted } from "effect";
+
+declare const token: Redacted.Redacted<string>;
+declare const title: string;
+declare const summary: string;
+
+const program = Effect.gen(function* () {
+  const client = yield* GitHubClient.GitHubClient;
+});
+const layer = GitHubClient.layerFromToken({ token, retry: RetryPolicy.standard });
 const output = CheckRun.Output.make({ title, summary });
 ```
 
