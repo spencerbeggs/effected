@@ -449,7 +449,7 @@ tempted to reach for `as`.
   open `config` as the `PUT`'s `data` body, and dies with a `RangeError` on an
   request option name, `owner`, `repo`, `environment_name` or `__proto__`),
   `RepositorySecurity` (three
-  getter/setter pairs) and `CodeScanning` (`configure`, `languages`). Two rules
+  getter/setter pairs; a setter takes `{ enabled }`) and `CodeScanning` (`configure`, `languages`). Two rules
   that cost real damage: **filter rulesets on `source_type` before matching by
   name** — the list mixes organization-inherited rulesets with the repository's
   own, and matching by name alone let a repository-scoped upsert `PUT` the
