@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T10:29:44Z
+  at: 2027-01-02T11:24:21Z
 x-okfit-integrity:
   generated:
-    body: 9a6ff1258d960a76
+    body: 6cb3ee6f041ee3eb
 ---
 
 # @effected/github
@@ -677,6 +677,16 @@ once.
 `__test__/`. The test clients `GitHubFixtures`
 and `TestArtifactServer` are published by `@effected/github/testing` alone.
 
+- `__test__/integration/built-package.int.test.ts` holds the built package:
+  the published `exports`, both files of every export, that `GitHubClient.js`
+  reaches neither `@effected/jwt` nor `testing/`, that `Rest` is the one module
+  with no runtime exports, and a consumer's run and typecheck.
+- `lib/configs/bundle-budgets.json` budgets `GitHubClient.layerFromToken` from
+  the root and from `./GitHubClient`, and `none` from `./RetryPolicy`. Their
+  `absent` strings hold that a token consumer ships no sealed box, App signer,
+  fixture client or GraphQL document class, and a retry-policy consumer no
+  client either. The sizes are in
+  [the conversion's measurement](../measurements/github-conversion.md).
 - Every service module exports `makeTest(overrides?)` and `layerTest(overrides?)`,
   and an unstubbed member **dies when run**, naming itself: calling it only
   builds the effect, and the defect sits in that effect's `Exit` rather than
