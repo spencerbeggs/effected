@@ -81,9 +81,8 @@ export interface GitHubClientShape {
 	 * The `schema` is **mandatory**. This is an escape hatch from the route
 	 * table, never from typing: the payload still arrives decoded, and a shape
 	 * mismatch fails as `kind: "decode"` rather than surfacing as a value nobody
-	 * checked. The attestations read uses it, because pinning
-	 * `X-GitHub-Api-Version` puts the response on a contract the generated types
-	 * do not describe.
+	 * checked. The attestation calls use it, because the api-version the client
+	 * sends puts the response on a contract the generated types do not describe.
 	 *
 	 * The token goes to the configured base URL and nowhere else. An
 	 * absolute-URL route (`"POST https://host/path"`, which the transport would

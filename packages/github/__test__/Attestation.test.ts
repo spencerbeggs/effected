@@ -73,3 +73,22 @@ describe("Attestation's web addresses", () => {
 		}
 	});
 });
+
+describe("Attestation's api-version", () => {
+	for (const [options, expected] of [
+		[{}, "2026-03-10"],
+		[{ apiVersion: "2022-11-28" }, "2022-11-28"],
+	] as const) {
+		it.effect(`both calls go out under the client's version: ${expected}`, () =>
+			Effect.gen(function* () {
+				const uploaded = drive({ status: 201, body: { id: 3 } }, options);
+				yield* upload.pipe(Effect.provide(uploaded.layer));
+				const listed = drive({ status: 200, body: { attestations: [] } }, options);
+				yield* list.pipe(Effect.provide(listed.layer));
+				for (const script of [uploaded.script, listed.script]) {
+					assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], expected);
+				}
+			}),
+		);
+	}
+});

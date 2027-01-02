@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:16:18Z
+  at: 2027-01-02T04:17:41Z
 x-okfit-integrity:
   generated:
-    body: fd648833c146e710
+    body: 539f4b3f33a66379
 ---
 
 # @effected/github resource services
@@ -494,10 +494,10 @@ comparison returns the extras and the caller decides what to log.
 
 Attestation upload and listing are the REST half of a three-way split —
 signing and SBOM assembly are `@effected/sbom`'s, and the mint-sign-build-attest
-pipeline is consumer composition. Two behaviours are deliberate: the pinned
-API version, which is why this surface uses the decoding request with an
-owned schema rather than a generated response type, and two distinct
-statuses both meaning "no attestations", degraded to an empty list. An
+pipeline is consumer composition. Two behaviours are deliberate: the decoding
+request with an owned schema rather than a generated response type, because the
+generated types describe another API version than the one the client sends, and
+two distinct statuses both meaning "no attestations", degraded to an empty list. An
 attestation's web address is built by `webBaseUrlFor`
 (`src/internal/uploads.ts`) from the base URL the client was configured with,
 never from a fixed github.com, and an upload GitHub answers without an id fails

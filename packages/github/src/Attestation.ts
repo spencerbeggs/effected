@@ -12,21 +12,6 @@ import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
 
 /**
- * The api-version this surface pins.
- *
- * @remarks
- * The legacy shape, which inlines the whole bundle in the listing, is deprecated
- * with a stated sunset. Pinning the version means the response is on a contract
- * the generated types do not describe — which is why this module is the one that
- * uses `requestDecoded` with owned schemas rather than the route table.
- *
- * Sent as a per-call header, which wins over the client's own
- * `apiVersion`, so these reads stay on this contract even when a consumer
- * pins the client to another version.
- */
-const API_VERSION = "2026-03-10";
-
-/**
  * A stored attestation.
  *
  * @public
@@ -50,6 +35,8 @@ export class AttestationListEntry extends Schema.Class<AttestationListEntry>("At
 	predicateType: Schema.optionalKey(Schema.String),
 }) {}
 
+// Both routes decode against a schema of our own: the generated route types
+// describe GitHub's oldest api-version, not the one the client sends.
 const UploadResponse = Schema.Struct({ id: Schema.Int });
 
 const ListResponse = Schema.Struct({
@@ -70,7 +57,7 @@ const ListResponse = Schema.Struct({
  * @remarks
  * Upload and listing only. Building a statement, signing it and producing the
  * bundle belong to `@effected/sbom`; assembling those into a pipeline belongs to
- * the consumer.
+ * the consumer. Both calls go out under the client's `apiVersion`.
  *
  * @public
  */
@@ -132,7 +119,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const stored = yield* client.requestDecoded(
 			"POST /repos/{owner}/{repo}/attestations",
-			{ owner, repo, bundle, headers: { "x-github-api-version": API_VERSION } },
+			{ owner, repo, bundle },
 			UploadResponse,
 		);
 		return AttestationRecord.make({ id: stored.id, url: pageOf(client, target, stored.id) });
@@ -154,7 +141,6 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 					repo,
 					subject_digest: digest,
 					...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
-					headers: { "x-github-api-version": API_VERSION },
 				},
 				ListResponse,
 			)

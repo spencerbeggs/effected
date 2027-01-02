@@ -250,8 +250,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		 * and read its answer.
 		 *
 		 * @remarks
-		 * The pin fills `x-github-api-version` only when the call did not set one
-		 * (the attestation routes pin their own); `authorization` is set last, so
+		 * The pin fills `x-github-api-version` only when the call did not set one;
+		 * `authorization` is set last, so
 		 * no call header replaces it. Every answer's rate-limit headers are
 		 * recorded, a failure's included.
 		 */

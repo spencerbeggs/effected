@@ -106,10 +106,11 @@ Verified against the live API:
   that is `undefined` at runtime. Treat a field the pinned version removed
   as absent whatever the type says, and check the version's breaking-change
   list before reading a new one.
-- **A per-call header wins over the option.** `Attestation` pins its own
-  version per call through the typed `headers` extra (`RestExtras`; load
+- **A per-call header wins over the option.** Pass `x-github-api-version`
+  through the typed `headers` extra (`RestExtras`; load
   [`references/pagination-retry-errors.md`](github-api/pagination-retry-errors.md)
-  before you pass one), and a client pinned elsewhere leaves it alone.
+  before you pass one). Every resource service, `Attestation` included, goes out
+  under the client's own version.
 - **On the old default, GitHub adds `Deprecation`/`Sunset`/`Link` headers
   only on endpoints the new version CHANGED**. The client logs no warning for
   them; an octokit-based client prints one per call that cannot be silenced

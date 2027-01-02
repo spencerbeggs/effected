@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:03:07Z
+  at: 2027-01-02T04:17:41Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: c4a13b0c74f16c2a
+    body: db5381d6af9e2ce6
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -325,8 +325,8 @@ A route GitHub does not document in its OpenAPI schema, or one whose live
 shape differs from it, goes through a decoding request that takes a
 **mandatory** schema. Two real cases: release-asset upload (omitted by
 `@octokit/types`' generator because it takes a raw binary body on the upload host)
-and the attestation reads (a pinned API version, so the live contract
-differs from the description).
+and the attestation reads (the client's API version is newer than the one the
+generated types describe, so the live contract differs from the description).
 
 A hand-written route owns its query parameters in the template. Outside the
 generated map, nothing tells route expansion that a given parameter is a query

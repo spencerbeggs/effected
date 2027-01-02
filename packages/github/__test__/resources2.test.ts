@@ -1340,15 +1340,6 @@ describe("WorkflowDispatch.list", () => {
 });
 
 describe("Attestation", () => {
-	it.effect("pins the api version on every call", () =>
-		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 201, body: { id: 3 } }], Attestation, Attestation, (attestations) =>
-				attestations.upload({ dsseEnvelope: {} }),
-			);
-			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], "2026-03-10");
-		}),
-	);
-
 	it.effect("reads a 404 as no attestations", () =>
 		Effect.gen(function* () {
 			const { value } = yield* drive(

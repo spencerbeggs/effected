@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:03:07Z
+  at: 2027-01-02T04:17:41Z
 x-okfit-integrity:
   generated:
-    body: c4dd364cdaf3034e
+    body: cfc28fb09544f4c2
 ---
 
 # @effected/github
@@ -364,8 +364,8 @@ the `hangingFetch("body")` metrics test pins it.
 Every request carries `x-github-api-version`, set by the transport's
 `exchange` in `src/internal/transport.ts` from
 `GitHubClientOptions.apiVersion` / `GitHubAppOptions.apiVersion` (default
-`2026-03-10`). It fills the header only when the call did not set one,
-so `Attestation`'s per-call pin wins. Without it GitHub serves its oldest
+`2026-03-10`). It fills the header only when the call did not set one, and no
+resource in the package sets its own. Without it GitHub serves its oldest
 calendar version.
 The option must match `YYYY-MM-DD`; anything else dies at client (or
 `GitHubApp` layer) construction with a defect naming the option. The

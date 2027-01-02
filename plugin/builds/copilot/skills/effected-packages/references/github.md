@@ -90,7 +90,7 @@ tempted to reach for `as`.
 - **A route outside the generated map goes through `requestDecoded(route,
   params, schema)`, and the schema is mandatory** — the escape hatch is from the
   route table, never from typing. Two real cases: release-asset upload and the
-  pinned-api-version attestation reads.
+  attestation calls, whose answers the route types do not describe.
 - **A hand-written route owns its query parameters in the template.** Nothing
   outside the map tells the client that `name` is a query parameter, so
   `assets{?name}` must spell it or route expansion drops it and GitHub answers 400.
