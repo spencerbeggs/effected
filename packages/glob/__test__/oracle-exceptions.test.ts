@@ -57,6 +57,5 @@ describe("oracleTooManyExtglobs", () => {
 describe("EXCEPTION_KINDS", () => {
 	it("excuses only the divergence kind where the oracle throws and the engine accepts", () => {
 		assert.deepStrictEqual(EXCEPTION_KINDS.oracleTooManyExtglobs, ["oracle-throws-engine-accepts"]);
-		assert.deepStrictEqual(EXCEPTION_KINDS.bracketsAcrossAlternatives, ["match"]);
 	});
 });

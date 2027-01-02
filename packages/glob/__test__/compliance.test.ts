@@ -17,7 +17,7 @@ import { GuardExceeded } from "../src/internal/limits.js";
 import { Minimatch } from "../src/internal/minimatch.js";
 import type { EngineOptions } from "../src/internal/types.js";
 import { unescape as unescapePattern } from "../src/internal/unescape.js";
-import { bracketsAcrossAlternatives, oracleAnswer, oracleOpts, oracleTooManyExtglobs } from "./support/oracle.js";
+import { oracleOpts, oracleTooManyExtglobs } from "./support/oracle.js";
 
 type Row = readonly [pattern: string, candidate: string, expected: boolean, options?: EngineOptions];
 
@@ -208,37 +208,20 @@ describe("engine compliance: behavioral table", () => {
 		}
 	});
 
-	it("matches the union of brace alternatives, where the oracle's merge makes a class", () => {
-		const opts: EngineOptions = { platform: "posix" };
-		// an alternative with an unclosed bracket is no longer merged (11.0.13)
-		const pattern = "b**{Z..a}";
-		assert.isTrue(new Minimatch(pattern, opts).match(pattern));
-		assert.isTrue(new OracleMinimatch(pattern, oracleOpts(opts)).match(pattern));
-		// a brace set with no bracket in it, or only closed classes, is judged by
-		// the oracle as it is
-		assert.isFalse(bracketsAcrossAlternatives(new OracleMinimatch("b*{x,y}", oracleOpts(opts))));
-		// an empty alternative is judged as a row, not as the empty pattern
-		assert.strictEqual(oracleAnswer("/", "{Z..a}", oracleOpts(opts)), new Minimatch("{Z..a}", opts).match("/"));
-		assert.isTrue(oracleAnswer("/", "{Z..a}", oracleOpts(opts)));
-		// and `/` under partial is true before the set or the negation is read
-		const partialOpts = oracleOpts({ platform: "posix", partial: true, noext: true, dot: true });
-		assert.isTrue(oracleAnswer("/", "!(*)/../{Z..a}/a", partialOpts));
-		assert.isTrue(
-			new Minimatch("!(*)/../{Z..a}/a", { platform: "posix", partial: true, noext: true, dot: true }).match("/"),
-		);
-		// balanced alternatives still hit the defect. If the oracle matches
-		// here, this exception can go.
-		const balanced = "b[a-#{Z..a}[.]";
-		assert.isTrue(bracketsAcrossAlternatives(new OracleMinimatch(balanced, oracleOpts(opts))));
-		assert.isTrue(new Minimatch(balanced, opts).match("ba"));
-		assert.isTrue(oracleAnswer("ba", balanced, oracleOpts(opts)));
-		assert.isFalse(new OracleMinimatch(balanced, oracleOpts(opts)).match("ba"));
-		// a negated pattern takes the same rule, negated
-		const negated = "!*{[,,]}";
-		assert.isTrue(bracketsAcrossAlternatives(new OracleMinimatch(negated, oracleOpts(opts))));
-		assert.isFalse(new Minimatch(negated, opts).match(negated));
-		assert.isFalse(oracleAnswer(negated, negated, oracleOpts(opts)));
-		assert.isFalse(oracle(negated, negated, oracleOpts(opts)));
+	it("matches the union of brace alternatives when they have brackets, as the oracle does", () => {
+		const rows: ReadonlyArray<Row> = [
+			["b**{Z..a}", "b**{Z..a}", true],
+			["{Z..a}", "/", true],
+			["!(*)/../{Z..a}/a", "/", true, { partial: true, noext: true, dot: true }],
+			// each alternative closes its own class, and none may join another's
+			["b[a-#{Z..a}[.]", "ba", true],
+			["!*{[,,]}", "!*{[,,]}", false],
+		];
+		for (const [pattern, candidate, expected, options] of rows) {
+			const opts: EngineOptions = { platform: "posix", ...options };
+			assert.strictEqual(new Minimatch(pattern, opts).match(candidate), expected, `engine: ${pattern}`);
+			assert.strictEqual(oracle(candidate, pattern, oracleOpts(opts)), expected, `oracle: ${pattern}`);
+		}
 	});
 
 	it("keeps a numeric range of 100 or more values one portion, as the oracle does", () => {
