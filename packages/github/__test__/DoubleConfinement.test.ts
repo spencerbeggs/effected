@@ -182,10 +182,7 @@ describe("the shipped doubles keep the live client's confinement", () => {
 				"operation",
 			);
 			assert.strictEqual(error.operation, "GET /repos/{owner}/{repo}");
-			assert.strictEqual(
-				error.reason,
-				'the parameter "baseUrl" is an octokit request option the raw surface does not accept',
-			);
+			assert.strictEqual(error.reason, 'the parameter "baseUrl" is a request option the raw surface does not accept');
 		}),
 	);
 });

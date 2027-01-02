@@ -120,7 +120,7 @@ export interface RepositoryPatchOptions {
 	 * or a GraphQL-only setting (`has_sponsorships`, `has_pull_requests`,
 	 * `has_discussions`, which this patch cannot set; use
 	 * `GitHubRepository.applySettings`), throws a `RangeError` naming it, as
-	 * does a {@link RepositoryPatchReservedKey}: an octokit request option
+	 * does a {@link RepositoryPatchReservedKey}: a request option
 	 * (`baseUrl`, `url`, `headers`, `request`, `data`, and so on), the route's
 	 * own `owner` / `repo`, or `__proto__`.
 	 */
@@ -211,7 +211,7 @@ export const repositoryPatch = (draft: RepositoryPatchDraft, options?: Repositor
 	return out as RepositoryPatch;
 };
 
-/** A `RangeError` for a key octokit would read as something other than a setting. */
+/** A `RangeError` for a key the client would read as something other than a setting. */
 const refuseReserved = (key: string): void => {
 	const reason = reservedSettingKey(key);
 	if (reason !== undefined) throw new RangeError(`repositoryPatch: "${key}" ${reason}; it is never sent`);
@@ -482,8 +482,8 @@ export interface AppliedSettings {
 	 * in {@link AppliedSettings.unverified}; a key the api-version removed is
 	 * still ignored, because the description says GitHub drops it.
 	 *
-	 * Under either mode, a name octokit reads as a request option rather than
-	 * a body field (`baseUrl`, `url`, `headers`, `request`, `mediaType`,
+	 * Under either mode, a name the client reads as a request option rather
+	 * than a body field (`baseUrl`, `url`, `headers`, `request`, `mediaType`,
 	 * `method`, `data`), the route's own `owner` / `repo`, and `__proto__` are
 	 * never sent and land here.
 	 */
@@ -869,7 +869,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			const unverified: Array<string> = [];
 
 			for (const [key, value] of Object.entries(input)) {
-				// A name octokit reads as a request option or a path parameter is
+				// A name the client reads as a request option or a path parameter is
 				// never a setting, under either mode. The body travels as `data`, so
 				// it could not reach the request anyway; refusing it as well keeps
 				// it out of `rest` and `unverified`, which name only what went into
