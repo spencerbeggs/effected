@@ -257,7 +257,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.layerAppClient", (it) => {
 					const error = yield* Effect.flip(client.request("GET /app/hook/deliveries", {}));
 					assert.instanceOf(error, GitHubError.GitHubError);
 					assert.strictEqual(error.kind, "unauthorized");
-					assert.strictEqual(error.operation, "GitHubApp.appClientLayer");
+					assert.strictEqual(error.operation, "GitHubApp.layerAppClient");
 					const cause = error.cause as { _tag?: string; kind?: string } | undefined;
 					assert.strictEqual(cause?._tag, "GitHubAppError");
 					assert.strictEqual(cause?.kind, "jwt");

@@ -96,7 +96,7 @@ layer(CryptoLive, { buildPerTest: true })("a rotating App client whose next mint
 					assert.strictEqual(error.kind, kind);
 					assert.strictEqual(error.retryable, kind !== "unauthorized");
 					assert.strictEqual(error.retryAfterMillis, advised);
-					assert.strictEqual(error.operation, "GitHubApp.clientLayer");
+					assert.strictEqual(error.operation, "GitHubApp.layerClient");
 					assert.instanceOf(error.cause, GitHubApp.GitHubAppError);
 				}
 				assert.strictEqual(mints, mintsEach * failures.length, "the mint's own attempts, and no more");

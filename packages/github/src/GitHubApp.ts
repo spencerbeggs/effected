@@ -562,7 +562,7 @@ export const layerClient = (
 				})),
 				app.revoke,
 				options,
-				"GitHubApp.clientLayer",
+				"GitHubApp.layerClient",
 			);
 		}),
 	).pipe(Layer.provide(layerWith(options)));
@@ -641,7 +641,7 @@ export const layerAppClient = (
 				Effect.provideService(mintJwt(credentials), Signature.Signature, signature),
 				() => Effect.void,
 				options,
-				"GitHubApp.appClientLayer",
+				"GitHubApp.layerAppClient",
 			),
 		),
 	);
