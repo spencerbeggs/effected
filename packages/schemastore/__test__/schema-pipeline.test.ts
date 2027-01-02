@@ -1,18 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, Result, Schema } from "effect";
-import type { SchemaVersion } from "../src/index.js";
-import {
-	SchemaChangeRefusedError,
-	SchemaFile,
-	SchemaGateError,
-	SchemaPipeline,
-	SchemaTarget,
-	SchemaValidator,
-	SchemaVersioning,
-	StoreDocument,
-	ValidationFinding,
-} from "../src/index.js";
+import * as SchemaFile from "../src/SchemaFile.js";
+import * as SchemaPipeline from "../src/SchemaPipeline.js";
+import * as SchemaTarget from "../src/SchemaTarget.js";
+import * as SchemaValidator from "../src/SchemaValidator.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
 const Config = Schema.Struct({ name: Schema.String });
 
@@ -39,7 +33,8 @@ const advisoryTarget = SchemaTarget.make({
 // the memfs volume, so the classification is a real comparison rather than
 // a stubbed answer.
 
-const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersioning.parseResult(label));
+const version = (label: string): SchemaVersioning.SchemaVersion =>
+	Result.getOrThrow(SchemaVersioning.parseResult(label));
 
 // Sync all the way down — `fromSchemaResult` and `serializeResult` are the
 // package's own Result primitives, so no fixture pre-runs an Effect.
@@ -123,7 +118,7 @@ const annotatedTarget = SchemaTarget.make({
 // only assertion here that a fresh volume cannot satisfy.)
 const memLayers = (
 	seed: MemoryFileSystem.Seed,
-	validator: Layer.Layer<SchemaValidator> = SchemaValidator.noop,
+	validator: Layer.Layer<SchemaValidator.SchemaValidator> = SchemaValidator.layerNoop,
 	faults?: MemoryFileSystem.Faults,
 ) => {
 	const memory = MemoryFileSystem.layerWith(seed, { faults });
@@ -171,7 +166,9 @@ describe("SchemaPipeline", () => {
 				// A validator that rejects, standing in for a real engine finding.
 				const rejecting = SchemaValidator.layerTest({
 					validate: () =>
-						Effect.succeed([ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]),
+						Effect.succeed([
+							SchemaValidator.ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" }),
+						]),
 				});
 				const error = yield* Effect.provide(
 					Effect.gen(function* () {
@@ -182,7 +179,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({}, rejecting, noWrites("must not write a document that failed its gate")),
 				);
-				assert.instanceOf(error, SchemaGateError);
+				assert.instanceOf(error, SchemaPipeline.SchemaGateError);
 				assert.strictEqual(error.$id, "https://example.com/config.schema.json");
 				assert.strictEqual(error.findings.length, 1);
 				assert.strictEqual(error.findings[0]?.source, "validator");
@@ -197,14 +194,15 @@ describe("SchemaPipeline", () => {
 				const strict = yield* Effect.flip(
 					Effect.provide(SchemaPipeline.run([advisoryTarget], { blocking: () => true }), memLayers({})),
 				);
-				assert.instanceOf(strict, SchemaGateError);
+				assert.instanceOf(strict, SchemaPipeline.SchemaGateError);
 
 				const permissive = yield* Effect.provide(
 					SchemaPipeline.run([target], { blocking: () => false }),
 					memLayers(
 						{},
 						SchemaValidator.layerTest({
-							validate: () => Effect.succeed([ValidationFinding.make({ path: "", message: "ignored" })]),
+							validate: () =>
+								Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "ignored" })]),
 						}),
 					),
 				);
@@ -226,7 +224,7 @@ describe("SchemaPipeline", () => {
 					validate: (document) =>
 						Effect.succeed(
 							document.$id === "https://example.com/config.schema.json"
-								? [ValidationFinding.make({ path: "", message: "boom" })]
+								? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
 								: [],
 						),
 				});
@@ -239,7 +237,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({}, selective),
 				);
-				assert.instanceOf(error, SchemaGateError);
+				assert.instanceOf(error, SchemaPipeline.SchemaGateError);
 				assert.strictEqual(error.$id, "https://example.com/config.schema.json");
 			}),
 		);
@@ -363,7 +361,7 @@ describe("SchemaPipeline", () => {
 		it.effect("label falls back to the gate when the finding names no check", () =>
 			Effect.gen(function* () {
 				const unnamed = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([ValidationFinding.make({ path: "", message: "no keyword" })]),
+					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "no keyword" })]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, unnamed));
 				const finding = results[0]?.findings.find((f) => f.source === "validator");
@@ -374,7 +372,10 @@ describe("SchemaPipeline", () => {
 		it.effect("label uses the check name when the gate named one", () =>
 			Effect.gen(function* () {
 				const keyworded = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([ValidationFinding.make({ path: "/type", message: "bad", keyword: "type" })]),
+					validate: () =>
+						Effect.succeed([
+							SchemaValidator.ValidationFinding.make({ path: "/type", message: "bad", keyword: "type" }),
+						]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, keyworded));
 				const finding = results[0]?.findings.find((f) => f.source === "validator");
@@ -399,7 +400,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: predecessor }),
 				);
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.strictEqual(error.targets.length, 1);
 				assert.strictEqual(error.targets[0]?.$id, PINNED_ID);
 				assert.strictEqual(error.targets[0]?.path, PINNED_PATH);
@@ -421,7 +422,7 @@ describe("SchemaPipeline", () => {
 				const error = yield* Effect.flip(
 					Effect.provide(SchemaPipeline.run([pinnedTarget, secondPinnedTarget]), layers),
 				);
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.deepStrictEqual(
 					error.targets.map((entry) => [entry.version as string | undefined, entry.nextVersion as string | undefined]),
 					[
@@ -444,7 +445,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) }),
 				);
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.isFalse(wroteClean, "the clean target that precedes the blocked one is not written");
 			}),
 		);
@@ -461,7 +462,7 @@ describe("SchemaPipeline", () => {
 				const error = yield* Effect.flip(
 					Effect.provide(SchemaPipeline.run([unversionedTarget, prereleaseTarget]), layers),
 				);
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.deepStrictEqual(
 					error.targets.map((target) => [target.$id, target.action, target.nextVersion]),
 					[
@@ -506,7 +507,7 @@ describe("SchemaPipeline", () => {
 						memLayers({ [UNVERSIONED_PATH]: emitted(Titled, UNVERSIONED_ID) }),
 					),
 				);
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.strictEqual(error.targets[0]?.change, "annotations");
 				assert.strictEqual(error.targets[0]?.action, "refuse");
 			}),
@@ -535,7 +536,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({ [PINNED_PATH]: corrupt }),
 				);
-				assert.instanceOf(refused.error, SchemaChangeRefusedError);
+				assert.instanceOf(refused.error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.strictEqual(refused.text, corrupt, "the corrupted file is left as it was");
 
 				const repaired = yield* Effect.provide(
@@ -557,11 +558,11 @@ describe("SchemaPipeline", () => {
 		it.effect("a gate failure takes precedence over a contract change", () =>
 			Effect.gen(function* () {
 				const rejecting = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([ValidationFinding.make({ path: "", message: "rejected" })]),
+					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "rejected" })]),
 				});
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) }, rejecting);
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.run([pinnedTarget]), layers));
-				assert.instanceOf(error, SchemaGateError);
+				assert.instanceOf(error, SchemaPipeline.SchemaGateError);
 			}),
 		);
 
@@ -571,7 +572,9 @@ describe("SchemaPipeline", () => {
 			Effect.gen(function* () {
 				const selective = SchemaValidator.layerTest({
 					validate: (document) =>
-						Effect.succeed(document.$id === PINNED_ID ? [ValidationFinding.make({ path: "", message: "boom" })] : []),
+						Effect.succeed(
+							document.$id === PINNED_ID ? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })] : [],
+						),
 				});
 				const { error, wroteClean } = yield* Effect.provide(
 					Effect.gen(function* () {
@@ -581,7 +584,7 @@ describe("SchemaPipeline", () => {
 					}),
 					memLayers({}, selective),
 				);
-				assert.instanceOf(error, SchemaGateError);
+				assert.instanceOf(error, SchemaPipeline.SchemaGateError);
 				assert.strictEqual(error.$id, PINNED_ID);
 				assert.isFalse(wroteClean, "the earlier target must not have been written");
 			}),
@@ -601,7 +604,7 @@ describe("SchemaPipeline", () => {
 			Effect.gen(function* () {
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.runOne(pinnedTarget), layers));
-				assert.instanceOf(error, SchemaChangeRefusedError);
+				assert.instanceOf(error, SchemaPipeline.SchemaChangeRefusedError);
 				assert.strictEqual(error.targets[0]?.nextVersion, "5.1.0");
 			}),
 		);
@@ -619,7 +622,11 @@ describe("SchemaPipeline", () => {
 				});
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) });
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.run([advisoryPinned]), layers));
-				assert.instanceOf(error, SchemaChangeRefusedError, "the advisory does not block, but the contract does");
+				assert.instanceOf(
+					error,
+					SchemaPipeline.SchemaChangeRefusedError,
+					"the advisory does not block, but the contract does",
+				);
 			}),
 		);
 
@@ -759,7 +766,7 @@ describe("SchemaPipeline", () => {
 			Effect.gen(function* () {
 				const results = yield* Effect.provide(
 					SchemaPipeline.check([target]),
-					memLayers({}, SchemaValidator.noop, noWrites("check must never write")),
+					memLayers({}, SchemaValidator.layerNoop, noWrites("check must never write")),
 				);
 				assert.strictEqual(results.length, 1);
 				assert.isTrue(results[0]?.wouldWrite, "a missing file would be written");
@@ -773,7 +780,7 @@ describe("SchemaPipeline", () => {
 		it.effect("marks a gate-failing target blocked instead of failing", () =>
 			Effect.gen(function* () {
 				const rejecting = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([ValidationFinding.make({ path: "", message: "rejected" })]),
+					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "rejected" })]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, rejecting));
 				assert.strictEqual(results.length, 1);
@@ -789,7 +796,7 @@ describe("SchemaPipeline", () => {
 					validate: (document) =>
 						Effect.succeed(
 							document.$id === "https://example.com/config.schema.json"
-								? [ValidationFinding.make({ path: "", message: "boom" })]
+								? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
 								: [],
 						),
 				});

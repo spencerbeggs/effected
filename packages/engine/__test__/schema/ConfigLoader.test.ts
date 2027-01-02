@@ -1,13 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import { SchemastoreVersion, defineConfig, isSchemastoreConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import { ConfigLoader, ConfigNotFoundError, SchemastoreConfigLoadError } from "../../src/schema/ConfigLoader.js";
 
 const platform = (seed: Record<string, string>) => Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer);
 
 const Config = Schema.Struct({ name: Schema.String });
-const config = defineConfig({
+const config = SchemastoreConfig.defineConfig({
 	name: "test",
 	outputDir: "schemas",
 	baseUrl: "https://x/s",
@@ -130,13 +131,13 @@ describe("ConfigLoader.load", () => {
 				assert.strictEqual(loaded.config.catalogDir, "/repo/lib/scripts/schemas/catalogs");
 				assert.strictEqual(loaded.config.schemas[0]?.target.path, "/repo/lib/scripts/schemas/1.1/a-1.1.json");
 				assert.strictEqual(loaded.config.schemas[0]?.frozen[0]?.path, "/repo/lib/scripts/schemas/1.0/a-1.0.json");
-				assert.isTrue(isSchemastoreConfig(loaded.config));
+				assert.isTrue(SchemastoreConfig.isSchemastoreConfig(loaded.config));
 			}).pipe(Effect.provide(platform({ "/repo/lib/scripts/schemastore.config.ts": "" }))),
 	);
 
 	it.effect("leaves an absolute outputDir alone", () =>
 		Effect.gen(function* () {
-			const absoluteConfig = defineConfig({
+			const absoluteConfig = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/abs/schemas",
 				baseUrl: "https://x/s",
@@ -462,7 +463,7 @@ describe("ConfigLoader.load", () => {
 				cwd: "/repo",
 				importModule: () => Promise.resolve({ default: config }),
 			});
-			assert.isTrue(isSchemastoreConfig(loaded.config));
+			assert.isTrue(SchemastoreConfig.isSchemastoreConfig(loaded.config));
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
 
@@ -476,7 +477,7 @@ describe("ConfigLoader.load", () => {
 				cwd: "/repo",
 				importModule: () => Promise.resolve({ default: stamped }),
 			});
-			assert.deepStrictEqual(SchemastoreVersion.of(loaded.config), Option.some("9.9.9"));
+			assert.deepStrictEqual(SchemastoreVersion.get(loaded.config), Option.some("9.9.9"));
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
 
@@ -487,7 +488,7 @@ describe("ConfigLoader.load", () => {
 				cwd: "/repo",
 				importModule: () => Promise.resolve({ default: { ...config } }),
 			});
-			assert.isTrue(Option.isNone(SchemastoreVersion.of(loaded.config)));
+			assert.isTrue(Option.isNone(SchemastoreVersion.get(loaded.config)));
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
 
@@ -496,7 +497,7 @@ describe("ConfigLoader.load", () => {
 			// A schema keyed `catalog` derives `schemas/catalog.json`; the forged
 			// absolute catalogDir is lexically unrelated, but its merged catalog
 			// resolves to that same absolute path.
-			const flat = defineConfig({
+			const flat = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: "https://x/s",

@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaTarget.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-15T15:38:20Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 3df4d6ecdca932ff
+    body: 2eaaaa5bcb737f13
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -76,7 +76,7 @@ reopens a document that was published open, not what closes one.
 
 [^store-document]: `packages/schemastore/src/StoreDocument.ts` — the
     `onExcessProperty: "error"` spread ahead of `options.jsonSchema` in
-    `fromSchemaResult`, and the `StoreDocumentOptions.jsonSchema` doc
+    `fromSchemaResult`, and the `Options`' `jsonSchema` doc
     comment stating the default.
 [^schema-target]: `packages/schemastore/src/SchemaTarget.ts` — the
     `jsonSchema` field's doc comment: `"ignore"` reopens a document's

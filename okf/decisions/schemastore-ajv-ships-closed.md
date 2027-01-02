@@ -8,10 +8,10 @@ sources:
     resource: ../../packages/schemastore/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 9f40b249c2b18669
+    body: 30e8b07b33591948
   verified:
     by: human:spencer
     at: 2026-11-05T14:25:52Z
@@ -77,7 +77,7 @@ tier consequence of taking `ajv` as a dependency. What survives from the
 rejected seam design: the channel convention (findings are values, the
 error channel is reserved for the mechanism failing), the engine-shaped
 input decoupled from the package's own classes, and the service as an
-interface with a `noop` layer and a test layer, so a consumer that
+interface with a no-op layer, `layerNoop`, and a test layer, so a consumer that
 genuinely needs to swap the engine still can. Not-writing-an-adapter is
 simply the default now, rather than the only option.
 

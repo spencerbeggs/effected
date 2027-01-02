@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: a54121d50a6fee20
+    body: 8230aa3f1636b791
 ---
 
 # `@effected/files`
@@ -363,7 +363,7 @@ Which option each kit writer uses:
 | `PackageJsonFile` writes | `package-json` | `links` option on `write`, `writeManifest` and `modify`; default follow |
 | `ConfigFile` writes | `config-file` | `links` on `ConfigFileOptions`; default follow |
 | `ManagedSection` writes | `templates` | `links` on `ManagedSection.Options`; default follow; reads via `AtomicFile.readText` |
-| `SchemaFile` writes | `schemastore` | `links` on `SchemaWriteOptions`; default follow |
+| `SchemaFile` writes | `schemastore` | `links` on `SchemaFile.WriteOptions`; default follow |
 | `effected schema build` output | `engine` | follow, no option |
 
 Each forwarding writer is pinned on memfs in both modes.

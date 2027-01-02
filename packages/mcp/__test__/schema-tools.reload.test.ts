@@ -32,7 +32,7 @@ const project = Effect.gen(function* () {
 	return { dir: made, write, read };
 });
 
-const CONFIG = `import { defineConfig } from "@effected/schemastore";
+const CONFIG = `import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { Shape } from "./shape.ts";
 export default defineConfig({
 	name: "demo",
@@ -52,7 +52,7 @@ export const Shape = Schema.Struct({ ${field}: Schema.String });
 // real-disk, real-jiti path end to end and stays small. At 30 slices of 400 fields it neither caught a removed lane nor a
 // non-atomic write, and its eight builds ran past the 60 s timeout on a slow CI runner.
 const MANY = 6;
-const manyConfig = (field: string) => `import { defineConfig } from "@effected/schemastore";
+const manyConfig = (field: string) => `import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { Schema } from "effect";
 const fields = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["${field}" + i, Schema.String]));
 const entries = Array.from({ length: ${MANY} }, (_, i) => [

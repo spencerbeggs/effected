@@ -1,5 +1,19 @@
 # Log
 
+## 2027-01-02
+
+* Updated @effected/files
+* Updated @effected/plugin
+* Updated @effected/schemastore
+* Updated A bare-major version key enumerates ahead of every dotted one
+* Updated Convert a package to one namespace per module
+* Updated Generated objects are closed by default, departing from core's open default
+* Updated No SchemaVersioning.plan surface
+* Updated The ajv engine lives in the effected tool, and the library returns to boundary tier
+* Updated The effected schema command writes tab-indented, fully expanded JSON only
+* Updated The validation gate ships a real ajv engine, closed by default
+* Updated effected.toml: the build config's tables, defaults and discovery
+
 ## 2027-01-01
 
 * Updated @effected/shell

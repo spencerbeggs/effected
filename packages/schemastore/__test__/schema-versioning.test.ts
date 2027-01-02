@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Effect, Option, Result, Schema } from "effect";
-import type { SchemaVersion, WriteChange } from "../src/index.js";
-import { CanonicalJson, InvalidSchemaVersionError, SchemaVersioning } from "../src/index.js";
+import * as CanonicalJson from "../src/CanonicalJson.js";
+import type * as SchemaFile from "../src/SchemaFile.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
 
-const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersioning.parseResult(label));
+const version = (label: string): SchemaVersioning.SchemaVersion =>
+	Result.getOrThrow(SchemaVersioning.parseResult(label));
 
 // Exhaustiveness that actually holds. `[...] as const satisfies
 // ReadonlyArray<WriteChange>` only checks the members PRESENT are in the
@@ -11,7 +13,7 @@ const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersio
 // member would have slipped past it silently. A `Record` keyed by the union
 // cannot: adding a member makes the object literal below a compile error for
 // the missing property.
-const changesOf = <K extends WriteChange>(members: Record<K, null>): ReadonlyArray<K> =>
+const changesOf = <K extends SchemaFile.WriteChange>(members: Record<K, null>): ReadonlyArray<K> =>
 	Object.keys(members) as Array<K>;
 
 describe("SchemaVersioning appendVersion", () => {
@@ -84,8 +86,9 @@ describe("SchemaVersioning", () => {
 				const result = SchemaVersioning.parseResult(label);
 				assert.isTrue(Result.isFailure(result), label);
 				assert.instanceOf(
-					(result as Result.Failure<SchemaVersion, InvalidSchemaVersionError>).failure,
-					InvalidSchemaVersionError,
+					(result as Result.Failure<SchemaVersioning.SchemaVersion, SchemaVersioning.InvalidSchemaVersionError>)
+						.failure,
+					SchemaVersioning.InvalidSchemaVersionError,
 				);
 			}
 		});
@@ -109,8 +112,10 @@ describe("SchemaVersioning", () => {
 			]) {
 				const result = SchemaVersioning.parseResult(label);
 				assert.isTrue(Result.isFailure(result), label);
-				const error = (result as Result.Failure<SchemaVersion, InvalidSchemaVersionError>).failure;
-				assert.instanceOf(error, InvalidSchemaVersionError);
+				const error = (
+					result as Result.Failure<SchemaVersioning.SchemaVersion, SchemaVersioning.InvalidSchemaVersionError>
+				).failure;
+				assert.instanceOf(error, SchemaVersioning.InvalidSchemaVersionError);
 				assert.strictEqual(error.input, label);
 			}
 		});
@@ -151,7 +156,7 @@ describe("SchemaVersioning", () => {
 		// Exhaustive over the non-contract WriteChange members: a new one added
 		// to the union fails to compile here rather than silently defaulting.
 		it("is the identity for every non-contract classification", () => {
-			const nonContract = changesOf<Exclude<WriteChange, "contract">>({
+			const nonContract = changesOf<Exclude<SchemaFile.WriteChange, "contract">>({
 				none: null,
 				annotations: null,
 				created: null,
@@ -181,7 +186,7 @@ describe("SchemaVersioning", () => {
 
 		it("is monotonic, and strictly greater exactly when it bumps", () => {
 			const labels = ["0.0.1", "0.4.0", "1.2.3", "5.0.0", "10.20.30", "2.0.0-beta.1", "1.0.0-0"].map(version);
-			const changes = changesOf<WriteChange>({
+			const changes = changesOf<SchemaFile.WriteChange>({
 				none: null,
 				annotations: null,
 				created: null,

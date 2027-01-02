@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema, SchemaIssue } from "effect";
-import { StoreDocument, StructWithAdditional } from "../src/index.js";
+import * as StoreDocument from "../src/StoreDocument.js";
+import * as StructWithAdditional from "../src/StructWithAdditional.js";
 
 const $id = "https://example.com/lint.schema.json";
 
@@ -11,7 +12,7 @@ const LintTable = Schema.Struct({
 	retries: Schema.optionalKey(Schema.NumberFromString),
 });
 const Namespace = Schema.Record(Schema.String, Level);
-const Lint = StructWithAdditional(LintTable, Namespace);
+const Lint = StructWithAdditional.StructWithAdditional(LintTable, Namespace);
 
 const issuesOf = (issue: SchemaIssue.Issue) =>
 	SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues.map(({ path, message }) => ({ path, message }));
@@ -68,7 +69,7 @@ describe("StructWithAdditional", () => {
 
 		it.effect("keeps the struct's own checks", () =>
 			Effect.gen(function* () {
-				const Checked = StructWithAdditional(
+				const Checked = StructWithAdditional.StructWithAdditional(
 					Schema.Struct({ min: Schema.Number, max: Schema.Number }).check(
 						Schema.makeFilter(({ min, max }) => min <= max || "min is above max"),
 					),
@@ -81,7 +82,7 @@ describe("StructWithAdditional", () => {
 
 		it.effect("reads every key as additional when the struct declares none, the empty key included", () =>
 			Effect.gen(function* () {
-				const Open = StructWithAdditional(Schema.Struct({}), Schema.Number);
+				const Open = StructWithAdditional.StructWithAdditional(Schema.Struct({}), Schema.Number);
 				assert.deepStrictEqual<unknown>(yield* Schema.decodeUnknownEffect(Open)({ "": 1, a: 2 }), { "": 1, a: 2 });
 				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Open)({ "": "x" }));
 				assert.deepStrictEqual(
@@ -94,7 +95,10 @@ describe("StructWithAdditional", () => {
 
 	it.effect("encodes declared and additional keys through their own schemas", () =>
 		Effect.gen(function* () {
-			const Sizes = StructWithAdditional(Schema.Struct({ name: Schema.String }), Schema.NumberFromString);
+			const Sizes = StructWithAdditional.StructWithAdditional(
+				Schema.Struct({ name: Schema.String }),
+				Schema.NumberFromString,
+			);
 			const encoded = yield* Schema.encodeEffect(Sizes)({ name: "box", width: 2 });
 			assert.deepStrictEqual<unknown>(encoded, { name: "box", width: "2" });
 			assert.deepStrictEqual<unknown>(yield* Schema.decodeUnknownEffect(Sizes)(encoded), { name: "box", width: 2 });
@@ -142,7 +146,9 @@ describe("StructWithAdditional", () => {
 		it.effect("does the same below the root, with names a pattern has to escape", () =>
 			Effect.gen(function* () {
 				const Nested = Schema.Struct({
-					tables: Schema.Array(StructWithAdditional(Schema.Struct({ "a.b": Level, "c|d": Level }), Schema.Boolean)),
+					tables: Schema.Array(
+						StructWithAdditional.StructWithAdditional(Schema.Struct({ "a.b": Level, "c|d": Level }), Schema.Boolean),
+					),
 				});
 				const document = yield* StoreDocument.fromSchema(Nested, { $id });
 				assert.deepStrictEqual<unknown>(JSON.parse(JSON.stringify(document.root)).properties.tables.items, {
@@ -156,9 +162,15 @@ describe("StructWithAdditional", () => {
 
 		it.effect("closes the object for a Never and leaves it open for an Unknown", () =>
 			Effect.gen(function* () {
-				const closed = yield* StoreDocument.fromSchema(StructWithAdditional(LintTable, Schema.Never), { $id });
+				const closed = yield* StoreDocument.fromSchema(
+					StructWithAdditional.StructWithAdditional(LintTable, Schema.Never),
+					{ $id },
+				);
 				assert.isFalse(closed.root.additionalProperties);
-				const open = yield* StoreDocument.fromSchema(StructWithAdditional(LintTable, Schema.Unknown), { $id });
+				const open = yield* StoreDocument.fromSchema(
+					StructWithAdditional.StructWithAdditional(LintTable, Schema.Unknown),
+					{ $id },
+				);
 				assert.notProperty(open.root, "additionalProperties");
 				assert.notProperty(open.root, "patternProperties");
 			}),

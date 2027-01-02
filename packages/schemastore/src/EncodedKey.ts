@@ -19,11 +19,11 @@ import * as Schema from "effect/Schema";
  *
  * @example
  * ```ts
- * import { StoreDocument, annotateEncodedKey } from "@effected/schemastore";
+ * import { EncodedKey, StoreDocument } from "@effected/schemastore";
  * import { Effect, Schema } from "effect";
  *
  * const Config = Schema.Struct({
- *   retries: Schema.NumberFromString.pipe(annotateEncodedKey({ description: "How many times to retry" })),
+ *   retries: Schema.NumberFromString.pipe(EncodedKey.annotate({ description: "How many times to retry" })),
  * });
  *
  * const document = Effect.runSync(StoreDocument.fromSchema(Config, { $id: "https://example.com/config.json" }));
@@ -33,7 +33,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export function annotateEncodedKey<S extends Schema.Top>(
+export function annotate<S extends Schema.Top>(
 	annotations: Schema.Annotations.Key<S["Encoded"]>,
 ): (self: S) => S["Rebuild"] {
 	return (self: S): S["Rebuild"] => Schema.flip(Schema.flip(self).annotateKey(annotations));

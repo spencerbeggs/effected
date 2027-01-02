@@ -5,7 +5,7 @@
 // instance engine too, or `effected schema validate` would refuse a document
 // `effected schema check` just passed.
 
-import { KeywordFamilies } from "@effected/schemastore";
+import * as KeywordFamilies from "@effected/schemastore/KeywordFamilies";
 import { Ajv } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import ajvFormats from "ajv-formats";

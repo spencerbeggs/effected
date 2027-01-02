@@ -22,18 +22,20 @@ const Team = Schema.Struct({
 const Person = Schema.Struct({ … }).annotate({ description: "A person." });
 ```
 
-## Describe one key with `annotateEncodedKey`
+## Describe one key with `EncodedKey.annotate`
 
 To describe a key rather than the type it holds, annotate the key. The document
-describes the encoded side, so use `annotateEncodedKey` from
+describes the encoded side, so use `EncodedKey.annotate` from
 `@effected/schemastore`: core's `annotateKey` annotates the decoded side, and
 its `description` is lost on a key whose schema has an encoding (a
 `Schema.Class`, `NumberFromString`). Keep `messageMissingKey` on `annotateKey`,
 which is what decoding reports.
 
 ```ts
+import { EncodedKey } from "@effected/schemastore";
+
 const Team = Schema.Struct({
-  lead: Person.pipe(annotateEncodedKey({ description: "The team lead." })),
+  lead: Person.pipe(EncodedKey.annotate({ description: "The team lead." })),
 });
 ```
 

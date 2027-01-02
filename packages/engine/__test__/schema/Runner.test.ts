@@ -3,17 +3,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { DriftTolerance } from "@effected/schemastore";
-import {
-	CatalogEntry,
-	DriftPolicy,
-	SchemaFile,
-	SchemaValidator,
-	SchemaVersioning,
-	StoreDocument,
-	ValidationFinding,
-	defineConfig,
-} from "@effected/schemastore";
+import * as CatalogEntry from "@effected/schemastore/CatalogEntry";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import * as SchemaFile from "@effected/schemastore/SchemaFile";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Effect, FileSystem, Layer, Path, PlatformError, Result, Schema } from "effect";
 import { AjvValidator } from "../../src/schema/AjvValidator.js";
 import type { RunnerOptions } from "../../src/schema/Runner.js";
@@ -34,7 +30,10 @@ import { RunOverride } from "../../src/schema/RunReport.js";
 // read the volume back afterwards. Every `Effect.provide` of a memfs layer
 // builds a fresh volume, so each test resolves the file system inside the
 // one program it provides.
-const layers = (seed: MemoryFileSystem.Seed = {}, validator: Layer.Layer<SchemaValidator> = AjvValidator.layer) =>
+const layers = (
+	seed: MemoryFileSystem.Seed = {},
+	validator: Layer.Layer<SchemaValidator.SchemaValidator> = AjvValidator.layer,
+) =>
 	Layer.mergeAll(SchemaFile.layer, validator).pipe(
 		Layer.provideMerge(Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer)),
 	);
@@ -91,8 +90,10 @@ const assertCatalog = (report: RunReport, outcome: "written" | "unchanged" | "wo
 		merged: { path: MERGED_PATH, entries, outcome, slices: [SLICE_PATH], conflicts: [], invalid: [] },
 	});
 
-const twoSchemas = (options: { readonly schema?: Schema.Constraint; readonly drift?: DriftTolerance } = {}) =>
-	defineConfig({
+const twoSchemas = (
+	options: { readonly schema?: Schema.Constraint; readonly drift?: DriftPolicy.DriftTolerance } = {},
+) =>
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "/repo/schemas",
 		baseUrl: BASE,
@@ -123,7 +124,7 @@ const frozenSeed: MemoryFileSystem.Seed = { [FROZEN_PATH]: emitted(Config, `${BA
 const compactCatalogText = (): string => {
 	const catalog = twoSchemas().schemas[0]?.catalog;
 	assert.isDefined(catalog);
-	return `${JSON.stringify([Schema.encodeSync(CatalogEntry)(catalog)])}\n`;
+	return `${JSON.stringify([Schema.encodeSync(CatalogEntry.CatalogEntry)(catalog)])}\n`;
 };
 
 // Same content, keys reversed and pretty-printed with a two-space indent —
@@ -132,7 +133,7 @@ const compactCatalogText = (): string => {
 const reorderedCatalogText = (): string => {
 	const catalog = twoSchemas().schemas[0]?.catalog;
 	assert.isDefined(catalog);
-	const encoded = Schema.encodeSync(CatalogEntry)(catalog) as Record<string, unknown>;
+	const encoded = Schema.encodeSync(CatalogEntry.CatalogEntry)(catalog) as Record<string, unknown>;
 	const reordered = Object.fromEntries(Object.entries(encoded).reverse());
 	return `${JSON.stringify([reordered], null, 2)}\n`;
 };
@@ -201,7 +202,7 @@ describe("Runner.run", () => {
 			assert.strictEqual(yield* fs.readFileString(PLAIN_PATH), emitted(Config, PLAIN_ID));
 			const parsed = JSON.parse(yield* fs.readFileString(MERGED_PATH)) as ReadonlyArray<unknown>;
 			assert.strictEqual(parsed.length, 1);
-			const entry = Schema.decodeUnknownSync(CatalogEntry)(parsed[0]);
+			const entry = Schema.decodeUnknownSync(CatalogEntry.CatalogEntry)(parsed[0]);
 			assert.strictEqual(entry.name, "pinned");
 			assert.strictEqual(entry.url, PINNED_ID);
 			assert.deepStrictEqual(entry.versions, {
@@ -265,7 +266,7 @@ describe("Runner.run", () => {
 		const PRE_ID = `${BASE}/2.0.0-beta.1/pre-2.0.0-beta.1.json`;
 		const PRE_PATH = "/repo/schemas/2.0.0-beta.1/pre-2.0.0-beta.1.json";
 		const predecessor = emitted(Wider, PRE_ID);
-		const config = defineConfig({
+		const config = SchemastoreConfig.defineConfig({
 			name: "test",
 			outputDir: "/repo/schemas",
 			baseUrl: BASE,
@@ -450,7 +451,7 @@ describe("Runner.run", () => {
 						validate: (document) =>
 							Effect.succeed(
 								document.$id === PINNED_ID
-									? [ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]
+									? [SchemaValidator.ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]
 									: [],
 							),
 					}),
@@ -479,7 +480,11 @@ describe("Runner.run", () => {
 					frozenSeed,
 					SchemaValidator.layerTest({
 						validate: (document) =>
-							Effect.succeed(document.$id === PINNED_ID ? [ValidationFinding.make({ path: "", message: "boom" })] : []),
+							Effect.succeed(
+								document.$id === PINNED_ID
+									? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
+									: [],
+							),
 					}),
 				),
 			),
@@ -544,7 +549,7 @@ describe("Runner.run", () => {
 			const report = yield* Runner.run(twoSchemas(), options("build"));
 			assertCatalog(report, "written");
 			const parsed = JSON.parse(yield* fs.readFileString(MERGED_PATH)) as ReadonlyArray<unknown>;
-			const entry = Schema.decodeUnknownSync(CatalogEntry)(parsed[0]);
+			const entry = Schema.decodeUnknownSync(CatalogEntry.CatalogEntry)(parsed[0]);
 			assert.strictEqual(entry.name, "pinned");
 		}).pipe(Effect.provide(layers({ ...frozenSeed, ...catalogSeed("{ not json") }))),
 	);
@@ -634,7 +639,7 @@ describe("Runner.run", () => {
 
 	it.effect("a frozen file with no $id, or one that does not parse, is a mismatch with its own reason", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -661,7 +666,7 @@ describe("Runner.run", () => {
 
 	it.effect("a frozen file whose JSON is not an object with a string $id declares none", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -701,7 +706,7 @@ describe("Runner.run", () => {
 	it.effect("an orphaned catalog file is reported when no schema declares a catalog", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -744,7 +749,7 @@ describe("Runner.run", () => {
 
 	it.effect("no catalog block and no catalog file reports no catalog at all", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -854,7 +859,7 @@ describe("Runner.run", () => {
 
 	it.effect("reports every missing frozen version, not just the first", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -921,7 +926,7 @@ describe("Runner.run", () => {
 
 	it.effect("an unversioned schema under the default rules refuses a contract change: nothing to bump", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -970,7 +975,7 @@ describe("Runner.run", () => {
 
 	it.effect("omits the catalog report when no schema declares one", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -993,7 +998,7 @@ describe("Runner.run catalog slices", () => {
 
 	// A config named `name` declaring one cataloged, unversioned schema per key.
 	const cataloged = (name: string, keys: ReadonlyArray<string>) =>
-		defineConfig({
+		SchemastoreConfig.defineConfig({
 			name,
 			outputDir: "/repo/schemas",
 			baseUrl: BASE,
@@ -1131,7 +1136,7 @@ describe("Runner.run catalog slices", () => {
 	// A config named `name` declaring one cataloged schema keyed `key` whose
 	// catalog entry is displayed as `display`.
 	const displayed = (name: string, key: string, display: string) =>
-		defineConfig({
+		SchemastoreConfig.defineConfig({
 			name,
 			outputDir: "/repo/schemas",
 			baseUrl: BASE,
@@ -1316,7 +1321,7 @@ describe("Runner.run catalog slices", () => {
 		Effect.gen(function* () {
 			yield* Runner.run(cataloged("a", ["alpha"]), options("build"));
 			yield* Runner.run(cataloged("b", ["mid"]), options("build"));
-			const uncataloged = defineConfig({
+			const uncataloged = SchemastoreConfig.defineConfig({
 				name: "a",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -1339,7 +1344,7 @@ describe("Runner.run catalog slices", () => {
 	it.effect("an orphaned slice does not make the merged catalog flip-flop between configs", () =>
 		Effect.gen(function* () {
 			const b = cataloged("b", ["mid"]);
-			const uncatalogedA = defineConfig({
+			const uncatalogedA = SchemastoreConfig.defineConfig({
 				name: "a",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -1382,7 +1387,7 @@ describe("Runner.run catalog slices", () => {
 
 	it.effect("both configs compute an identical merged catalog while one slice is orphaned", () =>
 		Effect.gen(function* () {
-			const uncatalogedA = defineConfig({
+			const uncatalogedA = SchemastoreConfig.defineConfig({
 				name: "a",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,
@@ -1632,7 +1637,7 @@ describe("Runner.run catalog slices", () => {
 		Effect.gen(function* () {
 			// A schema keyed `catalog` in a versioned layout derives the sibling
 			// shape `<outputDir>/catalog.json`: the merged catalog is claimed.
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "a",
 				outputDir: "/repo/schemas",
 				baseUrl: BASE,

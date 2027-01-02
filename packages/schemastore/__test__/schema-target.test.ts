@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
-import { DriftPolicy, SchemaTarget, SchemaVersioning } from "../src/index.js";
+import * as DriftPolicy from "../src/DriftPolicy.js";
+import * as SchemaTarget from "../src/SchemaTarget.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
 
 const Config = Schema.Struct({ name: Schema.String });
 

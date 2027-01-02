@@ -29,7 +29,7 @@ The default export is a `defineConfig(...)` value: a required config
 Write it as `defineSchemastore` from `@effected/plugin`, which is
 `defineConfig` from the tool's own `@effected/schemastore` under the tool's
 name. A repository with only `@effected/mcp` installed imports `defineConfig`
-from `@effected/schemastore` instead; the value is identical.
+from `@effected/schemastore/SchemastoreConfig` instead; the value is identical.
 `defineConfig` is pure — no IO, no Effect — and validates the whole input,
 derives every `$id`/`path`/catalog URL from ONE layout, fills drift
 defaults, assembles every catalog entry, and brands the result so the
@@ -274,7 +274,7 @@ paths pass through unchanged, so an existing `resolve(REPO_ROOT, …)`
 
 ## Reading a config back in code
 
-`isSchemastoreConfig(value)` recognises a `defineConfig` result — the check
+`SchemastoreConfig.isSchemastoreConfig(value)`, from `@effected/schemastore`, recognises a `defineConfig` result — the check
 the loader runs on a module's default export. A test that wants the same
 targets the CLI sees imports the config module and reads `.schemas`, an
 array of `ResolvedSchema` (`{ name, target, frozen, catalog?, hosted? }`);

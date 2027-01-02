@@ -876,7 +876,7 @@ describe.skipIf(!RUNNABLE)("packed install (@effected/plugin)", () => {
 						const cwd = yield* project(consumer, "alone", (source) => {
 							const rewritten = source.replace(
 								'import { defineSchemastore } from "@effected/plugin";',
-								'import { defineConfig as defineSchemastore } from "@effected/schemastore";',
+								'import { defineConfig as defineSchemastore } from "@effected/schemastore/SchemastoreConfig";',
 							);
 							assert.notStrictEqual(rewritten, source, "the config's import was rewritten");
 							return rewritten;

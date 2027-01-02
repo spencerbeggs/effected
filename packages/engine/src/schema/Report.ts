@@ -1,7 +1,6 @@
 // Pure functions of a `RunReport`: no IO, no Effect.
 
-import type { ChangeRules } from "@effected/schemastore";
-import { DriftPolicy } from "@effected/schemastore";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { RunReport } from "./RunReport.js";
@@ -25,7 +24,7 @@ export class Report {
 	 * (`annotations write, removed refuse; contract bump`), with annotation
 	 * edits named only where they differ from the rest.
 	 */
-	static rulesLabel(rules: ChangeRules): string {
+	static rulesLabel(rules: DriftPolicy.ChangeRules): string {
 		const preset = DriftPolicy.presetOf(rules);
 		if (Option.isSome(preset)) {
 			return preset.value;

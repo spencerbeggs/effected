@@ -100,6 +100,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/runtimes/__test__/integration/built-package.int.test.ts",
 	"packages/s3/__test__/integration/built-package.int.test.ts",
 	"packages/schema-org/__test__/integration/built-package.int.test.ts",
+	"packages/schemastore/__test__/integration/built-package.int.test.ts",
 	"packages/semver/__test__/integration/built-package.int.test.ts",
 	"packages/shell/__test__/integration/built-package.int.test.ts",
 	"packages/source/__test__/integration/built-package.int.test.ts",

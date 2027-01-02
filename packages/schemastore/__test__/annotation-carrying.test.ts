@@ -1,13 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Types } from "effect";
 import { Effect, JsonSchema, Schema } from "effect";
-import {
-	DocumentLint,
-	KeywordFamilies,
-	StoreDocument,
-	UndeclaredAnnotationKeyError,
-	annotateEncodedKey,
-} from "../src/index.js";
+import * as DocumentLint from "../src/DocumentLint.js";
+import * as EncodedKey from "../src/EncodedKey.js";
+import * as KeywordFamilies from "../src/KeywordFamilies.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
 const $id = "https://example.com/annotated.schema.json";
 
@@ -226,7 +223,7 @@ describe("annotation carrying", () => {
 						jsonSchema: { includeAnnotationKey: (key) => key === "x-custom" },
 					}),
 				);
-				assert.instanceOf(error, UndeclaredAnnotationKeyError);
+				assert.instanceOf(error, StoreDocument.UndeclaredAnnotationKeyError);
 				assert.deepStrictEqual([...error.keys], ["x-custom"]);
 				assert.strictEqual(error.$id, $id);
 				assert.include(error.message, '"x-custom"');
@@ -242,7 +239,7 @@ describe("annotation carrying", () => {
 				const error = yield* Effect.flip(
 					StoreDocument.fromSchema(source, { $id, jsonSchema: { includeAnnotationKey: () => true } }),
 				);
-				assert.instanceOf(error, UndeclaredAnnotationKeyError);
+				assert.instanceOf(error, StoreDocument.UndeclaredAnnotationKeyError);
 				assert.deepStrictEqual([...error.keys], ["x-custom", "zeta"]);
 			}),
 		);
@@ -274,19 +271,19 @@ describe("annotation carrying", () => {
 	describe("key annotations on a schema with an encoding", () => {
 		const referenced = (name: string) => ({ allOf: [{ $ref: `#/$defs/${name}` }, described] });
 
-		it.effect("annotateEncodedKey describes a required Schema.Class key", () =>
+		it.effect("EncodedKey.annotate describes a required Schema.Class key", () =>
 			Effect.gen(function* () {
-				const { properties, required } = yield* built(Schema.Struct({ k: Inner.pipe(annotateEncodedKey(described)) }));
+				const { properties, required } = yield* built(Schema.Struct({ k: Inner.pipe(EncodedKey.annotate(described)) }));
 				assert.deepStrictEqual(properties.k, referenced("InnerEncoded"));
 				assert.deepStrictEqual(required, ["k"]);
 			}),
 		);
 
-		it.effect("annotateEncodedKey keeps an optionalKey Schema.Class key exactly optional, in either order", () =>
+		it.effect("EncodedKey.annotate keeps an optionalKey Schema.Class key exactly optional, in either order", () =>
 			Effect.gen(function* () {
 				const sources = [
-					Schema.Struct({ k: Schema.optionalKey(Inner.pipe(annotateEncodedKey(described))) }),
-					Schema.Struct({ k: Schema.optionalKey(Inner).pipe(annotateEncodedKey(described)) }),
+					Schema.Struct({ k: Schema.optionalKey(Inner.pipe(EncodedKey.annotate(described))) }),
+					Schema.Struct({ k: Schema.optionalKey(Inner).pipe(EncodedKey.annotate(described)) }),
 				];
 				for (const source of sources) {
 					const { properties, required } = yield* built(source);
@@ -297,13 +294,13 @@ describe("annotation carrying", () => {
 			}),
 		);
 
-		it.effect("annotateEncodedKey describes NumberFromString, a plain string and an identified struct", () =>
+		it.effect("EncodedKey.annotate describes NumberFromString, a plain string and an identified struct", () =>
 			Effect.gen(function* () {
 				const { properties, required } = yield* built(
 					Schema.Struct({
-						number: Schema.NumberFromString.pipe(annotateEncodedKey(described)),
-						text: Schema.String.pipe(annotateEncodedKey(described)),
-						named: Named.pipe(annotateEncodedKey(described)),
+						number: Schema.NumberFromString.pipe(EncodedKey.annotate(described)),
+						text: Schema.String.pipe(EncodedKey.annotate(described)),
+						named: Named.pipe(EncodedKey.annotate(described)),
 					}),
 				);
 				assert.deepStrictEqual(properties.number, { type: "string", allOf: [described] });
@@ -313,20 +310,20 @@ describe("annotation carrying", () => {
 			}),
 		);
 
-		it.effect("annotateEncodedKey describes a tuple element", () =>
+		it.effect("EncodedKey.annotate describes a tuple element", () =>
 			Effect.gen(function* () {
-				const source = Schema.Tuple([Schema.NumberFromString.pipe(annotateEncodedKey(described))]);
+				const source = Schema.Tuple([Schema.NumberFromString.pipe(EncodedKey.annotate(described))]);
 				const document = yield* StoreDocument.fromSchema(source, { $id });
 				assert.deepStrictEqual(document.root.items, [{ type: "string", allOf: [described] }]);
 			}),
 		);
 
-		it.effect("annotateEncodedKey leaves annotateKey's decode message in place, in either order", () =>
+		it.effect("EncodedKey.annotate leaves annotateKey's decode message in place, in either order", () =>
 			Effect.gen(function* () {
 				const type = { messageMissingKey: "retries is required", description: "decoded side" };
 				const keys = [
-					Schema.NumberFromString.pipe(annotateEncodedKey(described)).annotateKey(type),
-					Schema.NumberFromString.annotateKey(type).pipe(annotateEncodedKey(described)),
+					Schema.NumberFromString.pipe(EncodedKey.annotate(described)).annotateKey(type),
+					Schema.NumberFromString.annotateKey(type).pipe(EncodedKey.annotate(described)),
 				];
 				for (const k of keys) {
 					const source = Schema.Struct({ k });
@@ -338,16 +335,16 @@ describe("annotation carrying", () => {
 			}),
 		);
 
-		it("annotateEncodedKey keeps the schema's type", () => {
+		it("EncodedKey.annotate keeps the schema's type", () => {
 			const optional = Schema.optionalKey(Inner);
-			const annotated = optional.pipe(annotateEncodedKey(described));
+			const annotated = optional.pipe(EncodedKey.annotate(described));
 			const same: Types.Equals<typeof annotated, (typeof optional)["Rebuild"]> = true;
-			const number = Schema.NumberFromString.pipe(annotateEncodedKey(described));
+			const number = Schema.NumberFromString.pipe(EncodedKey.annotate(described));
 			const sameNumber: Types.Equals<typeof number, typeof Schema.NumberFromString> = true;
 			assert.isTrue(same && sameNumber);
 		});
 
-		// The reason `annotateEncodedKey` exists. If this fails, core has started
+		// The reason `EncodedKey.annotate` exists. If this fails, core has started
 		// to carry a type-side key annotation into the document, and the helper
 		// may be retired.
 		it.effect("core's annotateKey alone describes neither a Schema.Class key nor NumberFromString", () =>

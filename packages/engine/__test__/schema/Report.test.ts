@@ -1,12 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SchemaVersion } from "@effected/schemastore";
-import { DriftPolicy, KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
+import * as DocumentDiff from "@effected/schemastore/DocumentDiff";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import * as SchemaPipeline from "@effected/schemastore/SchemaPipeline";
+import type * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import { Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
 import { CatalogReport, DocumentLineDiff, RunOverride, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
 import { VersionMismatch } from "../../src/schema/VersionCheck.js";
 
-const version = (label: string): SchemaVersion => label as SchemaVersion;
+const version = (label: string): SchemaVersioning.SchemaVersion => label as SchemaVersioning.SchemaVersion;
 
 // ── Fixture A: a clean build ────────────────────────────────────────────────
 
@@ -100,14 +102,14 @@ const gateFailedSchema = SchemaReport.make({
 	action: "write",
 	outcome: "gate-failed",
 	findings: [
-		PipelineFinding.make({
+		SchemaPipeline.PipelineFinding.make({
 			source: "lint",
 			severity: "warning",
 			check: "UnresolvedRef",
 			path: "#/properties/x",
 			message: "ref not found",
 		}),
-		PipelineFinding.make({
+		SchemaPipeline.PipelineFinding.make({
 			source: "validator",
 			severity: "warning",
 			path: "#/properties/y",
@@ -242,10 +244,15 @@ const blockedCheck = RunReport.make({
 
 // ── Fixture: keyword changes under a written, would-write and drift line ─────
 
-const lostAnnotations = KeywordChanges.make({
+const lostAnnotations = DocumentDiff.KeywordChanges.make({
 	entries: [
-		KeywordChange.make({ path: "/properties/branch/title", keyword: "title", kind: "annotation", change: "removed" }),
-		KeywordChange.make({
+		DocumentDiff.KeywordChange.make({
+			path: "/properties/branch/title",
+			keyword: "title",
+			kind: "annotation",
+			change: "removed",
+		}),
+		DocumentDiff.KeywordChange.make({
 			path: "/properties/branch/x-ai-hint",
 			keyword: "x-ai-hint",
 			kind: "annotation",
@@ -257,7 +264,7 @@ const lostAnnotations = KeywordChanges.make({
 	annotationEdits: ["changed", "removed"],
 });
 
-const annotationsSchema = (outcome: "written" | "would-write" | "drift", changes: KeywordChanges) =>
+const annotationsSchema = (outcome: "written" | "would-write" | "drift", changes: DocumentDiff.KeywordChanges) =>
 	SchemaReport.make({
 		$id: "https://example.com/schemas/config.json",
 		path: "schemas/config.json",

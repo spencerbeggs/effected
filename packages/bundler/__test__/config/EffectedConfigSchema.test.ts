@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { HostedSchema } from "@effected/schemastore";
+import * as HostedSchema from "@effected/schemastore/HostedSchema";
 import { EffectedConfigSchema } from "../../src/index.js";
 
 describe("EffectedConfigSchema", () => {

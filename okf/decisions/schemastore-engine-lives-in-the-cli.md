@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaValidator.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 8d997a623d8a17d3
+    body: 0552c870130b58ca
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -82,8 +82,8 @@ The command composes it at its edge where it composed
 
 The same split governs the payload half, added with the `schemastore
 validate` command: the library ships the `InstanceValidator` contract —
-the service, `InstanceValidatorShape`, `InstanceValidatorOptions`,
-`InstanceValidatorError`, `InstanceFinding`, `noop`, `makeTest` and
+the service, its `Shape` and `Options`,
+`InstanceValidatorError`, `InstanceFinding`, `layerNoop`, `makeTest` and
 `layerTest` — and no engine; the engine's `./schema` subpath exports the one
 shipped implementation, `AjvInstanceValidator.layer`. It builds through
 the SAME shared setup as `AjvValidator` (`internal/ajv.ts` `makeAjv`),
@@ -94,9 +94,9 @@ an application importing `@effected/schemastore` for `HostedSchema`
 never pulls ajv to validate a payload either.[^ajv-instance-validator]
 
 `@effected/schemastore` keeps the contract and nothing of the engine:
-the `SchemaValidator` service, `SchemaValidatorShape`,
-`SchemaValidatorOptions`, `SchemaValidatorError`, `ValidationFinding`,
-`noop`, `makeTest` and `layerTest`.[^schema-validator] `ajv` and
+the `SchemaValidator` service, its `Shape` and `Options`,
+`SchemaValidatorError`, `ValidationFinding`,
+`layerNoop`, `makeTest` and `layerTest`.[^schema-validator] `ajv` and
 `ajv-formats` leave its dependencies; `@effected/semver` is its only
 runtime dependency.[^library-package-json] Under
 [R1](../conventions/dependency-policy.md#r1-external-runtime-dependencies-are-a-recorded-decision)
@@ -169,7 +169,7 @@ declares, another package implements" shape without a peer.
 [^engine-package-json]: `packages/engine/package.json` — the `./schema`
     export, and `ajv` / `ajv-formats` as regular dependencies.
 [^schema-validator]: `packages/schemastore/src/SchemaValidator.ts` — the
-    contract, the error and finding classes, `noop`, `makeTest` and
+    contract, the error and finding classes, `layerNoop`, `makeTest` and
     `layerTest`; no `layer` and no ajv import.
 [^library-package-json]: `packages/schemastore/package.json` —
     `@effected/semver` as the only runtime dependency.

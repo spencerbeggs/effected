@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DocumentDiff } from "../src/index.js";
+import * as DocumentDiff from "../src/DocumentDiff.js";
 
 const base = {
 	$schema: "http://json-schema.org/draft-07/schema#",

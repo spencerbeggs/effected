@@ -6,8 +6,8 @@
 
 import * as Jsonc from "@effected/jsonc/Jsonc";
 import type * as JsoncNode from "@effected/jsonc/JsoncNode";
-import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
-import { InstanceValidator } from "@effected/schemastore";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
+import type * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineIndex from "@effected/source/LineIndex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -203,7 +203,9 @@ const parseJson = (file: string, text: string) =>
 // Every identity a config schema derives, mapped to the local document that
 // carries it. First registration wins; `defineConfig` already rejects two
 // schemas deriving one output path.
-const identityMap = (config: SchemastoreConfig): Map<string, { readonly name: string; readonly path: string }> => {
+const identityMap = (
+	config: SchemastoreConfig.SchemastoreConfig,
+): Map<string, { readonly name: string; readonly path: string }> => {
 	const identities = new Map<string, { name: string; path: string }>();
 	const add = (identity: string | undefined, name: string, path: string): void => {
 		if (identity !== undefined && !identities.has(identity)) {
@@ -383,7 +385,7 @@ export class SchemaValidate {
 		| ConfigNotFoundError
 		| SchemastoreConfigLoadError
 		| VersionMismatchError
-		| InstanceValidatorError
+		| InstanceValidator.InstanceValidatorError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
 	> = Effect.fn("effected.engine.SchemaValidate.run")(function* (input: SchemaValidateInput, deps: SchemaRunDeps) {
@@ -452,7 +454,7 @@ export class SchemaValidate {
 			return yield* unresolved(`${source} cannot be validated against: ${unsupported}`);
 		}
 		const found = yield* Effect.gen(function* () {
-			const validator = yield* InstanceValidator;
+			const validator = yield* InstanceValidator.InstanceValidator;
 			return yield* validator.validate(document, withoutSchemaRef(payload, document));
 		}).pipe(Effect.provide(deps.instanceValidator ?? AjvInstanceValidator.layer));
 		const locate = locator(payloadPath, text);

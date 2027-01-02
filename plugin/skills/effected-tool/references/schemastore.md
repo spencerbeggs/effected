@@ -20,10 +20,10 @@ it; it covers the config, the document, the versioning and the gate.
 
 | Construct | Import | Reach for it when |
 | --- | --- | --- |
-| `defineSchemastore` | `@effected/plugin` | the default export of `schemastore.config.ts` — a record keyed by schema name; validates, derives every `$id`/`path`/catalog URL, fills drift defaults. It is `defineConfig` from `@effected/schemastore` under the tool's name; a repository with only `@effected/mcp` imports `defineConfig` instead |
+| `defineSchemastore` | `@effected/plugin` | the default export of `schemastore.config.ts` — a record keyed by schema name; validates, derives every `$id`/`path`/catalog URL, fills drift defaults. It is `SchemastoreConfig.defineConfig` of `@effected/schemastore` under the tool's name; a repository with only `@effected/mcp` imports `defineConfig` from `@effected/schemastore/SchemastoreConfig` instead |
 | `HostedSchema` | `@effected/plugin` in a config; `@effected/schemastore` in runtime code | a schema's identity (`$id`, `url`, `fileName`), built once and handed to the config's `hosted` and to the application that writes `$schema` |
 | `SchemaTarget.make` | `@effected/plugin` or `@effected/schemastore` | the library-level primitive `defineConfig` lowers each entry onto; reach for it directly only when driving `SchemaPipeline` outside the CLI |
-| `DriftPolicy`, `ChangeRules` | `@effected/plugin` or `@effected/schemastore` | resolving a schema's rules in code (`DriftPolicy.rules`, the `open` / `semantic` / `strict` `presets`), or a test that decides a change the way the CLI will (`DriftPolicy.decide`) |
+| `DriftPolicy`, with `DriftPolicy.ChangeRules` | `@effected/plugin` or `@effected/schemastore` | resolving a schema's rules in code (`DriftPolicy.rules`, the `open` / `semantic` / `strict` `presets`), or a test that decides a change the way the CLI will (`DriftPolicy.decide`) |
 | `SchemaVersioning` | `@effected/plugin` or `@effected/schemastore` | parsing a label, ordering versions, `next(version, "contract")`, `fileName`/`schemaUrl` for a test asserting the derived layout |
 | `CatalogEntry.lintFileMatch` | `@effected/plugin` or `@effected/schemastore` | checking `fileMatch` patterns against SchemaStore's hygiene rules before a reviewer does |
 | `effected schema build` / `check` / `validate` | `@effected/plugin` (bin) | the `schema:build` and `schema:check` scripts; `check` is the CI gate; `validate` checks a payload against a published document |
@@ -35,12 +35,14 @@ Install `@effected/plugin` as a root devDependency through `catalog:effected`;
 it brings the `effected` command and the `effected-mcp` server (`@effected/mcp`
 alone also works for the MCP tools). The tool and its own copy of
 `@effected/schemastore` are built into the package, and its root exports the
-whole config authoring surface from that copy: `defineSchemastore`,
+whole config authoring surface from that copy, under flat names: `defineSchemastore`,
 `HostedSchema`, `SchemaTarget`, `SchemaVersion`, `SchemaVersioning`,
 `DriftPolicy`, `ChangeRules`, `KeywordFamilies`, `CatalogEntry`,
 `SchemastoreVersion` and their types (`DriftPreset`, `ChangeAction`,
 `ChangeRulesInput`, `AnnotationEdit` among them). Import a config's values from there, and they always match the
-tool. Application code that reads a `HostedSchema` at runtime imports it from
+tool. In `@effected/schemastore` each of those names is a module instead, which
+holds the type: `HostedSchema.github(...)` reads the same in both, and its type
+is `HostedSchema` here and `HostedSchema.HostedSchema` there. Application code that reads a `HostedSchema` at runtime imports it from
 `@effected/schemastore`, a regular dependency, kept on `catalog:effected` so it
 is the version the tool carries.
 

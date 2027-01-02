@@ -8,10 +8,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaVersioning.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 8fd0f27ea3fa36e8
+    body: f96b3ea8c1c0496e
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -45,5 +45,5 @@ places that could disagree about what the version set looks like.
 ## Consequences
 
 Consumers needing a view of the version set reach for `catalogUrls` (via
-`CatalogEntry.assemble`) rather than a dedicated planning API, keeping
+`CatalogEntry.make`) rather than a dedicated planning API, keeping
 the version-set computation in one place.

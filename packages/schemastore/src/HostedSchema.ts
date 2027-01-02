@@ -3,13 +3,12 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { HostedSchemaBrand } from "./internal/hostedSchema.js";
 import { stampVersion } from "./internal/version.js";
-import type { SchemaLayout, SchemaVersion } from "./SchemaVersioning.js";
-import { SchemaVersioning } from "./SchemaVersioning.js";
+import * as SchemaVersioning from "./SchemaVersioning.js";
 
 /** The host SchemaStore-hosted documents declare in `$id`. @public */
-export const SCHEMASTORE_ID_BASE = "https://json.schemastore.org";
+export const ID_BASE = "https://json.schemastore.org";
 /** The host SchemaStore's `catalog.json` points `url` at. @public */
-export const SCHEMASTORE_CATALOG_BASE = "https://www.schemastore.org";
+export const CATALOG_BASE = "https://www.schemastore.org";
 
 const RAW_GITHUB_BASE = "https://raw.githubusercontent.com";
 
@@ -53,15 +52,15 @@ const isOwnerRepo = (repo: string): boolean => /^[^/\s]+\/[^/\s]+$/.test(repo);
 interface Hosting {
 	readonly idBase: string;
 	readonly catalogBase: string;
-	readonly layout: SchemaLayout;
+	readonly layout: SchemaVersioning.SchemaLayout;
 	readonly appendVersion: boolean;
 }
 
 // Every label, deduplicated under Order (`1.2` / `1.2.0` are one label), plus
 // which one is current: the explicit label, else the newest.
 interface Versions {
-	readonly versions: ReadonlyArray<SchemaVersion>;
-	readonly current: SchemaVersion | undefined;
+	readonly versions: ReadonlyArray<SchemaVersioning.SchemaVersion>;
+	readonly current: SchemaVersioning.SchemaVersion | undefined;
 }
 
 interface Resolved {
@@ -74,7 +73,7 @@ interface Fields {
 	readonly baseUrl: string;
 	readonly versions?: ReadonlyArray<string>;
 	readonly current?: string;
-	readonly layout?: SchemaLayout;
+	readonly layout?: SchemaVersioning.SchemaLayout;
 	readonly appendVersion?: boolean;
 }
 
@@ -96,7 +95,7 @@ const resolve = (fields: Fields): Result.Result<Resolved, string> => {
 				`declares layout "${fields.layout}" under baseUrl "schemastore", which serves only the flat layout`,
 			);
 		}
-		hosting = { idBase: SCHEMASTORE_ID_BASE, catalogBase: SCHEMASTORE_CATALOG_BASE, layout: "flat", appendVersion };
+		hosting = { idBase: ID_BASE, catalogBase: CATALOG_BASE, layout: "flat", appendVersion };
 	} else {
 		const problem = describeDirectoryUrl(fields.baseUrl);
 		if (problem !== undefined) {
@@ -123,7 +122,7 @@ const resolve = (fields: Fields): Result.Result<Resolved, string> => {
 	if (fields.versions.length === 0) {
 		return Result.fail(`declares versions as an empty array; omit versions for an unversioned schema`);
 	}
-	const versions: Array<SchemaVersion> = [];
+	const versions: Array<SchemaVersioning.SchemaVersion> = [];
 	for (const label of fields.versions) {
 		const parsed = SchemaVersioning.parseResult(label);
 		if (Result.isFailure(parsed)) {
@@ -174,7 +173,7 @@ const HostedSchemaFields = Schema.Struct({
  *
  * @public
  */
-export interface HostedSchemaVersionsInput {
+export interface VersionsInput {
 	/** The schema's file base name — the key it takes in `defineConfig`'s `schemas`. */
 	readonly name: string;
 	/** Every version label the schema advertises; omit for an unversioned schema. */
@@ -192,7 +191,7 @@ export interface HostedSchemaVersionsInput {
 }
 
 /** Input to {@link HostedSchema.github}. @public */
-export interface GitHubHostedSchemaInput extends HostedSchemaVersionsInput {
+export interface GitHubHostedSchemaInput extends VersionsInput {
 	/** The repository, as `owner/repo`. */
 	readonly repo: string;
 	/** The branch (or tag) the files are served from. Defaults to `"main"`. */
@@ -200,15 +199,15 @@ export interface GitHubHostedSchemaInput extends HostedSchemaVersionsInput {
 	/** The directory under the repository root the files live in, e.g. `"schemas"`. Defaults to the root. */
 	readonly path?: string;
 	/** How a versioned file nests under `path`. Defaults to `"versioned"`. */
-	readonly layout?: SchemaLayout;
+	readonly layout?: SchemaVersioning.SchemaLayout;
 }
 
 /** Input to {@link HostedSchema.custom}. @public */
-export interface CustomHostedSchemaInput extends HostedSchemaVersionsInput {
+export interface CustomHostedSchemaInput extends VersionsInput {
 	/** The `https://` directory URL the files are served under; a trailing slash is trimmed. */
 	readonly baseUrl: string | URL;
 	/** How a versioned file nests under `baseUrl`. Defaults to `"versioned"`. */
-	readonly layout?: SchemaLayout;
+	readonly layout?: SchemaVersioning.SchemaLayout;
 }
 
 // Module functions, not `private` members: a private member makes the class
@@ -220,7 +219,7 @@ const resolvedOf = (fields: Fields): Resolved =>
 	// Admitted by the class check, so the walk cannot fail here.
 	Result.getOrThrow(resolve(fields));
 
-const parseLabel = (name: string, version: string | undefined): SchemaVersion | undefined => {
+const parseLabel = (name: string, version: string | undefined): SchemaVersioning.SchemaVersion | undefined => {
 	if (version === undefined) {
 		return undefined;
 	}
@@ -271,39 +270,18 @@ const parseLabel = (name: string, version: string | undefined): SchemaVersion | 
  * @public
  */
 export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(HostedSchemaFields) {
-	/** A schema served raw from a GitHub repository. */
-	static github(input: GitHubHostedSchemaInput): HostedSchema {
-		const { repo, branch, path, ...rest } = input;
-		if (!isOwnerRepo(repo)) {
-			throw new Error(`schema "${input.name}" has repo "${repo}"; expected owner/repo`);
-		}
-		const segments = [RAW_GITHUB_BASE, repo, branch ?? "main", ...(path === undefined ? [] : [path])];
-		return construct({ ...rest, baseUrl: trimSlashes(segments.join("/")) });
-	}
-
-	/** A schema published to SchemaStore: `$id` on {@link SCHEMASTORE_ID_BASE}, catalog URL on {@link SCHEMASTORE_CATALOG_BASE}, flat layout. */
-	static schemastore(input: HostedSchemaVersionsInput): HostedSchema {
-		return construct({ ...input, baseUrl: "schemastore" });
-	}
-
-	/** A schema served from any `https://` directory. */
-	static custom(input: CustomHostedSchemaInput): HostedSchema {
-		const { baseUrl, ...rest } = input;
-		return construct({ ...rest, baseUrl: trimSlashes(typeof baseUrl === "string" ? baseUrl : baseUrl.href) });
-	}
-
-	/** The base `$id` is derived from: {@link SCHEMASTORE_ID_BASE} under SchemaStore, else `baseUrl`. */
+	/** The base `$id` is derived from: {@link HostedSchema.ID_BASE} under SchemaStore, else `baseUrl`. */
 	get idBase(): string {
 		return resolvedOf(this).hosting.idBase;
 	}
 
-	/** The base the catalog URL is derived from: {@link SCHEMASTORE_CATALOG_BASE} under SchemaStore, else `baseUrl`. */
+	/** The base the catalog URL is derived from: {@link HostedSchema.CATALOG_BASE} under SchemaStore, else `baseUrl`. */
 	get catalogBase(): string {
 		return resolvedOf(this).hosting.catalogBase;
 	}
 
 	/** The effective layout: `"flat"` under SchemaStore, else `layout` defaulting to `"versioned"`. */
-	get resolvedLayout(): SchemaLayout {
+	get resolvedLayout(): SchemaVersioning.SchemaLayout {
 		return resolvedOf(this).hosting.layout;
 	}
 
@@ -319,7 +297,7 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 	 * This is the list to count or iterate. The `versions` field is the option
 	 * as given: unparsed labels, absent for an unversioned schema.
 	 */
-	get resolvedVersions(): ReadonlyArray<SchemaVersion> {
+	get resolvedVersions(): ReadonlyArray<SchemaVersioning.SchemaVersion> {
 		return resolvedOf(this).versions.versions;
 	}
 
@@ -330,12 +308,12 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 	 * @remarks
 	 * An `Option` because this is a derived lookup that can miss, and the
 	 * kit's lookups return `Option`. The argument side is a different
-	 * contract: {@link HostedSchema.idFor}, {@link HostedSchema.urlFor} and
-	 * {@link HostedSchema.fileNameFor} still take an omitted `version` to mean
+	 * contract: {@link HostedSchema.HostedSchema.idFor}, {@link HostedSchema.HostedSchema.urlFor} and
+	 * {@link HostedSchema.HostedSchema.fileNameFor} still take an omitted `version` to mean
 	 * the unversioned document, so `Option.getOrUndefined(hosted.resolvedCurrent)`
 	 * feeds them directly.
 	 */
-	get resolvedCurrent(): Option.Option<SchemaVersion> {
+	get resolvedCurrent(): Option.Option<SchemaVersioning.SchemaVersion> {
 		return Option.fromUndefinedOr(resolvedOf(this).versions.current);
 	}
 
@@ -344,7 +322,7 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 		return this.idFor(resolvedOf(this).versions.current);
 	}
 
-	/** The catalog URL of the current document; equals {@link HostedSchema.$id} except under SchemaStore. */
+	/** The catalog URL of the current document; equals {@link HostedSchema.HostedSchema.$id} except under SchemaStore. */
 	get url(): string {
 		return this.urlFor(resolvedOf(this).versions.current);
 	}
@@ -378,6 +356,39 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 			appendVersion: this.resolvedAppendVersion,
 		});
 	}
+}
+
+/**
+ * A schema served raw from a GitHub repository.
+ *
+ * @public
+ */
+export function github(input: GitHubHostedSchemaInput): HostedSchema {
+	const { repo, branch, path, ...rest } = input;
+	if (!isOwnerRepo(repo)) {
+		throw new Error(`schema "${input.name}" has repo "${repo}"; expected owner/repo`);
+	}
+	const segments = [RAW_GITHUB_BASE, repo, branch ?? "main", ...(path === undefined ? [] : [path])];
+	return construct({ ...rest, baseUrl: trimSlashes(segments.join("/")) });
+}
+
+/**
+ * A schema published to SchemaStore: `$id` on {@link HostedSchema.ID_BASE}, catalog URL on {@link HostedSchema.CATALOG_BASE}, flat layout.
+ *
+ * @public
+ */
+export function schemastore(input: VersionsInput): HostedSchema {
+	return construct({ ...input, baseUrl: "schemastore" });
+}
+
+/**
+ * A schema served from any `https://` directory.
+ *
+ * @public
+ */
+export function custom(input: CustomHostedSchemaInput): HostedSchema {
+	const { baseUrl, ...rest } = input;
+	return construct({ ...rest, baseUrl: trimSlashes(typeof baseUrl === "string" ? baseUrl : baseUrl.href) });
 }
 
 // A prototype property, so neither of these reaches an instance's own keys:

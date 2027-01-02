@@ -39,10 +39,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2027-01-01T21:38:08Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: dd377c8bada67e88
+    body: c81a8852bf8fa725
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -274,7 +274,7 @@ A literal export or `bin` target written as the built file, such as `./dist/foo.
 A sibling resolves to source, and the declaration pass cannot declare source outside its own project, so a `bundledPackages` entry that is a sibling inlines from **the sibling's built declarations**, as a registry package's would. An entry is a sibling when the realpath of `node_modules/<name>` lies inside the workspace root and outside any `node_modules`.
 
 - **The sibling has to be built first.** With no `dist/prod/<canonical group>/pkg/index.d.ts`, the build fails `BuildConfigError` before any pass, naming it. A turbo `build` task that inlines a sibling's types needs `dependsOn: ["^build"]` in that package's own `turbo.json`, which no other package needs.
-- **A subpath is matched exactly, as for a registry package.** `bundledPackages = ["@x/a"]` leaves an import of `@x/a/sub` in place, and listing `@x/a/sub` as well inlines it.
+- **A subpath is matched exactly, as for a registry package.** `bundledPackages = ["@x/a"]` leaves an import of `@x/a/sub` in place, and listing `@x/a/sub` as well inlines it. An entry may be a glob, so `@x/a/*` covers every subpath; it does not cover `@x/a` itself, so list both.
 - **The dependency stays in the emitted manifest.** Only the declarations change, so the JS pass still imports it.
 
 `exe` takes `fileName` (required), `entry` (`./src/bin.ts` when absent), `nodeVersion`, `seaConfig` and `targets` (inferred from the package's `os` and `cpu` when absent). The schema accepts a list, and the build accepts exactly one binary with one target.

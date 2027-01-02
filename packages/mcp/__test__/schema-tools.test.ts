@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { McpHarness } from "@effected/mcp-kit/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { SchemastoreConfig } from "@effected/schemastore";
-import { StoreDocument, defineConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
 import { McpProtocol } from "effect/ai";
 import { ServerLayer } from "../src/server.js";
@@ -18,13 +18,18 @@ const Fixture = Schema.Struct({ name: Schema.String });
 const Changed = Schema.Struct({ name: Schema.String, host: Schema.optionalKey(Schema.String) });
 
 // Open rules: a changed document is stale rather than refused, as these tests expect.
-const configOf = (schema: Schema.Constraint): SchemastoreConfig =>
-	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema, drift: "open" } } });
+const configOf = (schema: Schema.Constraint): SchemastoreConfig.SchemastoreConfig =>
+	SchemastoreConfig.defineConfig({
+		name: "test",
+		outputDir: "schemas",
+		baseUrl: BASE,
+		schemas: { app: { schema, drift: "open" } },
+	});
 
 const emitted = (schema: Schema.Constraint): string =>
 	Result.getOrThrow(Result.getOrThrow(StoreDocument.fromSchemaResult(schema, { $id: DOC_ID })).serializeResult());
 
-const stamped = (config: SchemastoreConfig, version: string): SchemastoreConfig =>
+const stamped = (config: SchemastoreConfig.SchemastoreConfig, version: string): SchemastoreConfig.SchemastoreConfig =>
 	// The spread keeps the brand and drops `defineConfig`'s own stamp, which is non-enumerable and fixed.
 	Object.defineProperty({ ...config }, STAMP, { value: version });
 
@@ -231,7 +236,7 @@ describe("schema tools", () => {
 					[CONFIG_PATH]: "",
 					[DOC_PATH]: emitted(Schema.Struct(fields("old"))),
 				},
-				config: defineConfig({
+				config: SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "schemas",
 					baseUrl: BASE,
@@ -467,7 +472,7 @@ describe("schema tools", () => {
 			const { harness, volume } = yield* serve({
 				cwd: "/a/b/repo",
 				seed: { "/a/b/repo/pnpm-workspace.yaml": "", "/a/b/repo/schemastore.config.ts": "" },
-				config: defineConfig({
+				config: SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "../../schemas",
 					baseUrl: BASE,
@@ -554,7 +559,7 @@ describe("schema tools", () => {
 
 	it.effect("a refusal after a warned mismatch carries the warning", () =>
 		Effect.gen(function* () {
-			const frozenMissing = defineConfig({
+			const frozenMissing = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,

@@ -24,7 +24,7 @@ program. What varies between them is exactly the config it takes.
 | `--check` / `--dry-run` → `SchemaPipeline.check` | `effected schema check` |
 | `--force` / `--allow-contract-change` → `drift: "report"` (or `contractChanges: "allow"`) | `--force` (sugar for `--drift=open`), or `--allow=contract` to write only contract changes for one run |
 | `const CATALOGUED = false` selecting `"report"` vs `"enforce"` (or `"allow"` vs `"block-versioned"`) | `drift: "open"` on the schema entry while it is not catalogued; delete the key (the default `"semantic"` rules) when the entry is accepted |
-| `CatalogEntry.assemble({ name, description, fileMatch, baseUrl, versions })` + `Schema.encodeSync` + a file write | the `catalog: { description, fileMatch }` block on each schema entry — `url` and `versions` derive from the schema's own key and `versions`, `name` defaults to the key (an optional `catalog.name` keeps a script's descriptive display name), and every entry lands in the config's slice `<catalogDir>/<name>.json`, merged into `catalog.json` beside `catalogDir` |
+| `CatalogEntry.make({ name, description, fileMatch, baseUrl, versions })` + `Schema.encodeSync` + a file write | the `catalog: { description, fileMatch }` block on each schema entry — `url` and `versions` derive from the schema's own key and `versions`, `name` defaults to the key (an optional `catalog.name` keeps a script's descriptive display name), and every entry lands in the config's slice `<catalogDir>/<name>.json`, merged into `catalog.json` beside `catalogDir` |
 | a previous hosted label kept as a second `SchemaTarget` in the array | append the new label to `versions` and set `current`; the old label freezes and is verified, not regenerated |
 | the `SchemaChangeRefusedError` (or `SchemaContractChangeError`) handler printing `version → nextVersion` | the schema's `drift` row, which says `needs a version bump, suggest Y`, and `nextVersion` in the JSON report |
 | per-result `Effect.logInfo` of advisory findings | each schema's `findings` in the JSON report; a failed gate prints its schema's findings as issue lines |
@@ -102,7 +102,7 @@ they were:
   `effected schema build`, and likewise `check` and `validate`.
 - Switch the config's imports to `@effected/plugin`: `defineSchemastore`
   for `defineConfig`, and `HostedSchema`, `SchemaTarget` and the rest by
-  their own names. `defineConfig` from `@effected/schemastore` still works
+  their own names. `defineConfig` from `@effected/schemastore/SchemastoreConfig` works too
   while that copy is at the version the tool carries.
 - A program that imported `AjvValidator` or `AjvInstanceValidator` from the old
   package imports them from `@effected/engine/schema`.

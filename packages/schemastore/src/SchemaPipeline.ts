@@ -1,3 +1,40 @@
+/**
+ * The emit pipeline over a target manifest: generate, lint, validate, gate,
+ * and write each schema document.
+ *
+ * Requires `SchemaFile` and `SchemaValidator` in `R`; provide
+ * `SchemaFile.layer` and an engine — `AjvValidator.layer` from
+ * `@effected/engine/schema`, which is what the `effected schema` command
+ * composes, or `SchemaValidator.layerNoop` to skip validation — plus a platform
+ * `FileSystem` / `Path` at the edge. Findings come back as **values**, so
+ * the package never chooses your log wording — but the gating decision,
+ * which is the part that must not silently differ between consumers, has
+ * one default and one override point.
+ *
+ * @example
+ * ```ts
+ * import { SchemaFile, SchemaPipeline, SchemaTarget } from "@effected/schemastore";
+ * import { AjvValidator } from "@effected/engine/schema";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import { Effect, Layer, Schema } from "effect";
+ *
+ * const targets = [
+ *   SchemaTarget.make({
+ *     schema: Schema.Struct({ name: Schema.String }),
+ *     $id: "https://example.com/config.schema.json",
+ *     path: "schemas/config.schema.json",
+ *   }),
+ * ];
+ *
+ * const program = SchemaPipeline.run(targets).pipe(
+ *   Effect.provide(Layer.mergeAll(SchemaFile.layer, AjvValidator.layer)),
+ *   Effect.provide(NodeServices.layer),
+ * );
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // The verb `SchemaTarget` was defined for: generate each target's document,
 // lint it, validate it with the real engine, gate on the findings, and write
 // it. Orchestration only — every step belongs to a module this package
@@ -10,24 +47,15 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { CanonicalJsonError } from "./CanonicalJson.js";
-import { DocumentDiff } from "./DocumentDiff.js";
-import { DocumentLint } from "./DocumentLint.js";
-import { DriftPolicy } from "./DriftPolicy.js";
-import type {
-	SchemaFileReadError,
-	SchemaFileWriteError,
-	SchemaWriteOptions,
-	WriteChange,
-	WriteOutcome,
-} from "./SchemaFile.js";
-import { SchemaFile } from "./SchemaFile.js";
-import type { SchemaTarget } from "./SchemaTarget.js";
-import type { SchemaValidatorError, SchemaValidatorOptions } from "./SchemaValidator.js";
-import { SchemaValidator } from "./SchemaValidator.js";
-import { SchemaVersion, SchemaVersioning } from "./SchemaVersioning.js";
-import type { SchemaConversionError, StoreDocumentOptions, UndeclaredAnnotationKeyError } from "./StoreDocument.js";
-import { StoreDocument } from "./StoreDocument.js";
+import type * as CanonicalJson from "./CanonicalJson.js";
+import * as DocumentDiff from "./DocumentDiff.js";
+import * as DocumentLint from "./DocumentLint.js";
+import * as DriftPolicy from "./DriftPolicy.js";
+import * as SchemaFile from "./SchemaFile.js";
+import type * as SchemaTarget from "./SchemaTarget.js";
+import * as SchemaValidator from "./SchemaValidator.js";
+import * as SchemaVersioning from "./SchemaVersioning.js";
+import * as StoreDocument from "./StoreDocument.js";
 
 /**
  * One problem found while emitting a target, from either gate, normalized
@@ -83,12 +111,12 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
 
 /**
  * Whether {@link SchemaPipeline.run} enforces each target's
- * {@link (SchemaTarget:interface).changes} rules.
+ * {@link SchemaTarget.SchemaTarget.changes} rules.
  *
  * - `"enforce"` (the default) — every target's change is decided by
  *   `DriftPolicy.decide` under its own `changes` rules, and any target the
  *   rules do not let write (`"bump"` or `"refuse"`) fails the run with
- *   {@link SchemaChangeRefusedError} BEFORE any write. Under the default
+ *   {@link SchemaPipeline.SchemaChangeRefusedError} BEFORE any write. Under the default
  *   `"semantic"` rules that refuses a contract change: a pinned `version`
  *   is told the label to move to, and a target with no pinned label (none,
  *   or a prerelease) has nothing to bump. The same function answers the
@@ -114,7 +142,7 @@ export type DriftEnforcement = "enforce" | "report";
 /**
  * One document whose change its `changes` rules do not let write: an
  * annotation edit or a contract change, held to a bump or refused outright.
- * Each entry of {@link SchemaChangeRefusedError}'s `targets`.
+ * Each entry of {@link SchemaPipeline.SchemaChangeRefusedError}'s `targets`.
  *
  * @public
  */
@@ -128,14 +156,14 @@ export class RefusedSchemaChange extends Schema.Class<RefusedSchemaChange>("Refu
 	/** What the rules call for: a version bump, or a refusal with no way forward but an override. */
 	action: Schema.Literals(["bump", "refuse"]),
 	/** The target's label, when it has one. */
-	version: Schema.optionalKey(SchemaVersion),
+	version: Schema.optionalKey(SchemaVersioning.SchemaVersion),
 	/** The label to publish under instead — {@link SchemaVersioning.next} of `version`; present exactly when `action` is `"bump"`. */
-	nextVersion: Schema.optionalKey(SchemaVersion),
+	nextVersion: Schema.optionalKey(SchemaVersioning.SchemaVersion),
 }) {}
 
 /**
  * Indicates that at least one target's change is refused by its `changes`
- * rules under the active {@link DriftEnforcement}. Raised BEFORE any
+ * rules under the active {@link SchemaPipeline.DriftEnforcement}. Raised BEFORE any
  * target is written and total over the targets, so two refused documents
  * surface in one run.
  *
@@ -173,9 +201,9 @@ export interface PipelineResult {
 	/** The path the document was written to (or compared against). */
 	readonly path: string;
 	/** Whether the file was written. Absent from {@link SchemaPipeline.check}'s results. */
-	readonly outcome: WriteOutcome;
+	readonly outcome: SchemaFile.WriteOutcome;
 	/** What differs between the previous content and the new document. */
-	readonly change: WriteChange;
+	readonly change: SchemaFile.WriteChange;
 	/**
 	 * Every finding, blocking or not — returned as a value, never logged.
 	 * The package does not choose your log wording; a run that reached a
@@ -205,10 +233,10 @@ export interface PipelineCheckResult {
 	readonly blocked: boolean;
 	/**
 	 * Whether the target's `changes` rules would refuse this write under the
-	 * active {@link DriftEnforcement} — an annotation edit or a contract
+	 * active {@link SchemaPipeline.DriftEnforcement} — an annotation edit or a contract
 	 * change alike.
 	 *
-	 * Read it side by side with {@link PipelineCheckResult.blocked}: `blocked`
+	 * Read it side by side with {@link SchemaPipeline.PipelineCheckResult.blocked}: `blocked`
 	 * answers "would findings block a run under `blocking`", while
 	 * `refused` answers "would the drift rules refuse this write under
 	 * `drift`". A drift test that reads `refused` can
@@ -217,7 +245,7 @@ export interface PipelineCheckResult {
 	 */
 	readonly refused: boolean;
 	/** What differs between the on-disk content and the new document. */
-	readonly change: WriteChange;
+	readonly change: SchemaFile.WriteChange;
 	/** The canonical text a build would write. */
 	readonly generated: string;
 	/** The file's text as it is on disk; absent when the file is missing. */
@@ -231,7 +259,7 @@ export interface PipelineCheckResult {
  *
  * @public
  */
-export interface SchemaPipelineOptions {
+export interface Options {
 	/**
 	 * Which findings block. Defaults to
 	 * `(finding) => finding.severity === "warning"`.
@@ -267,20 +295,20 @@ export interface SchemaPipelineOptions {
 	/**
 	 * Passed through to `StoreDocument.fromSchema` for every target: the
 	 * generator of the `effect` copy that built the targets' schemas, when it
-	 * is not this package's own. See `StoreDocumentOptions.toJsonSchemaDocument`.
+	 * is not this package's own. See `StoreDocument.Options.toJsonSchemaDocument`.
 	 */
-	readonly toJsonSchemaDocument?: StoreDocumentOptions["toJsonSchemaDocument"];
+	readonly toJsonSchemaDocument?: StoreDocument.Options["toJsonSchemaDocument"];
 	/** Passed through to `SchemaValidator.validate`. */
-	readonly validator?: SchemaValidatorOptions;
+	readonly validator?: SchemaValidator.Options;
 	/** Passed through to `SchemaFile.write` / `SchemaFile.check`. */
-	readonly write?: SchemaWriteOptions;
+	readonly write?: SchemaFile.WriteOptions;
 }
 
 const defaultBlocking = (finding: PipelineFinding): boolean => finding.severity === "warning";
 
 // Whether the guard can refuse this target at all: under "report" never, and
 // rules that write every change never refuse, so the predecessor read is skipped.
-const driftGuardApplies = (target: SchemaTarget, options?: SchemaPipelineOptions): boolean =>
+const driftGuardApplies = (target: SchemaTarget.SchemaTarget, options?: Options): boolean =>
 	(options?.drift ?? "enforce") === "enforce" &&
 	Option.isNone(Option.filter(DriftPolicy.presetOf(target.changes), (preset) => preset === "open"));
 
@@ -289,9 +317,9 @@ const driftGuardApplies = (target: SchemaTarget, options?: SchemaPipelineOptions
 // about the same target. The decision is `DriftPolicy.decide`'s, the function
 // the tool's drift table answers from too.
 const refusal = (
-	target: SchemaTarget,
-	checked: { readonly change: WriteChange; readonly generated: string; readonly existing?: string },
-	options?: SchemaPipelineOptions,
+	target: SchemaTarget.SchemaTarget,
+	checked: { readonly change: SchemaFile.WriteChange; readonly generated: string; readonly existing?: string },
+	options?: Options,
 ): RefusedSchemaChange | undefined => {
 	const { change } = checked;
 	if (!driftGuardApplies(target, options) || (change !== "annotations" && change !== "contract")) {
@@ -327,11 +355,15 @@ const refusal = (
 
 // Collect both gates' findings for one target, normalized.
 const gather = (
-	document: StoreDocument,
-	options?: SchemaPipelineOptions,
-): Effect.Effect<ReadonlyArray<PipelineFinding>, SchemaValidatorError, SchemaValidator> =>
+	document: StoreDocument.StoreDocument,
+	options?: Options,
+): Effect.Effect<
+	ReadonlyArray<PipelineFinding>,
+	SchemaValidator.SchemaValidatorError,
+	SchemaValidator.SchemaValidator
+> =>
 	Effect.gen(function* () {
-		const validator = yield* SchemaValidator;
+		const validator = yield* SchemaValidator.SchemaValidator;
 		const lint = DocumentLint.lint(document).map((finding) =>
 			PipelineFinding.make({
 				source: "lint",
@@ -355,263 +387,227 @@ const gather = (
 
 const blockingFindings = (
 	findings: ReadonlyArray<PipelineFinding>,
-	options?: SchemaPipelineOptions,
+	options?: Options,
 ): ReadonlyArray<PipelineFinding> => findings.filter(options?.blocking ?? defaultBlocking);
 
 const gate = (
-	target: SchemaTarget,
+	target: SchemaTarget.SchemaTarget,
 	findings: ReadonlyArray<PipelineFinding>,
-	options?: SchemaPipelineOptions,
+	options?: Options,
 ): Effect.Effect<void, SchemaGateError> => {
 	const blocking = blockingFindings(findings, options);
 	return blocking.length > 0 ? Effect.fail(SchemaGateError.make({ $id: target.$id, findings: blocking })) : Effect.void;
 };
 
 /**
- * The emit pipeline over a target manifest: generate, lint, validate, gate,
- * and write each schema document.
+ * Run every target: build its document, gather both gates' findings,
+ * fail with a {@link SchemaPipeline.SchemaGateError} if any block, refuse a target
+ * whose `changes` rules do not let it write, and write otherwise.
  *
- * Requires `SchemaFile` and `SchemaValidator` in `R`; provide
- * `SchemaFile.layer` and an engine — `AjvValidator.layer` from
- * `@effected/engine/schema`, which is what the `effected schema` command
- * composes, or `SchemaValidator.noop` to skip validation — plus a platform
- * `FileSystem` / `Path` at the edge. Findings come back as **values**, so
- * the package never chooses your log wording — but the gating decision,
- * which is the part that must not silently differ between consumers, has
- * one default and one override point.
+ * **The run writes nothing unless every target passes both gates.** It
+ * is two-phase: every target is generated, gated and (for a target the
+ * {@link SchemaPipeline.DriftEnforcement} guards) compared against its predecessor
+ * before any file is touched, and only then are the held documents
+ * written in target order. A gate failure on the third target therefore
+ * leaves the first two unwritten.
+ *
+ * Phase 2 itself is sequential and **not transactional**: a filesystem or
+ * serialization failure part-way through it leaves the targets already
+ * written in place, with no rollback. The guarantee is "no writes unless
+ * every gate passes", not "every write or none".
+ *
+ * The gates run in a fixed precedence: {@link SchemaPipeline.SchemaGateError} is
+ * fail-fast on the first blocked target, because a document the engine
+ * rejects would never be written under any drift rules, so its
+ * classification is noise. {@link SchemaPipeline.SchemaChangeRefusedError} is total
+ * over the remaining targets, so two documents whose changes are refused
+ * surface in one run.
  *
  * @example
  * ```ts
- * import { SchemaFile, SchemaPipeline, SchemaTarget } from "@effected/schemastore";
- * import { AjvValidator } from "@effected/engine/schema";
- * import * as NodeServices from "@effect/platform-node/NodeServices";
- * import { Effect, Layer, Schema } from "effect";
+ * import { SchemaPipeline } from "@effected/schemastore";
+ * import { Effect } from "effect";
  *
- * const targets = [
- *   SchemaTarget.make({
- *     schema: Schema.Struct({ name: Schema.String }),
- *     $id: "https://example.com/config.schema.json",
- *     path: "schemas/config.schema.json",
- *   }),
- * ];
+ * declare const targets: Parameters<typeof SchemaPipeline.run>[0];
  *
  * const program = SchemaPipeline.run(targets).pipe(
- *   Effect.provide(Layer.mergeAll(SchemaFile.layer, AjvValidator.layer)),
- *   Effect.provide(NodeServices.layer),
+ *   Effect.catchTag("SchemaChangeRefusedError", (error: SchemaPipeline.SchemaChangeRefusedError) =>
+ *     Effect.succeed(
+ *       error.targets.map((target) => `${target.$id}: ${target.version} -> ${target.nextVersion}`),
+ *     ),
+ *   ),
  * );
  * ```
  *
  * @public
  */
-export class SchemaPipeline {
-	private constructor() {}
+export function run(
+	targets: ReadonlyArray<SchemaTarget.SchemaTarget>,
+	options?: Options,
+): Effect.Effect<
+	ReadonlyArray<PipelineResult>,
+	| SchemaGateError
+	| SchemaChangeRefusedError
+	| StoreDocument.SchemaConversionError
+	| StoreDocument.UndeclaredAnnotationKeyError
+	| SchemaValidator.SchemaValidatorError
+	| CanonicalJson.CanonicalJsonError
+	| SchemaFile.SchemaFileReadError
+	| SchemaFile.SchemaFileWriteError,
+	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
+> {
+	return Effect.gen(function* () {
+		const files = yield* SchemaFile.SchemaFile;
+		const held: Array<{
+			readonly target: SchemaTarget.SchemaTarget;
+			readonly document: StoreDocument.StoreDocument;
+			readonly findings: ReadonlyArray<PipelineFinding>;
+		}> = [];
+		const blocked: Array<RefusedSchemaChange> = [];
 
-	/**
-	 * Run every target: build its document, gather both gates' findings,
-	 * fail with a {@link SchemaGateError} if any block, refuse a target
-	 * whose `changes` rules do not let it write, and write otherwise.
-	 *
-	 * **The run writes nothing unless every target passes both gates.** It
-	 * is two-phase: every target is generated, gated and (for a target the
-	 * {@link DriftEnforcement} guards) compared against its predecessor
-	 * before any file is touched, and only then are the held documents
-	 * written in target order. A gate failure on the third target therefore
-	 * leaves the first two unwritten.
-	 *
-	 * Phase 2 itself is sequential and **not transactional**: a filesystem or
-	 * serialization failure part-way through it leaves the targets already
-	 * written in place, with no rollback. The guarantee is "no writes unless
-	 * every gate passes", not "every write or none".
-	 *
-	 * The gates run in a fixed precedence: {@link SchemaGateError} is
-	 * fail-fast on the first blocked target, because a document the engine
-	 * rejects would never be written under any drift rules, so its
-	 * classification is noise. {@link SchemaChangeRefusedError} is total
-	 * over the remaining targets, so two documents whose changes are refused
-	 * surface in one run.
-	 *
-	 * @example
-	 * ```ts
-	 * import { SchemaChangeRefusedError, SchemaPipeline } from "@effected/schemastore";
-	 * import { Effect } from "effect";
-	 *
-	 * declare const targets: Parameters<typeof SchemaPipeline.run>[0];
-	 *
-	 * const program = SchemaPipeline.run(targets).pipe(
-	 *   Effect.catchTag("SchemaChangeRefusedError", (error: SchemaChangeRefusedError) =>
-	 *     Effect.succeed(
-	 *       error.targets.map((target) => `${target.$id}: ${target.version} -> ${target.nextVersion}`),
-	 *     ),
-	 *   ),
-	 * );
-	 * ```
-	 */
-	static run(
-		targets: ReadonlyArray<SchemaTarget>,
-		options?: SchemaPipelineOptions,
-	): Effect.Effect<
-		ReadonlyArray<PipelineResult>,
-		| SchemaGateError
-		| SchemaChangeRefusedError
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError
-		| SchemaFileWriteError,
-		SchemaFile | SchemaValidator
-	> {
-		return Effect.gen(function* () {
-			const files = yield* SchemaFile;
-			const held: Array<{
-				readonly target: SchemaTarget;
-				readonly document: StoreDocument;
-				readonly findings: ReadonlyArray<PipelineFinding>;
-			}> = [];
-			const blocked: Array<RefusedSchemaChange> = [];
-
-			// Phase 1 — generate, gate and classify. Nothing is written here.
-			for (const target of targets) {
-				const document = yield* StoreDocument.fromSchema(target.schema, {
-					$id: target.$id,
-					...(target.jsonSchema !== undefined ? { jsonSchema: target.jsonSchema } : {}),
-					...(target.rootAnnotations !== undefined ? { rootAnnotations: target.rootAnnotations } : {}),
-					...(options?.toJsonSchemaDocument !== undefined
-						? { toJsonSchemaDocument: options.toJsonSchemaDocument }
-						: {}),
-				});
-				const findings = yield* gather(document, options);
-				yield* gate(target, findings, options);
-				if (driftGuardApplies(target, options)) {
-					// The guarded target is read twice — once here, once by the
-					// `write` in phase 2. Accepted deliberately: deduplicating it
-					// would mean widening `SchemaFileShape` with a compare-then-
-					// write member, and the read is skipped for rules that write
-					// every change. The two phases are a snapshot;
-					// a concurrent writer between them is not defended against — and
-					// neither is one target in the SAME manifest sharing another's
-					// `path`, which phase 1 classifies against the on-disk file both
-					// will write. That is a caller error, and it reads as a
-					// post-write classification: the second target compares against
-					// what the first one just wrote, so two different documents at
-					// one path report `change` `"contract"`.
-					const refused = refusal(target, yield* files.check(target.path, document, options?.write), options);
-					if (refused !== undefined) {
-						blocked.push(refused);
-					}
+		// Phase 1 — generate, gate and classify. Nothing is written here.
+		for (const target of targets) {
+			const document = yield* StoreDocument.fromSchema(target.schema, {
+				$id: target.$id,
+				...(target.jsonSchema !== undefined ? { jsonSchema: target.jsonSchema } : {}),
+				...(target.rootAnnotations !== undefined ? { rootAnnotations: target.rootAnnotations } : {}),
+				...(options?.toJsonSchemaDocument !== undefined ? { toJsonSchemaDocument: options.toJsonSchemaDocument } : {}),
+			});
+			const findings = yield* gather(document, options);
+			yield* gate(target, findings, options);
+			if (driftGuardApplies(target, options)) {
+				// The guarded target is read twice — once here, once by the
+				// `write` in phase 2. Accepted deliberately: deduplicating it
+				// would mean widening `SchemaFile.Shape` with a compare-then-
+				// write member, and the read is skipped for rules that write
+				// every change. The two phases are a snapshot;
+				// a concurrent writer between them is not defended against — and
+				// neither is one target in the SAME manifest sharing another's
+				// `path`, which phase 1 classifies against the on-disk file both
+				// will write. That is a caller error, and it reads as a
+				// post-write classification: the second target compares against
+				// what the first one just wrote, so two different documents at
+				// one path report `change` `"contract"`.
+				const refused = refusal(target, yield* files.check(target.path, document, options?.write), options);
+				if (refused !== undefined) {
+					blocked.push(refused);
 				}
-				held.push({ target, document, findings });
 			}
-			if (blocked.length > 0) {
-				return yield* Effect.fail(SchemaChangeRefusedError.make({ targets: blocked }));
-			}
+			held.push({ target, document, findings });
+		}
+		if (blocked.length > 0) {
+			return yield* Effect.fail(SchemaChangeRefusedError.make({ targets: blocked }));
+		}
 
-			// Phase 2 — write the held documents, in target order.
-			const results: Array<PipelineResult> = [];
-			for (const { target, document, findings } of held) {
-				const { outcome, change } = yield* files.write(target.path, document, options?.write);
-				results.push({ $id: target.$id, path: target.path, outcome, change, findings });
-			}
-			return results;
-		});
-	}
+		// Phase 2 — write the held documents, in target order.
+		const results: Array<PipelineResult> = [];
+		for (const { target, document, findings } of held) {
+			const { outcome, change } = yield* files.write(target.path, document, options?.write);
+			results.push({ $id: target.$id, path: target.path, outcome, change, findings });
+		}
+		return results;
+	});
+}
 
-	/**
-	 * The same walk with **no writes** — the drift-check counterpart, for a
-	 * CI job asserting the committed schemas are current.
-	 *
-	 * Unlike {@link SchemaPipeline.run} this is **total over the targets**:
-	 * it never stops at a failing gate, and reports `blocked` per target
-	 * instead of failing. Reporting is the job here, and a repo with three
-	 * broken documents should learn that in one run rather than fixing them
-	 * one run at a time. A blocked target is still never mistaken for clean
-	 * drift — `blocked` says so explicitly.
-	 *
-	 * The error channel is left to the mechanisms that genuinely cannot
-	 * produce a report (generation, serialization, the engine, the read).
-	 */
-	static check(
-		targets: ReadonlyArray<SchemaTarget>,
-		options?: SchemaPipelineOptions,
-	): Effect.Effect<
-		ReadonlyArray<PipelineCheckResult>,
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError,
-		SchemaFile | SchemaValidator
-	> {
-		return Effect.gen(function* () {
-			const files = yield* SchemaFile;
-			const results: Array<PipelineCheckResult> = [];
-			for (const target of targets) {
-				const document = yield* StoreDocument.fromSchema(target.schema, {
-					$id: target.$id,
-					...(target.jsonSchema !== undefined ? { jsonSchema: target.jsonSchema } : {}),
-					...(target.rootAnnotations !== undefined ? { rootAnnotations: target.rootAnnotations } : {}),
-					...(options?.toJsonSchemaDocument !== undefined
-						? { toJsonSchemaDocument: options.toJsonSchemaDocument }
-						: {}),
-				});
-				const findings = yield* gather(document, options);
-				const checked = yield* files.check(target.path, document, options?.write);
-				const { wouldWrite, change, generated, existing } = checked;
-				results.push({
-					$id: target.$id,
-					path: target.path,
-					wouldWrite,
-					blocked: blockingFindings(findings, options).length > 0,
-					refused: refusal(target, checked, options) !== undefined,
-					change,
-					generated,
-					...(existing !== undefined ? { existing } : {}),
-					findings,
-				});
-			}
-			return results;
-		});
-	}
+/**
+ * The same walk with **no writes** — the drift-check counterpart, for a
+ * CI job asserting the committed schemas are current.
+ *
+ * Unlike {@link SchemaPipeline.run} this is **total over the targets**:
+ * it never stops at a failing gate, and reports `blocked` per target
+ * instead of failing. Reporting is the job here, and a repo with three
+ * broken documents should learn that in one run rather than fixing them
+ * one run at a time. A blocked target is still never mistaken for clean
+ * drift — `blocked` says so explicitly.
+ *
+ * The error channel is left to the mechanisms that genuinely cannot
+ * produce a report (generation, serialization, the engine, the read).
+ *
+ * @public
+ */
+export function check(
+	targets: ReadonlyArray<SchemaTarget.SchemaTarget>,
+	options?: Options,
+): Effect.Effect<
+	ReadonlyArray<PipelineCheckResult>,
+	| StoreDocument.SchemaConversionError
+	| StoreDocument.UndeclaredAnnotationKeyError
+	| SchemaValidator.SchemaValidatorError
+	| CanonicalJson.CanonicalJsonError
+	| SchemaFile.SchemaFileReadError,
+	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
+> {
+	return Effect.gen(function* () {
+		const files = yield* SchemaFile.SchemaFile;
+		const results: Array<PipelineCheckResult> = [];
+		for (const target of targets) {
+			const document = yield* StoreDocument.fromSchema(target.schema, {
+				$id: target.$id,
+				...(target.jsonSchema !== undefined ? { jsonSchema: target.jsonSchema } : {}),
+				...(target.rootAnnotations !== undefined ? { rootAnnotations: target.rootAnnotations } : {}),
+				...(options?.toJsonSchemaDocument !== undefined ? { toJsonSchemaDocument: options.toJsonSchemaDocument } : {}),
+			});
+			const findings = yield* gather(document, options);
+			const checked = yield* files.check(target.path, document, options?.write);
+			const { wouldWrite, change, generated, existing } = checked;
+			results.push({
+				$id: target.$id,
+				path: target.path,
+				wouldWrite,
+				blocked: blockingFindings(findings, options).length > 0,
+				refused: refusal(target, checked, options) !== undefined,
+				change,
+				generated,
+				...(existing !== undefined ? { existing } : {}),
+				findings,
+			});
+		}
+		return results;
+	});
+}
 
-	/**
-	 * {@link SchemaPipeline.run} for a single target, answering its one
-	 * result directly — so a caller with one target does not index into an
-	 * array and prove to the type system that element zero exists.
-	 */
-	static runOne(
-		target: SchemaTarget,
-		options?: SchemaPipelineOptions,
-	): Effect.Effect<
-		PipelineResult,
-		| SchemaGateError
-		| SchemaChangeRefusedError
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError
-		| SchemaFileWriteError,
-		SchemaFile | SchemaValidator
-	> {
-		return SchemaPipeline.run([target], options).pipe(Effect.map((results) => results[0] as PipelineResult));
-	}
+/**
+ * {@link SchemaPipeline.run} for a single target, answering its one
+ * result directly — so a caller with one target does not index into an
+ * array and prove to the type system that element zero exists.
+ *
+ * @public
+ */
+export function runOne(
+	target: SchemaTarget.SchemaTarget,
+	options?: Options,
+): Effect.Effect<
+	PipelineResult,
+	| SchemaGateError
+	| SchemaChangeRefusedError
+	| StoreDocument.SchemaConversionError
+	| StoreDocument.UndeclaredAnnotationKeyError
+	| SchemaValidator.SchemaValidatorError
+	| CanonicalJson.CanonicalJsonError
+	| SchemaFile.SchemaFileReadError
+	| SchemaFile.SchemaFileWriteError,
+	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
+> {
+	return run([target], options).pipe(Effect.map((results) => results[0] as PipelineResult));
+}
 
-	/**
-	 * {@link SchemaPipeline.check} for a single target, answering its one
-	 * result directly.
-	 */
-	static checkOne(
-		target: SchemaTarget,
-		options?: SchemaPipelineOptions,
-	): Effect.Effect<
-		PipelineCheckResult,
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError,
-		SchemaFile | SchemaValidator
-	> {
-		return SchemaPipeline.check([target], options).pipe(Effect.map((results) => results[0] as PipelineCheckResult));
-	}
+/**
+ * {@link SchemaPipeline.check} for a single target, answering its one
+ * result directly.
+ *
+ * @public
+ */
+export function checkOne(
+	target: SchemaTarget.SchemaTarget,
+	options?: Options,
+): Effect.Effect<
+	PipelineCheckResult,
+	| StoreDocument.SchemaConversionError
+	| StoreDocument.UndeclaredAnnotationKeyError
+	| SchemaValidator.SchemaValidatorError
+	| CanonicalJson.CanonicalJsonError
+	| SchemaFile.SchemaFileReadError,
+	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
+> {
+	return check([target], options).pipe(Effect.map((results) => results[0] as PipelineCheckResult));
 }

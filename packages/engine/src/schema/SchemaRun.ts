@@ -4,19 +4,12 @@
 // its verdict. Exit codes, rendering and the step summary stay with the front ends:
 // a read-only MCP call inside an Actions step must not write the summary.
 
-import type {
-	CanonicalJsonError,
-	DriftPreset,
-	InstanceValidator,
-	OnDrift,
-	SchemaConversionError,
-	SchemaFileReadError,
-	SchemaFileWriteError,
-	SchemaValidator,
-	SchemaValidatorError,
-	UndeclaredAnnotationKeyError,
-} from "@effected/schemastore";
-import { SchemaFile } from "@effected/schemastore";
+import type * as CanonicalJson from "@effected/schemastore/CanonicalJson";
+import type * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import type * as InstanceValidator from "@effected/schemastore/InstanceValidator";
+import * as SchemaFile from "@effected/schemastore/SchemaFile";
+import type * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import type * as StoreDocument from "@effected/schemastore/StoreDocument";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -64,11 +57,11 @@ export interface SchemaRunInput {
 	/** An explicit config path, resolved against `cwd`; absent, discovery upward from `cwd`. */
 	readonly config?: string;
 	/** One preset in place of every schema's own rules. */
-	readonly drift?: DriftPreset;
+	readonly drift?: DriftPolicy.DriftPreset;
 	/** Kinds of change written whatever the rules say, over the preset or each schema's own rules. */
 	readonly allow?: ReadonlyArray<"annotations" | "contract">;
 	/** Overrides the config's `onDrift`. */
-	readonly onDrift?: OnDrift;
+	readonly onDrift?: DriftPolicy.OnDrift;
 	/** Sugar for `drift: "open"`, and contradictory with any other `drift`. */
 	readonly force: boolean;
 	/** `"fail"` refuses a version mismatch; `"warn"` runs and carries it on the result. */
@@ -112,9 +105,9 @@ export interface SchemaRunDeps {
 	/** The config module importer; omitted, `ConfigLoader`'s `jiti` default. */
 	readonly importModule?: (path: string) => Promise<unknown>;
 	/** The validator engine; omitted, `AjvValidator.layer`. */
-	readonly validator?: Layer.Layer<SchemaValidator>;
+	readonly validator?: Layer.Layer<SchemaValidator.SchemaValidator>;
 	/** The instance-validation engine, which `validate` uses. */
-	readonly instanceValidator?: Layer.Layer<InstanceValidator>;
+	readonly instanceValidator?: Layer.Layer<InstanceValidator.InstanceValidator>;
 	/** Told when the walk starts and of each schema's report. */
 	readonly onProgress?: (event: SchemaProgress) => Effect.Effect<void>;
 	/**
@@ -188,12 +181,12 @@ export class SchemaRun {
 		| FrozenVersionMissingError
 		| FrozenVersionIdMismatchError
 		| CatalogDirError
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError
-		| SchemaFileWriteError
+		| StoreDocument.SchemaConversionError
+		| StoreDocument.UndeclaredAnnotationKeyError
+		| SchemaValidator.SchemaValidatorError
+		| CanonicalJson.CanonicalJsonError
+		| SchemaFile.SchemaFileReadError
+		| SchemaFile.SchemaFileWriteError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
 	> = Effect.fn("effected.engine.SchemaRun.run")(function* (input: SchemaRunInput, deps: SchemaRunDeps) {

@@ -1,11 +1,11 @@
-import { SchemaValidator, SchemaValidatorError, ValidationFinding } from "@effected/schemastore";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
 import type { ErrorObject } from "ajv";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { makeAjv } from "./internal/ajv.js";
 
-const findingFromAjvError = (error: ErrorObject): ValidationFinding =>
-	ValidationFinding.make({
+const findingFromAjvError = (error: ErrorObject): SchemaValidator.ValidationFinding =>
+	SchemaValidator.ValidationFinding.make({
 		// ajv's `instancePath` is already a JSON pointer into the value it
 		// validated — here, the flat document itself.
 		path: error.instancePath,
@@ -51,7 +51,7 @@ const findingFromAjvError = (error: ErrorObject): ValidationFinding =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const validator = yield* SchemaValidator;
+ *   const validator = yield* SchemaValidator.SchemaValidator;
  *   return yield* validator.validate({ type: "object" });
  * });
  *
@@ -65,7 +65,7 @@ export class AjvValidator {
 	private constructor() {}
 
 	/** The engine, as a `SchemaValidator` layer. */
-	static readonly layer: Layer.Layer<SchemaValidator> = Layer.succeed(SchemaValidator, {
+	static readonly layer: Layer.Layer<SchemaValidator.SchemaValidator> = Layer.succeed(SchemaValidator.SchemaValidator, {
 		validate: (document, options) =>
 			Effect.try({
 				try: () => {
@@ -88,7 +88,7 @@ export class AjvValidator {
 						// throwing; the message is all the structure ajv gives us
 						// on this path.
 						return [
-							ValidationFinding.make({
+							SchemaValidator.ValidationFinding.make({
 								path: "",
 								message: cause instanceof Error ? cause.message : String(cause),
 							}),
@@ -96,7 +96,7 @@ export class AjvValidator {
 					}
 					return [];
 				},
-				catch: (cause) => SchemaValidatorError.make({ cause }),
+				catch: (cause) => SchemaValidator.SchemaValidatorError.make({ cause }),
 			}),
 	});
 }

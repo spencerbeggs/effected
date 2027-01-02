@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { CanonicalJson, JsonDepthExceededError, NonJsonValueError } from "../src/index.js";
+import * as CanonicalJson from "../src/CanonicalJson.js";
 
 describe("CanonicalJson", () => {
 	describe("serializeResult", () => {
@@ -66,16 +66,16 @@ describe("CanonicalJson", () => {
 		it("fails typed on undefined members instead of silently dropping them", () => {
 			const result = CanonicalJson.serializeResult({ keep: 1, drop: undefined });
 			assert.isTrue(Result.isFailure(result));
-			const error = (result as Result.Failure<string, NonJsonValueError>).failure;
-			assert.instanceOf(error, NonJsonValueError);
+			const error = (result as Result.Failure<string, CanonicalJson.NonJsonValueError>).failure;
+			assert.instanceOf(error, CanonicalJson.NonJsonValueError);
 			assert.strictEqual(error.path, "/drop");
 		});
 
 		it("fails typed on NaN instead of rewriting to null", () => {
 			const result = CanonicalJson.serializeResult({ value: Number.NaN });
 			assert.isTrue(Result.isFailure(result));
-			const error = (result as Result.Failure<string, NonJsonValueError>).failure;
-			assert.instanceOf(error, NonJsonValueError);
+			const error = (result as Result.Failure<string, CanonicalJson.NonJsonValueError>).failure;
+			assert.instanceOf(error, CanonicalJson.NonJsonValueError);
 			assert.strictEqual(error.path, "/value");
 		});
 
@@ -83,13 +83,16 @@ describe("CanonicalJson", () => {
 			for (const value of [{ v: 1n }, { v: () => 1 }, { v: new Date(0) }]) {
 				const result = CanonicalJson.serializeResult(value);
 				assert.isTrue(Result.isFailure(result));
-				assert.instanceOf((result as Result.Failure<string, NonJsonValueError>).failure, NonJsonValueError);
+				assert.instanceOf(
+					(result as Result.Failure<string, CanonicalJson.NonJsonValueError>).failure,
+					CanonicalJson.NonJsonValueError,
+				);
 			}
 		});
 
 		it("escapes JSON pointer segments in error paths", () => {
 			const result = CanonicalJson.serializeResult({ "a/b": { "c~d": undefined } });
-			const error = (result as Result.Failure<string, NonJsonValueError>).failure;
+			const error = (result as Result.Failure<string, CanonicalJson.NonJsonValueError>).failure;
 			assert.strictEqual(error.path, "/a~1b/c~0d");
 		});
 
@@ -100,13 +103,19 @@ describe("CanonicalJson", () => {
 			}
 			const nested = CanonicalJson.serializeResult(deep);
 			assert.isTrue(Result.isFailure(nested));
-			assert.instanceOf((nested as Result.Failure<string, JsonDepthExceededError>).failure, JsonDepthExceededError);
+			assert.instanceOf(
+				(nested as Result.Failure<string, CanonicalJson.JsonDepthExceededError>).failure,
+				CanonicalJson.JsonDepthExceededError,
+			);
 
 			const cyclic: Record<string, unknown> = {};
 			cyclic.self = cyclic;
 			const cycle = CanonicalJson.serializeResult(cyclic);
 			assert.isTrue(Result.isFailure(cycle));
-			assert.instanceOf((cycle as Result.Failure<string, JsonDepthExceededError>).failure, JsonDepthExceededError);
+			assert.instanceOf(
+				(cycle as Result.Failure<string, CanonicalJson.JsonDepthExceededError>).failure,
+				CanonicalJson.JsonDepthExceededError,
+			);
 		});
 	});
 

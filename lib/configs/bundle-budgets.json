@@ -1159,5 +1159,49 @@
 		},
 		"rolldown": 4000,
 		"esbuild": 4000
+	},
+	{
+		"package": "@effected/schemastore",
+		"entry": ".",
+		"member": "CanonicalJson.serializeResult",
+		"marker": "NonJsonValueError",
+		"absent": {
+			"rolldown": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			],
+			"esbuild": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 4000
+	},
+	{
+		"package": "@effected/schemastore",
+		"entry": "./CanonicalJson",
+		"member": "serializeResult",
+		"marker": "NonJsonValueError",
+		"absent": {
+			"rolldown": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			],
+			"esbuild": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 2500
 	}
 ]

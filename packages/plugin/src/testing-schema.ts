@@ -23,11 +23,45 @@
  *
  * @packageDocumentation
  */
+
+import * as InstanceValidators from "@effected/schemastore/InstanceValidator";
+
 export { AjvInstanceValidator } from "@effected/engine/schema";
 export {
 	InstanceFinding,
-	InstanceValidator,
 	InstanceValidatorError,
-	type InstanceValidatorOptions,
-	type InstanceValidatorShape,
-} from "@effected/schemastore";
+	type Options as InstanceValidatorOptions,
+	type Shape as InstanceValidatorShape,
+} from "@effected/schemastore/InstanceValidator";
+
+// The service class itself, with the layers a test reads off it assigned to it. A wrapper would be another key than the
+// one the engine's layer provides.
+
+/**
+ * The service that validates a value against a JSON Schema document.
+ *
+ * @remarks
+ * Provide `AjvInstanceValidator.layer` for the real engine, `InstanceValidator.noop` to switch validation off, or
+ * `InstanceValidator.layerTest` to stub it.
+ *
+ * @public
+ */
+export const InstanceValidator: typeof InstanceValidators.InstanceValidator & {
+	/** Validation switched off: every value passes with no findings. */
+	readonly noop: typeof InstanceValidators.layerNoop;
+	/** A double of the service, whose members die unless the overrides give them. */
+	readonly makeTest: typeof InstanceValidators.makeTest;
+	/** `makeTest` as a layer. */
+	readonly layerTest: typeof InstanceValidators.layerTest;
+} = Object.assign(InstanceValidators.InstanceValidator, {
+	noop: InstanceValidators.layerNoop,
+	makeTest: InstanceValidators.makeTest,
+	layerTest: InstanceValidators.layerTest,
+});
+
+/**
+ * The identity of the `InstanceValidator` service, as it stands in the requirements of an effect.
+ *
+ * @public
+ */
+export type InstanceValidator = InstanceValidators.InstanceValidator;

@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
-import { SchemaFile, StoreDocument } from "../src/index.js";
+import * as SchemaFile from "../src/SchemaFile.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
-const document = StoreDocument.make({
+const document = StoreDocument.StoreDocument.make({
 	$schema: "http://json-schema.org/draft-07/schema#",
 	$id: "https://example.com/x.schema.json",
 	root: { type: "object" },
@@ -29,7 +30,7 @@ describe("SchemaFile.write links", () => {
 	] as const) {
 		it.effect(`${label} writes through a symlinked target and keeps the link`, () =>
 			Effect.gen(function* () {
-				const outcome = yield* (yield* SchemaFile).write(TARGET, document, options);
+				const outcome = yield* (yield* SchemaFile.SchemaFile).write(TARGET, document, options);
 				assert.strictEqual(outcome.outcome, "written");
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.strictEqual(volume.readLink(TARGET), OUTSIDE);
@@ -40,7 +41,7 @@ describe("SchemaFile.write links", () => {
 
 	it.effect('with links: "replace" replaces the link and leaves its destination alone', () =>
 		Effect.gen(function* () {
-			const outcome = yield* (yield* SchemaFile).write(TARGET, document, { links: "replace" });
+			const outcome = yield* (yield* SchemaFile.SchemaFile).write(TARGET, document, { links: "replace" });
 			assert.strictEqual(outcome.outcome, "written");
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(OUTSIDE), "old");

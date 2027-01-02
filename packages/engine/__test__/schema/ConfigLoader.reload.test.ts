@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
-import { SchemaFile, SchemaPipeline, SchemaValidator, SchemastoreVersion } from "@effected/schemastore";
+import * as SchemaFile from "@effected/schemastore/SchemaFile";
+import * as SchemaPipeline from "@effected/schemastore/SchemaPipeline";
+import * as SchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ConfigLoader, SchemastoreConfigLoadError } from "../../src/schema/ConfigLoader.js";
 
@@ -11,7 +14,7 @@ import { ConfigLoader, SchemastoreConfigLoadError } from "../../src/schema/Confi
 // answering from the config it loaded first. Real filesystem, real jiti and the
 // workspace's built @effected/schemastore: an injected importer proves nothing.
 const Platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
-const Pipeline = Layer.mergeAll(SchemaFile.layer, SchemaValidator.noop).pipe(Layer.provide(Platform));
+const Pipeline = Layer.mergeAll(SchemaFile.layer, SchemaValidator.layerNoop).pipe(Layer.provide(Platform));
 
 const TIMEOUT = 60_000;
 const ENGINE_MODULES = fileURLToPath(new URL("../../node_modules", import.meta.url));
@@ -53,7 +56,7 @@ const projectWithPackages = Effect.gen(function* () {
 });
 
 const config = (name: string, header = "", description = '"d"') => `
-import { defineConfig } from "@effected/schemastore";
+import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { Schema } from "effect";
 ${header}
 export default defineConfig({
@@ -126,13 +129,13 @@ describe("ConfigLoader.load reloads", () => {
 					"schemastore.config.ts",
 					config(
 						"c",
-						`import { HostedSchema } from "@effected/schemastore";
+						`import { HostedSchema } from "@effected/schemastore/HostedSchema";
 						(globalThis as any)[Symbol.for("@effected/engine/test/reload-probe")].push({ HostedSchema, Schema });`,
 					),
 				);
 				for (let reload = 0; reload < 3; reload++) {
 					const loaded = yield* ConfigLoader.load({ cwd: dir });
-					assert.deepStrictEqual(SchemastoreVersion.of(loaded.config), Option.some(SchemastoreVersion.current));
+					assert.deepStrictEqual(SchemastoreVersion.get(loaded.config), Option.some(SchemastoreVersion.current));
 					const results = yield* SchemaPipeline.check(loaded.config.schemas.map((schema) => schema.target));
 					assert.include(results[0]?.generated ?? "", '"$id": "https://example.com/s/a.json"');
 				}
@@ -319,7 +322,7 @@ describe("ConfigLoader.load reloads", () => {
 				const { dir, write } = yield* project;
 				yield* write(
 					"schemastore.config.ts",
-					`import { defineConfig } from "@effected/schemastore";
+					`import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 					import { Schema } from "effect";
 					export default defineConfig({
 						name: "c",
@@ -392,7 +395,7 @@ describe("ConfigLoader.load resolves the config's own generator", () => {
 				);
 				yield* fs.writeFileString(
 					path.join(dir, "schemastore.config.ts"),
-					`import { defineConfig } from "@effected/schemastore";
+					`import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { Shape } from "./lib/shape.ts";
 export default defineConfig({
 	name: "c",
@@ -415,7 +418,7 @@ export default defineConfig({
 			Effect.gen(function* () {
 				const { dir, write } = yield* project;
 				yield* write("schemastore.config.ts", "");
-				const { defineConfig } = yield* Effect.promise(() => import("@effected/schemastore"));
+				const { defineConfig } = yield* Effect.promise(() => import("@effected/schemastore/SchemastoreConfig"));
 				const module = {
 					default: defineConfig({
 						name: "c",

@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import { HostedSchema, SchemastoreVersion, defineConfig } from "@effected/schemastore";
+import * as HostedSchema from "@effected/schemastore/HostedSchema";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import type { SchemaProgress, SchemaRunInput } from "../../src/schema/SchemaRun.js";
 import { SchemaRun } from "../../src/schema/SchemaRun.js";
@@ -21,17 +23,17 @@ const foreignHosted = (version: string, fields: object = { name: "app", baseUrl:
 			[BRAND]: { value: true },
 			[STAMP]: { value: version },
 		},
-	) as HostedSchema;
+	) as HostedSchema.HostedSchema;
 
 const local = () =>
-	defineConfig({
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "schemas",
 		schemas: { app: { schema: Fixture, hosted: HostedSchema.github({ repo: "o/r", name: "app" }) } },
 	});
 
 const withForeign = (version: string) =>
-	defineConfig({
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "schemas",
 		schemas: { app: { schema: Fixture, hosted: foreignHosted(version) } },
@@ -93,7 +95,7 @@ describe("VersionCheck.inspect", () => {
 
 	it("an unstamped value has nothing to compare", () => {
 		const config = { ...local() };
-		assert.isTrue(Option.isNone(SchemastoreVersion.of(config)));
+		assert.isTrue(Option.isNone(SchemastoreVersion.get(config)));
 		assert.isTrue(Option.isNone(VersionCheck.inspect(config)));
 	});
 
@@ -113,7 +115,7 @@ describe("SchemaRun under a version mismatch", () => {
 	// config would fail FrozenVersionMissingError, which is what discriminates
 	// "before generation" from "somewhere later".
 	const frozenConfig = () =>
-		defineConfig({
+		SchemastoreConfig.defineConfig({
 			name: "test",
 			outputDir: "schemas",
 			schemas: {

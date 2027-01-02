@@ -13,31 +13,16 @@
 // structurally against what is on disk.
 
 import * as AtomicFile from "@effected/files/AtomicFile";
-import type {
-	CanonicalJsonError,
-	ChangeAction,
-	ChangeRules,
-	DriftVerdict,
-	OnDrift,
-	PipelineResult,
-	SchemaConversionError,
-	SchemaFile,
-	SchemaFileReadError,
-	SchemaValidator,
-	SchemaValidatorError,
-	SchemastoreConfig,
-	UndeclaredAnnotationKeyError,
-	WriteChange,
-} from "@effected/schemastore";
-import {
-	CanonicalJson,
-	CatalogEntry,
-	DocumentDiff,
-	DriftPolicy,
-	SchemaFileWriteError,
-	SchemaPipeline,
-	SchemaVersioning,
-} from "@effected/schemastore";
+import * as CanonicalJson from "@effected/schemastore/CanonicalJson";
+import * as CatalogEntry from "@effected/schemastore/CatalogEntry";
+import * as DocumentDiff from "@effected/schemastore/DocumentDiff";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import * as SchemaFile from "@effected/schemastore/SchemaFile";
+import * as SchemaPipeline from "@effected/schemastore/SchemaPipeline";
+import type * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import type * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
+import type * as StoreDocument from "@effected/schemastore/StoreDocument";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineDiff from "@effected/source/LineDiff";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -187,11 +172,11 @@ export interface SchemaChecked {
 	/** The schema's key in the config. */
 	readonly name: string;
 	/** What differs between the on-disk document and the generated one. */
-	readonly change: WriteChange;
+	readonly change: SchemaFile.WriteChange;
 	/** What the rules applied to this schema call for. */
-	readonly action: ChangeAction;
+	readonly action: DriftPolicy.ChangeAction;
 	/** `"drift"` exactly when `action` is not `"write"`. */
-	readonly verdict: DriftVerdict;
+	readonly verdict: DriftPolicy.DriftVerdict;
 	/** Whether this schema's findings block a build. */
 	readonly blocked: boolean;
 }
@@ -206,7 +191,7 @@ export interface RunnerOptions {
 	/** Where the config came from, echoed into the report. */
 	readonly configPath: string;
 	/** What a build does when it finds drift. */
-	readonly onDrift: OnDrift;
+	readonly onDrift: DriftPolicy.OnDrift;
 	/** Present only when a flag overrode every schema's own rules. */
 	readonly override?: RunOverride;
 	/** Told as each schema's check finishes, before the next one starts. */
@@ -318,17 +303,17 @@ const documentDiff = (path: string, generated: string, existing: string | undefi
 // that classified it. Absent for a created document (there is no predecessor)
 // and when either side does not parse, which classifies as `contract` with
 // nothing structural to name.
-const keywordChanges = (change: WriteChange, generated: string, existing: string | undefined) =>
+const keywordChanges = (change: SchemaFile.WriteChange, generated: string, existing: string | undefined) =>
 	(change !== "annotations" && change !== "contract") || existing === undefined
 		? undefined
 		: Option.getOrUndefined(DocumentDiff.changesOfText(existing, generated));
 
 // The rules one schema is held to this run: a flag's preset in place of its
 // own, then a flag's `allow` over either.
-const effectiveRules = (own: ChangeRules, override: RunOverride | undefined): ChangeRules =>
+const effectiveRules = (own: DriftPolicy.ChangeRules, override: RunOverride | undefined): DriftPolicy.ChangeRules =>
 	DriftPolicy.allow(override?.drift !== undefined ? DriftPolicy.presets[override.drift] : own, override?.allow ?? []);
 
-const CatalogEntries = Schema.Array(CatalogEntry);
+const CatalogEntries = Schema.Array(CatalogEntry.CatalogEntry);
 
 // Another config's slice, decoded — or why it cannot be: not JSON, or the
 // decode's own issues (every one, `errors: "all"`), each flattened to one
@@ -336,7 +321,7 @@ const CatalogEntries = Schema.Array(CatalogEntry);
 // merge. An unexpected key is an error too (`onExcessProperty: "error"`): a
 // decode that stripped it would publish a merged entry that differs from its
 // slice.
-const decodeSlice = (text: string): Result.Result<ReadonlyArray<CatalogEntry>, string> => {
+const decodeSlice = (text: string): Result.Result<ReadonlyArray<CatalogEntry.CatalogEntry>, string> => {
 	const parsed = decodeJson(text);
 	if (Result.isFailure(parsed)) {
 		return Result.fail("not JSON");
@@ -349,7 +334,7 @@ const decodeSlice = (text: string): Result.Result<ReadonlyArray<CatalogEntry>, s
 // Every merge sort is `Order.String` — code-unit order, never `localeCompare`:
 // the merged file must be byte-stable across machines and locales.
 const bySlice = Order.mapInput(Order.String, (source: { readonly slice: string }) => source.slice);
-const byUrl = Order.mapInput(Order.String, (entry: CatalogEntry) => entry.url);
+const byUrl = Order.mapInput(Order.String, (entry: CatalogEntry.CatalogEntry) => entry.url);
 const byClaimedValue = Order.mapInput(Order.String, ([value]: readonly [string, ReadonlyArray<string>]) => value);
 
 // Compare a canonical text with the file on disk in ONE read — a missing
@@ -370,21 +355,21 @@ const syncFile = Effect.fn("effected.engine.Runner.syncFile", { level: "Debug" }
 		// Mirrors `SchemaFile.write`: create the parent, then write, and name the slice the user asked for, not the temp.
 		yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
 			Effect.andThen(AtomicFile.write(file, text)),
-			Effect.mapError((cause) => SchemaFileWriteError.make({ path: file, cause })),
+			Effect.mapError((cause) => SchemaFile.SchemaFileWriteError.make({ path: file, cause })),
 		);
 	}
 	return outcome;
 }, SpanSeal.seal);
 
-const encodeEntries = (entries: ReadonlyArray<CatalogEntry>) =>
-	CanonicalJson.serialize(entries.map((entry) => Schema.encodeSync(CatalogEntry)(entry)));
+const encodeEntries = (entries: ReadonlyArray<CatalogEntry.CatalogEntry>) =>
+	CanonicalJson.serialize(entries.map((entry) => Schema.encodeSync(CatalogEntry.CatalogEntry)(entry)));
 
 // The catalog half of a run: this config's slice, then the merged catalog
 // over every slice in `catalogDir`. `catalogDir` is the ownership record —
 // every `*.json` file in it is one config's slice — so it is the one
 // directory the Runner lists; `outputDir` never is.
 const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "Debug" })(function* (
-	config: SchemastoreConfig,
+	config: SchemastoreConfig.SchemastoreConfig,
 	names: ReadonlyArray<string>,
 	writing: boolean,
 	refused: boolean,
@@ -393,7 +378,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
 	const path = yield* Path.Path;
 	const slicePath = path.normalize(ConfigLoader.slicePath(config, path));
 	const mergedPath = path.normalize(ConfigLoader.mergedCatalogPath(config, path));
-	const own: ReadonlyArray<CatalogEntry> = config.schemas.flatMap((schema) =>
+	const own: ReadonlyArray<CatalogEntry.CatalogEntry> = config.schemas.flatMap((schema) =>
 		schema.catalog !== undefined ? [schema.catalog] : [],
 	);
 
@@ -441,7 +426,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
 	// as-is — exactly as every other config sharing the directory sees it.
 	// The merge is thus a pure function of disk plus the non-empty fresh
 	// entries, and every config converges on one merged file.
-	const sources: Array<{ readonly slice: string; readonly entries: ReadonlyArray<CatalogEntry> }> = [];
+	const sources: Array<{ readonly slice: string; readonly entries: ReadonlyArray<CatalogEntry.CatalogEntry> }> = [];
 	const invalid: Array<InvalidSlice> = [];
 	for (const name of [...names].sort(Order.String)) {
 		const file = path.normalize(path.join(config.catalogDir, name));
@@ -498,7 +483,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
 	} else {
 		const claims = new Map<string, Array<string>>();
 		const nameClaims = new Map<string, Array<string>>();
-		const union: Array<CatalogEntry> = [];
+		const union: Array<CatalogEntry.CatalogEntry> = [];
 		for (const source of sources) {
 			for (const entry of source.entries) {
 				const claimants = claims.get(entry.url);
@@ -643,22 +628,25 @@ export class Runner {
 	private constructor() {}
 
 	static readonly run: (
-		config: SchemastoreConfig,
+		config: SchemastoreConfig.SchemastoreConfig,
 		options: RunnerOptions,
 	) => Effect.Effect<
 		RunReport,
 		| FrozenVersionMissingError
 		| FrozenVersionIdMismatchError
 		| CatalogDirError
-		| SchemaConversionError
-		| UndeclaredAnnotationKeyError
-		| SchemaValidatorError
-		| CanonicalJsonError
-		| SchemaFileReadError
-		| SchemaFileWriteError
+		| StoreDocument.SchemaConversionError
+		| StoreDocument.UndeclaredAnnotationKeyError
+		| SchemaValidator.SchemaValidatorError
+		| CanonicalJson.CanonicalJsonError
+		| SchemaFile.SchemaFileReadError
+		| SchemaFile.SchemaFileWriteError
 		| PlatformError.PlatformError,
-		SchemaFile | SchemaValidator | FileSystem.FileSystem | Path.Path
-	> = Effect.fn("effected.engine.Runner.run")(function* (config: SchemastoreConfig, options: RunnerOptions) {
+		SchemaFile.SchemaFile | SchemaValidator.SchemaValidator | FileSystem.FileSystem | Path.Path
+	> = Effect.fn("effected.engine.Runner.run")(function* (
+		config: SchemastoreConfig.SchemastoreConfig,
+		options: RunnerOptions,
+	) {
 		const pipelineOptions =
 			options.toJsonSchemaDocument !== undefined
 				? { ...basePipelineOptions, toJsonSchemaDocument: options.toJsonSchemaDocument }
@@ -745,7 +733,7 @@ export class Runner {
 				},
 				rules,
 			);
-			const verdict: DriftVerdict = decision.action === "write" ? "write" : "drift";
+			const verdict: DriftPolicy.DriftVerdict = decision.action === "write" ? "write" : "drift";
 			// A bump names its label; a contract change on a pinned version names
 			// the bump it implies even where the rules write it. A prerelease label
 			// declares its own instability: `next` would answer the same label, so
@@ -786,7 +774,7 @@ export class Runner {
 			const outcome: SchemaOutcome = check.blocked
 				? "gate-failed"
 				: written !== undefined
-					? (written[i] as PipelineResult).outcome
+					? (written[i] as SchemaPipeline.PipelineResult).outcome
 					: // Under `onDrift: "warn"` nothing is refused, so a drifting schema is one a build would write.
 						verdict === "drift" && refused
 						? "drift"

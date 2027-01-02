@@ -2,7 +2,7 @@
 // `defineConfig` reads it; `instanceof` fails for a value another copy made.
 
 import * as Predicate from "effect/Predicate";
-import type { HostedSchema } from "../HostedSchema.js";
+import type * as HostedSchema from "../HostedSchema.js";
 
 /**
  * The key the brand lives under. `Symbol.for`, so each copy of this package finds the brand another copy set.
@@ -16,5 +16,5 @@ export const HostedSchemaBrand: unique symbol = Symbol.for("@effected/schemastor
  *
  * @internal
  */
-export const isHostedSchema = (value: unknown): value is HostedSchema =>
+export const isHostedSchema = (value: unknown): value is HostedSchema.HostedSchema =>
 	Predicate.hasProperty(value, HostedSchemaBrand) && value[HostedSchemaBrand] === true;

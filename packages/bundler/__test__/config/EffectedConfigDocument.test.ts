@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { StoreDocument } from "@effected/schemastore";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Effect, Predicate } from "effect";
 import { EffectedConfigDocument, effectedConfigJsonSchemaOptions } from "../../src/config/EffectedConfigDocument.js";
 

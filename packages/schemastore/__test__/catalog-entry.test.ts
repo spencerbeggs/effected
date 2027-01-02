@@ -1,14 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import type { SchemaVersion } from "../src/index.js";
-import { CatalogEntry, SchemaVersioning } from "../src/index.js";
+import * as CatalogEntry from "../src/CatalogEntry.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
 
-const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersioning.parseResult(label));
+const version = (label: string): SchemaVersioning.SchemaVersion =>
+	Result.getOrThrow(SchemaVersioning.parseResult(label));
 
 describe("CatalogEntry", () => {
-	describe("assemble", () => {
+	describe("make", () => {
 		it("unversioned mode omits the versions key entirely", () => {
-			const entry = CatalogEntry.assemble({
+			const entry = CatalogEntry.make({
 				name: "silk-release",
 				description: "Silk release action output",
 				fileMatch: ["silk-release.json"],
@@ -19,7 +20,7 @@ describe("CatalogEntry", () => {
 		});
 
 		it("versioned mode derives the map and points url at the latest", () => {
-			const entry = CatalogEntry.assemble({
+			const entry = CatalogEntry.make({
 				name: "Agripparc",
 				description: "Agripparc config",
 				fileMatch: ["agripparc.yaml"],
@@ -36,7 +37,7 @@ describe("CatalogEntry", () => {
 		});
 
 		it("forwards layout and current to the URL derivation", () => {
-			const entry = CatalogEntry.assemble({
+			const entry = CatalogEntry.make({
 				name: "okfit",
 				description: "d",
 				fileMatch: ["okfit.toml"],
@@ -50,11 +51,11 @@ describe("CatalogEntry", () => {
 		});
 	});
 
-	describe("assemble rejects", () => {
+	describe("make rejects", () => {
 		it("two spellings of one version, naming both", () => {
 			assert.throws(
 				() =>
-					CatalogEntry.assemble({
+					CatalogEntry.make({
 						name: "okfit",
 						description: "okfit config",
 						fileMatch: ["okfit.toml"],
@@ -79,9 +80,9 @@ describe("CatalogEntry", () => {
 						"1.4.0": "https://example.com/agripparc-1.4.0.json",
 					},
 				};
-				const entry = yield* Schema.decodeUnknownEffect(CatalogEntry)(raw);
-				assert.instanceOf(entry, CatalogEntry);
-				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry)(entry);
+				const entry = yield* Schema.decodeUnknownEffect(CatalogEntry.CatalogEntry)(raw);
+				assert.instanceOf(entry, CatalogEntry.CatalogEntry);
+				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry.CatalogEntry)(entry);
 				assert.deepStrictEqual(encoded, raw);
 			}),
 		);
@@ -94,8 +95,8 @@ describe("CatalogEntry", () => {
 					fileMatch: ["cfg.json"],
 					url: "https://example.com/cfg.json",
 				};
-				const entry = yield* Schema.decodeUnknownEffect(CatalogEntry)(raw);
-				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry)(entry);
+				const entry = yield* Schema.decodeUnknownEffect(CatalogEntry.CatalogEntry)(raw);
+				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry.CatalogEntry)(entry);
 				assert.deepStrictEqual(encoded, raw);
 				assert.notProperty(encoded, "versions");
 			}),
@@ -103,15 +104,15 @@ describe("CatalogEntry", () => {
 
 		it.effect("assemble output survives an encode/decode round trip", () =>
 			Effect.gen(function* () {
-				const entry = CatalogEntry.assemble({
+				const entry = CatalogEntry.make({
 					name: "agripparc",
 					description: "Agripparc config",
 					fileMatch: ["agripparc.yaml"],
 					baseUrl: "https://example.com",
 					versions: ["1.2.0", "1.3.0"].map(version),
 				});
-				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry)(entry);
-				const decoded = yield* Schema.decodeUnknownEffect(CatalogEntry)(encoded);
+				const encoded = yield* Schema.encodeUnknownEffect(CatalogEntry.CatalogEntry)(entry);
+				const decoded = yield* Schema.decodeUnknownEffect(CatalogEntry.CatalogEntry)(encoded);
 				assert.deepStrictEqual(decoded, entry);
 			}),
 		);
@@ -156,7 +157,7 @@ describe("CatalogEntry", () => {
 		});
 
 		it("instance lint delegates to lintFileMatch", () => {
-			const entry = CatalogEntry.make({
+			const entry = CatalogEntry.CatalogEntry.make({
 				name: "x",
 				description: "x",
 				fileMatch: ["*.json"],

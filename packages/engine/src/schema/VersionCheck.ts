@@ -1,5 +1,5 @@
-import type { SchemastoreConfig } from "@effected/schemastore";
-import { SchemastoreVersion } from "@effected/schemastore";
+import type * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -50,7 +50,7 @@ export class VersionMismatchError extends Schema.TaggedError<VersionMismatchErro
  * @remarks
  * The catalog normally keeps the two equal, but a partial bump can leave an older
  * copy beside a newer one. A value from another copy is read only through
- * `SchemastoreVersion.of`, because it may lack this copy's methods. A value with
+ * `SchemastoreVersion.get`, because it may lack this copy's methods. A value with
  * no stamp cannot be compared and is passed over, and so is `"0.0.0"` on either
  * side, which is an unbuilt source run. Two copies at one version are
  * indistinguishable, and are not the case this check targets.
@@ -64,15 +64,18 @@ export class VersionCheck {
 	 * The mismatch, or `Option.none()` when the stamps agree. `tool` defaults to
 	 * this copy's `SchemastoreVersion.current`.
 	 */
-	static inspect(config: SchemastoreConfig, tool: string = SchemastoreVersion.current): Option.Option<VersionMismatch> {
+	static inspect(
+		config: SchemastoreConfig.SchemastoreConfig,
+		tool: string = SchemastoreVersion.current,
+	): Option.Option<VersionMismatch> {
 		if (tool === UNBUILT) {
 			return Option.none();
 		}
 		const stamped = [
-			{ where: "config", stamp: SchemastoreVersion.of(config) },
+			{ where: "config", stamp: SchemastoreVersion.get(config) },
 			...config.schemas.map((schema) => ({
 				where: `schema "${schema.name}" hosted identity`,
-				stamp: SchemastoreVersion.of(schema.hosted),
+				stamp: SchemastoreVersion.get(schema.hosted),
 			})),
 		];
 		const found = stamped.flatMap(({ where, stamp }) =>

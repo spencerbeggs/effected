@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:28:05Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 6b33df3fdb6a1599
+    body: b76227e5fcfd5538
 ---
 
 # @effected/schemastore
@@ -120,8 +120,16 @@ constraints in view:
 
 ## Module surface
 
-Module-per-concept, no barrel re-exports below the
-entrypoint.[^entrypoint] The load-bearing division:
+One file per module, each a set of plain named exports. The index holds only
+`export * as X` lines, and each module is also a subpath of its own name
+([the module shape](../conventions/module-shape.md)).[^entrypoint] There is no
+`./node` entry, because the package needs nothing of Node, and no `./testing`
+entry, because each validator module holds its own doubles. Where the module
+and its main export share a name, the export is written twice:
+`SchemaFile.SchemaFile` is the service and `HostedSchema.HostedSchema` the
+class. `SchemaTarget`, `SchemaFile`, the two validators, `HostedSchema`,
+`CatalogEntry` and `StoreDocument` have such an export; the other modules are
+functions, constants and types. The load-bearing division:
 
 - **`StoreDocument`** — the assembly. Owns the `#/definitions` →
   `#/$defs` `$ref` rewrite the Draft-07 lowering makes necessary, the
@@ -131,10 +139,10 @@ entrypoint.[^entrypoint] The load-bearing division:
   [closed by default](#generated-objects-are-closed-by-default)), and
   the publication shape itself. The package owns assembly, not a JSON
   Schema engine.
-- **`StructWithAdditional`** — a struct whose undeclared keys have a schema
+- **`StructWithAdditional`** — `StructWithAdditional.StructWithAdditional`, a struct whose undeclared keys have a schema
   of their own; see
   [structs with a schema for undeclared keys](#structs-with-a-schema-for-undeclared-keys).
-- **`annotateEncodedKey`** — key annotations on the encoded side of a struct
+- **`EncodedKey`** — `EncodedKey.annotate`, key annotations on the encoded side of a struct
   key or tuple element; see
   [a key annotation reaches the document from the encoded side](#a-key-annotation-reaches-the-document-from-the-encoded-side).
 - **`SchemaTarget`** — the target manifest vocabulary: schema, identity,
@@ -197,12 +205,12 @@ entrypoint.[^entrypoint] The load-bearing division:
   current, the one value an application derives its `$schema` URL from
   and hands to `defineConfig`; see
   [hosted identity](#hosted-identity-one-value-for-schema-and-id). Also
-  the home of `SCHEMASTORE_ID_BASE` and `SCHEMASTORE_CATALOG_BASE`.
+  the home of `HostedSchema.ID_BASE` and `HostedSchema.CATALOG_BASE`.
 - **`SchemastoreConfig`** — `defineConfig`, the keyed `schemastore.config.ts`
   contract; see [the config contract](#the-config-contract-defineconfig-and-drift-rules).
   A `ResolvedSchema` keeps the `HostedSchema` it was given as `hosted`, exactly as given.
 - **`SchemastoreVersion`** — which copy of this package produced a value:
-  `current` is this copy's version and `of(value)` reads the stamp on a
+  `current` is this copy's version and `get(value)` reads the stamp on a
   value, `Option.none()` when it carries none ([the version check](#version-stamp-and-brand-recognition)).
 
 There is no annotation-carrier module. `AnnotationCarriers` existed to
@@ -276,7 +284,7 @@ bug (Effect-TS/effect#8084, closed as such), and the inner-Struct rule
 stands; the `rootAnnotations` override below is its complement, not a
 replacement.
 
-`StoreDocumentOptions.rootAnnotations` (and `SchemaTarget.rootAnnotations`,
+`StoreDocument.Options`' `rootAnnotations` (and `SchemaTarget.rootAnnotations`,
 which `SchemaPipeline` forwards) is the escape hatch for a generator-side
 annotation loss the source schema cannot express — a filtered field, or
 a root whose annotations core does not carry. The map is merged onto the
@@ -316,7 +324,7 @@ side's key, while `Schema.toJsonSchemaDocument` reads a property's key
 annotations from the end of the encoding chain. So on a key whose schema has
 an encoding (a `Schema.Class`, `NumberFromString`) an `annotateKey`
 description is absent from the document. That is core as built, not a kit
-defect (#1673).[^annotation-tests] `annotateEncodedKey` is the key-level twin
+defect (#1673).[^annotation-tests] `EncodedKey.annotate` is the key-level twin
 of core's `Schema.annotateEncoded`, `flip(flip(self).annotateKey(...))`: it
 keeps the schema's type, the key's optionality and the `$defs` pool, and the
 document gets the `allOf` form. A `messageMissingKey` stays on `annotateKey`,
@@ -342,7 +350,7 @@ that relied on the open default — see
 
 ## Structs with a schema for undeclared keys
 
-`StructWithAdditional(struct, additional)` is "these keys, plus any other key
+`StructWithAdditional.StructWithAdditional(struct, additional)` is "these keys, plus any other key
 that holds an `additional`", the meaning Draft-07 gives
 `additionalProperties`. Core's `Schema.StructWithRest` with a
 `Record(String, …)` means something else: the record judges every key, the
@@ -430,7 +438,7 @@ depends on it, so `defineConfig` refuses a `published` key (and the old
 keyed by schema name:
 
 ```ts
-import { defineConfig } from "@effected/schemastore";
+import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { OkfitConfig } from "./src/config-schema.js";
 
 export default defineConfig({
@@ -477,7 +485,7 @@ the command (existence and the declared `$id`), never regenerated. `outputDir` i
 is run-wide and not overridable. A `catalog` block is
 `{ name?, description, fileMatch }`: `name` is the entry's display name
 in the catalog, defaulting to the key, and is the ONE thing it changes —
-`CatalogEntry.assemble` gets the key as `fileBaseName`, so the file,
+`CatalogEntry.make` gets the key as `fileBaseName`, so the file,
 `$id` and every catalog URL still derive from the key (a versioned
 `<version>/<name>.json` layout keeps short file names under a descriptive
 catalog name, the reposets ask in #924). `catalog` is opt-in on any host but
@@ -563,7 +571,7 @@ the loader inspecting its shape.
 
 `SchemaTarget.make` survives unchanged as the library-level primitive for a
 caller driving `SchemaPipeline` directly; `defineConfig` lowers each entry
-onto it. The old array-of-targets `SchemastoreConfigInput` and its
+onto it. The old array-of-targets config input and its
 per-target catalog/entry-pair types no longer exist. Together with the
 widened version grammar above, this is the whole surface the command needs
 from the library.
@@ -574,7 +582,7 @@ A tool that loads a consumer's config can run a different copy of this package t
 mechanisms let it tell, and let it decide rather than crash.[^hosted-schema] **A stamp:** `HostedSchema`'s prototype and the
 `defineConfig` result carry the package's version, non-enumerable and under `Symbol.for("@effected/schemastore/version")`, so it
 stays out of structural equality, `Schema` encoding and object spread; the value is `process.env.__PACKAGE_VERSION__`, which the
-bundler replaces at build, read in one internal module, with `"0.0.0"` for an unbuilt source run. `SchemastoreVersion.of(value)`
+bundler replaces at build, read in one internal module, with `"0.0.0"` for an unbuilt source run. `SchemastoreVersion.get(value)`
 reads any copy's stamp. **A brand:** `defineConfig` recognizes a `HostedSchema` by a `Symbol.for("@effected/schemastore/HostedSchema")`
 brand on the prototype instead of `instanceof`, which fails across two copies inside the config's own evaluation, where no flag of the
 tool's could reach. A value from another copy is kept as given on `ResolvedSchema.hosted`, and the identity is rebuilt from its raw
@@ -583,10 +591,10 @@ comparison and its policy are [a Decision](../decisions/schema-version-mismatch-
 
 ## The validation gate: ajv ships closed
 
-This package ships the contracts — the `SchemaValidator` service,
-`SchemaValidatorShape`, `SchemaValidatorOptions`, `SchemaValidatorError`,
-`ValidationFinding`, `noop`, `makeTest` and `layerTest`, and the
-`InstanceValidator` service with the same double set plus
+This package ships the contracts — the `SchemaValidator` module, with the
+service, its `Shape` and `Options`, `SchemaValidatorError`,
+`ValidationFinding`, `layerNoop`, `makeTest` and `layerTest`, and the
+`InstanceValidator` module with the same set, its own
 `InstanceValidatorError` and `InstanceFinding` — and no engine.
 `SchemaValidator` answers "is this document valid JSON Schema";
 `InstanceValidator` answers the question it does not: "does this payload
@@ -634,7 +642,7 @@ does not parse is classified as a contract change and repaired, not
 failed typed — failing would leave a hand-corrupted generated file
 permanently un-regenerable. A `check` result also carries the canonical text a write would put on disk (`generated`) and the file's text as it is (`existing`, absent when the file is missing), and `SchemaPipeline.check` forwards both on each target's result, so a caller can show a line diff for a document it did not write without reading the file again.
 
-`SchemaWriteOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to `AtomicFile.write` when a write happens, so a schema path that is a symlink is either written through or replaced by a regular file. It decides how the write lands, not whether one is needed: the comparison still reads the file the link points to. `SchemaWriteOptions.confineTo` is forwarded the same way, with `AtomicFile.write`'s semantics (a refusal is the `SchemaFileWriteError`'s `cause`, the `AtomicFileWriteError` itself with `operation: "confine"`, the parent is created with `AtomicFile.makeParents`). It governs the write alone: an `"unchanged"` target is not checked, and `check` ignores it.
+`SchemaFile.WriteOptions`' `links` (`"follow"` by default, or `"replace"`) is forwarded to `AtomicFile.write` when a write happens, so a schema path that is a symlink is either written through or replaced by a regular file. It decides how the write lands, not whether one is needed: the comparison still reads the file the link points to. `confineTo` is forwarded the same way, with `AtomicFile.write`'s semantics (a refusal is the `SchemaFileWriteError`'s `cause`, the `AtomicFileWriteError` itself with `operation: "confine"`, the parent is created with `AtomicFile.makeParents`). It governs the write alone: an `"unchanged"` target is not checked, and `check` ignores it.
 
 ## Change classification: annotations versus contract
 
@@ -677,7 +685,7 @@ shape, log wording and — most consequentially — gating policy. It adds
 no JSON Schema capability at all, only orchestration over modules
 already owned.
 
-`SchemaPipeline` is plain statics, not a `Context.Service` — its
+`SchemaPipeline` is plain functions, not a `Context.Service` — its
 requirements compose through `R` for free, and a service would add a
 layer to wire for no capability the consumer lacks. Gating is policy and
 must be overridable: the default treats warnings as blocking, which is
@@ -770,15 +778,24 @@ recorded probe but a permanent test.[^annotation-tests]
 
 The bundler's default config carries the narrow
 `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression for
-the heritage symbols, and `SchemaTarget`'s class/interface merge carries
-a `biome-ignore lint/suspicious/noUnsafeDeclarationMerging` because the class
-holds only statics, so the merge adds nothing to an instance.
+the heritage symbols. `SchemaTarget` is an interface with an overloaded
+`make` beside it, so a target is a plain object.
+
+`__test__/surface.test.ts` pins every module's members and compares each
+namespace with its subpath. `__test__/integration/built-package.int.test.ts`
+reads the package's own build and compiles the consumer fixture in
+`__test__/fixtures/consumer/` against it, once through the root and once
+through the subpaths.
+
+[`@effected/plugin`](plugin.md) re-exports part of this surface under flat
+names of its own, which a `schemastore.config.ts` imports. Those names are
+fixed: a rename here changes that package's alias, never its export.
 
 [^package-json]: `packages/schemastore/package.json` —
     `@effected/files`, `@effected/semver` and `@effected/telemetry` as the
     regular dependencies, `effect` as the peer; `@effect/platform-node` as a devDependency.
 [^entrypoint]: `packages/schemastore/src/index.ts` — the entrypoint's
-    one-module-per-concept export list; nothing below it re-exports.
+    `export * as X` line per module; nothing below it re-exports.
 [^keyword-families]: `packages/schemastore/src/KeywordFamilies.ts` — the
     two groups, `isDeclared`, and the `x-ai-` namespace doc block.
 [^annotation-tests]: `packages/schemastore/__test__/annotation-carrying.test.ts`

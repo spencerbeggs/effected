@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { PathContainment } from "@effected/kit";
-import type { SchemastoreConfig } from "@effected/schemastore";
-import { CatalogEntry, SchemaVersioning, isSchemastoreConfig } from "@effected/schemastore";
+import * as CatalogEntry from "@effected/schemastore/CatalogEntry";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -70,7 +71,7 @@ export interface LoadedConfig {
 	/** The directory containing the config file; every relative path in `config` is resolved against it. */
 	readonly directory: string;
 	/** The config, with its paths resolved. */
-	readonly config: SchemastoreConfig;
+	readonly config: SchemastoreConfig.SchemastoreConfig;
 	/**
 	 * `Schema.toJsonSchemaDocument` from the `effect` beside the config, the
 	 * copy its schemas were built with. Absent when none resolves there, or
@@ -240,7 +241,7 @@ const ForgedConfigShape = Schema.Struct({
 			// `optionalKey`, deliberately: a PRESENT `catalog: undefined` is
 			// rejected along with every other non-entry value. `defineConfig`
 			// never produces one, so only a forged config can.
-			catalog: Schema.optionalKey(Schema.Struct(CatalogEntry.fields)),
+			catalog: Schema.optionalKey(Schema.Struct(CatalogEntry.CatalogEntry.fields)),
 		}),
 	),
 });
@@ -249,7 +250,7 @@ const validateForgedShape = Schema.decodeUnknownResult(ForgedConfigShape);
 
 // Every issue at once, each as `<message> at <path>`, so a forged config is
 // repaired in one pass rather than one field per run.
-const describeMalformed = (config: SchemastoreConfig): string | undefined => {
+const describeMalformed = (config: SchemastoreConfig.SchemastoreConfig): string | undefined => {
 	const checked = validateForgedShape(config, { errors: "all" });
 	return Result.isFailure(checked) ? flattenSchemaError(checked.failure) : undefined;
 };
@@ -264,7 +265,7 @@ const describeMalformed = (config: SchemastoreConfig): string | undefined => {
 // a slice, so neither `outputDir` nor any document may live there, and
 // `catalogDir` may not be the merged catalog's own path (a directory there
 // would make writing the merged file fail EISDIR).
-const describeClashingPath = (config: SchemastoreConfig, path: Path.Path): string | undefined => {
+const describeClashingPath = (config: SchemastoreConfig.SchemastoreConfig, path: Path.Path): string | undefined => {
 	const documents = config.schemas.flatMap((schema) => [schema.target.path, ...schema.frozen.map((f) => f.path)]);
 	const catalogDir = path.normalize(config.catalogDir);
 	if (catalogDir === path.normalize(ConfigLoader.mergedCatalogPath(config, path))) {
@@ -365,7 +366,7 @@ export class ConfigLoader {
 	}, SpanSeal.seal);
 
 	/** This config's own catalog slice: `<catalogDir>/<name>.json`. */
-	static slicePath(config: SchemastoreConfig, path: Path.Path): string {
+	static slicePath(config: SchemastoreConfig.SchemastoreConfig, path: Path.Path): string {
 		return path.join(config.catalogDir, `${config.name}.json`);
 	}
 
@@ -374,7 +375,7 @@ export class ConfigLoader {
 	 * `catalog.json` in `catalogDir`'s parent (`<outputDir>/catalog.json` under
 	 * the default `catalogDir`).
 	 */
-	static mergedCatalogPath(config: SchemastoreConfig, path: Path.Path): string {
+	static mergedCatalogPath(config: SchemastoreConfig.SchemastoreConfig, path: Path.Path): string {
 		return path.join(path.dirname(config.catalogDir), "catalog.json");
 	}
 
@@ -388,7 +389,7 @@ export class ConfigLoader {
 	 * stamp of the copy that produced it.
 	 */
 	static readonly resolvePaths = Effect.fn("effected.engine.ConfigLoader.resolvePaths")(function* (
-		config: SchemastoreConfig,
+		config: SchemastoreConfig.SchemastoreConfig,
 		directory: string,
 	) {
 		const path = yield* Path.Path;
@@ -397,7 +398,7 @@ export class ConfigLoader {
 		// The explicit annotation (rather than `satisfies`) keeps the inferred
 		// type nameable: the brand is a non-exported unique symbol, and a spread
 		// literal's type would carry it into declaration emit (TS4026).
-		const resolved: SchemastoreConfig = {
+		const resolved: SchemastoreConfig.SchemastoreConfig = {
 			...config,
 			outputDir: absolute(config.outputDir),
 			catalogDir: absolute(config.catalogDir),
@@ -437,7 +438,7 @@ export class ConfigLoader {
 						Effect.flatMap((source) => Effect.tryPromise({ try: () => jitiImport(configPath, source), catch: failed })),
 					);
 		const exported = (module as { default?: unknown } | undefined)?.default ?? module;
-		if (!isSchemastoreConfig(exported)) {
+		if (!SchemastoreConfig.isSchemastoreConfig(exported)) {
 			return yield* Effect.fail(
 				new SchemastoreConfigLoadError({
 					path: configPath,

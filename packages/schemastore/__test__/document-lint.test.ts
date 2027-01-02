@@ -1,17 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import type { DocumentLintFinding } from "../src/index.js";
-import { DocumentLint, StoreDocument } from "../src/index.js";
+import * as DocumentLint from "../src/DocumentLint.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
-const document = (root: Record<string, unknown>, defs: Record<string, unknown> = {}): StoreDocument =>
-	StoreDocument.make({
+const document = (root: Record<string, unknown>, defs: Record<string, unknown> = {}): StoreDocument.StoreDocument =>
+	StoreDocument.StoreDocument.make({
 		$schema: "http://json-schema.org/draft-07/schema#",
 		$id: "https://example.com/x.schema.json",
 		root,
 		defs,
 	});
 
-const checks = (findings: ReadonlyArray<DocumentLintFinding>): ReadonlyArray<string> =>
+const checks = (findings: ReadonlyArray<DocumentLint.Finding>): ReadonlyArray<string> =>
 	findings.map((finding) => finding.check);
 
 describe("DocumentLint", () => {

@@ -35,10 +35,10 @@ sources:
     resource: ../measurements/second-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:13:46Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 9a02c91b337fefa6
+    body: ed29b696ea07e32d
 ---
 
 # Convert a package to one namespace per module
@@ -374,7 +374,7 @@ The package's manifest has `"./*"` and every root gate passes. Its budget entrie
 
 ## What conversions found
 
-Thirty packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`, then `markdown`, then `shell`, `schema-org`, `lsp`, `runtimes` and `env`, then `walker` and `commands`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave], [the small leaves'](../measurements/small-leaves-conversion.md)[^small-leaves], [`markdown`'s](../measurements/markdown-conversion.md)[^markdown] and [the second leaves'](../measurements/second-leaves-conversion.md).[^second-leaves] These facts are in none of them:
+Thirty-one packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`, then `markdown`, then `shell`, `schema-org`, `lsp`, `runtimes` and `env`, then `walker`, `commands` and `schemastore`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave], [the small leaves'](../measurements/small-leaves-conversion.md)[^small-leaves], [`markdown`'s](../measurements/markdown-conversion.md)[^markdown] and [the second leaves'](../measurements/second-leaves-conversion.md).[^second-leaves] These facts are in none of them:
 
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.
@@ -384,6 +384,10 @@ Thirty packages have been converted: `files` as the pilot, then `manifest`, `fac
 - An edit of a comment makes the build's API model stale, so build the package again before `pnpm constructs:generate`.
 - The budget gate reads imports from minified code by pattern. It took the end of `shell`'s option string `"close-from"` for the `from` of an import until the pattern refused a quote, a backtick or a hyphen before the word. When the gate reports an import that the source does not have, look for a string that ends in `from`.
 - Open gap: a build does not report a declaration that names a sibling's internal file. When a function of a converted sibling returns a type that the sibling does not export, the dependent's declaration says `import("@effected/<pkg>/internal/...")`, a path the sibling's manifest closes. With a flat index it was `any`, which the `inferred-any-export` check looks for, and that check does not see the new form. The sibling's own `ae-forgotten-export` is the only guard. On 2026-12-31 none of the 990 declaration files in the kit's builds named such a path. Found in `env`.
+- A flat package that re-exports a converted one keeps its flat names by joining. `@effected/plugin` re-exports `schemastore`'s `CatalogEntry` and `HostedSchema`, where a flat name was both the class and its functions, so `src/schemastore.ts` assigns the module's functions onto the class itself and exports the class's type beside it. Identity, `instanceof` and decoding then hold, which a subclass or a namespace re-export does not give. A test pins the names and the call sites, and the old consumer file must compile against both builds.
+- API Extractor renames a class that a rollup declares twice to `X_2` or `X$1`, reports it as `ae-forgotten-export`, and cannot resolve a link that goes through a namespace re-export. A joined name meets both. The carrier's `effected.toml` suppresses them by name, each with its reason.
+- `bundledPackages` matches a specifier, not a package. `"@effected/schemastore"` does not cover `@effected/schemastore/HostedSchema`: add `"@effected/schemastore/*"` in the same commit as the importers' subpaths.
+- A budget's `absent` string has to be in the package's own build. A string of an inlined kit dependency passes whatever the bundle holds.
 
 [^module-shape]: [The module shape](../conventions/module-shape.md): its rule and where it is stated.
 [^pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md): the sizes and the esbuild reproduction.

@@ -18,44 +18,49 @@
  * @packageDocumentation
  */
 
+export { CatalogLintFinding } from "@effected/schemastore/CatalogEntry";
+export type { SchemaChange } from "@effected/schemastore/DocumentDiff";
+/** Decides what a build does with a change to a schema document, under the drift rules the schema is held to. */
+export * as DriftPolicy from "@effected/schemastore/DriftPolicy";
 export {
 	type AnnotationEdit,
-	CatalogEntry,
-	type CatalogInput,
-	CatalogLintFinding,
-	type CatalogUrls,
 	type ChangeAction,
 	type ChangeDecision,
 	ChangeRules,
 	type ChangeRulesInput,
-	type CustomHostedSchemaInput,
 	type DriftOptions,
-	DriftPolicy,
 	type DriftPreset,
 	type DriftTolerance,
 	type DriftVerdict,
-	type FileNameOptions,
-	type FrozenVersion,
-	type GitHubHostedSchemaInput,
-	HostedSchema,
-	type HostedSchemaVersionsInput,
-	InvalidSchemaVersionError,
-	KeywordFamilies,
-	type KeywordFamily,
 	type OnDrift,
+} from "@effected/schemastore/DriftPolicy";
+export {
+	CATALOG_BASE as SCHEMASTORE_CATALOG_BASE,
+	type CustomHostedSchemaInput,
+	type GitHubHostedSchemaInput,
+	ID_BASE as SCHEMASTORE_ID_BASE,
+	type VersionsInput as HostedSchemaVersionsInput,
+} from "@effected/schemastore/HostedSchema";
+export type { Family as KeywordFamily } from "@effected/schemastore/KeywordFamilies";
+/** The declared non-standard keyword families, and the predicate that recognises them. */
+export * as KeywordFamilies from "@effected/schemastore/KeywordFamilies";
+export type { WriteChange } from "@effected/schemastore/SchemaFile";
+export {
+	type CatalogInput,
+	type FrozenVersion,
+	type Input as SchemastoreConfigInput,
 	type ResolvedSchema,
-	SCHEMASTORE_CATALOG_BASE,
-	SCHEMASTORE_ID_BASE,
-	type SchemaChange,
 	type SchemaEntryInput,
-	type SchemaLayout,
-	SchemaTarget,
-	SchemaVersion,
-	SchemaVersioning,
 	type SchemastoreConfig,
-	type SchemastoreConfigInput,
-	SchemastoreVersion,
-	type WriteChange,
 	defineConfig as defineSchemastore,
-} from "@effected/schemastore";
+} from "@effected/schemastore/SchemastoreConfig";
+/** Version labels, their order, and the file names and URLs derived from them. */
+export * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
+export {
+	type CatalogUrls,
+	InvalidSchemaVersionError,
+	type SchemaLayout,
+	SchemaVersion,
+} from "@effected/schemastore/SchemaVersioning";
+export { CatalogEntry, HostedSchema, SchemaTarget, SchemastoreVersion } from "./schemastore.js";
 export { PLUGIN_VERSION } from "./version.js";

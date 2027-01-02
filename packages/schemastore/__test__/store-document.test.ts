@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import type { UndeclaredAnnotationKeyError } from "../src/index.js";
-import { DRAFT_07_META_SCHEMA, SchemaConversionError, StoreDocument } from "../src/index.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
 class Person extends Schema.Class<Person>("Person")({
 	name: Schema.String,
@@ -19,10 +18,10 @@ describe("StoreDocument", () => {
 	describe("draft07", () => {
 		it("fills $schema with the meta-schema constant so hand-built values need not import it", () => {
 			const document = StoreDocument.draft07({ $id: "https://example.com/x.schema.json", root: { type: "object" } });
-			assert.strictEqual(document.$schema, DRAFT_07_META_SCHEMA);
+			assert.strictEqual(document.$schema, StoreDocument.DRAFT_07_META_SCHEMA);
 			assert.deepStrictEqual(document.defs, {});
 			assert.deepStrictEqual(document.toJson(), {
-				$schema: DRAFT_07_META_SCHEMA,
+				$schema: StoreDocument.DRAFT_07_META_SCHEMA,
 				$id: "https://example.com/x.schema.json",
 				type: "object",
 			});
@@ -33,7 +32,7 @@ describe("StoreDocument", () => {
 		it.effect("assembles $schema, $id, root and the $defs pool", () =>
 			Effect.gen(function* () {
 				const document = yield* StoreDocument.fromSchema(Team, { $id });
-				assert.strictEqual(document.$schema, DRAFT_07_META_SCHEMA);
+				assert.strictEqual(document.$schema, StoreDocument.DRAFT_07_META_SCHEMA);
 				assert.strictEqual(document.$id, $id);
 				assert.strictEqual(document.root.type, "object");
 				// beta.105 names the encoded-side definition with an `Encoded` suffix
@@ -116,7 +115,7 @@ describe("StoreDocument", () => {
 					deep = Schema.Struct({ inner: deep });
 				}
 				const error = yield* Effect.flip(StoreDocument.fromSchema(deep, { $id }));
-				assert.instanceOf(error, SchemaConversionError);
+				assert.instanceOf(error, StoreDocument.SchemaConversionError);
 				assert.strictEqual(error.$id, $id);
 				assert.include(String((error.cause as { readonly message?: unknown }).message), "nests deeper than 256 levels");
 			}),
@@ -228,7 +227,10 @@ describe("StoreDocument", () => {
 			assert.isTrue(Result.isFailure(result));
 			const error = Result.getOrThrow(Result.flip(result));
 			assert.strictEqual(error._tag, "UndeclaredAnnotationKeyError");
-			assert.deepStrictEqual((error as UndeclaredAnnotationKeyError).keys, ["additionalProperties", "x-mine"]);
+			assert.deepStrictEqual((error as StoreDocument.UndeclaredAnnotationKeyError).keys, [
+				"additionalProperties",
+				"x-mine",
+			]);
 		});
 
 		it("rootAnnotations $ref-shaped strings inside a declared-family value are not rewritten", () => {
@@ -261,8 +263,8 @@ describe("StoreDocument", () => {
 			const hostileRoot = JSON.parse(
 				'{"type":"object","properties":{"__proto__":{"type":"string"}},"__proto__":{"polluted":true}}',
 			) as Record<string, unknown>;
-			const document = StoreDocument.make({
-				$schema: DRAFT_07_META_SCHEMA,
+			const document = StoreDocument.StoreDocument.make({
+				$schema: StoreDocument.DRAFT_07_META_SCHEMA,
 				$id,
 				root: hostileRoot,
 				defs: {},
@@ -404,7 +406,7 @@ describe("StoreDocument", () => {
 			const document = Result.getOrThrow(StoreDocument.fromSchemaResult(Team, { $id }));
 			const text = Result.getOrThrow(document.serializeResult());
 			assert.isTrue(text.endsWith("}\n"));
-			assert.isTrue(text.startsWith(`{\n\t"$schema": ${JSON.stringify(DRAFT_07_META_SCHEMA)},\n`));
+			assert.isTrue(text.startsWith(`{\n\t"$schema": ${JSON.stringify(StoreDocument.DRAFT_07_META_SCHEMA)},\n`));
 		});
 	});
 });

@@ -81,7 +81,7 @@ curried call shape. Code written against the older names fails with
   and leave a machine payload you do not own on the default `"ignore"`. **A
   rest takes the keys it matches out of excess checking, and judges the declared
   keys too.** For "these keys, plus any other that holds a table", use
-  `StructWithAdditional` from `@effected/schemastore`. Before you decode
+  `StructWithAdditional` from `@effected/schemastore/StructWithAdditional`. Before you decode
   user-authored config, load [excess-keys.md](./schema/excess-keys.md): there is
   no `"preserve"`.
   **A `.check` on the containing `Record` or `Struct` cannot see those keys

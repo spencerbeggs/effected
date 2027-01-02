@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { SchemastoreConfig } from "@effected/schemastore";
-import { SchemaValidator, StoreDocument, ValidationFinding, defineConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
 import { RunOverride, RunReport } from "../../src/schema/RunReport.js";
@@ -21,8 +22,13 @@ const DOC_PATH = "/repo/schemas/app.json";
 const DOC_ID = `${BASE}/app.json`;
 
 // Open rules, so a changed document is stale rather than refused: what these tests exercise.
-const configOf = (schema: Schema.Constraint): SchemastoreConfig =>
-	defineConfig({ name: "test", outputDir: "schemas", baseUrl: BASE, schemas: { app: { schema, drift: "open" } } });
+const configOf = (schema: Schema.Constraint): SchemastoreConfig.SchemastoreConfig =>
+	SchemastoreConfig.defineConfig({
+		name: "test",
+		outputDir: "schemas",
+		baseUrl: BASE,
+		schemas: { app: { schema, drift: "open" } },
+	});
 
 const emitted = (schema: Schema.Constraint): string =>
 	Result.getOrThrow(Result.getOrThrow(StoreDocument.fromSchemaResult(schema, { $id: DOC_ID })).serializeResult());
@@ -34,7 +40,7 @@ const input = (overrides: Partial<SchemaRunInput> = {}): SchemaRunInput => ({
 	...overrides,
 });
 
-const deps = (config: SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {}): SchemaRunDeps => ({
+const deps = (config: SchemastoreConfig.SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {}): SchemaRunDeps => ({
 	cwd: "/repo",
 	importModule: () => Promise.resolve({ default: config }),
 	...overrides,
@@ -236,7 +242,7 @@ describe("SchemaRun.run", () => {
 
 	it.effect("--allow is deduplicated and sorted onto the override, and writes the kind it names", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -254,7 +260,7 @@ describe("SchemaRun.run", () => {
 	it.effect("onProgress sees Started, one SchemaChecked per schema, then one SchemaDone per schema", () =>
 		Effect.gen(function* () {
 			const events: Array<SchemaProgress> = [];
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -297,7 +303,7 @@ describe("SchemaRun.run", () => {
 			// held its events until after the walk could never finish.
 			const firstChecked = yield* Deferred.make<void>();
 			let validations = 0;
-			const latched = Layer.succeed(SchemaValidator, {
+			const latched = Layer.succeed(SchemaValidator.SchemaValidator, {
 				validate: () =>
 					Effect.gen(function* () {
 						validations++;
@@ -308,7 +314,7 @@ describe("SchemaRun.run", () => {
 						return [];
 					}),
 			});
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -394,8 +400,8 @@ describe("SchemaRun.run", () => {
 	);
 
 	// A validator that refuses every document, for the verdict-order cases.
-	const refusing = Layer.succeed(SchemaValidator, {
-		validate: () => Effect.succeed([ValidationFinding.make({ path: "", message: "no" })]),
+	const refusing = Layer.succeed(SchemaValidator.SchemaValidator, {
+		validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "no" })]),
 	});
 
 	it.effect("a gate failure outranks staleness", () =>
@@ -408,7 +414,7 @@ describe("SchemaRun.run", () => {
 
 	it.effect("a gate failure outranks drift, and drift outranks a blocked catalog", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -427,7 +433,7 @@ describe("SchemaRun.run", () => {
 
 	it.effect("drift under onDrift error is verdict drift, and warn lets a build through", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -444,7 +450,7 @@ describe("SchemaRun.run", () => {
 	// No catalog here, so nothing but the drifted document can make the tree stale.
 	it.effect("a check whose only change is drift under onDrift warn is verdict stale", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -461,7 +467,7 @@ describe("SchemaRun.run", () => {
 
 	it.effect("a blocked merged catalog is verdict catalog-blocked under both modes", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,
@@ -478,7 +484,7 @@ describe("SchemaRun.run", () => {
 
 	it.effect("an orphaned output is stale under check and ok under build", () =>
 		Effect.gen(function* () {
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: BASE,

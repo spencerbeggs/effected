@@ -18,10 +18,10 @@ sources:
     resource: https://github.com/spencerbeggs/effected/issues/965
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 76a1b8c33161fa85
+    body: 0ccfa3ec4ac9dbbc
 ---
 
 # The effected schema command writes tab-indented, fully expanded JSON only
@@ -71,7 +71,7 @@ Add an `indent` field to the config and pass it to every
 space-indented repository can pair it with the same `expand: "always"`
 override.
 
-[^canonical-json]: `packages/schemastore/src/CanonicalJson.ts` — `CanonicalJsonOptions.indent` and the `emit` layout.
+[^canonical-json]: `packages/schemastore/src/CanonicalJson.ts` — `Options`' `indent` and the `emit` layout.
 [^runner]: `packages/engine/src/schema/Runner.ts` — no `indent` reaches any serialization; catalog files compare through `parsesEqual`.
 [^schema-file]: `packages/schemastore/src/SchemaFile.ts` — `classify` and `compare`, where `wouldWrite` is byte-based only under `compare: "bytes"`.
 [^issue-965]: <https://github.com/spencerbeggs/effected/issues/965>

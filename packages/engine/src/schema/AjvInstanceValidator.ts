@@ -1,4 +1,4 @@
-import { InstanceFinding, InstanceValidator, InstanceValidatorError } from "@effected/schemastore";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
 import type { ErrorObject } from "ajv";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,8 +14,8 @@ const messageOf = (error: ErrorObject): string => {
 	return typeof key === "string" ? `${message}: ${JSON.stringify(key)}` : message;
 };
 
-const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
-	InstanceFinding.make({
+const findingFromAjvError = (error: ErrorObject): InstanceValidator.InstanceFinding =>
+	InstanceValidator.InstanceFinding.make({
 		// ajv's `instancePath` is already a JSON pointer into the value it
 		// validated — here, the payload instance itself.
 		path: error.instancePath,
@@ -67,7 +67,7 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const validator = yield* InstanceValidator;
+ *   const validator = yield* InstanceValidator.InstanceValidator;
  *   return yield* validator.validate({ type: "object" }, { any: "payload" });
  * });
  *
@@ -81,18 +81,21 @@ export class AjvInstanceValidator {
 	private constructor() {}
 
 	/** The engine, as an `InstanceValidator` layer. */
-	static readonly layer: Layer.Layer<InstanceValidator> = Layer.succeed(InstanceValidator, {
-		validate: (document, instance, options) =>
-			Effect.try({
-				try: () => {
-					const ajv = makeInstanceAjv(document, options?.strict ?? true);
-					const validate = ajv.compile(document);
-					if (validate(instance)) {
-						return [];
-					}
-					return (validate.errors ?? []).map(findingFromAjvError);
-				},
-				catch: (cause) => InstanceValidatorError.make({ cause }),
-			}),
-	});
+	static readonly layer: Layer.Layer<InstanceValidator.InstanceValidator> = Layer.succeed(
+		InstanceValidator.InstanceValidator,
+		{
+			validate: (document, instance, options) =>
+				Effect.try({
+					try: () => {
+						const ajv = makeInstanceAjv(document, options?.strict ?? true);
+						const validate = ajv.compile(document);
+						if (validate(instance)) {
+							return [];
+						}
+						return (validate.errors ?? []).map(findingFromAjvError);
+					},
+					catch: (cause) => InstanceValidator.InstanceValidatorError.make({ cause }),
+				}),
+		},
+	);
 }
