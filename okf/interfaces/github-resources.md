@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:51:52Z
+  at: 2027-01-02T05:24:08Z
 x-okfit-integrity:
   generated:
-    body: 4393ad78700d1de8
+    body: e7f783a50b434996
 ---
 
 # @effected/github resource services
@@ -395,16 +395,15 @@ Outside the bracket, the run's surface is additive over the original
   sent as `details_url` only when given, so a finished run can link to the
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
-- Every write (`create`, `update`, `updateRef`, `updateIfOpen`, `complete`,
-  `completeRef`) takes `actions`, the run's buttons, and `conclude` passes them
+- Every write (`create`, `update`, `updateIfOpen`, `complete`) takes `actions`, the run's buttons, and `conclude` passes them
   through `withCheckRun` in `complete`'s options. `CheckRunAction` measures
   GitHub's length limits (label 20, description 40, identifier 20), and
   `CheckRunActions` is a union of tuples of zero to three, so a fourth button
   is a compile error or a decode failure, never dropped as an over-long
   annotation list is. An omitted option sends no `actions` key and an empty
   list is sent as given. The webhook a click sends is the App's to receive.
-- Every member that answers a run (`create`, `get`, `findByExternalId`,
-  `findAllByExternalId`, `updateIfOpen`)
+- Every member that answers a run (`create`, `get`, `update`, `complete`,
+  `findByExternalId`, `findAllByExternalId`, `updateIfOpen`)
   **decodes** the response into `CheckRunRef` rather than constructing it, so
   a response missing a field fails with a typed `decode` error naming the
   operation instead of dying.
@@ -426,7 +425,7 @@ Outside the bracket, the run's surface is additive over the original
   leaves it completed, but an output in the same PATCH overwrites the final
   report and a conclusion overwrites the verdict
   ([the probe](../measurements/check-run-update-on-completed-run.md)).
-  `update` and `updateRef` send the PATCH as asked. `updateIfOpen` is the
+  `update` sends the PATCH as asked. `updateIfOpen` is the
   guarded form, which protects a finished run's report from a late write:
   it reads the run, skips the PATCH when the run is `completed`, and
   answers `{ updated, run }`, either the PATCH's run or the completed run it
@@ -436,8 +435,8 @@ Outside the bracket, the run's surface is additive over the original
   that gap, GitHub can apply the status and leave the run open with its
   conclusion still set; `CheckRunRef.reopened` tests an answer for that
   shape, and the caller completes the run again from the verdict it holds. It is a separate member, not
-  an option on `updateRef`. A return type that changed with an option would
-  break every double that stubs `update` or `updateRef` with a plain effect.
+  an option on `update`. A return type that changed with an option would
+  break every double that stubs `update` with a plain effect.
   Its read retries a 404 as the PATCH routes do.
 - Times (`started_at`, `completed_at`) come from `Clock`, so `TestClock`
   drives them.
@@ -454,13 +453,14 @@ Outside the bracket, the run's surface is additive over the original
   that only GitHub can set it, so a read refusing it would fail on any
   commit with an abandoned run. A status or conclusion outside the sets is
   a typed decode failure, not an unknown string.
-- `updateRef` and `completeRef` answer the PATCH response decoded; `update`
-  and `complete` still discard it. They are separate members rather than a
-  new return type because consumers stub `complete` with a void effect in
-  test doubles, and because `complete` runs in the bracket's finalizer,
-  where a run GitHub already concluded must not fail over a field nobody
-  asked to read. Both pairs share one request builder, so their wire
-  bodies cannot drift.
+- `update` and `complete` answer the PATCH response decoded. A response
+  that cannot be read fails `decode` after the write has landed, and their
+  TSDoc says so, since a caller that sends the write again would repeat it.
+  The bracket's finalizer sends the completing PATCH through a private
+  `settle`, which discards the response: a run GitHub already concluded
+  must not fail the program over a field nobody asked to read. `settle`
+  and `complete` share one request builder and one span name, so neither
+  the wire bodies nor the traces can drift.
 - `list(ref, options?)` reads the runs on a commit, filtered by name, app
   and status on GitHub's side, every page unless bounded. Its `filter`
   defaults to GitHub's own `latest`, unlike `findByExternalId`, which

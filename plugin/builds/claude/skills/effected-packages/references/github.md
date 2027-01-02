@@ -371,9 +371,10 @@ tempted to reach for `as`.
 - **`CheckRun`** — `create(name, headSha, { status?, externalId?, detailsUrl?, output?, actions? }?)`
   (in progress by default, or `"queued"`), `get`, `update(id, output, { status?,
   detailsUrl?, actions? }?)` (completing stays on `complete`),
-  `complete(id, conclusion, output?, { detailsUrl?, actions? }?)`, `updateRef` / `completeRef` (the same
-  PATCH, answering the decoded `CheckRunRef`; `update` and `complete` discard
-  the response), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
+  `complete(id, conclusion, output?, { detailsUrl?, actions? }?)` (both answer the
+  run as a `CheckRunRef`, and fail `kind: "decode"` on an answer they cannot read,
+  after the write has landed: catch that kind where the write is all you need,
+  and do not send it again), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
   (reads the run and skips the PATCH when it has completed; the read and the
   write are two requests, so a completion landing between them is still
   overwritten, and GitHub can then leave the run open with its conclusion

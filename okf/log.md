@@ -50,6 +50,7 @@
 * Updated @effected/github App authentication
 * Updated @effected/github resource services
 * Updated @effected/github GraphQL
+* Updated GitHub ignores a status sent to a completed check run but applies its output and conclusion
 
 ## 2027-01-01
 

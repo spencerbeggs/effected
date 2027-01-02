@@ -116,7 +116,7 @@ const rerun = CheckRunAction.make({
 const finish = (id: number) =>
   Effect.gen(function* () {
     const check = yield* CheckRun;
-    return yield* check.completeRef(id, "failure", undefined, { actions: [rerun] });
+    return yield* check.complete(id, "failure", undefined, { actions: [rerun] });
   });
 ```
 

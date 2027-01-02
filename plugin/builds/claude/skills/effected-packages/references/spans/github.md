@@ -19,7 +19,6 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.github.ChangelogInfo.commit` | Info | sealed | `packages/github/src/ChangelogInfo.ts` |
 | `effected.github.ChangelogInfo.pullRequest` | Info | sealed | `packages/github/src/ChangelogInfo.ts` |
 | `effected.github.CheckRun.complete` | Info | sealed | `packages/github/src/CheckRun.ts` |
-| `effected.github.CheckRun.completeRef` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CheckRun.create` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CheckRun.findAllByExternalId` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CheckRun.findByExternalId` | Info | sealed | `packages/github/src/CheckRun.ts` |
@@ -27,7 +26,6 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.github.CheckRun.list` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CheckRun.update` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CheckRun.updateIfOpen` | Info | sealed | `packages/github/src/CheckRun.ts` |
-| `effected.github.CheckRun.updateRef` | Info | sealed | `packages/github/src/CheckRun.ts` |
 | `effected.github.CodeScanning.configure` | Info | sealed | `packages/github/src/CodeScanning.ts` |
 | `effected.github.CodeScanning.languages` | Info | sealed | `packages/github/src/CodeScanning.ts` |
 | `effected.github.DeploymentEnvironment.delete` | Info | sealed | `packages/github/src/DeploymentEnvironment.ts` |
