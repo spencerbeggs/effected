@@ -26,7 +26,7 @@ import { isInstalled } from "./internal/installed.js";
  *
  * @public
  */
-export interface PrebuiltTarget {
+export interface Target {
 	/** The operating system, as `process.platform` spells it (`"darwin"`, `"linux"`, `"win32"`). */
 	readonly platform: string;
 	/** The CPU architecture, as `process.arch` spells it (`"arm64"`, `"x64"`). */
@@ -52,7 +52,7 @@ export interface Spec {
 	 * of the target for per-platform names (`.exe` on win32). Absent, the
 	 * package's own `"."` export is the binary.
 	 */
-	readonly binary?: string | ((target: PrebuiltTarget) => string) | undefined;
+	readonly binary?: string | ((target: Target) => string) | undefined;
 }
 
 /**
@@ -61,9 +61,9 @@ export interface Spec {
  *
  * @public
  */
-export interface PrebuiltHost {
+export interface Host {
 	/** The host to match. */
-	readonly target: PrebuiltTarget;
+	readonly target: Target;
 	/**
 	 * Resolves a specifier to an absolute file path from inside the package that
 	 * declares the optional dependencies, throwing like `require.resolve`: an
@@ -153,7 +153,7 @@ export class ResolvedPrebuilt extends Schema.Class<ResolvedPrebuilt>("ResolvedPr
  *
  * @public
  */
-export const candidates = (target: PrebuiltTarget): ReadonlyArray<string> => {
+export const candidates = (target: Target): ReadonlyArray<string> => {
 	const generic = `${target.platform}-${target.arch}`;
 	return target.libc === undefined ? [generic] : [`${generic}-${target.libc}`, generic];
 };
@@ -187,7 +187,7 @@ export const candidates = (target: PrebuiltTarget): ReadonlyArray<string> => {
  *
  * @public
  */
-export const resolveSync = (spec: Spec, host: PrebuiltHost): Result.Result<ResolvedPrebuilt, PrebuiltBinaryError> => {
+export const resolveSync = (spec: Spec, host: Host): Result.Result<ResolvedPrebuilt, PrebuiltBinaryError> => {
 	const keys = candidates(host.target);
 	const subpath = typeof spec.binary === "function" ? spec.binary(host.target) : spec.binary;
 	const failures: Array<PrebuiltBinaryError> = [];

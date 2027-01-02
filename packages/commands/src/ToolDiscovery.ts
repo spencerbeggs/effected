@@ -58,7 +58,7 @@ export class ToolRefusedError extends Schema.TaggedError<ToolRefusedError>()("To
  *
  * @public
  */
-export type ToolResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError | LocalExecError;
+export type ResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError | LocalExecError;
 
 /**
  * Runs one location's probe.
@@ -110,7 +110,7 @@ export interface Shape {
 	 * printed: it ends with an empty token in place of the `ResolvedTool`, and with a `ToolVersionMismatchError` whose
 	 * versions read `***` in place of the real one. The caller receives both unchanged.
 	 */
-	readonly resolve: (tool: Tool) => Effect.Effect<ResolvedTool, ToolResolutionFailure>;
+	readonly resolve: (tool: Tool) => Effect.Effect<ResolvedTool, ResolutionFailure>;
 	/** Whether a tool resolves. Never fails. */
 	readonly isAvailable: (tool: Tool) => Effect.Effect<boolean>;
 	/** Forget one tool's probe evidence. */

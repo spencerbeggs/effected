@@ -13,5 +13,5 @@ export const resolved = Effect.gen(function* () {
 	const discovery = yield* ToolDiscovery.ToolDiscovery;
 	return yield* discovery.resolve(tool);
 });
-export const candidates = (spec: PrebuiltBinary.Spec, host: PrebuiltBinary.PrebuiltHost) =>
+export const candidates = (spec: PrebuiltBinary.Spec, host: PrebuiltBinary.Host) =>
 	PrebuiltBinary.resolveSync(spec, host);

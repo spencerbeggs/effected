@@ -80,7 +80,7 @@ export interface Options {
  *
  * @public
  */
-export type ToolSyncResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError;
+export type ResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError;
 
 /**
  * Synchronous tool discovery: `ToolDiscovery`'s contract for a caller with no
@@ -90,7 +90,7 @@ export type ToolSyncResolutionFailure = ToolNotFoundError | ToolVersionMismatchE
  */
 export interface ToolDiscoverySync {
 	/** Resolve a tool against its `source`, `onMismatch` and `prefer`. Never throws. */
-	readonly resolveResult: (tool: Tool) => Result.Result<ResolvedTool, ToolSyncResolutionFailure>;
+	readonly resolveResult: (tool: Tool) => Result.Result<ResolvedTool, ResolutionFailure>;
 	/** Whether a tool resolves. Never throws. */
 	readonly isAvailable: (tool: Tool) => boolean;
 	/** Forget one tool's probe evidence. */
@@ -192,7 +192,7 @@ export const make = (options: Options): ToolDiscoverySync => {
 		return evidence;
 	};
 
-	const resolveResult = (tool: Tool): Result.Result<ResolvedTool, ToolSyncResolutionFailure> =>
+	const resolveResult = (tool: Tool): Result.Result<ResolvedTool, ResolutionFailure> =>
 		isRefusedName(tool.name)
 			? Result.fail(new ToolRefusedError({ tool: tool.name }))
 			: resolveFromEvidence(tool, evidenceFor(tool));

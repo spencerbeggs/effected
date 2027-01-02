@@ -66,7 +66,7 @@
 | `ModuleResolver.loadOptional` | Function | Loads an optional dependency, one the program works without, such as a native SDK in `optionalDependencies`: the module namespace, or `Option.none()` when the package is not installed at `options.from`. | from `@effected/commands/node` — load an optional dependency or native sdk where not installed is none |
 | `ModuleResolver.resolve` | Function | The absolute file path `specifier` resolves to from `options.from`, or `Option.none()` when it does not resolve there. | from `@effected/commands/node` — resolve a package from the project's own install, real path, require.resolve from another directory |
 | `NodePrebuiltBinary` | Namespace | The Node.js host for `PrebuiltBinary.resolveSync`: the running process's platform facts, and module resolution from inside the package that declares the optional dependencies. | from `@effected/commands/node` — node host for prebuilt binary resolution module |
-| `NodePrebuiltBinary.makeHost` | Function | `PrebuiltBinary.PrebuiltHost` for the running Node process, resolving from `anchor`. | from `@effected/commands/node` — node binding for prebuilt binary resolution from an anchor path |
+| `NodePrebuiltBinary.makeHost` | Function | `PrebuiltBinary.Host` for the running Node process, resolving from `anchor`. | from `@effected/commands/node` — node binding for prebuilt binary resolution from an anchor path |
 | `NodeRunOnce` | Namespace | The Node.js side of `RunOnce`: the file operations, the liveness probe and the synchronous runner its host is made of, the host itself, and the liveness layer of the `Effect` form. | from `@effected/commands/node` — node host for run-once module |
 | `NodeRunOnce.fileSystem` | Variable | `RunOnce.RunOnceFileSystem` over `node:fs`. | from `@effected/commands/node` — node fs binding for the run-once lock and done files |
 | `NodeRunOnce.host` | Variable | `RunOnce.CommandHost` for the running Node process: `NodeRunOnce.fileSystem`, `NodeRunOnce.liveness`, `Date.now`, an `Atomics.wait` sleep, a 96-bit `crypto.randomBytes` nonce and `NodeRunOnce.runCommandSync`. Satisfies `RunOnce.SyncHost` too. | from `@effected/commands/node` — complete node host for synchronous run-once: fs, liveness, clock, sleep, nonce, spawn |
@@ -83,12 +83,12 @@
 | `OutputVeil.unveiled` | Function | `f` with `OutputVeil.unveil` applied to every effect it returns: the outside of an `Effect.fn` whose inside `OutputVeil.veil`s. | wrap an Effect.fn so its caller gets the whole value and error, not the span's stand-in |
 | `OutputVeil.veil` | Function | Applied inside a span: the success value becomes an empty token and each failure becomes what `standIn` returns for it, so the span's exit holds neither. Pass it as the last argument of `Effect.fn`, or pipe it before `Effect.withSpan`, and always pair it with `OutputVeil.unveil` outside the span. | end a span with a stand-in while the caller keeps the whole value and error, even under a pending interruption |
 | `PrebuiltBinary` | Namespace | Resolution of the platform-specific binary an `optionalDependencies` fan-out ships. | find the platform-specific binary an optionalDependencies fan-out installed |
+| `PrebuiltBinary.Host` | Interface | The platform facts and module resolution `PrebuiltBinary.resolveSync` runs against — `NodePrebuiltBinary.makeHost` from `@effected/commands/node` on Node. | |
 | `PrebuiltBinary.PrebuiltBinaryError` | Class | No usable prebuilt binary for this host. | no usable prebuilt binary for this platform, missing package or deleted binary |
-| `PrebuiltBinary.PrebuiltHost` | Interface | The platform facts and module resolution `PrebuiltBinary.resolveSync` runs against — `NodePrebuiltBinary.makeHost` from `@effected/commands/node` on Node. | |
-| `PrebuiltBinary.PrebuiltTarget` | Interface | The host a prebuilt binary must match. | |
 | `PrebuiltBinary.Reason` | Variable + TypeAlias | Why a prebuilt binary could not be resolved. | why prebuilt binary resolution failed, branch on the reason |
 | `PrebuiltBinary.ResolvedPrebuilt` | Class | A resolved prebuilt binary. | the resolved binary path, package and version for this platform |
 | `PrebuiltBinary.Spec` | Interface | Which package carries the binary for each target, and where in it the binary sits. | |
+| `PrebuiltBinary.Target` | Interface | The host a prebuilt binary must match. | |
 | `PrebuiltBinary.candidates` | Function | The target keys a host matches, most specific first: the libc-specific key when the libc is known, then the generic `${platform}-${arch}`. | platform, arch and libc keys a host matches, most specific first |
 | `PrebuiltBinary.resolveSync` | Function | Resolves the binary for `host.target` from `spec`. | resolve the installed platform package's binary path, musl or glibc, fall back to the generic package |
 | `Redaction` | Namespace | Secret scrubbing for command arguments and captured output. | scrub secret values and known secret-bearing flags out of command args and captured output |
@@ -164,22 +164,22 @@
 | `Tool.VersionProbe` | Variable + TypeAlias | How to learn a tool's version. | ways to learn a tool's version: flag output, json path, or none |
 | `Tool.make` | Function | Builds a `Tool` from a name, with defaults for everything else (`--version`, `source: "any"`, `prefer: "local"`, and an `onMismatch` that follows `prefer`: `"preferLocal"`, or `"preferGlobal"` for `prefer: "global"`). | describe a cli tool by name with defaults for its version probe, source and mismatch policy |
 | `ToolDiscovery` | Namespace | The service that resolves a tool, globally or through the project's launcher. | is a cli tool installed, which copy, which version |
+| `ToolDiscovery.ResolutionFailure` | TypeAlias | Every way `ToolDiscovery.resolve` can fail. | |
 | `ToolDiscovery.ResolvedSource` | Variable + TypeAlias | Where a tool was resolved from. | which copy of a tool was resolved from: global or local |
 | `ToolDiscovery.ResolvedTool` | Class | A tool that was found, with everything discovery learned about it. | a tool discovery found, with its resolved source, version and a runnable command builder |
 | `ToolDiscovery.Shape` | Interface | The `ToolDiscovery.ToolDiscovery` service shape. | |
 | `ToolDiscovery.ToolDiscovery` | Class | Resolves CLI tools: globally on `PATH`, or project-locally through the launcher `LocalExec.LocalExec` describes. | find a cli tool on path or project-locally, cache probe evidence, resolve its version, what the resolve span receives (no version, no probe output) |
 | `ToolDiscovery.ToolNotFoundError` | Class | A tool could not be found where it was required. | handle a tool that could not be found where its source requirement demanded it |
 | `ToolDiscovery.ToolRefusedError` | Class | A tool name that cannot safely be spawned was refused before any process started. | handle a tool name refused: looks like a flag, or empty |
-| `ToolDiscovery.ToolResolutionFailure` | TypeAlias | Every way `ToolDiscovery.resolve` can fail. | |
 | `ToolDiscovery.ToolVersionMismatchError` | Class | The global and project-local copies disagree, and the tool's policy is `"fail"`. | handle global and local copies of a tool reporting different versions, the resolve span ends with versions masked as `***` |
 | `ToolDiscovery.layer` | Variable | Resolves its dependencies once at construction, so every method's `R` is `never`. | wire tool discovery over the command spawner and the local execution context |
 | `ToolDiscovery.layerTest` | Function | `ToolDiscovery.makeTest` behind `Layer.succeed`. | test double layer for tool discovery |
 | `ToolDiscovery.makeTest` | Function | An in-memory test double: stub only what the test exercises; every other member dies with a defect naming itself. | test double value for tool discovery, unstubbed members die |
 | `ToolDiscoverySync` | Namespace | Tool discovery for a caller with no Effect runtime, over a spawn the caller supplies. | tool discovery without an Effect runtime, lint-staged or config file |
 | `ToolDiscoverySync.Options` | Interface | Options for `ToolDiscoverySync.make`. | |
+| `ToolDiscoverySync.ResolutionFailure` | TypeAlias | Every way `ToolDiscoverySync.ToolDiscoverySync.resolveResult` can fail. | |
 | `ToolDiscoverySync.SyncSpawn` | TypeAlias | Spawns `command` with `args` synchronously, with no shell, and reports how it went. | |
 | `ToolDiscoverySync.SyncSpawnResult` | Interface | What one synchronous spawn reports — the subset of Node's `spawnSync(..., { encoding: "utf8" })` result that discovery reads. | |
 | `ToolDiscoverySync.ToolDiscoverySync` | Interface | Synchronous tool discovery: `ToolDiscovery`'s contract for a caller with no Effect runtime. | |
-| `ToolDiscoverySync.ToolSyncResolutionFailure` | TypeAlias | Every way `ToolDiscoverySync.ToolDiscoverySync.resolveResult` can fail. | |
 | `ToolDiscoverySync.make` | Function | Builds synchronous tool discovery over a caller-supplied spawn. | find a cli tool without an Effect runtime, synchronous probe for lint-staged handlers |
 | `runBounded` | Function | Runs `command` with `args` to completion, never longer than `options.timeoutMs`, and resolves with how it ended. The promise never rejects. | from `@effected/commands/node-bounded` — run a child process on a deadline without the Effect runtime, plain node, timeout then SIGTERM then SIGKILL, cap captured stdout, kill child on parent signal |

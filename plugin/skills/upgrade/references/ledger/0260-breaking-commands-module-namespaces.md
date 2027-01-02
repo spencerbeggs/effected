@@ -35,16 +35,19 @@ exclude: ["*.md"]
 | `MismatchPolicy`, `VersionFlag`, `VersionJson`, `VersionNone`, `VersionProbe` | the same names, in `Tool` |
 | `ToolDiscovery` as a service or a type | `ToolDiscovery.ToolDiscovery` |
 | `ToolDiscoveryShape` | `ToolDiscovery.Shape` |
-| `ResolvedSource`, `ResolvedTool`, `ToolNotFoundError`, `ToolRefusedError`, `ToolVersionMismatchError`, `ToolResolutionFailure` | the same names, in `ToolDiscovery` |
+| `ResolvedSource`, `ResolvedTool`, `ToolNotFoundError`, `ToolRefusedError`, `ToolVersionMismatchError` | the same names, in `ToolDiscovery` |
+| `ToolResolutionFailure` | `ToolDiscovery.ResolutionFailure` |
 | `makeToolDiscoverySync` | `ToolDiscoverySync.make` |
 | `ToolDiscoverySync` as a type, `ToolDiscoverySyncOptions` | `ToolDiscoverySync.ToolDiscoverySync`, `ToolDiscoverySync.Options` |
 | `.resolve(tool)` on what `makeToolDiscoverySync` returned | `.resolveResult(tool)` |
-| `SyncSpawn`, `SyncSpawnResult`, `ToolSyncResolutionFailure` | the same names, in `ToolDiscoverySync` |
+| `SyncSpawn`, `SyncSpawnResult` | the same names, in `ToolDiscoverySync` |
+| `ToolSyncResolutionFailure` | `ToolDiscoverySync.ResolutionFailure` |
 | `RunOnceOptions`, `RunOnceOutcome`, `RunOnceSyncHost`, `RunOnceCommandHost`, `RunOnceCommand` | `RunOnce.Options`, `.Outcome`, `.SyncHost`, `.CommandHost`, `.Command` |
 | `ProcessLiveness`, `ProcessLivenessShape`, `RunOnceFileSystem`, `SyncRun`, `SyncRunResult` | the same names, in `RunOnce` |
 | `ProcessLiveness.layerFrom` | `RunOnce.layerLiveness` |
 | `PrebuiltBinarySpec`, `PrebuiltBinaryReason` | `PrebuiltBinary.Spec`, `PrebuiltBinary.Reason` |
-| `PrebuiltHost`, `PrebuiltTarget`, `PrebuiltBinaryError`, `ResolvedPrebuilt` | the same names, in `PrebuiltBinary` |
+| `PrebuiltHost`, `PrebuiltTarget` | `PrebuiltBinary.Host`, `PrebuiltBinary.Target` |
+| `PrebuiltBinaryError`, `ResolvedPrebuilt` | the same names, in `PrebuiltBinary` |
 | `ExecutableLookupOptions` | `ExecutableLookup.Options` |
 | `ExecutableLookupError`, `ExecutableSearch`, `FoundExecutable`, `RefusedExecutable` | the same names, in `ExecutableLookup` |
 | `ModuleImportOptions` | `ModuleImport.Options` |

@@ -20,10 +20,10 @@ const SPEC: PrebuiltBinary.Spec = {
 
 /** A host whose resolver answers from a fixed table and throws `code` otherwise; records every specifier. */
 const fakeHost = (
-	target: PrebuiltBinary.PrebuiltTarget,
+	target: PrebuiltBinary.Target,
 	installed: Readonly<Record<string, string>>,
 	code = "MODULE_NOT_FOUND",
-): PrebuiltBinary.PrebuiltHost & { readonly seen: Array<string> } => {
+): PrebuiltBinary.Host & { readonly seen: Array<string> } => {
 	const seen: Array<string> = [];
 	return {
 		target,
@@ -124,7 +124,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 		assert.notInclude(error.message, "reinstall");
 		// An exports map that hides package.json still proves the package is there.
 		const exportsOnly = fakeHost({ platform: "darwin", arch: "arm64" }, {});
-		const hidden: PrebuiltBinary.PrebuiltHost = {
+		const hidden: PrebuiltBinary.Host = {
 			target: exportsOnly.target,
 			resolve: (specifier) => {
 				if (specifier.endsWith("/package.json")) {
@@ -152,7 +152,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 	});
 
 	it("reports a broken package over an absent one", () => {
-		const host: PrebuiltBinary.PrebuiltHost = {
+		const host: PrebuiltBinary.Host = {
 			target: { platform: "linux", arch: "x64", libc: "musl" },
 			resolve: (specifier) => {
 				const code = specifier.startsWith("@acme/cli-linux-x64-musl")

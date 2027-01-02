@@ -32,7 +32,7 @@ import { requireFrom } from "./internal/anchor.js";
  * answer is computed once per process, with the report's network section
  * (which can stall on slow DNS) excluded for the call.
  */
-const detectLibc = (): PrebuiltBinary.PrebuiltTarget["libc"] => {
+const detectLibc = (): PrebuiltBinary.Target["libc"] => {
 	if (process.platform !== "linux") return undefined;
 	// `excludeNetwork` is missing from `@types/node`'s `ProcessReport`.
 	const report = process.report as (NodeJS.ProcessReport & { excludeNetwork?: boolean }) | undefined;
@@ -50,16 +50,16 @@ const detectLibc = (): PrebuiltBinary.PrebuiltTarget["libc"] => {
 	}
 };
 
-let libcOnce: { readonly libc: PrebuiltBinary.PrebuiltTarget["libc"] } | undefined;
+let libcOnce: { readonly libc: PrebuiltBinary.Target["libc"] } | undefined;
 
 /** {@link detectLibc}, run at most once per process. */
-const nodeLibc = (): PrebuiltBinary.PrebuiltTarget["libc"] => {
+const nodeLibc = (): PrebuiltBinary.Target["libc"] => {
 	if (libcOnce === undefined) libcOnce = { libc: detectLibc() };
 	return libcOnce.libc;
 };
 
 /**
- * `PrebuiltBinary.PrebuiltHost` for the running Node process, resolving from `anchor`.
+ * `PrebuiltBinary.Host` for the running Node process, resolving from `anchor`.
  *
  * @remarks
  * `anchor` must be a module of the package that DECLARES the optional
@@ -72,7 +72,7 @@ const nodeLibc = (): PrebuiltBinary.PrebuiltTarget["libc"] => {
  *
  * @public
  */
-export const makeHost = (anchor: string | URL): PrebuiltBinary.PrebuiltHost => {
+export const makeHost = (anchor: string | URL): PrebuiltBinary.Host => {
 	const libc = nodeLibc();
 	// One `createRequire` for the host: a failing resolution probes several specifiers from the same anchor.
 	const anchored = requireFrom(anchor);

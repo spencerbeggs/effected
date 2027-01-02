@@ -168,11 +168,11 @@ describe("a consumer of the built package", () => {
 		// The inferred types are there to be named, so a consumer that silently got `any` does not pass.
 		assert.match(fromRoot, /<Run\.CommandOutput, Run\.CollectError, /);
 		assert.match(fromRoot, /failed: CommandError\.CommandFailedError/);
-		assert.match(fromRoot, /<ToolDiscovery\.ResolvedTool, ToolDiscovery\.ToolResolutionFailure, /);
+		assert.match(fromRoot, /<ToolDiscovery\.ResolvedTool, ToolDiscovery\.ResolutionFailure, /);
 		assert.match(fromModule, /import\("@effected\/commands\/Run"\)\.TextError/);
 		assert.match(fromModule, /import\("@effected\/commands\/LocalExec"\)\.ParsedInvocation/);
 		assert.match(fromNode, /Option<unknown>, ModuleResolver\.ModuleLoadError/);
-		assert.match(fromNode, /import\("@effected\/commands\/PrebuiltBinary"\)\.PrebuiltHost/);
+		assert.match(fromNode, /import\("@effected\/commands\/PrebuiltBinary"\)\.Host/);
 		assert.match(fromTesting, /spawner: ScriptedSpawner\.ScriptedSpawner/);
 		for (const emitted of [fromRoot, fromModule, fromNode, fromTesting]) assert.notInclude(emitted, "internal");
 	});

@@ -27,7 +27,7 @@ exclude: ["*.md"]
 | `ModuleLoadError` | `ModuleResolver.ModuleLoadError` |
 | `ModuleLoadReason` | `ModuleResolver.LoadReason` |
 
-- The entry also re-exported the port types. Import them from the root: `PrebuiltBinary.PrebuiltHost`, `ToolDiscoverySync.SyncSpawn`, `RunOnce.SyncRun` and the rest of entry 0260's table.
+- The entry also re-exported the port types. Import them from the root: `PrebuiltBinary.Host`, `ToolDiscoverySync.SyncSpawn`, `RunOnce.SyncRun` and the rest of entry 0260's table.
 - The values are the same bindings over the same Node modules. `Effect.catchTag("ModuleLoadError", ...)` needs no change.
 - `./node-bounded` and its `runBounded` have not moved.
 - If you emit declarations, an export whose inferred type holds `ModuleResolver.ModuleLoadError` and that comes through another of your files fails with `TS2883` ("cannot be named without a reference"), because no module subpath names the class. Annotate that export with the type, `ModuleResolver` imported from `@effected/commands/node`. An export that calls `ModuleResolver` itself needs nothing.

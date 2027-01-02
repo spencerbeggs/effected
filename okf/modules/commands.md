@@ -45,10 +45,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:48:45Z
+  at: 2027-01-02T01:33:10Z
 x-okfit-integrity:
   generated:
-    body: d4913c7334e6c6e9
+    body: 5ca2d18224144a54
 ---
 
 # @effected/commands
@@ -216,7 +216,7 @@ module in `src/` is a namespace on `.` and a subpath of its own, the modules in
 | `ToolDiscoverySync.ts` | `ToolDiscoverySync.make`, the `ToolDiscoverySync.SyncSpawn` / `ToolDiscoverySync.SyncSpawnResult` port |
 | `RunOnce.ts` | `runSync`, `commandSync`, the `Effect` `run`, its options, outcome and host ports, and the `RunOnce.ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
-| `PrebuiltBinary.ts` | `candidates`, `resolveSync`,  `PrebuiltBinary.ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinary.Reason`, and the `PrebuiltBinary.PrebuiltHost` / `PrebuiltBinary.PrebuiltTarget` / `PrebuiltBinary.Spec` shapes |
+| `PrebuiltBinary.ts` | `candidates`, `resolveSync`,  `PrebuiltBinary.ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinary.Reason`, and the `PrebuiltBinary.Host` / `PrebuiltBinary.Target` / `PrebuiltBinary.Spec` shapes |
 | `node/ModuleResolver.ts` | `./node` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleResolver.ModuleLoadError` and `ModuleResolver.LoadReason` |
 | `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableLookup.ExecutableSearch`, `ExecutableLookup.FoundExecutable`, `ExecutableLookup.RefusedExecutable`) and `ExecutableLookupError` |
 | `ModuleImport.ts` | `ModuleImport.versioned`, the process-wide import table, `ModuleImportError` and `ModuleImportBudgetError` |
@@ -1388,7 +1388,7 @@ spell the name in backticks.
 [^tool-resolution-ts]: `packages/commands/src/internal/toolResolution.ts` —
     `probeFromRun`, which reads a non-zero local exit as absent.
 [^tool-discovery-sync-ts]: `packages/commands/src/ToolDiscoverySync.ts` —
-    `ToolDiscoverySync.make`, `SyncSpawn`, `ToolSyncResolutionFailure`.
+    `ToolDiscoverySync.make`, `SyncSpawn`, `ResolutionFailure`.
 [^node-bounded-ts]: `packages/commands/src/node-bounded.ts` — `runBounded`
     and its option and result types; the only imports are
     `node:child_process` and `node:process`.
