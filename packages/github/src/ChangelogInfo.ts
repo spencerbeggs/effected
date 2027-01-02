@@ -2,7 +2,6 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { NonEmptyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Request from "effect/Request";
