@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/oauth": ">=0.4.0"
-detect: ["(^|[^A-Za-z0-9_$])instanceof[[:space:]]+([A-Za-z0-9_$]+[.])?(OAuthClient|Session)([^A-Za-z0-9_$.]|$)", "([iI]nstance[oO]f|toBeInstanceOf)[(](.*,)?[[:space:]]*([A-Za-z0-9_$]+[.])?(OAuthClient|Session)[[:space:]]*[,)]"]
+detect: ["(^|[^A-Za-z0-9_$])instanceof[[:space:]]+([A-Za-z0-9_$]+[.])?(OAuthClient|Session)([^A-Za-z0-9_$.]|$)", "([iI]nstance[oO]f|toBeInstanceOf)([(]|[(].*,)[[:space:]]*([A-Za-z0-9_$]+[.])?(OAuthClient|Session)[[:space:]]*[,)]"]
 exclude: ["*.md"]
 ---
 
