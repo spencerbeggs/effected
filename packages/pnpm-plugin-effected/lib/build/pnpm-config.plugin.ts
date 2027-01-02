@@ -560,19 +560,15 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		// consumer. It holds what the workspace root needs and no package uses: esbuild is the second
 		// bundler the bundle budgets measure (`lib/scripts/bundle-budgets.ts`).
 		//
-		// The value is the plain map `export` lays over the file, package to range. The type asks for
-		// the served catalogs' `{ packages }` declaration, which `export` writes through verbatim and
-		// pnpm then refuses to parse. `export` reads this file statically and takes literals only, so
-		// the map cannot be asserted: the two type errors are expected until the type and the export
-		// agree.
+		// The value is the plain map `export` lays over the file, package to range, not the served
+		// catalogs' `{ packages }` declaration. `export` reads this file statically and takes literals
+		// only.
 		catalogs: {
 			value: {
-				// @ts-expect-error -- the plain map is what `export` reads; see above.
 				"effected:local": {
 					esbuild: "^0.28.2",
 				},
 			},
-			// @ts-expect-error -- with a plain map as the value, the type reads this as a catalog name.
 			strategy: "union",
 		},
 		minimumReleaseAgeExclude: {

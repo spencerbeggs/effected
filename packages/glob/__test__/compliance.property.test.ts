@@ -11,7 +11,7 @@ import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch/raw
 import { escape as escapePattern } from "../src/internal/escape.js";
 import { Minimatch } from "../src/internal/minimatch.js";
 import type { EngineOptions } from "../src/internal/types.js";
-import { oracleAnswer, oracleOpts } from "./support/oracle.js";
+import { oracleOpts } from "./support/oracle.js";
 
 // ── Oracle property tests ─────────────────────────────────────────────────
 // Array form ONLY: the named-record form of it.effect.prop silently discards
@@ -169,7 +169,7 @@ describe("engine compliance: oracle properties", () => {
 				const opts: EngineOptions = { platform: "posix" };
 				assert.strictEqual(
 					new Minimatch(pattern, opts).match(candidate),
-					oracleAnswer(candidate, pattern, oracleOpts(opts)),
+					oracle(candidate, pattern, oracleOpts(opts)),
 					`${pattern} vs ${candidate}`,
 				);
 			}),
@@ -184,7 +184,7 @@ describe("engine compliance: oracle properties", () => {
 				const opts: EngineOptions = { platform: "posix", ...options };
 				assert.strictEqual(
 					new Minimatch(pattern, opts).match(candidate),
-					oracleAnswer(candidate, pattern, oracleOpts(opts)),
+					oracle(candidate, pattern, oracleOpts(opts)),
 					`${pattern} vs ${candidate} (${JSON.stringify(options)})`,
 				);
 			}),
@@ -199,7 +199,7 @@ describe("engine compliance: oracle properties", () => {
 				const opts: EngineOptions = { platform: "posix", dot, nonegate: true };
 				assert.strictEqual(
 					new Minimatch(pattern, opts).match(candidate),
-					oracleAnswer(candidate, pattern, oracleOpts(opts)),
+					oracle(candidate, pattern, oracleOpts(opts)),
 					`${pattern} vs ${candidate} (dot ${dot})`,
 				);
 			}),

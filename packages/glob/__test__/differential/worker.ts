@@ -7,7 +7,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Minimatch as OracleMinimatch } from "minimatch/raw";
-import { bracketsAcrossAlternatives, oracleAnswer, oracleOpts, oracleTooManyExtglobs } from "../support/oracle.js";
+import { oracleOpts, oracleTooManyExtglobs } from "../support/oracle.js";
 import type { Triple } from "./generate.js";
 
 // The engine comes from the directory `run.ts` names, this package's own `src` by default. Its limits come from the
@@ -47,8 +47,7 @@ const runOracle = (tr: Triple): Outcome => {
 		const opts = oracleOpts(tr.options);
 		const m = new OracleMinimatch(tr.pattern, opts);
 		const hasMagic = m.hasMagic();
-		// the defect-aware answer, as the compliance test holds the engine to
-		return { kind: "ok", match: oracleAnswer(tr.path, tr.pattern, opts), hasMagic };
+		return { kind: "ok", match: m.match(tr.path), hasMagic };
 	} catch (e) {
 		return { kind: "throw", message: e instanceof Error ? e.message : String(e) };
 	}
@@ -67,13 +66,6 @@ const runEngine = (tr: Triple): Outcome => {
 const exceptionsFor = (tr: Triple): ReadonlyArray<string> => {
 	const out: Array<string> = [];
 	if (oracleTooManyExtglobs(tr.pattern, tr.options)) out.push("oracleTooManyExtglobs");
-	try {
-		if (bracketsAcrossAlternatives(new OracleMinimatch(tr.pattern, oracleOpts(tr.options)))) {
-			out.push("bracketsAcrossAlternatives");
-		}
-	} catch {
-		// the oracle rejects the pattern: nothing to classify
-	}
 	return out;
 };
 

@@ -1,9 +1,7 @@
 // The oracle side of the engine compliance gate, shared by the compliance test
 // and the differential runner (`differential/`): the option mapping onto the
-// installed minimatch, its one documented defect (brace alternatives joined
-// into one Matcher) and the answer the engine is held to under it, plus the
-// named exceptions a randomized comparison applies. Not a test file: nothing
-// here is collected by vitest.
+// installed minimatch and the named exceptions a randomized comparison applies.
+// Not a test file: nothing here is collected by vitest.
 
 import type { MinimatchOptions } from "minimatch/raw";
 import { Minimatch as OracleMinimatch } from "minimatch/raw";
@@ -15,38 +13,6 @@ import type { EngineOptions } from "../../src/internal/types.js";
 // the suite runs on.
 export const oracleOpts = (opts: EngineOptions): MinimatchOptions =>
 	({ ...opts, platform: opts.platform === "posix" ? "linux" : opts.platform }) as MinimatchOptions;
-
-// Documented oracle defect: minimatch 11 merges a pattern's brace alternatives
-// into one Matcher by joining them with `|`. It leaves an alternative with a
-// `[` that never closes out of the merge (11.0.13), but joining alternatives
-// that each close theirs can still make a class across a `|`, and the
-// alternatives between are lost: `b[a-#{Z..a}[.]` does not match `ba` in 11,
-// though its alternative `b[a-#a[.]` does. The engine matches the union of the
-// alternatives. So wherever an alternative has a bracket in it, the oracle's
-// answer is the union of its own per-alternative answers, never a skip.
-export const bracketsAcrossAlternatives = (m: OracleMinimatch): boolean =>
-	m.globSet.length > 1 && m.globSet.some((alt) => /[[\]]/.test(alt));
-// minimatch's own answer from whether any alternative hit: a hit answers
-// `true` under flipNegate and `!negate` otherwise; no hit answers `false`
-// under flipNegate and `negate` otherwise.
-export const oracleAnswer = (candidate: string, pattern: string, opts: MinimatchOptions): boolean => {
-	const m = new OracleMinimatch(pattern, opts);
-	if (!bracketsAcrossAlternatives(m)) return m.match(candidate);
-	// 11's match answers `/` under partial before it reads the set or the negation
-	if (opts.partial && candidate === "/") return true;
-	const alone = { ...opts, nobrace: true, nonegate: true, nocomment: true, flipNegate: false };
-	const hit = m.globSet.some((alt) => {
-		if (alt !== "") return new OracleMinimatch(alt, alone).match(candidate);
-		// An empty alternative (`{Z..a}` makes one from `\`) is a row of the set,
-		// but alone it would be the empty pattern, which matches nothing. So it is
-		// judged by 11's own matcher on that one empty row.
-		const row = new OracleMinimatch("x", alone);
-		row.set = [[""]];
-		return row.match(candidate);
-	});
-	if (opts.flipNegate) return hit;
-	return hit ? !m.negate : m.negate;
-};
 
 // minimatch 11.0.8's `MAX_EXTGLOBS`.
 const MAX_EXTGLOBS = 256;
@@ -95,6 +61,5 @@ export const oracleTooManyExtglobs = (pattern: string, opts: EngineOptions): boo
  * list is reported, whatever exception the triple carries.
  */
 export const EXCEPTION_KINDS: Readonly<Record<string, ReadonlyArray<string>>> = {
-	bracketsAcrossAlternatives: ["match"],
 	oracleTooManyExtglobs: ["oracle-throws-engine-accepts"],
 };
