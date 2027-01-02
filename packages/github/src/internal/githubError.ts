@@ -258,12 +258,14 @@ const isGitHubError = (u: unknown): u is GitHubError => asRecord(u)?._tag === "G
  * @remarks
  * It takes any value and answers `false` for one that is not a
  * {@link GitHubError.GitHubError}, so it works on a channel that holds other errors
- * too, such as a `GraphQL.GitHubGraphQLError`, which also has a `kind`.
+ * too. It never matches a `GraphQL.GitHubGraphQLError`: match that one by its own tag
+ * and its `kind`.
  *
  * It narrows to a `GitHubError` of the kinds you list, so the handler sees
  * those kinds alone, and `GitHubError` stays in the error channel for the
- * others. When the kinds are not literals, or are every kind there is, it is a
- * plain predicate and narrows nothing.
+ * others. A variable typed as a union of a few kinds narrows to those. Only a
+ * kind typed as the whole `Kind` union, or a list of every kind, makes it a
+ * plain predicate that narrows nothing.
  *
  * @example
  * ```ts
@@ -344,8 +346,11 @@ export const isBadCredentials = (u: unknown): u is GitHubError & { readonly stat
  * does not draw, such as a `missing_field` against an `invalid`.
  *
  * It takes any value, and answers `false` for one that is not a
- * {@link GitHubError.GitHubError}. The handler sees the error with its
- * `validation` present.
+ * {@link GitHubError.GitHubError}. It never matches a `GraphQL.GitHubGraphQLError`: match
+ * that one by its own tag and its `kind`.
+ *
+ * It narrows to an error whose `validation` is present, not to the codes you
+ * ask for: read the entries to learn which one matched.
  *
  * @example
  * ```ts
@@ -364,9 +369,10 @@ export const isBadCredentials = (u: unknown): u is GitHubError & { readonly stat
 export const hasValidationCode = (
 	...codes: ReadonlyArray<(typeof ValidationCode.literals)[number]>
 ): ((u: unknown) => u is GitHubError & { readonly validation: ReadonlyArray<ValidationEntry> }) => {
-	const set = new Set<string>(codes);
+	const set = new Set<unknown>(codes);
+	// The tag proves nothing about the fields, so `validation` and its entries are read as unknown.
 	return (u): u is GitHubError & { readonly validation: ReadonlyArray<ValidationEntry> } =>
-		isGitHubError(u) && (u.validation?.some((entry) => entry.code !== undefined && set.has(entry.code)) ?? false);
+		isGitHubError(u) && Array.isArray(u.validation) && u.validation.some((entry) => set.has(asRecord(entry)?.code));
 };
 
 /** What classification needs out of a failed response. */

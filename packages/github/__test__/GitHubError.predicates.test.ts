@@ -69,6 +69,12 @@ describe("the predicates of GitHubError on a mixed error channel", () => {
 						Effect.succeed(""),
 					),
 				),
+				someKind: rest.pipe(
+					Effect.catchIf(GitHubError.hasKind(any as "notFound" | "unauthorized"), (caught) => {
+						assertSame<(typeof caught)["kind"], "notFound" | "unauthorized">();
+						return Effect.succeed("");
+					}),
+				),
 				code: rest.pipe(Effect.catchIf(GitHubError.hasValidationCode("missing"), () => Effect.succeed(""))),
 				status: rest.pipe(Effect.catchIf(GitHubError.isBadCredentials, () => Effect.succeed(""))),
 			};
@@ -94,7 +100,7 @@ describe("the predicates of GitHubError on a mixed error channel", () => {
 		assert.isTrue(GitHubError.isBadCredentials(foreign));
 	});
 
-	it("answer false for anything that is not a GitHubError", () => {
+	it("answer false for anything else, a value that only carries the tag included", () => {
 		const predicates = [
 			GitHubError.hasKind("notFound", "unauthorized"),
 			GitHubError.hasValidationCode("invalid"),
@@ -108,6 +114,8 @@ describe("the predicates of GitHubError on a mixed error channel", () => {
 			{ kind: "notFound", status: 401, validation: [{ code: "invalid" }] },
 			graphql("notFound"),
 			graphql("unauthorized"),
+			{ _tag: "GitHubError", validation: "invalid" },
+			{ _tag: "GitHubError", validation: [null, "invalid", {}] },
 		];
 		for (const [index, predicate] of predicates.entries()) {
 			for (const value of values) assert.isFalse(predicate(value), `${index}: ${String(value)}`);

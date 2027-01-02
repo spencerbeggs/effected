@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T14:52:28Z
+  at: 2027-01-02T15:18:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 8fd02a7d700ba6be
+    body: e2ef964476a6fada
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -118,8 +118,9 @@ with ergonomic statics filling them from the value the mapper already has.
   `GitHubGraphQLError`, which they never match. `catchIf` removes the refined
   type from the error channel, so each refines to a part of `GitHubError` (the
   kinds listed, `validation` present, `status` 401): a predicate that refined
-  to `GitHubError` would type an unmatched failure as handled. `hasKind` over
-  kinds that are not literals refines nothing. They read the tag, as
+  to `GitHubError` would type an unmatched failure as handled. `hasKind`
+  refines nothing only for a kind typed as the whole `Kind` union, or for every
+  kind listed; a union of a few kinds refines to those. They read the tag, as
   `Effect.catchTag` does, so an error from another copy of the package matches.
 - **A schema failure never escapes.** The decoding request and the GraphQL
   member normalize a decode failure into the decode kind with the schema
