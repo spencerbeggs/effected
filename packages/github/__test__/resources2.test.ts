@@ -1285,8 +1285,8 @@ describe("WorkflowDispatch", () => {
 			);
 			yield* TestClock.adjust(Duration.seconds(30));
 			const error = yield* Fiber.join(fiber);
-			assert.strictEqual(error.kind, "rejected");
-			assert.include(error.reason, "did not finish");
+			assert.strictEqual(error._tag, "RunTimeoutError");
+			assert.include(error.message, "did not finish");
 		}),
 	);
 });

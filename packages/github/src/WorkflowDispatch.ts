@@ -16,6 +16,28 @@ import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
 
 /**
+ * The run a dispatch started had not finished when the wait for it ran out.
+ *
+ * @remarks
+ * The workflow was dispatched, and its run may still be going: nothing cancels
+ * it. Dispatching again starts a second run.
+ *
+ * @public
+ */
+export class RunTimeoutError extends Schema.TaggedError<RunTimeoutError>()("RunTimeoutError", {
+	/** The workflow that was dispatched, as the caller named it. */
+	workflow: Schema.String,
+	/** The ref it was dispatched on. */
+	ref: Schema.String,
+	/** How long the wait lasted: the `timeout` of {@link PollOptions}, or its default. */
+	timeout: Schema.DurationFromMillis,
+}) {
+	override get message(): string {
+		return `workflow ${this.workflow} did not finish within ${Duration.format(this.timeout)}`;
+	}
+}
+
+/**
  * Where a workflow run has got to.
  *
  * @public
@@ -96,9 +118,9 @@ export interface WorkflowInfo {
  * @public
  */
 export interface PollOptions {
-	/** How often to check. Defaults to ten seconds. */
+	/** How long to pause between checks. Defaults to ten seconds. Must be longer than zero. */
 	readonly interval?: Duration.Duration | undefined;
-	/** How long to keep checking. Defaults to five minutes. */
+	/** How long to wait in all, from the dispatch's answer on, requests included. Defaults to five minutes. */
 	readonly timeout?: Duration.Duration | undefined;
 }
 
@@ -244,8 +266,12 @@ export interface WorkflowDispatchShape {
 	 * @remarks
 	 * The wait is `Effect.repeat` with a predicate over the **success** value, so
 	 * "not finished yet" is never an error. If the run is not found finished
-	 * within `poll.timeout`, it fails with a `rejected` `GitHubError` (status
-	 * 408).
+	 * within `poll.timeout`, it fails with {@link RunTimeoutError}. The timeout
+	 * counts the time requests and their retries take, and a request still in
+	 * progress when it runs out is aborted. The run itself is not cancelled.
+	 *
+	 * A `poll.interval` that is not longer than zero fails with a `refused`
+	 * `GitHubError`, and nothing is dispatched.
 	 *
 	 * The run is identified by {@link WorkflowDispatchShape.dispatchWithRun}:
 	 * when GitHub reports the run it created, exactly that run is polled, so
@@ -260,7 +286,7 @@ export interface WorkflowDispatchShape {
 		workflow: string,
 		ref: string,
 		options?: { readonly inputs?: Record<string, string> | undefined; readonly poll?: PollOptions | undefined },
-	) => Effect.Effect<WorkflowRunStatus, GitHubError, Repo>;
+	) => Effect.Effect<WorkflowRunStatus, GitHubError | RunTimeoutError, Repo>;
 }
 
 /**
@@ -352,6 +378,10 @@ const isRunOf = (
 	const path = run.path?.replace(PATH_REF, "$1");
 	return path === workflow || (path?.endsWith(`/${workflow}`) ?? false);
 };
+
+/** Has the run been found, and has it finished? */
+const isFinished = (found: Option.Option<WorkflowRunStatus>): found is Option.Some<WorkflowRunStatus> =>
+	Option.isSome(found) && found.value.isDone;
 
 /** The statuses GitHub refuses a re-run with; a 403 among them only when it is not a rate limit. */
 const isRerunRefusal = (error: GitHubError): boolean =>
@@ -518,14 +548,18 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			const { owner, repo } = yield* Repo;
 			const interval = options?.poll?.interval ?? DEFAULT_INTERVAL;
 			const timeout = options?.poll?.timeout ?? DEFAULT_TIMEOUT;
-			const attempts = Math.max(1, Math.ceil(Duration.toMillis(timeout) / Duration.toMillis(interval)));
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
 				[Attr.repo]: repo,
 				[Attr.workflow]: workflow,
 				[Attr.ref]: ref,
-				[Attr.attempts]: attempts,
 			});
+			if (!Duration.isPositive(interval)) {
+				return yield* GitHubError.refused(
+					"WorkflowDispatch.dispatchAndWait",
+					`poll.interval must be longer than zero, got ${Duration.format(interval)}`,
+				);
+			}
 
 			// `dispatchedAt` is read before the dispatch so that, on the 204 fallback
 			// where the run has to be found by when it was created, a run created in
@@ -549,24 +583,24 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 						return match === undefined ? Option.none<WorkflowRunStatus>() : Option.some(statusOf(match));
 					});
 
-			const settled = yield* Effect.repeat(findRun, {
-				// Repeat WHILE the answer is "not yet" — a predicate over the success
-				// value, so "pending" never has to masquerade as an error.
-				while: (found) => Option.isNone(found) || !found.value.isDone,
-				schedule: Schedule.spaced(interval),
-				times: attempts,
+			const ranOut = () => new RunTimeoutError({ workflow, ref, timeout });
+			let attempts = 0;
+			const check = Effect.suspend(() => {
+				attempts += 1;
+				return Effect.andThen(Effect.annotateCurrentSpan({ [Attr.attempts]: attempts }), findRun);
 			});
-
-			if (Option.isNone(settled) || !settled.value.isDone) {
-				return yield* Effect.fail(
-					GitHubError.rejected(
-						"WorkflowDispatch.dispatchAndWait",
-						408,
-						`workflow ${workflow} did not finish within ${Duration.format(timeout)}`,
-					),
-				);
-			}
-			return settled.value;
+			return yield* Effect.repeat(check, {
+				// Repeat UNTIL the run is done — a predicate over the success value, so
+				// "pending" never has to masquerade as an error.
+				until: isFinished,
+				schedule: Schedule.spaced(interval),
+			}).pipe(
+				// The schedule has no end of its own, so what comes out is finished; this only tells the compiler.
+				Effect.filterOrFail(isFinished, ranOut),
+				Effect.map((finished) => finished.value),
+				// Over the whole loop, so a slow request counts as much as a pause does.
+				Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(ranOut()) }),
+			);
 		}, SpanSeal.seal),
 	};
 };

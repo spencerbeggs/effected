@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-22T22:37:09Z
+  at: 2027-01-02T04:13:57Z
 x-okfit-integrity:
   generated:
-    body: 160b4442ae159ef2
+    body: 021a3eefc64f485e
 ---
 
 # @effected/github resource services
@@ -162,9 +162,12 @@ members' documentation carries it.
   `setAutoMerge` encodes through the same codec, so the mapping is written
   once.
 - **A poll-to-completion loop has no sentinel error.** The loop repeats with
-  a predicate over the success value and a genuine timeout fails as an
-  ordinary rejected error, rather than encoding "not done yet" as an error
-  value.
+  a predicate over the success value, rather than encoding "not done yet" as
+  an error value. `WorkflowDispatch.dispatchAndWait` bounds the whole loop
+  with `Effect.timeoutOrElse`, so the time its requests and their retries take
+  counts, and running out fails with `RunTimeoutError`, never with a status
+  GitHub did not send. The run is not cancelled. An interval that is not
+  longer than zero is `refused` before the dispatch.
 
 ## Reads that say how a change will land
 
