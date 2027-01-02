@@ -348,7 +348,7 @@ that each subpath exports exactly its codec, typed through the root.
 
 **`internal/walkUp.ts` is gone.** `@effected/walker` landed and the resolvers
 — `upwardWalk`, `rootAnchored` (and through it `gitRoot`/`workspaceRoot`) — are
-now expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.firstMatch`.
+expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.firstMatch`.
 
 ## Testing and building
 
