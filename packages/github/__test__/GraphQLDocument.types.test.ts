@@ -3,7 +3,7 @@ import { assertSame } from "@effected/testing";
 import type { Effect, Stream } from "effect";
 import { Schema } from "effect";
 import type * as GitHubClient from "../src/GitHubClient.js";
-import type { Document, GitHubGraphQLError } from "../src/GraphQL.js";
+import type { Connection, Document, GitHubGraphQLError } from "../src/GraphQL.js";
 import { PageInfo, makeDocument, paginateConnection, paginateConnectionStream } from "../src/GraphQL.js";
 
 declare const client: GitHubClient.Shape;
@@ -97,6 +97,14 @@ describe("a call accepts every value the document's variables accept", () => {
 	it("and answers the connection's nodes", () => {
 		const collected = () => paginateConnection(client, Issues, base, same);
 		const streamed = () => paginateConnectionStream(client, Issues, base, same);
+		assertSame<ReturnType<typeof collected>, Effect.Effect<ReadonlyArray<string>, GitHubGraphQLError>>();
+		assertSame<ReturnType<typeof streamed>, Stream.Stream<string, GitHubGraphQLError>>();
+	});
+
+	it("and not the null a nullable node can be", () => {
+		const nullable = (page: typeof Page.Type): Connection<string | null> => page;
+		const collected = () => paginateConnection(client, Issues, base, nullable);
+		const streamed = () => paginateConnectionStream(client, Issues, base, nullable);
 		assertSame<ReturnType<typeof collected>, Effect.Effect<ReadonlyArray<string>, GitHubGraphQLError>>();
 		assertSame<ReturnType<typeof streamed>, Stream.Stream<string, GitHubGraphQLError>>();
 	});

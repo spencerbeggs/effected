@@ -261,6 +261,11 @@ export interface ConnectionVariables {
  * one the walk has already asked for, fails
  * `kind: "decode"` rather than ending early or looping.
  *
+ * GitHub answers `null` for a node the token cannot see. Declare `nodes` as an
+ * array of `Schema.NullOr(...)`, or a page with one fails `kind: "decode"`. The walk drops
+ * every `null`, so what it emits needs no filter, and a page of nothing but
+ * `null` still counts as a page and moves the cursor on.
+ *
  * Every call goes through `client.graphql`, so it carries the document's
  * headers, the client's retry policy and its error taxonomy, and a test
  * double's `graphql` drives it.
@@ -307,9 +312,9 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
 	variables: Omit<V, "first" | "after">,
 	connection: (data: A) => Connection<N>,
 	options?: PageOptions,
-): Stream.Stream<N, GitHubGraphQLError> => {
+): Stream.Stream<NonNullable<N>, GitHubGraphQLError> => {
 	const first = options?.perPage ?? CONNECTION_PAGE_SIZE;
-	const source = (): PageSource<N, GitHubGraphQLError> => {
+	const source = (): PageSource<NonNullable<N>, GitHubGraphQLError> => {
 		let after: string | null = null;
 		let finished = false;
 		const askedFor = new Set<string>();
@@ -334,7 +339,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
 					}
 					finished = !hasNextPage;
 					after = endCursor;
-					return Effect.succeed(Option.some(page.nodes));
+					return Effect.succeed(Option.some(page.nodes.filter(isPresent)));
 				});
 			}),
 		};
@@ -347,7 +352,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
  *
  * @remarks
  * {@link GraphQL.paginateConnectionStream} run to completion; read it for the
- * variables, the paging and the failures.
+ * variables, the paging, the `null` nodes it drops and the failures.
  *
  * @public
  */
@@ -359,8 +364,11 @@ export const paginateConnection = <A, V extends Record<string, unknown> & Connec
 	variables: Omit<V, "first" | "after">,
 	connection: (data: A) => Connection<N>,
 	options?: PageOptions,
-): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> =>
+): Effect.Effect<ReadonlyArray<NonNullable<N>>, GitHubGraphQLError> =>
 	Stream.runCollect(paginateConnectionStream(client, document, variables, connection, options));
+
+/** Whether GitHub answered the node itself, and not `null` for one the token cannot see. */
+const isPresent = <N>(node: N): node is NonNullable<N> => node !== null && node !== undefined;
 
 /** GitHub's ceiling for a connection's `first`, and the default page size. */
 const CONNECTION_PAGE_SIZE = 100;

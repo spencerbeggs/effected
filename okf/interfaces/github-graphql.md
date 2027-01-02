@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:57:26Z
+  at: 2027-01-02T15:16:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: c951887e95d260f1
+    body: 6a20ef7ef94992bd
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -161,6 +161,12 @@ it. The cursor advances only on a decoded page. A page claiming
 `hasNextPage` with no `endCursor`, or with one the walk has already asked
 for, however many pages back, fails `kind: "decode"`, because ending early would return a
 truncated collection as complete and following it would loop.
+
+GitHub answers `null` for a node the token cannot see. The walk drops it and
+emits `NonNullable` of the node's type, so a document declares its nodes as
+`Schema.NullOr(...)` and no caller filters. A page of `null` alone still counts
+as a page and moves the cursor. A document that does not admit `null` fails
+`kind: "decode"` on such a page.
 
 The package's own connection reads go through it too. `GitHubIssue.linkedIssues`
 and `ChangelogInfo.commit` take the first page in the query they already send,

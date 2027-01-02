@@ -205,6 +205,77 @@ describe("paginateConnection", () => {
 	);
 });
 
+const Subscribers = GraphQL.makeDocument({
+	name: "subscribers",
+	document: `query subscribers($first: Int!, $after: String) {
+  subscribers(first: $first, after: $after) { nodes { login } pageInfo { hasNextPage endCursor } }
+}`,
+	variables: Schema.Struct({ first: Schema.Int, after: Schema.NullOr(Schema.String) }),
+	response: Schema.Struct({
+		subscribers: Schema.Struct({
+			nodes: Schema.Array(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+			pageInfo: GraphQL.PageInfo,
+		}),
+	}),
+});
+
+const subscribers = (logins: ReadonlyArray<string | null>, endCursor: string | null): Reply => ({
+	status: 200,
+	body: {
+		data: {
+			subscribers: {
+				nodes: logins.map((login) => (login === null ? null : { login })),
+				pageInfo: { hasNextPage: endCursor !== null, endCursor },
+			},
+		},
+	},
+});
+
+describe("a node GitHub answers as null, because the token cannot see it", () => {
+	const cases: ReadonlyArray<readonly [string, ReadonlyArray<Reply>, ReadonlyArray<string>]> = [
+		["is dropped from among the others, in order", [subscribers([null, "a", null, "b", null], null)], ["a", "b"]],
+		[
+			"leaves a page of nothing else, and the walk goes on",
+			[subscribers([null, null], "c1"), subscribers(["c"], null)],
+			["c"],
+		],
+	];
+	for (const [title, replies, expected] of cases) {
+		it.effect(title, () =>
+			Effect.gen(function* () {
+				const collected = harness(replies);
+				const streamed = harness(replies);
+				const all = yield* Effect.provide(
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+						GraphQL.paginateConnection(client, Subscribers, {}, (data) => data.subscribers),
+					),
+					collected.base,
+				);
+				const pulled = yield* Effect.provide(
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+						Stream.runCollect(GraphQL.paginateConnectionStream(client, Subscribers, {}, (data) => data.subscribers)),
+					),
+					streamed.base,
+				);
+				assert.deepStrictEqual(
+					all.map((node) => node.login),
+					expected,
+				);
+				assert.deepStrictEqual(
+					pulled.map((node) => node.login),
+					expected,
+				);
+				for (const { script } of [collected, streamed]) {
+					assert.deepStrictEqual(
+						script.calls.map((call) => JSON.parse(call.body ?? "{}").variables.after),
+						replies.length === 1 ? [null] : [null, "c1"],
+					);
+				}
+			}),
+		);
+	}
+});
+
 const Preview = GraphQL.makeDocument({
 	name: "previewProbe",
 	document: "query previewProbe { viewer { login } }",
