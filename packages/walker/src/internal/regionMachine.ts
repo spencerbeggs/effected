@@ -151,7 +151,7 @@ const regionsAround = (place: Place): ReadonlyArray<string> => {
 };
 
 /**
- * `confineByRegion`: walk `target` one segment at a time from its root, always
+ * `ConfineByRegion.confine`: walk `target` one segment at a time from its root, always
  * standing in a directory whose real path is known, and follow every link by
  * its text. `realPath` on a link would pass through another region's link
  * unseen. A region's link leaves an end marker under its text, so its end is

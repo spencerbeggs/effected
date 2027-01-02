@@ -28,7 +28,8 @@ exclude: ["*.md"]
 | `confineReal`, `confineRealSync` | `Confine.real`, `Confine.realSync` |
 | `relativeWithin`, `relativeWithinSync`, `RelativeWithinOptions`, `PathEscapeError`, `PathEscapeReason` | the same names, in `Confine` |
 | `ConfineOptions` | `Confine.Options` |
-| `confineByRegion`, `confineByRegionSync`, `RegionPath`, `RegionEscapeError`, `RegionEscapeReason` | the same names, in `ConfineByRegion` |
+| `confineByRegion`, `confineByRegionSync` | `ConfineByRegion.confine`, `ConfineByRegion.confineSync` |
+| `RegionPath`, `RegionEscapeError`, `RegionEscapeReason` | the same names, in `ConfineByRegion` |
 | `ConfineByRegionOptions`, `ConfineRegion` | `ConfineByRegion.Options`, `ConfineByRegion.Region` |
 | `AscendOptions`, `AscendSyncOptions`, `AscendWithinSyncOptions`, `AscendToMarkerOptions`, `AscendToMarkerSyncOptions` | the same names, in `Walker` |
 | `UpwardMatches`, `UpwardAccepted`, `UpwardAcceptCache`, `FindUpwardSyncWithOptions`, `FindUpwardWithOptions` | the same names, in `Walker` |

@@ -148,16 +148,13 @@ const viaEffect = (
 	regions: ReadonlyArray<ConfineByRegion.Region>,
 	layer: Layer.Layer<FileSystem.FileSystem | Path.Path> = platform,
 ) =>
-	Effect.map(
-		Effect.exit(ConfineByRegion.confineByRegion(target, { regions }).pipe(Effect.provide(layer))),
-		(exit): Outcome => {
-			if (Exit.isSuccess(exit)) return exit.value;
-			const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
-			if (failure?._tag === "Fail" && failure.error instanceof ConfineByRegion.RegionEscapeError)
-				return refusalOf(failure.error);
-			return defectOf(Cause.squash(exit.cause));
-		},
-	);
+	Effect.map(Effect.exit(ConfineByRegion.confine(target, { regions }).pipe(Effect.provide(layer))), (exit): Outcome => {
+		if (Exit.isSuccess(exit)) return exit.value;
+		const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
+		if (failure?._tag === "Fail" && failure.error instanceof ConfineByRegion.RegionEscapeError)
+			return refusalOf(failure.error);
+		return defectOf(Cause.squash(exit.cause));
+	});
 
 const viaSync = (
 	target: string,
@@ -165,7 +162,7 @@ const viaSync = (
 	syncOps: SyncPort.Ops = ops,
 ): Outcome => {
 	try {
-		const result = ConfineByRegion.confineByRegionSync(target, { regions }, syncOps);
+		const result = ConfineByRegion.confineSync(target, { regions }, syncOps);
 		return Result.isSuccess(result) ? result.success : refusalOf(result.failure);
 	} catch (error) {
 		return defectOf(error);
@@ -175,8 +172,8 @@ const viaSync = (
 /** Asserts both forms give `expected`. */
 const both = (target: string, expected: Outcome, regions: ReadonlyArray<ConfineByRegion.Region> = ALL) =>
 	Effect.gen(function* () {
-		assert.deepStrictEqual(yield* viaEffect(target, regions), expected, `confineByRegion(${target})`);
-		assert.deepStrictEqual(viaSync(target, regions), expected, `confineByRegionSync(${target})`);
+		assert.deepStrictEqual(yield* viaEffect(target, regions), expected, `confine(${target})`);
+		assert.deepStrictEqual(viaSync(target, regions), expected, `confineSync(${target})`);
 	});
 
 const at = (real: string, ...within: ReadonlyArray<string>): ConfineByRegion.RegionPath => ({
@@ -498,24 +495,24 @@ describe("input that names nothing", () => {
 describe("RegionEscapeError", () => {
 	it.effect("carries the target, the failure as its cause, and quotes what it names", () =>
 		Effect.gen(function* () {
-			const locked = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/region/locked/x", { regions: ALL }));
+			const locked = yield* Effect.flip(ConfineByRegion.confine("/base/region/locked/x", { regions: ALL }));
 			assert.strictEqual(locked.target, "/base/region/locked/x");
 			assert.instanceOf(locked.cause, PlatformError.PlatformError);
 			assert.strictEqual(
 				locked.message,
 				'the path "/base/region/locked/x" cannot be followed: "/base/region/locked/x" of region "region" cannot be read',
 			);
-			const dangling = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/region/dang", { regions: ALL }));
+			const dangling = yield* Effect.flip(ConfineByRegion.confine("/base/region/dang", { regions: ALL }));
 			assert.instanceOf(dangling.cause, PlatformError.PlatformError);
-			const leaves = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/via.md", { regions: ALL }));
+			const leaves = yield* Effect.flip(ConfineByRegion.confine("/base/via.md", { regions: ALL }));
 			assert.isUndefined(leaves.cause);
 			assert.strictEqual(
 				leaves.message,
 				'the path "/base/via.md" cannot be followed: the link "/base/region/leaves.md" of region "region" leads out of it',
 			);
-			const own = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/l1", { regions: ALL }));
+			const own = yield* Effect.flip(ConfineByRegion.confine("/base/l1", { regions: ALL }));
 			assert.strictEqual(own.message, 'the path "/base/l1" cannot be followed: "/base/l1" cannot be resolved');
-			const sync = ConfineByRegion.confineByRegionSync("/base/region/locked/x", { regions: ALL }, ops);
+			const sync = ConfineByRegion.confineSync("/base/region/locked/x", { regions: ALL }, ops);
 			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "EACCES");
 		}).pipe(Effect.provide(platform)),
 	);
@@ -892,8 +889,8 @@ describe("win32 paths, through the injected Path", () => {
 	for (const [target, expected] of rows) {
 		it.effect(target, () =>
 			Effect.gen(function* () {
-				assert.deepStrictEqual(yield* viaEffect(target, regions, win32Layer), expected, "confineByRegion");
-				assert.deepStrictEqual(viaSync(target, regions, win32Ops), expected, "confineByRegionSync");
+				assert.deepStrictEqual(yield* viaEffect(target, regions, win32Layer), expected, "confine");
+				assert.deepStrictEqual(viaSync(target, regions, win32Ops), expected, "confineSync");
 			}),
 		);
 	}

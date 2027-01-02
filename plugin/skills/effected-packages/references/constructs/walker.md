@@ -17,13 +17,13 @@
 | `Confine.relativeWithin` | Function | The posix, base-relative path of an absolute path that lies inside a base directory PHYSICALLY, or `None` when it does not. | base-relative posix path of an absolute path physically inside a base, even if it does not exist yet, Option |
 | `Confine.relativeWithinSync` | Function | `relativeWithin`, synchronously, over a caller-supplied port. | synchronous base-relative containment answer over a caller-supplied fs port, Option |
 | `ConfineByRegion` | Namespace | Containment by region: `Confine.real` asks where a path ends, this module asks which links led there. | refuse a symlink that leads out of the mounted repository storing it |
-| `ConfineByRegion.Options` | Interface | Options for `confineByRegion` and `confineByRegionSync`. | |
+| `ConfineByRegion.Options` | Interface | Options for `confine` and `confineSync`. | |
 | `ConfineByRegion.Region` | Interface | A directory tree whose links must not lead out of it, such as a repository mounted inside a project. | |
 | `ConfineByRegion.RegionEscapeError` | Class | A path goes through a link that leaves the region storing it, or through something that hides whether it does. | link leaves its mounted tree, dangles, loops or is unreadable, names region and link |
-| `ConfineByRegion.RegionEscapeReason` | Variable + TypeAlias | Why `confineByRegion` refused a path. | why a mounted tree's link was refused, leaves, unresolvable or unreadable |
+| `ConfineByRegion.RegionEscapeReason` | Variable + TypeAlias | Why `confine` refused a path. | why a mounted tree's link was refused, leaves, unresolvable or unreadable |
 | `ConfineByRegion.RegionPath` | Interface | Where a path leads, once no link on the way left its region. | |
-| `ConfineByRegion.confineByRegion` | Function | Resolve a path, refusing it when a link on the way leads out of the region that stores the link. | refuse a symlink leading out of the mounted repository that stores it, trust the owner's links |
-| `ConfineByRegion.confineByRegionSync` | Function | `confineByRegion`, synchronously, over a caller-supplied port. | synchronous check that no link escapes its mounted tree, caller-supplied fs port, Result |
+| `ConfineByRegion.confine` | Function | Resolve a path, refusing it when a link on the way leads out of the region that stores the link. | refuse a symlink leading out of the mounted repository that stores it, trust the owner's links |
+| `ConfineByRegion.confineSync` | Function | `confine`, synchronously, over a caller-supplied port. | synchronous check that no link escapes its mounted tree, caller-supplied fs port, Result |
 | `Descend` | Namespace | Downward glob descent: the files, and under `match` the directories, a compiled glob pattern matches below a directory. | find files matching a compiled glob under a directory, recursive directory walk |
 | `Descend.DescendError` | Class | Typed failure raised by `descend`: a directory mid-walk was unreadable (under `onUnreadable: "fail"`), or the walk descended past `maxDepth`. Depth exhaustion is a typed failure, never a truncation — silent truncation silently changes match semantics. | handle unreadable directory during glob descent, depth cap exceeded, typed filesystem walk failure |
 | `Descend.EntriesResult` | Interface | `descendEntries`' success value under `onUnreadable: "record"`: the matched `Entry` values plus every `UnreadableDirectory`, exactly as `Result` carries them for `descend`. | |

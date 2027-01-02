@@ -2,8 +2,8 @@
  * Containment by region: `Confine.real` asks where a path ends, this module asks which links led there.
  *
  * @remarks
- * {@link confineByRegion} resolves a path and refuses it when a link on the way leads out of the directory tree that
- * stores the link. {@link confineByRegionSync} is the same check over a `SyncPort.Ops`.
+ * {@link confine} resolves a path and refuses it when a link on the way leads out of the directory tree that
+ * stores the link. {@link confineSync} is the same check over a `SyncPort.Ops`.
  *
  * @packageDocumentation
  */
@@ -40,7 +40,7 @@ export interface Region {
 }
 
 /**
- * Options for {@link confineByRegion} and {@link confineByRegionSync}.
+ * Options for {@link confine} and {@link confineSync}.
  *
  * @public
  */
@@ -71,7 +71,7 @@ export interface RegionPath {
 }
 
 /**
- * Why {@link confineByRegion} refused a path.
+ * Why {@link confine} refused a path.
  *
  * @remarks
  * - `leaves` — a link stored in a region ends outside that region.
@@ -238,7 +238,7 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  *
  * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
  *
- * const read = ConfineByRegion.confineByRegion("/project/mounts/docs/guide.md", { regions }).pipe(
+ * const read = ConfineByRegion.confine("/project/mounts/docs/guide.md", { regions }).pipe(
  *   Effect.map((path) => (path.exists ? path.real : undefined)),
  *   Effect.catchTag("RegionEscapeError", (error) =>
  *     // A mounted tree's link is skipped; the caller's own failure is not.
@@ -255,7 +255,7 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  *
  * @public
  */
-export const confineByRegion: (
+export const confine: (
 	target: string,
 	options: Options,
 ) => Effect.Effect<RegionPath, RegionEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn(
@@ -269,17 +269,17 @@ export const confineByRegion: (
 }, SpanSeal.seal);
 
 /**
- * {@link confineByRegion}, synchronously, over a caller-supplied port.
+ * {@link confine}, synchronously, over a caller-supplied port.
  *
  * @remarks
  * The same walk from the same code, through the port's `lstat` and `readLink`,
  * with the thrown value as the `cause`. A relative `target` or region throws,
  * and so does a port without the optional `readLink`. A region is recognised
- * within the limits {@link confineByRegion} lists. A port whose `lstat` answers
+ * within the limits {@link confine} lists. A port whose `lstat` answers
  * no `dev` and `ino` recognises less: it goes by paths, refuses one that
  * differs from a region's in case or normalization alone, and does not see a
  * firmlink or a bind mount. For a caller with no Effect runtime; inside
- * Effect, use `confineByRegion`.
+ * Effect, use `confine`.
  *
  * @example
  * ```ts
@@ -288,7 +288,7 @@ export const confineByRegion: (
  * import { Result } from "effect";
  *
  * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
- * const checked = ConfineByRegion.confineByRegionSync("/project/mounts/docs/guide.md", { regions }, NodeSyncPort.ops);
+ * const checked = ConfineByRegion.confineSync("/project/mounts/docs/guide.md", { regions }, NodeSyncPort.ops);
  * if (Result.isFailure(checked)) console.error(checked.failure.message);
  * ```
  *
@@ -300,7 +300,7 @@ export const confineByRegion: (
  *
  * @public
  */
-export const confineByRegionSync = (
+export const confineSync = (
 	target: string,
 	options: Options,
 	ops: SyncPort.Ops,

@@ -343,7 +343,7 @@ const toResult = <C>(
  * a link swapped in between the check and the use is not covered.
  *
  * Only where the path ends counts, not which links led there. To hold the
- * links of a tree mounted inside the base to that tree, use `ConfineByRegion.confineByRegion`.
+ * links of a tree mounted inside the base to that tree, use `ConfineByRegion.confine`.
  *
  * @example
  * ```ts

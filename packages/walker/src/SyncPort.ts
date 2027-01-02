@@ -27,7 +27,7 @@ export interface Stats {
 	/** Size in bytes. */
 	readonly size: number;
 	/**
-	 * The device the entry lives on. Only `ConfineByRegion.confineByRegionSync` reads it, with
+	 * The device the entry lives on. Only `ConfineByRegion.confineSync` reads it, with
 	 * `ino`, to tell whether two paths name one directory; without both it goes
 	 * by the paths. A `number` past the safe integer range is rounded, so it
 	 * counts as absent: answer a `bigint` there.
@@ -80,7 +80,7 @@ export interface FileSystem {
 	 *
 	 * @remarks
 	 * Optional: only a record-mode walk, to fill each `SkippedLink`'s `target`,
-	 * and `ConfineByRegion.confineByRegionSync`, which throws on a port without it, call it. For
+	 * and `ConfineByRegion.confineSync`, which throws on a port without it, call it. For
 	 * the record-mode walk, **a port without it reports NO links**: the
 	 * record result's `links` is always empty, dangling links included, while
 	 * matches and unreadable directories are unchanged — so supply it whenever

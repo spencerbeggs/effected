@@ -15,7 +15,7 @@
  * entry name, under a base directory, refusing absolute forms and `..`
  * escapes before any filesystem access; {@link Confine.real}, with its sync twin
  * {@link Confine.realSync}, adds the physical check, resolving symlinks so a link
- * inside the base cannot carry a path out of it. {@link ConfineByRegion.confineByRegion}
+ * inside the base cannot carry a path out of it. {@link ConfineByRegion.confine}
  * asks another question: does any link on the way lead
  * out of the directory tree that stores it?
  *

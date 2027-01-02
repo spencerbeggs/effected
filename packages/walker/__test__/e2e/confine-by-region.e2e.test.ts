@@ -1,5 +1,5 @@
 // @module-tag e2e
-// `confineByRegion` and `confineByRegionSync` over real links in a real
+// `ConfineByRegion.confine` and `confineSync` over real links in a real
 // temporary directory: one table, both forms.
 
 import {
@@ -32,11 +32,9 @@ const answerOf = (result: Result.Result<ConfineByRegion.RegionPath, ConfineByReg
 /** Where `target` leads, which both forms must agree on; a defect throws. Regions are `name: path`. */
 const run = (target: string, regions: Readonly<Record<string, string>>): unknown => {
 	const options = { regions: Object.entries(regions).map(([name, real]) => ({ name, real })) };
-	const sync = answerOf(ConfineByRegion.confineByRegionSync(target, options, NodeSyncPort.ops));
+	const sync = answerOf(ConfineByRegion.confineSync(target, options, NodeSyncPort.ops));
 	const effect = Effect.runSync(
-		Effect.result(ConfineByRegion.confineByRegion(target, options)).pipe(
-			Effect.provide(NodeSyncFileSystem.layerWithPath),
-		),
+		Effect.result(ConfineByRegion.confine(target, options)).pipe(Effect.provide(NodeSyncFileSystem.layerWithPath)),
 	);
 	assert.deepStrictEqual(answerOf(effect), sync, target);
 	return sync;
@@ -69,7 +67,7 @@ const MOUNTED = {
 const leaves = (link: string, region: string) => ({ reason: "leaves", region, link });
 const found = (real: string, ...within: ReadonlyArray<string>) => ({ real, exists: true, within });
 
-describe.skipIf(process.platform === "win32")("confineByRegion over real links", () => {
+describe.skipIf(process.platform === "win32")("ConfineByRegion.confine over real links", () => {
 	it("holds a region's links to the region, and only those", () => {
 		withTree(MOUNTED, (root) => {
 			const base = join(root, "base");

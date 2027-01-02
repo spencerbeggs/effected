@@ -57,8 +57,8 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(ConfineByRegion), [
 			"RegionEscapeError",
 			"RegionEscapeReason",
-			"confineByRegion",
-			"confineByRegionSync",
+			"confine",
+			"confineSync",
 		]);
 	});
 
@@ -141,10 +141,8 @@ describe("the strings that outlive a build", () => {
 			[
 				messageOf(() => Confine.realSync("repo", "x", ops)),
 				messageOf(() => Confine.relativeWithinSync("repo", "/x", ops)),
-				messageOf(() => ConfineByRegion.confineByRegionSync("x", { regions: [] }, ops)),
-				messageOf(() =>
-					ConfineByRegion.confineByRegionSync("/x", { regions: [] }, { ...ops, fileSystem: withoutReadLink }),
-				),
+				messageOf(() => ConfineByRegion.confineSync("x", { regions: [] }, ops)),
+				messageOf(() => ConfineByRegion.confineSync("/x", { regions: [] }, { ...ops, fileSystem: withoutReadLink })),
 				messageOf(() => PosixPath.fromPlatform("x", ":")),
 			],
 			[

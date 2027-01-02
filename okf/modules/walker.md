@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:38:08Z
+  at: 2027-01-02T01:31:01Z
 x-okfit-integrity:
   generated:
-    body: 6ff8536bebd250d4
+    body: 49610c390204ee61
 ---
 
 # walker
@@ -547,8 +547,8 @@ defect. `options.missing` picks what absence means: `"ancestor"` (default) as ab
 
 ## Containment by region (ConfineByRegion)
 
-`ConfineByRegion.confineByRegion(target, { regions })` and
-`ConfineByRegion.confineByRegionSync(target, { regions }, ops)` answer a question
+`ConfineByRegion.confine(target, { regions })` and
+`ConfineByRegion.confineSync(target, { regions }, ops)` answer a question
 `Confine.real` cannot: does any link on the way to a path lead out of the
 directory tree that stores it? A project mounts other repositories inside
 itself. The owner's links are trusted, and a mounted repository's link must
@@ -630,7 +630,7 @@ What is not recognised, so that its links are followed like the caller's:
 
 All of these, and two directories that agree in everything, take the owner or an
 administrator to set up. A mounted repository's content cannot arrange one. The
-TSDoc of `ConfineByRegion.confineByRegion` holds the same list; change both together.
+TSDoc of `ConfineByRegion.confine` holds the same list; change both together.
 
 A `..` in the target is the caller's own step: `region/dot/../own` with
 `dot -> .` leaves the region through no link and is accepted. A caller with an

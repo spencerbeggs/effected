@@ -209,7 +209,7 @@ const plain = (result: Result.Result<ConfineByRegion.RegionPath, ConfineByRegion
 const WORLDS = Depth.pick({ sample: 600, full: 20_000 });
 const TIMEOUT = { timeout: 120_000 };
 
-describe("confineByRegion against a second resolver", () => {
+describe("ConfineByRegion.confine against a second resolver", () => {
 	it.effect(
 		`agrees on every answer and every refusal, over ${WORLDS} trees`,
 		() =>
@@ -223,12 +223,12 @@ describe("confineByRegion against a second resolver", () => {
 						const expected = judge(root, target, regions);
 						const label = `seed ${seed}: ${target} with ${JSON.stringify(declared)}`;
 						assert.deepStrictEqual(
-							plain(ConfineByRegion.confineByRegionSync(target, { regions: declared }, ports.ops)) as unknown,
+							plain(ConfineByRegion.confineSync(target, { regions: declared }, ports.ops)) as unknown,
 							expected,
 							label,
 						);
 						if (seed % 10 === 0) {
-							const effect = yield* Effect.result(ConfineByRegion.confineByRegion(target, { regions: declared })).pipe(
+							const effect = yield* Effect.result(ConfineByRegion.confine(target, { regions: declared })).pipe(
 								Effect.provide(ports.layer),
 							);
 							assert.deepStrictEqual(plain(effect) as unknown, expected, label);
@@ -266,7 +266,7 @@ describe("confineByRegion against a second resolver", () => {
 				const { root, regions, declared, targets, portsAs } = world(r);
 				const ports = portsAs(identify(r));
 				for (const target of targets) {
-					const result = plain(ConfineByRegion.confineByRegionSync(target, { regions: declared }, ports.ops));
+					const result = plain(ConfineByRegion.confineSync(target, { regions: declared }, ports.ops));
 					if ("reason" in result) continue;
 					answered += 1;
 					const expected = judge(root, target, regions);

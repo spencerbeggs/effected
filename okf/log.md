@@ -30,6 +30,7 @@
 * Updated actions-runtime
 * Updated actions-storage
 * Updated commands' workspaces edge inverts rather than dragging four packages integrated
+* Updated walker
 
 ## 2027-01-01
 
