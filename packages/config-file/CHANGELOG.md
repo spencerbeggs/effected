@@ -1,5 +1,36 @@
 # @effected/config-file
 
+## 0.47.2
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.1 | 0.18.2 |
+| @effected/glob | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/jsonc | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/source | dependency | updated | 0.6.1 | 0.7.0 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/toml | dependency | updated | 0.26.1 | 0.26.2 |
+| @effected/walker | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/yaml | dependency | updated | 0.36.1 | 0.36.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.47.1
 
 ### Dependencies

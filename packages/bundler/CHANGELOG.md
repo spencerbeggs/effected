@@ -1,5 +1,105 @@
 # @effected/bundler
 
+## 0.17.0
+
+### Features
+
+#### Per-module declarations
+
+- The new `declarations` key under `[package.build]` chooses how the published `.d.ts` files are laid out:
+
+- `"rollup"` (default): one `.d.ts` per entry
+
+- `"modules"`: one `.d.ts` per source module, so a type that two entries reach is declared once
+
+```toml
+[package.build]
+declarations = "modules"
+```
+
+- Under `"modules"`:
+
+- `bundle`, `bundledPackages` and `bundleNodeModules` are refused with `BuildConfigError`, as are two export keys over one source file and published types from a package that is not in `dependencies` or `peerDependencies`
+
+- An entry that imports the package root by the package's own name no longer needs that name in `dtsExternals`
+
+- `{@link}` references are checked against the finished API model, and a dead one is still reported as `ae-unresolved-link`. In a build that is already failing, `link-check-failed` warns that the links could not be checked
+
+#### Pure call marks
+
+- The new `pureCalls` key marks the calls a published module binds while it loads with `/* @__PURE__ */`, so a consumer's bundler can drop unused bindings. It takes `false` (default), `true`, or a table naming source modules to leave unmarked:
+
+```toml
+[package.build]
+pureCalls = { exclude = ["src/Registry.ts"] }
+```
+
+- A bound call made for a side effect, such as `export const registered = register(x)`, is dropped by a consumer that never reads the binding. List its module in `exclude`. An excluded path that matches no built module warns `pure-calls-exclude-unmatched`.
+
+#### Wildcard exports
+
+- A source wildcard in `exports` now builds one entry per matching file instead of being refused:
+
+```json
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  }
+}
+```
+
+- A wildcard takes only the files directly in its directory, `*` matches one or more characters, and a `null` target keeps a module private. Each matched file name must start with an uppercase letter. Hand-written export keys whose files differ only in case warn `exports-case-collision`.
+
+- With both new keys left at their defaults and no wildcard export, build output is unchanged.
+
+#### Library API
+
+- The error channel of `buildEmittedManifest` now includes `PlatformError`, because it reads the source tree to expand wildcard exports
+- `removeDeclarationMaps` accepts `{ dropComments: true }` to also remove each declaration file's `sourceMappingURL` line [#1861][#1861]
+
+### Bug Fixes
+
+- `ActionCheck` reports a POSIX file name that holds a backslash as written, and converts backslashes to `/` only where the path separator is a backslash [#1862][#1862]
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/config-file | dependency | updated | 0.47.1 | 0.47.2 |
+| @effected/env | dependency | updated | 0.16.1 | 0.16.2 |
+| @effected/files | dependency | updated | 0.18.1 | 0.18.2 |
+| @effected/glob | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/images | dependency | updated | 0.14.1 | 0.14.2 |
+| @effected/jsonc | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/jsonl | dependency | updated | 0.23.1 | 0.23.2 |
+| @effected/manifest | dependency | updated | 0.3.1 | 0.3.2 |
+| @effected/npm | dependency | updated | 0.42.1 | 0.42.2 |
+| @effected/package-json | dependency | updated | 0.38.1 | 0.38.2 |
+| @effected/semver | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/toml | dependency | updated | 0.26.1 | 0.26.2 |
+| @effected/tsconfig-json | dependency | updated | 0.34.1 | 0.34.2 |
+| @effected/walker | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/workspaces | dependency | updated | 0.54.1 | 0.54.2 |
+| @effected/yaml | dependency | updated | 0.36.1 | 0.36.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.16.1
 
 ### Dependencies

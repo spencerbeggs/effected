@@ -1,5 +1,33 @@
 # @effected/oauth
 
+## 0.3.2
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.31.1 | 0.31.2 |
+| @effected/crypto | dependency | updated | 0.12.1 | 0.12.2 |
+| @effected/files | dependency | updated | 0.18.1 | 0.18.2 |
+| @effected/http | dependency | updated | 0.1.4 | 0.1.5 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.3.1
 
 ### Dependencies

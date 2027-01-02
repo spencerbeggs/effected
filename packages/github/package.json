@@ -1,6 +1,6 @@
 {
 	"name": "@effected/github",
-	"version": "0.47.1",
+	"version": "0.47.2",
 	"private": true,
 	"description": "Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers, and GitHub's issue-reference grammar as pure functions.",
 	"keywords": ["github", "octokit", "rest", "graphql", "app-auth", "issue-references", "effect", "effected"],

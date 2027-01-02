@@ -1,57 +1,71 @@
 # @effected/ai-plugins
 
+## 0.65.2
+
+### Documentation
+
+- The skill and agent pages on signing now describe `SigstoreSigner`'s `HttpClient` requirement, its options, its retry and failure behavior, and the signer's HTTP metrics [#1878][#1878]
+- The `effected-packages` skill and its construct index describe `ByteOrderMark` and `LineEnding` in `@effected/source`, and the `effected-packages` package pages state how byte order marks, line endings and backslashes are handled
+- The `actions` skill describes `ActionCache.literalPath` with a path separator [#1862][#1862]
+- The `effected-tool` and `effected-packages` skills and the `tsdoc-fixer` agent describe the `declarations` and `pureCalls` build keys, wildcard exports, and how second entry points and `{@link}` references behave with per-module declarations [#1861][#1861]
+- The `effect` skill's house style teaches plain module exports in place of static-only classes and namespace objects, one `export * as` line per module in an entry file, a published subpath per module, and Effect imports by subpath in library source
+- Code samples across the other skills follow the same module shape
+- The skills no longer sort the kit's packages into pure, boundary and integrated tiers, and state each package's IO and dependency rules instead [#1877][#1877]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
+[#1878]: https://github.com/effected-dev/effected/pull/1878
+
 ## 0.65.1
 
 ### Bug Fixes
 
 - The `upgrade` skill's entry for the renamed pnpm lanes no longer matches words that only end in `lanes:`, such as `planes:`. Refs [#1815][#1815]
-
-* The construct index prints a linked class or function by its name, without the TSDoc declaration selector
+- The construct index prints a linked class or function by its name, without the TSDoc declaration selector
 
 ### Documentation
 
 - The `actions` skill's cache pages say that `ActionCache.save` looks its key up before packing, and when to pass `restoreKeys` with a plain string key [#1828][#1828]
-
-* The `actions` skill describes how `effected action build` escapes control characters, and no longer says that building one at run time keeps it out of a bundle
-* The `effect` skill's house style says what that rule does and does not guarantee
-* The `effect` skill's Schema references check that an export exists in the installed declarations, since a runtime `typeof` test misses type-only exports
-* The schema generation and document authoring pages explain when to use `annotateEncodedKey` instead of `annotateKey`
-* The `upgrade` skill's ledger gains entries for the escaped action bundles and for `annotateEncodedKey` [#1816][#1816]
-
+- The `actions` skill describes how `effected action build` escapes control characters, and no longer says that building one at run time keeps it out of a bundle
+- The `effect` skill's house style says what that rule does and does not guarantee
+- The `effect` skill's Schema references check that an export exists in the installed declarations, since a runtime `typeof` test misses type-only exports
+- The schema generation and document authoring pages explain when to use `annotateEncodedKey` instead of `annotateKey`
+- The `upgrade` skill's ledger gains entries for the escaped action bundles and for `annotateEncodedKey` [#1816][#1816]
 - The `actions` and `effected-packages` skills describe `ActionCache` as it now is: entries that match `actions/cache`, the zstd probe a scripted spawner sees, the `crossOsArchive` option, the `invalidKey` reason, and the real `GITHUB_WORKSPACE` a test with a real `tar` needs
 - The upgrade ledger gains its entry for the change [#1840][#1840]
-
-* The telemetry guidance lists the credential requests that record no HTTP client span, and no longer lists `ResponseBody` reads among the spans that hold data
-* The `npm`, `github`, `crypto` and `http` references and the publish pipeline page describe the credential-safe error and span behaviour, including `PublishError.messageWithOutput()` [#1839][#1839]
-
+- The telemetry guidance lists the credential requests that record no HTTP client span, and no longer lists `ResponseBody` reads among the spans that hold data
+- The `npm`, `github`, `crypto` and `http` references and the publish pipeline page describe the credential-safe error and span behaviour, including `PublishError.messageWithOutput()` [#1839][#1839]
 - The `effect-testing` and `effected-packages` skill routers are shorter, so the `effect-developer` and `effect-reviewer` agents preload under their word budget again
 - The `http` page routes to `HttpRedaction` in `@effected/crypto`
 - A new section shows how to write a table of conditionally skipped Effect tests with a loop
 - `reading-issues` lists the `changeset-private-package` warning
 - The commands page states the shape of a failed synchronous start's error [#1831][#1831]
-
-* The `effected-packages` skill describes `LineSplitter` and `TerminalText` in `@effected/source`, and the dependency on it that `@effected/commands`, `@effected/github-commands` and `@effected/kit` now have [#1841][#1841]
-
+- The `effected-packages` skill describes `LineSplitter` and `TerminalText` in `@effected/source`, and the dependency on it that `@effected/commands`, `@effected/github-commands` and `@effected/kit` now have [#1841][#1841]
 - The `effected-packages` skill covers durable atomic writes and lock refresh, `Run.detachSettled`, the `specDefaults` option and the file identity `@effected/memfs` reports
 - The `effect-testing` skill proves what a span ends with by reading each captured span's `exit`
 - The `telemetry` skill adds what a span's exit holds, and so what an exporter receives
 - The `upgrade` skill's ledger gains entries for the breaking changes and new options of this release [#1819][#1819]
-
-* The test double table now lives only on the `effect-testing` skill's doubles page, which the skill sends you to before writing a double
-* Four skill introductions and four agent descriptions are shorter
-* Test-run guidance covers both summary lines, `Tests:` for one project and `Total:` for two or more
-* Package reference pages, construct indexes and span indexes use the kit's new export and span names
-* The `effect-testing` skill's opening page is about 290 words shorter; the detail it dropped is on the pages it points to
-* The `upgrade` skill's ledger check says why it refuses a word-boundary escape in a search pattern, and what to write instead
-* The testing guidance says to read whether a fiber has finished with `fiber.pollUnsafe()`
-* Package reference pages and construct indexes also follow the latest type renames, such as `CliMainOptions` and `SchemastoreConfigLoadError` [#1833][#1833]
-
+- The test double table now lives only on the `effect-testing` skill's doubles page, which the skill sends you to before writing a double
+- Four skill introductions and four agent descriptions are shorter
+- Test-run guidance covers both summary lines, `Tests:` for one project and `Total:` for two or more
+- Package reference pages, construct indexes and span indexes use the kit's new export and span names
+- The `effect-testing` skill's opening page is about 290 words shorter; the detail it dropped is on the pages it points to
+- The `upgrade` skill's ledger check says why it refuses a word-boundary escape in a search pattern, and what to write instead
+- The testing guidance says to read whether a fiber has finished with `fiber.pollUnsafe()`
+- Package reference pages and construct indexes also follow the latest type renames, such as `CliMainOptions` and `SchemastoreConfigLoadError` [#1833][#1833]
 - The skills cover what a carrier's tracer now receives from a span, the `Run.detach` stream default and the `cause` of a failed start, `ActionLogger.command` errors, `schema check` under `warn`, `MarkdownLint.fixReport`, the `bundle-control-bytes` warning and the `+next` version, and the construct index is updated
 - The upgrade ledger has entries for the breaking changes [#1829][#1829]
-
-* The `effected-packages` skill has a reference page for `@effected/telemetry`, and many package pages name the new dependency on it
-* The `telemetry`, `effect`, `effect-testing` and `effected-packages` skills state that a library span applies `sealSpan` or a veil
-* The generated span index has an Exit column that says whether each span is sealed or veiled [#1842][#1842]
+- The `effected-packages` skill has a reference page for `@effected/telemetry`, and many package pages name the new dependency on it
+- The `telemetry`, `effect`, `effect-testing` and `effected-packages` skills state that a library span applies `sealSpan` or a veil
+- The generated span index has an Exit column that says whether each span is sealed or veiled [#1842][#1842]
 
 ### Thanks
 
@@ -100,9 +114,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - The `effect-cli-and-mcp` skill describes the stdin guard and the exit code of a server whose stdout failed
 - The `effect` skill's module index lists `Assert`, `Spy`, `Crc32`, `Crc32c` and `Fnv1a`
 - The `effected-packages` and `actions` skills cover `WorkflowArtifact`, `GitCommit.readTree` and `GitHubIssue.labelOption` in `@effected/github` [#1802][#1802]
-
-* The `upgrade` skill's ledger starts a new round: the previous round's entries stay readable at the `@effected/ai-plugins@0.64.0` tag, and `applicable.mjs` fetches them for any repository below the new baseline
-* The `upgrade` skill's standing traps name the case where every Vitest suite fails to start with `reading 'config'` because the worktree sits inside the main checkout and two copies of `vitest` load [#1802][#1802]
+- The `upgrade` skill's ledger starts a new round: the previous round's entries stay readable at the `@effected/ai-plugins@0.64.0` tag, and `applicable.mjs` fetches them for any repository below the new baseline
+- The `upgrade` skill's standing traps name the case where every Vitest suite fails to start with `reading 'config'` because the worktree sits inside the main checkout and two copies of `vitest` load [#1802][#1802]
 
 ### Thanks
 
@@ -123,10 +136,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - The upgrade skill covers `mode` on `AtomicFile.write`
 - The Effect module index lists `Zip` and `Tar` of `effect/encoding` in its task table, with the size limit an untrusted archive needs
 - The GitHub App token pages and the `@effected/github` reference cover installation tokens narrowed to permissions and repositories [#1797][#1797]
-
-* The `effected-packages` skill covers `confineByRegion` in `@effected/walker`: when to use it instead of `confineReal`, and that a refusal without a `region` is the caller's own failure
-* The upgrade skill covers `confineByRegion`: where to use it instead of `confineReal`, and which packages to move with `@effected/walker` [#1796][#1796]
-
+- The `effected-packages` skill covers `confineByRegion` in `@effected/walker`: when to use it instead of `confineReal`, and that a refusal without a `region` is the caller's own failure
+- The upgrade skill covers `confineByRegion`: where to use it instead of `confineReal`, and which packages to move with `@effected/walker` [#1796][#1796]
 - The upgrade skill covers this release: the two new `GlyphSet` fields and live-frame links in `@effected/cli-kit`, the `effected schema` exit codes and error types, and the error types `@effected/engine` no longer re-exports
 - The schema skill lists exit codes `2` and `3` for a schema that cannot become a document and for a file or engine failure
 - The live view page says when `DocView` draws a hyperlink [#1793][#1793]
@@ -267,9 +278,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The `effected-packages` skill covers `@effected/facts`, for derived values that should be memoized and recomputed only when an input changes. The `effect` skill points to it from its `effect/reactivity` pages.
 - The markdown reference covers `MarkdownOutline`, for checking a document's structure, and `MarkdownProse`, for style checks over its sentences. [#1750][#1750]
-
-* The schemastore reference covers `StructWithAdditional`, for a struct plus any other key that holds a given shape, and has a recipe for validating an instance against a JSON Schema document in a test.
-* The `effect` skill's excess-keys page has a recipe that accepts a document and still names the keys it ignored, and the issue-diagnostics page opens with the core formatter for path and message pairs.
+- The schemastore reference covers `StructWithAdditional`, for a struct plus any other key that holds a given shape, and has a recipe for validating an instance against a JSON Schema document in a test.
+- The `effect` skill's excess-keys page has a recipe that accepts a document and still names the keys it ignored, and the issue-diagnostics page opens with the core formatter for path and message pairs.
 
 ### Bug Fixes
 
@@ -366,8 +376,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - The `effect-cli-and-mcp` skill covers `McpProcess`'s `transcript`, `stdoutSoFar`, `pid` and `kill`, and `injectCrash` at `"signal"` for proving a guard exit flushes a serving server's telemetry.
 - The construct indexes and span indexes for the packages above are regenerated.
 - The `upgrade` skill's ledger gains entries 0064 to 0079: the `git`, `github-actions`, `lsp`, `npm` and `bundler` error messages that no longer carry a child's output, the `SIGUSR2` overload on `ProcessGuardHost` and `McpGuardHost`, git's size-only `Debug` transcript, `ActionLogger.command` writing through `Console`, span exits that hold stand-ins, the `workspaces` diagnosis moving to `detail`, and adoptions of `messageWithOutput()`, the `Git`, `CatalogAssemblyError` and `CatalogResolver` stand-ins, `OtlpCollector`, the `McpProcess` and `LspProcess` additions and `injectCrash` at `"signal"`. [#1682][#1682]
-
-* The `upgrade` skill's ledger records this release's changes a consumer must find or act on: `ToolEntry` and `ProvisionedFile` gaining a required `verified`, a `provisionFile` or `provisionArchive` hit under a `sha256` counting only when the entry's integrity record holds that digest, `provisionArchive`'s `format: "tar"` extracting with `tar xf`, and `effected action build` warning `BUNDLE_CONTROL_BYTES`. It also offers `RuntimeChecksum.sha256` with `RuntimeDistribution.checksum`, and `ToolInstaller.integrityRecordName`. [#1682][#1682]
+- The `upgrade` skill's ledger records this release's changes a consumer must find or act on: `ToolEntry` and `ProvisionedFile` gaining a required `verified`, a `provisionFile` or `provisionArchive` hit under a `sha256` counting only when the entry's integrity record holds that digest, `provisionArchive`'s `format: "tar"` extracting with `tar xf`, and `effected action build` warning `BUNDLE_CONTROL_BYTES`. It also offers `RuntimeChecksum.sha256` with `RuntimeDistribution.checksum`, and `ToolInstaller.integrityRecordName`. [#1682][#1682]
 
 ### Thanks
 
@@ -582,15 +591,22 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The `effect` skill's module index lists `PathFilter`, `IgnoreFile`, `Supervisor`, `effect/testing` and `effect/ui`, and its `FileSystem` row describes the new `glob` input. The MCP pages say what core's stdio decoder now answers on its own (every malformed line but one over the size cap, which the `McpStdio` guard still answers correctly) and that a top-level string success is served as plain text with no `outputSchema` on every revision. The memfs page lists the full errno-to-tag map and the new `remove` behaviour. Every source citation is re-anchored to the new source.
 
-* The `effect` skill gains a `language-service` page: running `types:check` as `effect-tsgo tsc --noEmit` on the kit's catalog (and checking the compiler pair against it), the kit's rule profile, silencing a finding, and pointing Claude Code's language server at `effect-tsgo tsc --lsp --stdio` (#1484).
-* The `effected-tool` workspace-wiring page's `types:check` script is now `effect-tsgo tsc --noEmit`.
-* The `effected-packages` plugin reference names `@effect/tsgo` as a required peer of `@effected/plugin`.
-* The `upgrade` ledger gains entry 0019, which tells a consumer to extend the rule profile, switch its typecheck to `effect-tsgo`, and pass kit options as `XOptions.make({...})`.
+- The `effect` skill gains a `language-service` page: running `types:check` as `effect-tsgo tsc --noEmit` on the kit's catalog (and checking the compiler pair against it), the kit's rule profile, silencing a finding, and pointing Claude Code's language server at `effect-tsgo tsc --lsp --stdio` (#1484).
+
+- The `effected-tool` workspace-wiring page's `types:check` script is now `effect-tsgo tsc --noEmit`.
+
+- The `effected-packages` plugin reference names `@effect/tsgo` as a required peer of `@effected/plugin`.
+
+- The `upgrade` ledger gains entry 0019, which tells a consumer to extend the rule profile, switch its typecheck to `effect-tsgo`, and pass kit options as `XOptions.make({...})`.
 
 - The `effected-tool` TSDoc pages say what the build emits for `@internal` and how `stripInternal` strips it (#1532).
+
 - The git and testing pages show strict untrusted mode refusing fixture remotes and the network-remote fixture that serves it (#1516, #1515), and that a scripted spawner must return git's real stderr.
+
 - The upgrade ledger's entries take an `exclude` list for `detect`, and its first step says how to find `--base` when the catalog already moved; the developer, reviewer and action agents can read changesets and vendored repos through savvy-mcp (#1519).
+
 - The reviewer reports simplifications as findings when edits are forbidden (#1509).
+
 - The testing skill covers stream doubles `Console` cannot write to, faulting a handle's `sync`, `Arbitrary.all` for tuples, and a failed pre-build's `0 tests collected`; the construct index takes a row's purpose from its value declaration.
 
 ### Maintenance
@@ -723,10 +739,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Skill references document `flag(f)` on `renderUsageError`'s usage-error details.
 - Skill references document the YAML `tagRange` and `anchorRange` property spans and `YamlScalar.sourceText`.
-
-* The walker package reference documents the `"special"` `SkippedLink` kind, a link to a device, FIFO or socket
-* The memfs package reference documents `MemoryFileSystem.special` and its `ENXIO` rule
-* New upgrade-ledger entries for the widened `SkippedLink` kind, including the `if`/`else` branch the compiler does not catch, and for memfs's special seed entries and widened port shapes
+- The walker package reference documents the `"special"` `SkippedLink` kind, a link to a device, FIFO or socket
+- The memfs package reference documents `MemoryFileSystem.special` and its `ENXIO` rule
+- New upgrade-ledger entries for the widened `SkippedLink` kind, including the `if`/`else` branch the compiler does not catch, and for memfs's special seed entries and widened port shapes
 
 ## 0.54.0
 
@@ -781,9 +796,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The Actions skills and the `effected-packages` references name the S3 blob backend `S3BlobStore.layer`, and teach `OidcTokenIssuer.recording()` without claims, `JwksResolver.layerUncoalesced` and `TestIssuer.make`'s `resolver` option
 - Upgrade-ledger entries 0038 to 0041: `BlobStore.layerS3` became `S3BlobStore.layer`; `JwksResolver.layerUncoalesced`, `TestIssuer.make`'s `resolver` and `JwtKey.verificationOf`; `JournalFile`; and `OidcTokenIssuer.recording()` without claims
-
-* The `effected-packages` `@effected/jsonl` reference and construct index teach `JournalFile` from `@effected/jsonl/node`: read a journal file with no Effect runtime, resume from a saved `JournalCursor`, and detect a truncated, replaced or rewritten file, instead of hand-rolling `readSync` around `Line` and `Envelope`
-
+- The `effected-packages` `@effected/jsonl` reference and construct index teach `JournalFile` from `@effected/jsonl/node`: read a journal file with no Effect runtime, resume from a saved `JournalCursor`, and detect a truncated, replaced or rewritten file, instead of hand-rolling `readSync` around `Line` and `Envelope`
 - The `effected-packages` `@effected/jwt` reference warns that a resolver shared between requests on Cloudflare Workers must be `JwksResolver.layerWith({ coalesce: false })`, and teaches `JwtKey.verificationOf` for deriving a verification key from a signing key
 
 ## 0.53.2
@@ -810,13 +823,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The Actions skills teach the step log (`phase`, `step`, `ActionLogger.command` and `ActionLogger.recording()`) and the `Checkout` service
 - New upgrade-ledger entries 0025 (the `@effected/github-actions` step log replacing `withStep`, `withBuffer` and `heading`) and 0026 (the `@effected/git` `GitShape` members that hand-built doubles must add)
-
-* The session briefing and the vendored-source pin name Effect 4.1.5, and every skill line citation is re-derived against it
-* `effect-v4-schema` teaches schema source generation through `Codegen.Module` (`addSchemas` and `print`) and the `diagnostics` an exhausted `Arbitrary` sample carries
-* `effect-v4-mcp` states the `destructiveHint` a read-only tool lists and which malformed stdio lines core now answers
-* `effect-v4-module-index` adds `Codegen`, `effect/chat`, `effect/protobuf`, `crypto/Password`, `SharedMemory`, `TextDiff.hunks`, the unpadded and lenient Base64 functions and `String.isWellFormed` / `toWellFormed`; `effect-v4-testing` adds the per-level `TestConsole` readers
-* New upgrade-ledger entries 0027 to 0036 for what Effect 4.1.5 changed in a consumer's types and behaviour, and the helpers worth adopting
-
+- The session briefing and the vendored-source pin name Effect 4.1.5, and every skill line citation is re-derived against it
+- `effect-v4-schema` teaches schema source generation through `Codegen.Module` (`addSchemas` and `print`) and the `diagnostics` an exhausted `Arbitrary` sample carries
+- `effect-v4-mcp` states the `destructiveHint` a read-only tool lists and which malformed stdio lines core now answers
+- `effect-v4-module-index` adds `Codegen`, `effect/chat`, `effect/protobuf`, `crypto/Password`, `SharedMemory`, `TextDiff.hunks`, the unpadded and lenient Base64 functions and `String.isWellFormed` / `toWellFormed`; `effect-v4-testing` adds the per-level `TestConsole` readers
+- New upgrade-ledger entries 0027 to 0036 for what Effect 4.1.5 changed in a consumer's types and behaviour, and the helpers worth adopting
 - The `building-a-github-action`, `structuring-an-action` and `bootstrapping-an-action` skills teach local-only actions (`base = "workspace"`, `dist = false`), `action build --check` and `action init --local`.
 - The `effected-packages` references for the bundler, cli and mcp cover the new options, and the construct index is regenerated.
 - A new upgrade-ledger entry covers the breaking `persistLocal` and persist-API changes in `@effected/bundler`.
@@ -842,8 +853,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - The skills teach the new `@effected/pnpm` and `@effected/bun` manager packages, `@effected/npm`'s Node transport, and pnpm-native release planning in `@effected/changesets`.
 - They warn about the lanes dist-tag trap, add testing riders, and describe an API Extractor second entrypoint.
 - The upgrade ledger gains entries for the npm, pnpm, bun, lockfiles, workspaces, changesets, commands and github-actions changes: where each import moved, yarn removal, the new required peers and the pnpm-native release planner.
-
-* The `effected-renovate` skill's ledger entry 0012 now states that passing a runtime `HostedSchema` from `@effected/schemastore` as a config's `hosted` needs `@effected/plugin` 0.6.2 and `@effected/schemastore` 0.33.1 to type-check, and that a config which rebuilt the identity from the plugin's copy should return to the runtime value. A new trap names the `separate declarations of a private property 'resolved'` error those versions fix.
+- The `effected-renovate` skill's ledger entry 0012 now states that passing a runtime `HostedSchema` from `@effected/schemastore` as a config's `hosted` needs `@effected/plugin` 0.6.2 and `@effected/schemastore` 0.33.1 to type-check, and that a config which rebuilt the identity from the plugin's copy should return to the runtime value. A new trap names the `separate declarations of a private property 'resolved'` error those versions fix.
 
 ## 0.51.3
 
@@ -1010,15 +1020,13 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The consumer upgrade ledger gains entries for this sweep: `AtomicDirectory` moved to `@effected/files`, `ManagedSection` requiring `Path`, `@effected/cli-kit` dropping its `@effected/config-file` peer, the `CliUi.prompt` `otherwise` overloads, adopting the new helpers, and writes needing directory permission (#1176, #1185, #1203).
 - The `effected-packages` skill and construct index cover `@effected/files`, `EditDistance`, `CliExit.report`, `McpToolkit.provideLifetime` and the `promiseInExclusive` boundary rule.
-
-* Skills teach `effected schema` for building, checking and validating SchemaStore schemas.
+- Skills teach `effected schema` for building, checking and validating SchemaStore schemas.
 
 ### Documentation
 
 - The observability skill (#1215) now covers the OTLP gate, export intervals and endpoint URLs.
 - The package reference skills for `env`, `github`, `github-actions`, `glob`, `jsonc`, `markdown`, `memfs`, `npm`, `package-json`, `semver` and `store`, plus the Actions and GitHub API skills, follow the package changes in this release. [#1239][#1239]
-
-* The `effect-v4-cli`, `effect-v4-mcp`, `effect-v4-schema`, `effect-v4-services-layers` and `effect-v4-testing` skills are corrected to match the sweep's behaviour (#1089). [#1237][#1237]
+- The `effect-v4-cli`, `effect-v4-mcp`, `effect-v4-schema`, `effect-v4-services-layers` and `effect-v4-testing` skills are corrected to match the sweep's behaviour (#1089). [#1237][#1237]
 
 ### Maintenance
 
@@ -1055,16 +1063,16 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The session briefing lists the new skill.
 
-* The effected agent plugin launches the `effected-mcp` server.
-* The upgrade ledger records the carrier rename (`@effected/cli`, `@effected/mcp` and `@effected/engine` became `@effected/cli-kit`, `@effected/mcp-kit` and `@effected/kit`) and how to install the effected tool through `@effected/plugin`. [#1229][#1229]
+- The effected agent plugin launches the `effected-mcp` server.
+
+- The upgrade ledger records the carrier rename (`@effected/cli`, `@effected/mcp` and `@effected/engine` became `@effected/cli-kit`, `@effected/mcp-kit` and `@effected/kit`) and how to install the effected tool through `@effected/plugin`. [#1229][#1229]
 
 ### Documentation
 
 - The `effected-packages` references for `@effected/pnpm-plugin-effected` and `@effected/workspaces` describe the plugin's single declared `effected` catalog and the `:peers` twin its hook hides. [#1229][#1229]
-
-* Four new `effected-renovate` ledger entries for Effect 4.1.2: refs compare by their contents again, `McpServer` JSON-encodes declared tool failures, core fixes that change a tested result, and SQL transaction spans plus idle OTLP exporters.
-* `effect-v4-idioms` now says `Ref` and `MutableRef` compare by their current contents, and `effect-v4-module-index` lists core's `Jsonc` and `Json5` parsers.
-* The `pnpm-plugin-effected` README and the `effected-packages` skill describe the Effect catalog range without naming a patch release, so they no longer go stale on each Effect patch. [#1229][#1229]
+- Four new `effected-renovate` ledger entries for Effect 4.1.2: refs compare by their contents again, `McpServer` JSON-encodes declared tool failures, core fixes that change a tested result, and SQL transaction spans plus idle OTLP exporters.
+- `effect-v4-idioms` now says `Ref` and `MutableRef` compare by their current contents, and `effect-v4-module-index` lists core's `Jsonc` and `Json5` parsers.
+- The `pnpm-plugin-effected` README and the `effected-packages` skill describe the Effect catalog range without naming a patch release, so they no longer go stale on each Effect patch. [#1229][#1229]
 
 ### Dependencies
 
@@ -1077,8 +1085,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Maintenance
 
 - Upgrades core Effect library dependencies to v4.1.2 [#1229][#1229]
-
-* The tracking package is renamed from `@effected/ai-plugin` to `@effected/ai-plugins`, so plugin release tags now read `@effected/ai-plugins@<version>`. [#1229][#1229]
+- The tracking package is renamed from `@effected/ai-plugin` to `@effected/ai-plugins`, so plugin release tags now read `@effected/ai-plugins@<version>`. [#1229][#1229]
 
 ### Thanks
 
@@ -1104,9 +1111,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - The `@effected/git` skill reference and construct index now cover `Git.diffFile`, its `allowMissing` and `ignoreRepositoryEnv` options and `FileNotFoundError`. [#1161][#1161]
-
-* The `@effected/env` skill reference and construct index now cover `ShellExports.quote` options (`dialect: "posix"`, `always`), `ShellExports.quoteResult` and `ShellQuoteError`. [#1160][#1160]
-
+- The `@effected/env` skill reference and construct index now cover `ShellExports.quote` options (`dialect: "posix"`, `always`), `ShellExports.quoteResult` and `ShellQuoteError`. [#1160][#1160]
 - The `@effected/walker` skill reference and construct index now cover `relativeWithin` and `relativeWithinSync`, the physical base-relative placement of an absolute path that may not exist yet. [#1162][#1162]
 
 ### Thanks
@@ -1349,10 +1354,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The `effected-packages` skill's `@effected/jsonl` reference is rewritten for the redesigned journal API: the `Journal.Service` factory with a static `layer`, `position` on envelopes, `Slice` with `onInvalid`, and the per-operation error types.
 - The construct index entries for `@effected/jsonl` are regenerated to match, in both the Claude Code and Copilot builds. [#951][#951]
-
-* Skills are updated for Effect 4.0.2: stability tags are corrected, platform modules are marked unstable, and `Effect.retry` no longer retries defect or interrupt causes.
-* The schema skill covers `.tag` on `Schema.TaggedUnion`, about 200 source citations are remapped, the module-index Encoding rows are fixed, and a Version row is added.
-* The `effect-v4-cli` and `effected-packages` skills reflect Ink 8 and the U+2800 neutralizer marker, and the SPDX reference reflects the refreshed license counts.
+- Skills are updated for Effect 4.0.2: stability tags are corrected, platform modules are marked unstable, and `Effect.retry` no longer retries defect or interrupt causes.
+- The schema skill covers `.tag` on `Schema.TaggedUnion`, about 200 source citations are remapped, the module-index Encoding rows are fixed, and a Version row is added.
+- The `effect-v4-cli` and `effected-packages` skills reflect Ink 8 and the U+2800 neutralizer marker, and the SPDX reference reflects the refreshed license counts.
 
 ### Maintenance
 
@@ -1401,11 +1405,10 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - The `effect-v4-cli`, `effected-packages`, `building-schemastore-schemas` and `effect-v4-testing` skills now cover the new `@effected/cli` surface: `CliUi.map`, `CliUi.lazyView` and `LiveOptions.final`, masked `TextInput`, the span-trail modes, the `CliUiTest` transcripts and serializer, and the new `@effected/schemastore-cli` failure report
 - The `effect-v4-cli` skill now covers six adoption traps: where `CliUiTest.session` goes relative to `CliEnv.layerTest`, `Select` drawing `detail` only for the highlighted choice, the session's 80-column default and row truncation, `CliUi.prompt` keeping `NotInteractive` without `otherwise`, `Doc.print` writing one `Console.log`, and top-level `Doc` blocks printing with no blank line
 - The `effect-reviewer`, `effect-developer` and `action-engineer` agents are updated to match [#933][#933]
-
-* The `effected-packages` references for `app`, `store` and `config-file` cover `App.layerDirs`, the keyed `layerAs` and `layerSqliteAs` layers, `location`, Migrator ledger adoption and mirroring, and the wider-key caveat on `ConfigFile.layer`.
-* The `effect-v4-services-layers` skill states the verified memoisation rule (a layer builds once per provided graph and a nested `Effect.provide` reuses the enclosing build, while sequential or sibling provides build again) and the key-pin edge case where a key parameter accepts wider service shapes.
-* The `effect-reviewer` and `effect-developer` agents check a project's database wiring: one shared layer binding per database, `App.layerDirs` at a CLI edge, a distinct `layerAs` filename, per-connection pragmas in `client` / `onConnect` rather than migrations, and retrying only a warm-up open on `SQLITE_BUSY`.
-* The `effect-v4-testing` memfs reference reflects the `FileSystem` requirement on the app database layers. [#933][#933]
+- The `effected-packages` references for `app`, `store` and `config-file` cover `App.layerDirs`, the keyed `layerAs` and `layerSqliteAs` layers, `location`, Migrator ledger adoption and mirroring, and the wider-key caveat on `ConfigFile.layer`.
+- The `effect-v4-services-layers` skill states the verified memoisation rule (a layer builds once per provided graph and a nested `Effect.provide` reuses the enclosing build, while sequential or sibling provides build again) and the key-pin edge case where a key parameter accepts wider service shapes.
+- The `effect-reviewer` and `effect-developer` agents check a project's database wiring: one shared layer binding per database, `App.layerDirs` at a CLI edge, a distinct `layerAs` filename, per-connection pragmas in `client` / `onConnect` rather than migrations, and retrying only a warm-up open on `SQLITE_BUSY`.
+- The `effect-v4-testing` memfs reference reflects the `FileSystem` requirement on the app database layers. [#933][#933]
 
 ### Thanks
 
