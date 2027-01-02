@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T05:52:40Z
+  at: 2027-01-02T06:12:25Z
 x-okfit-integrity:
   generated:
-    body: 8ee1e63f23e295de
+    body: 1ae812b72e02e493
 ---
 
 # @effected/github
@@ -235,7 +235,12 @@ on purpose in four places:
 - a missing repository fails with kind `notFound`;
 - the earliest-merged pull request of a commit is picked among all of them,
   where upstream looks at the first 50. Past 50, one more query per page is sent
-  for that commit.
+  for that commit, for up to four commits of a batch at once
+  (`internal/graphqlConcurrency.ts`, which `PullRequest` shares).
+
+Each lookup of a batch is completed with its own exit, so a follow-up page that
+fails, or one commit's answer that does not decode, fails that lookup alone. A
+failure of the batch's own query still fails every lookup in it.
 
 `GitCommit.createCommit` and `commitFiles` return a `CreatedCommit` carrying the
 sha and the `htmlUrl` GitHub replied with, so the host is right on GitHub

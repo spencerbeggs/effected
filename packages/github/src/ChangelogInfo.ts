@@ -10,6 +10,7 @@ import * as RequestResolver from "effect/RequestResolver";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubGraphQLError, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "./GraphQL.js";
+import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -115,7 +116,9 @@ export interface ChangelogInfoShape {
 	 * `Option.none()` when the repository has no such commit (or the sha names
 	 * something that is not a commit). Lookups that run concurrently are sent as
 	 * one aliased GraphQL query, up to 50 per query: run them with
-	 * `Effect.forEach(..., { concurrency: "unbounded" })` to get the batch.
+	 * `Effect.forEach(..., { concurrency: "unbounded" })` to get the batch. A
+	 * failed query fails every lookup in it. Past that each lookup has its own
+	 * outcome: a commit whose further pull requests cannot be read fails alone.
 	 */
 	readonly commit: (
 		sha: string,
@@ -141,7 +144,8 @@ export interface ChangelogInfoShape {
  * the `GitHubClient` the layer is built over, and the repository from `Repo`;
  * nothing is read from the environment. The query is upstream's, alias for
  * alias, so concurrent lookups cost one round trip per 50. A commit in more
- * than 50 pull requests costs further round trips, which read them all.
+ * than 50 pull requests costs further round trips, which read them all, for up
+ * to four commits of a batch at once.
  *
  * Three answers differ from upstream's. Upstream picks among the first 50 pull
  * requests of a commit, this among them all. And two follow the lookup convention: a
@@ -495,26 +499,34 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 					[Attr.lookupCount]: distinct.length,
 				});
 				const found = yield* answers(owner, repo, distinct);
-				const decoded = new Map<string, Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>>();
-				for (const lookup of distinct) {
-					const alias = aliasOf(lookup);
-					const raw = found.get(alias) ?? null;
-					const info =
-						lookup._tag === "CommitLookup"
-							? yield* Effect.flatMap(decodeCommit(raw), (answer) => commitAnswer(lookup, answer))
-							: yield* Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
-					decoded.set(alias, info);
-				}
-				for (const entry of entries) {
-					entry.completeUnsafe(Exit.succeed(decoded.get(aliasOf(entry.request)) ?? Option.none<never>()));
-				}
-			}).pipe(
-				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
-				),
-				SpanSeal.seal,
-				Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" }),
-			),
+				// Each lookup ends with its own exit, so one that fails fails no other, and none waits for another's pages.
+				yield* Effect.forEach(
+					distinct,
+					(lookup) => {
+						const alias = aliasOf(lookup);
+						const raw = found.get(alias) ?? null;
+						const info: Effect.Effect<
+							Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>,
+							GitHubGraphQLError | Schema.SchemaError
+						> =
+							lookup._tag === "CommitLookup"
+								? Effect.flatMap(decodeCommit(raw), (answer) => commitAnswer(lookup, answer))
+								: Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
+						return info.pipe(
+							Effect.catchTag("SchemaError", (error) =>
+								Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
+							),
+							Effect.exit,
+							Effect.flatMap((exit) =>
+								Effect.sync(() => {
+									for (const entry of entries) if (aliasOf(entry.request) === alias) entry.completeUnsafe(exit);
+								}),
+							),
+						);
+					},
+					{ concurrency: GRAPHQL_CONCURRENCY, discard: true },
+				);
+			}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" })),
 	}).pipe(RequestResolver.batchN(BATCH_SIZE));
 
 	return {

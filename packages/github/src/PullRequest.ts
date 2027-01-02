@@ -10,6 +10,7 @@ import type { CommitFile } from "./GitHubCommit.js";
 import { filesOf } from "./GitHubCommit.js";
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
+import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { MergeMethod } from "./MergeMethod.js";
@@ -364,9 +365,6 @@ const MergeStatesByIds = GraphQLDocument.make({
 
 /** GraphQL's `nodes(ids:)` accepts at most this many ids per call. */
 const NODES_PER_QUERY = 100;
-
-/** How many `nodes(ids:)` calls a list read keeps in flight. */
-const NODES_CONCURRENCY = 4;
 
 /** GraphQL spells the merge methods in capitals: the encode side of {@link MergeMethodFromGitHub}. */
 const toGitHubMergeMethod = Schema.encodeSync(MergeMethodFromGitHub);
@@ -843,7 +841,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 								),
 							),
 				),
-			{ concurrency: NODES_CONCURRENCY },
+			{ concurrency: GRAPHQL_CONCURRENCY },
 		).pipe(Effect.map((answers) => answers.flat()));
 	};
 
