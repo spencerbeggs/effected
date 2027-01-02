@@ -16,6 +16,7 @@ Sign-in for a program that acts for a person and cannot keep a secret: the autho
 - **`Session` writes `pending` before it sends**, and every write or clear under the lock goes through the one rule on the clock in the design doc. Change the tables there together with the code.
 - **The store never replaces a file it cannot read.** Only `clear` does. An encrypted file is never followed by a plain one.
 - **The caller names the directory.** There is no default and no edge to `@effected/xdg`; the README shows `AppDirs`.
+- **Some strings do not follow the module names, and stay as they are.** The span `effected.oauth.Session.refused` is the one of `replaceToken`. The reference keys `@effected/oauth/internal/{Platform,SystemRoot,LastPageMillis}` name no folder of their files, and the marks `@effected/oauth/{identity,callback-issuer,preflight}/1` are read by other installed copies. `__test__/surface.test.ts` pins the keys and marks.
 - **Tests never touch the real keychain or open a browser.** `__test__/support/keychain.ts` answers for `security` and `secret-tool` as the measured table in the design doc says. `Platform` and `SystemRoot` in `src/node/internal/platform.ts` are references for a test to replace.
 
 ```bash
