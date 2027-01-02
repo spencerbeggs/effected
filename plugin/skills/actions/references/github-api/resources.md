@@ -234,7 +234,7 @@ Uses `CheckRunOutput` (pure class — see `SKILL.md`) for the rendered body.
 | `get` | `(id) => Effect<CheckRunRef>` | |
 | `update` | `(id, output?, options?) => Effect<void>` | Output is truncated to GitHub's byte budget before the request goes out; omitted, no `output` key is sent, so `options` alone moves `status` / `detailsUrl` / `actions` |
 | `complete` | `(id, conclusion, output?, options?) => Effect<void>` | Stamps `completed_at` from `Clock`; `options.detailsUrl` links the finished run, `options.actions` gives it up to three buttons |
-| `withCheckRun` | `<A,E,R>(name, headSha, use: (id, conclude) => Effect<A,E,R>) => Effect<A, E\|GitHubError, R\|Repo>` | Bracket: concludes `success` on success, `failure` on a typed failure or defect, `cancelled` on an interrupt; a verdict recorded through `conclude` wins on every path. `use` keeps its own `R` and its own `A` |
+| `withCheckRun` | `<A,E,R>(name, headSha, use: (id, conclude) => Effect<A,E,R>) => Effect<A, E\|GitHubError, R\|Repo>` | Bracket: concludes `success` on success, `failure` on a typed failure or defect, `cancelled` on an interrupt; a verdict recorded through `conclude` wins on every path. Creating the run cannot be interrupted. `use` keeps its own `R` and its own `A` |
 
 `CheckRunRef = {id, name, url, status, externalId?}`, decoded from the
 response: a response missing a field fails with a `decode` `GitHubError`. For the full bracket contract

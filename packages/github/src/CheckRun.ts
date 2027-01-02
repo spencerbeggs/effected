@@ -689,6 +689,10 @@ export interface CheckRunShape {
 	 * it by hand, so the finalizer is exit-aware rather than a `tap`/`tapError`
 	 * pair — which fires on the first two only.
 	 *
+	 * **Creating the run cannot be interrupted**, so an interrupt that arrives
+	 * while it is being created waits for GitHub's answer, retries included, and
+	 * then concludes the run `"cancelled"` without starting `use`.
+	 *
 	 * **`use` can override that verdict**, which is how the other four
 	 * conclusions are reachable. `conclude` records one; a recorded verdict
 	 * **wins on every exit path**, including failure and interruption, because
@@ -842,8 +846,8 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
  * `"neutral"` must not be overwritten by a `"cancelled"` just because the job
  * was torn down afterwards.
  *
- * `Effect.onExit` runs its finalizer **uninterruptibly**, which is what lets
- * the concluding request survive the interrupt that triggered it.
+ * `Effect.acquireUseRelease` runs its release **uninterruptibly**, which is what
+ * lets the concluding request survive the interrupt that triggered it.
  *
  * Only the success path keeps the error channel: failing to record a success
  * is a real failure the caller should see. On the other paths the call is
@@ -1271,16 +1275,17 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			headSha: string,
 			use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
 		) =>
-			Effect.gen(function* () {
-				const run = yield* create(name, headSha);
-				const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-				const conclude: ConcludeCheckRun = (conclusion, output, options) =>
-					Ref.set(recorded, { conclusion, output, options });
-				return yield* use(run.id, conclude).pipe(
-					Effect.onExit((exit) =>
-						Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
-					),
-				);
-			}),
+			// The create is part of the bracket, not a step before it: an interrupt after GitHub made the run
+			// and before `use` started would otherwise leave it in progress with nobody holding its id.
+			Effect.acquireUseRelease(
+				Effect.all({
+					run: create(name, headSha),
+					recorded: Ref.make<RecordedConclusion | undefined>(undefined),
+				}),
+				({ run, recorded }) =>
+					use(run.id, (conclusion, output, options) => Ref.set(recorded, { conclusion, output, options })),
+				({ run, recorded }, exit) =>
+					Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
+			),
 	};
 };

@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:17:41Z
+  at: 2027-01-02T04:29:18Z
 x-okfit-integrity:
   generated:
-    body: 539f4b3f33a66379
+    body: a3d29527035bbc19
 ---
 
 # @effected/github resource services
@@ -350,6 +350,12 @@ the error channel, because failing to record a success is a real failure
 the caller should see, whereas on the other paths the completing call is
 ignored — neither an interrupt nor an existing failure should be replaced by
 whatever went wrong while reporting it.
+
+Creating the run is the acquire of one `Effect.acquireUseRelease`, so it cannot
+be interrupted either. An interrupt that arrives after GitHub stored the run and
+before the callback starts would otherwise leave it in progress with its id
+lost. The price is that a cancelled program waits for the create to be
+answered, its retries included, before it stops.
 
 The callback receives a conclude handle as a second parameter rather than
 returning an outcome the bracket maps, so a findings-derived verdict — a

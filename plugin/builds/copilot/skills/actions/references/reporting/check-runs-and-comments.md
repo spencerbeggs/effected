@@ -29,17 +29,16 @@ into a self-contained layer just to participate in the bracket.
 The bracket, in shape:
 
 ```ts
-Effect.gen(function* () {
-  const run = yield* create(name, headSha);
-  const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-  const conclude: ConcludeCheckRun = (conclusion, output, options) =>
-    Ref.set(recorded, { conclusion, output, options });
-  return yield* use(run.id, conclude).pipe(
-    Effect.onExit((exit) =>
-      Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
-    ),
-  );
-})
+Effect.acquireUseRelease(
+  Effect.all({
+    run: create(name, headSha),
+    recorded: Ref.make<RecordedConclusion | undefined>(undefined),
+  }),
+  ({ run, recorded }) =>
+    use(run.id, (conclusion, output, options) => Ref.set(recorded, { conclusion, output, options })),
+  ({ run, recorded }, exit) =>
+    Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
+)
 ```
 
 **The bracket always reaches a terminal state, and it takes an exit-aware
@@ -51,8 +50,11 @@ finalizer to do it.** Left to itself, `concludeFor` reads the `Exit`:
 | typed failure, or a defect | `"failure"` | ignored |
 | interrupt only | `"cancelled"` | ignored |
 
-`Effect.onExit` runs its finalizer **uninterruptibly**, which is what lets
-the concluding `PATCH` survive the very interrupt that triggered it. Left as
+`Effect.acquireUseRelease` runs its acquire and its release
+**uninterruptibly**. An interrupt while the run is being created waits for
+GitHub's answer, retries included, and then concludes the run `"cancelled"`
+without starting `use`; and the concluding `PATCH` survives the very interrupt
+that triggered it. Left as
 a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
 workflow, a job timeout, a losing branch of a race — or a defect would leave
 the check run `in_progress` forever; GitHub never reaps such a run, so it
