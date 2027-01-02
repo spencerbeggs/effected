@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T15:16:44Z
+  at: 2027-01-02T15:39:11Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 6a20ef7ef94992bd
+    body: 94acdd90821025ab
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -176,7 +176,9 @@ timeline from its start and stops at the first match, which is the pull request
 of that number in the issue's own repository: the source's `nameWithOwner` is
 compared, without case, with the name GitHub answers for the repository asked
 for, so a renamed repository still matches. None of them returns a
-truncated list as a complete one.
+truncated list as a complete one. Each passes over a `null` node, on the first
+page as in the walk: the issue reads filter it, `isCrossReferencedBy` inside the
+function that picks the connection, which runs before the walk drops anything.
 
 They are free functions over the client rather than client members, since
 they need nothing from the transport, so no client shape gained a member.

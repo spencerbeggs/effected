@@ -161,8 +161,8 @@ there with a `refused` `GitHubError.GitHubError` and nothing sent.
 | `close` | `(number, reason?: "completed"\|"not_planned") => Effect<void>` | |
 | `label` | `(name) => Effect<Option<Label>>` | `Label = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
-| `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<Linked>, GraphQL.GitHubGraphQLError>` | Owned GraphQL document; `Linked.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page |
-| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GraphQL.GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference. A pull request of the same number in another repository is not a match |
+| `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<Linked>, GraphQL.GitHubGraphQLError>` | Owned GraphQL document; `Linked.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page, and leaves out one GitHub answers as `null` |
+| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GraphQL.GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference. A pull request of the same number in another repository is not a match, and an entry GitHub answers as `null` is passed over |
 
 `Info = {number, title, state, labels, url, nodeId}` — `labels`
 normalizes GitHub's `string | {name}` union to plain names.

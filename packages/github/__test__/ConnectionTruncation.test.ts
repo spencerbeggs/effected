@@ -31,14 +31,16 @@ const issue = (number: number) => ({
 const linked = (pullRequest: Record<string, unknown>) => ok({ repository: { pullRequest } });
 const linkedIssues = Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.linkedIssues(7));
 
-const referencedBy = (numbers: ReadonlyArray<number>, page: typeof last | ReturnType<typeof more>) =>
+const referencedBy = (numbers: ReadonlyArray<number | null>, page: typeof last | ReturnType<typeof more>) =>
 	ok({
 		repository: {
 			issue: {
 				timelineItems: {
-					nodes: numbers.map((number) => ({
-						source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } },
-					})),
+					nodes: numbers.map((number) =>
+						number === null
+							? null
+							: { source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } } },
+					),
 					...page,
 				},
 			},
@@ -144,6 +146,61 @@ describe("a connection longer than one page is read to its end", () => {
 			assert.deepStrictEqual(info.pull, Option.some(60));
 			assert.deepStrictEqual(info.user, Option.some("u60"));
 			assert.strictEqual(script.count(), 3);
+		}),
+	);
+});
+
+describe("a node GitHub answers as null is passed over", () => {
+	it.effect("linkedIssues: on the one page that holds them all, in either list", () =>
+		Effect.gen(function* () {
+			const { script, run } = drive(
+				[
+					linked({
+						allLinked: { nodes: [null, issue(1), null, issue(2)], ...last },
+						manuallyLinked: { nodes: [null, issue(2)], ...last },
+					}),
+				],
+				linkedIssues,
+			);
+			assert.deepStrictEqual(
+				(yield* run).map(({ number, userLinked }) => [number, userLinked]),
+				[
+					[1, false],
+					[2, true],
+				],
+			);
+			assert.strictEqual(script.count(), 1);
+		}),
+	);
+
+	it.effect("linkedIssues: on a later page", () =>
+		Effect.gen(function* () {
+			const { script, run } = drive(
+				[
+					linked({
+						allLinked: { nodes: [null, issue(1)], ...more("a") },
+						manuallyLinked: { nodes: [], ...last },
+					}),
+					linked({ linked: { nodes: [null, issue(1)], ...more("a") } }),
+					linked({ linked: { nodes: [null, issue(2)], ...last } }),
+				],
+				linkedIssues,
+			);
+			assert.deepStrictEqual(
+				(yield* run).map(({ number }) => number),
+				[1, 2],
+			);
+			assert.strictEqual(script.count(), 3);
+		}),
+	);
+
+	it.effect("isCrossReferencedBy: answers from the nodes that are there", () =>
+		Effect.gen(function* () {
+			assert.isTrue(yield* drive([referencedBy([null, 120], last)], isCrossReferencedBy).run);
+			assert.isFalse(yield* drive([referencedBy([null, 119], last)], isCrossReferencedBy).run);
+			const paged = drive([referencedBy([null], more("a")), referencedBy([null, 120], last)], isCrossReferencedBy);
+			assert.isTrue(yield* paged.run);
+			assert.strictEqual(paged.script.count(), 2);
 		}),
 	);
 });

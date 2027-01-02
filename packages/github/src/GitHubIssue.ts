@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
@@ -81,7 +82,7 @@ const IssueNodes = Schema.Struct({
 
 /** The first page of both lists, in one request. */
 const LinkedIssuesPage = Schema.Struct({
-	nodes: Schema.Array(IssueNodes),
+	nodes: Schema.Array(Schema.NullOr(IssueNodes)),
 	pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean }),
 });
 
@@ -129,7 +130,7 @@ const LinkedIssuesPagesDocument = GraphQL.makeDocument({
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			pullRequest: Schema.Struct({
-				linked: Schema.Struct({ nodes: Schema.Array(IssueNodes), pageInfo: GraphQL.PageInfo }),
+				linked: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(IssueNodes)), pageInfo: GraphQL.PageInfo }),
 			}),
 		}),
 	}),
@@ -141,15 +142,17 @@ const CrossReferencedResponse = Schema.Struct({
 		issue: Schema.Struct({
 			timelineItems: Schema.Struct({
 				nodes: Schema.Array(
-					Schema.Struct({
-						source: Schema.optionalKey(
-							Schema.Struct({
-								__typename: Schema.optionalKey(Schema.String),
-								number: Schema.optionalKey(Schema.Int),
-								repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
-							}),
-						),
-					}),
+					Schema.NullOr(
+						Schema.Struct({
+							source: Schema.optionalKey(
+								Schema.Struct({
+									__typename: Schema.optionalKey(Schema.String),
+									number: Schema.optionalKey(Schema.Int),
+									repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
+								}),
+							),
+						}),
+					),
 				),
 				pageInfo: GraphQL.PageInfo,
 			}),
@@ -271,7 +274,12 @@ export interface Shape {
 		marker: CommentMarker,
 		body: string,
 	) => Effect.Effect<CommentOnceResult, GitHubError.GitHubError, Repo>;
-	/** Every issue a pull request closes, however many, with `userLinked` telling you who linked them. */
+	/**
+	 * Every issue a pull request closes, however many, with `userLinked` telling you who linked them.
+	 *
+	 * @remarks
+	 * An issue GitHub answers as `null` is left out.
+	 */
 	readonly linkedIssues: (prNumber: number) => Effect.Effect<ReadonlyArray<Linked>, GraphQL.GitHubGraphQLError, Repo>;
 	/**
 	 * Has this repository's pull request `prNumber` already been cross-referenced on this issue?
@@ -282,7 +290,8 @@ export interface Shape {
 	 *
 	 * An idempotence guard over the issue's timeline, so that re-running a
 	 * workflow does not comment twice. It reads the timeline from its start and
-	 * stops at the first match, so `false` means the whole timeline was read.
+	 * stops at the first match, so `false` means the whole timeline was read. An
+	 * entry GitHub answers as `null` is passed over, and is no match.
 	 *
 	 * Two hazards before building on it:
 	 *
@@ -514,7 +523,7 @@ const make = (client: GitHubClient["Service"]): Shape => ({
 						{ owner, repo, prNumber, userLinkedOnly },
 						(data) => data.repository.pullRequest.linked,
 					)
-				: Effect.succeed(page.nodes);
+				: Effect.succeed(page.nodes.filter(Predicate.isNotNullish));
 		const all = yield* every(allLinked, false);
 		const manual = new Set((yield* every(manuallyLinked, true)).map((node) => node.number));
 		return all.map((node) =>
@@ -549,12 +558,14 @@ const make = (client: GitHubClient["Service"]): Shape => ({
 				const own = (repository.nameWithOwner ?? `${owner}/${repo}`).toLowerCase();
 				const { nodes, pageInfo } = repository.issue.timelineItems;
 				return {
-					nodes: nodes.filter(
-						({ source }) =>
+					nodes: nodes.filter((node) => {
+						const source = node?.source;
+						return (
 							source?.__typename === "PullRequest" &&
 							source.number === prNumber &&
-							source.repository?.nameWithOwner.toLowerCase() === own,
-					),
+							source.repository?.nameWithOwner.toLowerCase() === own
+						);
+					}),
 					pageInfo,
 				};
 			},
