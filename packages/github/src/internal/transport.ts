@@ -547,9 +547,11 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				).pipe(
 					Effect.flatMap((answer) => readGraphQLAnswer(answer)),
 					Effect.catch((failure) =>
-						Effect.flatMap(Clock.currentTimeMillis, (now) =>
-							Effect.fail(GitHubGraphQLError.fromThrowable(operation, graphqlThrowable(failure), now)),
-						),
+						failure._tag === "Refused"
+							? Effect.fail(GitHubGraphQLError.refused(operation, failure.reason))
+							: Effect.flatMap(Clock.currentTimeMillis, (now) =>
+									Effect.fail(GitHubGraphQLError.fromThrowable(operation, graphqlThrowable(failure), now)),
+								),
 					),
 				),
 			);
@@ -643,12 +645,10 @@ const readGraphQLAnswer = (answer: Answer): Effect.Effect<unknown, Failure> => {
  * (or `HTTP <status>`), as `GitHubError.fromResponse` reads a REST failure. A
  * transport failure is kept as it is: it is credential-free by construction.
  */
-const graphqlThrowable = (failure: Failure): unknown => {
+const graphqlThrowable = (failure: Exclude<Failure, { readonly _tag: "Refused" }>): unknown => {
 	switch (failure._tag) {
 		case "Transport":
 			return failure.failure;
-		case "Refused":
-			return new Error(failure.reason);
 		case "Answer": {
 			const { answer } = failure;
 			const body = asRecord(answer.data) ?? {};

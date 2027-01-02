@@ -138,7 +138,8 @@ tempted to reach for `as`.
   `validation` entries (`GitHubValidationEntry`, codes named by
   `GitHubValidationCode`) — only `already_exists` gets its own `kind`, so the
   other codes are read there, never out of `reason`. GraphQL fails with `GitHubGraphQLError`
-  (carries `errors: GraphQLErrorEntry[]`), App auth with `GitHubAppError`
+  (carries `errors: GraphQLErrorEntry[]`; `kind: "refused"` for a variable JSON
+  cannot hold, with nothing sent), App auth with `GitHubAppError`
   (`kind: jwt | token | permission | revoke | identity | installation`), and the pure
   comparator with `TokenPermissionError`.
 - **`RetryPolicy` / `RateLimitSnapshot` / `PageOptions`** — `RetryPolicy.default`

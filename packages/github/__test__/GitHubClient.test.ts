@@ -18,7 +18,7 @@ import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
-import { GraphQLDocument } from "../src/GraphQL.js";
+import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import { Repo } from "../src/Repo.js";
 import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
@@ -585,6 +585,32 @@ describe("GitHubClient.graphql variable confinement", () => {
 						);
 					}),
 				);
+			}
+		}),
+	);
+
+	it.effect("refuses a variable JSON cannot hold, and sends nothing under the default retry policy", () =>
+		Effect.gen(function* () {
+			const cyclic: Record<string, unknown> = {};
+			cyclic.self = cyclic;
+			for (const owner of [10n, cyclic]) {
+				const script = scriptedFetch([ANSWER]);
+				const fiber = yield* Effect.forkChild(
+					Effect.provide(
+						Effect.flatMap(GitHubClient, (client) => Effect.flip(client.graphql(ByOwner, { owner }))),
+						GitHubClient.layerFromToken({ token: TOKEN }).pipe(Layer.provide(fetchClient(script.fetch))),
+					),
+				);
+				// No clock is moved, so a call that waits for a retry has not ended here.
+				yield* TestClock.adjust(Duration.zero);
+				const settled = fiber.pollUnsafe();
+				if (settled === undefined) return assert.fail("the refusal is waiting to be retried");
+				const error = yield* settled;
+				assert.instanceOf(error, GitHubGraphQLError);
+				assert.deepStrictEqual([error.kind, error.operation, error.retryable], ["refused", "byOwner", false]);
+				assert.notProperty(error, "status");
+				assert.deepStrictEqual(error.errors, []);
+				assert.strictEqual(script.count(), 0);
 			}
 		}),
 	);

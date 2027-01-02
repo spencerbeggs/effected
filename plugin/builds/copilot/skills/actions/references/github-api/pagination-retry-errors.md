@@ -167,8 +167,10 @@ so branch on `hasValidationCode` when the distinction matters, never on
 referred to (a commit sha, an assignee), not the one it acted on. Some 422s
 ("Update is not a fast forward") are prose only and carry no `validation`.
 
-`GitHubGraphQLError` mirrors the same `kind` vocabulary plus `notFound` and
-keeps `errors: ReadonlyArray<{message, type?}>`. `GitHubAppError` (auth) and
+`GitHubGraphQLError` has the same `kind` vocabulary and keeps
+`errors: ReadonlyArray<{message, type?, path?}>`. Its `refused` is a variable
+JSON cannot hold, such as a `bigint` or a cycle: nothing is sent and nothing is
+retried. Build one with `GitHubGraphQLError.refused(operation, reason)`. `GitHubAppError` (auth) and
 `TokenPermissionError` (the pure comparator) are separate classes — see
 [GitHub App tokens](../github-app-tokens.md) for `GitHubAppError` and `resources.md` for
 `TokenPermissions`.

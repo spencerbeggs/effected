@@ -456,7 +456,7 @@ const program = upsertBranch.pipe(
 );
 ```
 
-`kind: "refused"` means a check in this package refused the call, not GitHub: a request to another host, an empty branch or tag name, a directory read as a file, a tag that points at a tree. It never carries a `status`. Build one with `GitHubError.refused(operation, reason)`.
+`kind: "refused"` means a check in this package refused the call, not GitHub: a request to another host, an empty branch or tag name, a directory read as a file, a tag that points at a tree, GraphQL variables that JSON cannot hold. It never carries a `status` and is never retried. Build one with `GitHubError.refused(operation, reason)`, or `GitHubGraphQLError.refused(operation, reason)` for a GraphQL call.
 
 A 422 also carries GitHub's validation entries as `validation`, each a `GitHubValidationEntry` with the `resource`, `field`, `code` and `message` GitHub sent. Only `already_exists` gets a `kind` of its own; for the other documented codes (`GitHubValidationCode`), branch with `hasValidationCode` rather than reading `reason`:
 
