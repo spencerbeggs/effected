@@ -1,6 +1,7 @@
 /**
  * Keeps one person's sign-in where several processes share it: the service,
- * and its layers over a file, the system keychain and memory.
+ * its layers over a file, the system keychain and memory, and a double for
+ * tests.
  *
  * @packageDocumentation
  */
@@ -663,3 +664,62 @@ export const layer = (
  * @public
  */
 export const layerMemory: Layer.Layer<TokenStore> = Layer.effect(TokenStore, memoryStore);
+
+/** A member of {@link makeTest} that is a function, not stubbed. It dies when its effect is run and not when it is called. */
+const uncalled = (member: string): Effect.Effect<never> =>
+	Effect.die(new Error(`TokenStore.makeTest: ${member}() was called but not stubbed — pass a \`${member}\` override.`));
+
+/** The same for a member that is an effect. */
+const unread = (member: string): Effect.Effect<never> =>
+	Effect.die(new Error(`TokenStore.makeTest: ${member} was read but not stubbed — pass a \`${member}\` override.`));
+
+/**
+ * A double for a store that fails as a test asks. `read`, `write`, `clear` and
+ * `protection` die when they are run unless they are stubbed, and the defect
+ * names the member.
+ *
+ * @remarks
+ * `withLock` runs its effect unless it is stubbed, because `Session` reads,
+ * refreshes and writes inside it. It keeps nobody out: for two callers at once
+ * use {@link TokenStore.layerMemory}, which has a real lock. That one is also
+ * the better double wherever the store only has to work.
+ *
+ * It is for no issuer and no client id, so `Session.make` takes it with any
+ * client.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	read: overrides.read ?? unread("read"),
+	write: overrides.write ?? (() => uncalled("write")),
+	clear: overrides.clear ?? unread("clear"),
+	withLock: overrides.withLock ?? ((effect) => effect),
+	protection: overrides.protection ?? unread("protection"),
+});
+
+/**
+ * {@link TokenStore.makeTest} behind a `Layer`.
+ *
+ * @example
+ * ```ts
+ * import type { OAuthClient } from "@effected/oauth";
+ * import { Session, TokenStore } from "@effected/oauth/node";
+ * import { Effect } from "effect";
+ *
+ * declare const client: OAuthClient.OAuthClient;
+ *
+ * // A sign-in whose key the keychain does not give out here.
+ * const Locked = TokenStore.layerTest({
+ *   read: Effect.fail(TokenStore.TokenStoreError.make({ reason: "locked", message: "the keychain is locked" })),
+ * });
+ *
+ * const error = Session.make({ client }).pipe(
+ *   Effect.flatMap((session) => Effect.flip(session.accessToken)),
+ *   Effect.provide(Locked),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<TokenStore> =>
+	Layer.succeed(TokenStore, makeTest(overrides));

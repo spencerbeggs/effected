@@ -20,10 +20,11 @@ import {
 import { Aead, CryptoError } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { open } from "../src/node/internal/storeFile.js";
-import { TokenStore } from "../src/node.js";
+import { Session, TokenStore } from "../src/node.js";
 import * as TokenSet from "../src/TokenSet.js";
 import { assertNoSecret, everyText, holdsSecret, recordSpans, spanText } from "./support/client.js";
 import { NOISE } from "./support/keychain.js";
+import { anHourLater, makeWorld, outcome } from "./support/session.js";
 import type { FileLayer } from "./support/store.js";
 import { Crypto, DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
 
@@ -948,6 +949,101 @@ describe("layerMemory", () => {
 			yield* one.write(RECORD);
 			assert.strictEqual(yield* one.protection, "memory");
 			assert.isTrue(Option.isNone(yield* two.read));
+		}),
+	);
+});
+
+describe("makeTest", () => {
+	const unstubbed: ReadonlyArray<
+		readonly [string, (store: TokenStore.Shape) => Effect.Effect<unknown, TokenStore.TokenStoreError>, string]
+	> = [
+		["read", ({ read }) => read, "TokenStore.makeTest: read was read but not stubbed — pass a `read` override."],
+		["clear", ({ clear }) => clear, "TokenStore.makeTest: clear was read but not stubbed — pass a `clear` override."],
+		[
+			"protection",
+			({ protection }) => protection,
+			"TokenStore.makeTest: protection was read but not stubbed — pass a `protection` override.",
+		],
+		[
+			"write",
+			({ write }) => write(RECORD),
+			"TokenStore.makeTest: write() was called but not stubbed — pass a `write` override.",
+		],
+	];
+	for (const [member, run, message] of unstubbed) {
+		it.effect(`${member} dies when it is run, and not before`, () =>
+			Effect.gen(function* () {
+				const step = run(TokenStore.makeTest());
+				const exit = yield* Effect.exit(step);
+				if (Exit.isSuccess(exit)) return assert.fail(`${member} succeeded`);
+				const defects = exit.cause.reasons.map((reason) => (reason._tag === "Die" ? reason.defect : reason._tag));
+				assert.deepStrictEqual(
+					defects.map((defect) => (defect instanceof Error ? defect.message : defect)),
+					[message],
+				);
+			}),
+		);
+	}
+
+	it.effect("withLock runs its effect, and ends as that does", () =>
+		Effect.gen(function* () {
+			const { withLock } = TokenStore.makeTest();
+			assert.strictEqual(yield* withLock(Effect.succeed("answer")), "answer");
+			assert.strictEqual(yield* Effect.flip(withLock(Effect.fail("failure"))), "failure");
+		}),
+	);
+
+	it.effect("takes each override as it is, and opens no span", () =>
+		Effect.gen(function* () {
+			const overrides: TokenStore.Shape = {
+				read: Effect.succeedNone,
+				write: () => Effect.void,
+				clear: Effect.void,
+				withLock: (effect) => effect,
+				protection: Effect.succeed("keychain"),
+			};
+			const store = TokenStore.makeTest(overrides);
+			assert.deepStrictEqual(store, overrides);
+			const { spans } = yield* recordSpans(store.withLock(Effect.andThen(store.read, store.write(RECORD))));
+			assert.lengthOf(spans, 0);
+		}),
+	);
+});
+
+describe("layerTest, beneath a real session", () => {
+	/** A session of the world's client over the double. */
+	const sessionOver = (overrides: Partial<TokenStore.Shape>, { client }: Pick<Session.Options<never>, "client">) =>
+		Effect.provide(Session.make({ client }), TokenStore.layerTest(overrides));
+
+	it.effect("a sign-in whose key cannot be read is locked", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const locked = TokenStore.TokenStoreError.make({ reason: "locked", message: "the keychain is locked" });
+			const session = yield* sessionOver({ read: Effect.fail(locked) }, world);
+			assert.strictEqual(yield* Effect.flip(session.accessToken), locked);
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	it.effect("an ended sign-in over a disk that takes no write fails as io, and sends nothing", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const tokens = yield* world.grant;
+			yield* anHourLater;
+			const io = TokenStore.TokenStoreError.make({ reason: "io", message: "the disk is full" });
+			const session = yield* sessionOver({ read: Effect.succeedSome({ tokens }), write: () => Effect.fail(io) }, world);
+			assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError io");
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	it.effect("a double made from a store of another sign-in goes with any client", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { store } = yield* makeMachine();
+			const other = yield* store("layerFile", { clientId: "another-client" });
+			const session = yield* sessionOver(other, world);
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");
 		}),
 	);
 });

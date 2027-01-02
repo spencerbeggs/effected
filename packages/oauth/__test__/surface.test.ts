@@ -52,7 +52,7 @@ describe("module keys", () => {
 			"TokenStore",
 			TokenStore,
 			Node.TokenStore,
-			["TokenStore", "TokenStoreError", "layer", "layerFile", "layerKeychain", "layerMemory"],
+			["TokenStore", "TokenStoreError", "layer", "layerFile", "layerKeychain", "layerMemory", "layerTest", "makeTest"],
 		],
 		["TestAuthServer", TestAuthServer, Testing.TestAuthServer, ["TestAuthServer", "make"]],
 	] as const) {

@@ -1797,7 +1797,9 @@
 		"TokenStore.layer": "keep login tokens encrypted where the keychain works, in a plain private file where it does not",
 		"TokenStore.layerFile": "keep login tokens in a plain private file, never run a keychain program",
 		"TokenStore.layerKeychain": "keep login tokens encrypted with a keychain key, or fail",
-		"TokenStore.layerMemory": "keep login tokens in memory, for a test or a one-off login"
+		"TokenStore.layerMemory": "keep login tokens in memory, for a test or a one-off login",
+		"TokenStore.layerTest": "test a locked keychain, a failing write or a busy lock, token store double with overrides",
+		"TokenStore.makeTest": "build a token store double as a value, fail one member on request"
 	},
 	"plugin": {
 		"AjvInstanceValidator": "validate a sample config against a json schema document inside a test, the ajv engine layer, instead of spawning effected schema validate",
