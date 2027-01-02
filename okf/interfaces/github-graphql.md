@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T10:29:44Z
+  at: 2027-01-02T10:52:29Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: c47c6af4e6c74945
+    body: 7ad77e934e8e6421
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -57,7 +57,7 @@ client runs them itself.
 The client encodes the variables, posts the document and decodes the
 response, so a GraphQL result is a domain value rather than an `unknown` the
 caller casts, and a decode failure becomes
-[the decode kind](github-errors-and-retry.md#four-errors-and-classification-happens-once)
+[the decode kind](github-errors-and-retry.md#five-errors-and-classification-happens-once)
 with the schema error carried structurally.
 
 - **The variables schema decides what is sent.** A struct drops a key it does
