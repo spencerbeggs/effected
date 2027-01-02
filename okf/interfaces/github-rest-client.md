@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:40:45Z
+  at: 2027-01-02T07:53:48Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 61f76f54d457532a
+    body: 1ab960d6d4e75d3e
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -227,7 +227,8 @@ raw members, so a consumer's suite on a double sees the refusal production
 would raise. They also run `internal/wireBody.ts`, the one place a method and a
 body become what is sent: a body JSON cannot hold (a `bigint`, a cycle) and a
 method that is not HTTP's are `refused` on a double as on the live client, and
-so are such variables of a double's `graphql`. A page carries no body, so a
+so are such variables of a double's `graphql`, and variables the document's
+schema refuses. A page carries no body, so a
 paged route is checked for its method alone. A double has no configured base, so it is held to github.com's
 REST root (`expandOnDotcom` in `internal/transport.ts`, the route expansion
 over github.com's defaults, which never sends): an absolute-URL route on a double must name

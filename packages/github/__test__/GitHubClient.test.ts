@@ -453,7 +453,7 @@ describe("GitHubClient.graphql", () => {
 		name: "viewerLogin",
 		document: "query { viewer { login } }",
 		response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-	})<Record<string, never>>();
+	});
 
 	it.effect("decodes the document's response", () =>
 		withClient([{ status: 200, body: { data: { viewer: { login: "octocat" } } } }], (client) =>
@@ -502,8 +502,9 @@ describe("GitHubClient.graphql variable confinement", () => {
 	const ByOwner = GraphQLDocument.make({
 		name: "byOwner",
 		document: "query ($owner: String!) { repositoryOwner(login: $owner) { login } }",
+		variables: Schema.Record(Schema.String, Schema.Unknown),
 		response: Schema.Struct({ repositoryOwner: Schema.Struct({ login: Schema.String }) }),
-	})<Record<string, unknown>>();
+	});
 	const ANSWER: Reply = { status: 200, body: { data: { repositoryOwner: { login: "acme" } } } };
 
 	/**
@@ -861,8 +862,9 @@ describe("GitHubClient.layerFixture", () => {
 			const doc = GraphQLDocument.make({
 				name: "ProbeDocument",
 				document: "query ProbeDocument($login:String!){ user(login:$login){ id } }",
+				variables: Schema.Struct({ login: Schema.String }),
 				response: Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
-			})<{ readonly login: string }>();
+			});
 
 			yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => client.graphql(doc, { login: "acme" })),
@@ -1266,7 +1268,7 @@ describe("interrupting a call aborts its fetch", () => {
 		name: "viewerLogin",
 		document: "query { viewer { login } }",
 		response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-	})<Record<string, never>>();
+	});
 
 	/**
 	 * Fork `read` on a client with the DEFAULT retry policy, wait until the fetch

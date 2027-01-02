@@ -294,16 +294,18 @@ const EnableAutoMerge = GraphQLDocument.make({
     clientMutationId
   }
 }`,
+	variables: Schema.Struct({ pullRequestId: Schema.String, mergeMethod: Schema.String }),
 	response: AutoMergeResponse,
-})<{ readonly pullRequestId: string; readonly mergeMethod: string }>();
+});
 
 const DisableAutoMerge = GraphQLDocument.make({
 	name: "disablePullRequestAutoMerge",
 	document: `mutation ($pullRequestId: ID!) {
   disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) { clientMutationId }
 }`,
+	variables: Schema.Struct({ pullRequestId: Schema.String }),
 	response: AutoMergeResponse,
-})<{ readonly pullRequestId: string }>();
+});
 
 /**
  * One answer per requested id, **in request order**: a merged pull request
@@ -326,8 +328,9 @@ const MergeCommits = GraphQLDocument.make({
     ... on PullRequest { mergeCommit { oid } }
   }
 }`,
+	variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
 	response: MergeCommitsResponse,
-})<{ readonly ids: ReadonlyArray<string> }>();
+});
 
 /** The fields {@link PullRequestMergeState} decodes, shared by both documents. */
 const MERGE_STATE_FIELDS = `number
@@ -345,10 +348,11 @@ const MergeStateByNumber = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({ owner: Schema.String, repo: Schema.String, number: Schema.Number }),
 	response: Schema.Struct({
 		repository: Schema.NullOr(Schema.Struct({ pullRequest: Schema.NullOr(PullRequestMergeState) })),
 	}),
-})<{ readonly owner: string; readonly repo: string; readonly number: number }>();
+});
 
 /** One answer per requested pull request id, in request order. */
 const MergeStatesByIds = GraphQLDocument.make({
@@ -360,8 +364,9 @@ const MergeStatesByIds = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({ ids: Schema.Array(Schema.String) }),
 	response: Schema.Struct({ nodes: Schema.Array(Schema.NullOr(PullRequestMergeState)) }),
-})<{ readonly ids: ReadonlyArray<string> }>();
+});
 
 /** GraphQL's `nodes(ids:)` accepts at most this many ids per call. */
 const NODES_PER_QUERY = 100;

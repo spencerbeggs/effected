@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:01:34Z
+  at: 2027-01-02T07:53:48Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 093d51b56a53d6fa
+    body: d93ffb6a07fbd6a3
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -34,8 +34,8 @@ x-okfit-integrity:
 # @effected/github GraphQL
 
 GraphQL is the package's second transport: a `GraphQLDocument`
-(`packages/github/src/GraphQL.ts`) carrying a name, the document text and a
-response schema, executed through the same client, the same
+(`packages/github/src/GraphQL.ts`) carrying a name, the document text, a
+variables schema and a response schema, executed through the same client, the same
 [error taxonomy](github-errors-and-retry.md) and the same span conventions
 as a REST call. There is no separate GraphQL service. Package-wide framing
 is in [the `github` module](../modules/github.md).
@@ -47,17 +47,40 @@ GraphQL document here is one the kit chose to write — see
 
 ## Typed documents, decoded responses
 
-A document is built from a name, the document text and a response schema;
-the variables type is stated separately, with an optional encoder onto the
-wire object. The constructor is curried: TypeScript takes explicit type
-arguments all-or-nothing, so a single call would force the caller to spell
-out the decoded type too, and the encoder exists so the variables type is
-genuinely load-bearing rather than structurally interchangeable. The client
-encodes the variables, posts the document and decodes the response through
-the schema, so a GraphQL result is a domain value rather than an `unknown`
-the caller casts, and a decode failure becomes
+One call builds a document: `GraphQLDocument.make({ name, document,
+variables?, response, headers? })`. Both types are inferred, the variables
+from a `Schema.Codec<V, Record<string, unknown>>` and the answer from
+`response`, so no call spells a type argument. Core's `effect/graphql` builds
+its operations the same way. Neither schema may need a service, because the
+client runs them itself.
+
+The client encodes the variables, posts the document and decodes the
+response, so a GraphQL result is a domain value rather than an `unknown` the
+caller casts, and a decode failure becomes
 [the decode kind](github-errors-and-retry.md#four-errors-and-classification-happens-once)
 with the schema error carried structurally.
+
+- **The variables schema decides what is sent.** A struct drops a key it does
+  not declare, in silence at runtime, so a document declares every variable its
+  text does, the `first` and `after` of a connection included. An open `input`
+  is a `Schema.Record(Schema.String, Schema.Unknown)`, as
+  `GitHubRepository.applySettings` needs. `__test__/GraphQLWire.test.ts` pins
+  the whole JSON body of every document the package owns, so a dropped key
+  fails there.
+- **Encoding is synchronous.** `encodeVariables` answers a `Result`, and
+  `graphqlBody` in `internal/wireBody.ts` turns it into the body or a refusal.
+  The live client and the shipped doubles both call it, so a value the schema
+  refuses fails `kind: "refused"` with the same reason on each, before any
+  request. The reason names the expected type and the path and not the value,
+  which may be a secret.
+- **`V` is invariant** (`in out V` on the class). Inferred variance would be
+  contravariant, and a document that declares fewer variables would then pass
+  for one that declares more, whose extra variables its schema would drop.
+- **Without `variables`, `V` is `Record<string, never>`** and the call takes
+  `{}`. Core answers `Schema.Struct<{}>` there, whose type `{}` accepts any
+  object and whose encoder passes any key through, so a stray variable would
+  compile and be sent. The schema behind the default is a record of `Never`,
+  which refuses a key at runtime too.
 
 The name is not decoration: it names the span and the error's operation
 field, rather than a literal `"graphql"` standing in for every call.

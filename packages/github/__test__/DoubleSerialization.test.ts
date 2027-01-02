@@ -18,8 +18,9 @@ const COORDS = { owner: "acme", repo: "widget" } as const;
 const ByOwner = GraphQLDocument.make({
 	name: "byOwner",
 	document: "query byOwner($owner: String!) { viewer { login } }",
+	variables: Schema.Record(Schema.String, Schema.Unknown),
 	response: Schema.Unknown,
-})<Record<string, unknown>>();
+});
 
 interface Client {
 	readonly name: string;

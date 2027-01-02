@@ -46,7 +46,8 @@ override or a fixture answers, and fail with the same `kind: "refused"`
 error. A double has no configured base, so it is held to github.com: an
 absolute-URL route on a double must name `api.github.com`. A body or GraphQL
 variables that JSON cannot hold (a `bigint`, a cycle) fail the same way on a
-double, `graphql` with its own error. A refused call is
+double, `graphql` with its own error, and so do variables the document's schema
+refuses. A refused call is
 not recorded in `fixtures.requested`.
 
 **Interrupting a walk aborts its in-flight page.** `paginate` and
@@ -171,8 +172,8 @@ referred to (a commit sha, an assignee), not the one it acted on. Some 422s
 
 `GitHubGraphQLError` has the same `kind` vocabulary and keeps
 `errors: ReadonlyArray<{message, type?, path?}>`. Its `refused` is a variable
-JSON cannot hold, such as a `bigint` or a cycle: nothing is sent and nothing is
-retried. Build one with `GitHubGraphQLError.refused(operation, reason)`. `GitHubAppError` (auth) and
+the document's `variables` schema refuses, or one JSON cannot hold, such as a
+`bigint` or a cycle: nothing is sent and nothing is retried. Build one with `GitHubGraphQLError.refused(operation, reason)`. `GitHubAppError` (auth) and
 `TokenPermissionError` (the pure comparator) are separate classes — see
 [GitHub App tokens](../github-app-tokens.md) for `GitHubAppError` and `resources.md` for
 `TokenPermissions`.
@@ -185,21 +186,31 @@ call site disappears entirely once it moves onto `GitBranch.upsert`.
 ## GraphQL is a client member, not a separate service
 
 `client.graphql(document, variables)` encodes the variables, posts the
-document, and decodes the response through the document's schema — there is
-no separate GraphQL layer to wire. `GraphQLDocument<A, V>` is built curried,
-because `A` is inferred from the response schema while `V` is stated
-explicitly:
+document, and decodes the response, each through a schema of the document —
+there is no separate GraphQL layer to wire. One call builds a
+`GraphQLDocument<A, V>` and infers both types, `V` from `variables` and `A`
+from `response`:
 
 ```ts
 import { GraphQLDocument } from "@effected/github";
 import { Schema } from "effect";
 
-const ViewerLogin = GraphQLDocument.make({
-  name: "viewerLogin",
-  document: `query { viewer { login } }`,
-  response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-})<{ readonly login: string }>();
+const OwnerLogin = GraphQLDocument.make({
+  name: "ownerLogin",
+  document: `query ($owner: String!) { repositoryOwner(login: $owner) { login } }`,
+  variables: Schema.Struct({ owner: Schema.String }),
+  response: Schema.Struct({ repositoryOwner: Schema.NullOr(Schema.Struct({ login: Schema.String })) }),
+});
 ```
+
+- Declare every variable the document does, `$first` and `$after` of a
+  connection included: a key the schema does not declare is dropped before
+  the request.
+- A document that declares no variables leaves `variables` out and is called
+  with `{}`.
+- An open `input` is `Schema.Record(Schema.String, Schema.Unknown)`.
+- A codec encodes on the way out: a field of `Schema.DateFromString` takes a
+  `Date` and sends its string.
 
 A decode failure never escapes as a raw schema error — it is normalized to
 `GitHubGraphQLError { kind: "decode" }` with the schema error on `cause`.

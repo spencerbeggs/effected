@@ -129,7 +129,7 @@ describe("GitHubClient outbound HTTP metrics", () => {
 					name: "viewerLogin",
 					document: "query { viewer { login } }",
 					response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-				})<Record<string, never>>();
+				});
 				yield* withClient(scripted([{ status: 200, body: { data: { viewer: { login: "octocat" } } } }]), (client) =>
 					client.graphql(Viewer, {}),
 				);

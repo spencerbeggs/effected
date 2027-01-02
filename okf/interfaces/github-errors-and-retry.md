@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:08:51Z
+  at: 2027-01-02T07:53:48Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 5fd93a1ca652f650
+    body: 810722fda9be5678
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -81,8 +81,8 @@ with ergonomic statics filling them from the value the mapper already has.
   another host, an upload to another origin, a download through an `HttpClient`
   that follows redirects, an unusable label name, a role name the organization
   does not have, and a poll that could not end. So `rejected` is always an answer
-  from GitHub. `GitHubGraphQLError` has the kind too, for variables JSON cannot
-  hold: as a `transport` failure the default policy would repeat a request that
+  from GitHub. `GitHubGraphQLError` has the kind too, for variables the
+  document's schema refuses or JSON cannot hold: as a `transport` failure the default policy would repeat a request that
   can never be built.
 - **"Already exists" is first-class on both channels**, REST and GraphQL. It
   closes a consumer that lowercased a message and grepped it for two

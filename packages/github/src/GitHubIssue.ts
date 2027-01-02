@@ -102,8 +102,9 @@ const LinkedIssuesDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({ owner: Schema.String, repo: Schema.String, prNumber: Schema.Number }),
 	response: LinkedIssuesResponse,
-})<{ readonly owner: string; readonly repo: string; readonly prNumber: number }>();
+});
 
 /** One of the two lists, page by page: asked for only when it did not fit in {@link LinkedIssuesDocument}'s answer. */
 const LinkedIssuesPagesDocument = GraphQLDocument.make({
@@ -118,6 +119,14 @@ const LinkedIssuesPagesDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		prNumber: Schema.Number,
+		userLinkedOnly: Schema.Boolean,
+		first: Schema.Number,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			pullRequest: Schema.Struct({
@@ -125,12 +134,7 @@ const LinkedIssuesPagesDocument = GraphQLDocument.make({
 			}),
 		}),
 	}),
-})<{
-	readonly owner: string;
-	readonly repo: string;
-	readonly prNumber: number;
-	readonly userLinkedOnly: boolean;
-}>();
+});
 
 const CrossReferencedResponse = Schema.Struct({
 	repository: Schema.Struct({
@@ -170,14 +174,15 @@ const CrossReferencedDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		issueNumber: Schema.Number,
+		first: Schema.Number,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: CrossReferencedResponse,
-})<{
-	readonly owner: string;
-	readonly repo: string;
-	readonly issueNumber: number;
-	readonly first: number;
-	readonly after: string | null;
-}>();
+});
 
 /**
  * A label a repository defines.

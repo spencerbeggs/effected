@@ -19,13 +19,14 @@ const CreateLinkedBranch = GraphQLDocument.make({
     linkedBranch { id }
   }
 }`,
+	variables: Schema.Struct({
+		issueId: Schema.String,
+		repositoryId: Schema.String,
+		name: Schema.String,
+		oid: Schema.String,
+	}),
 	response: Schema.Struct({}),
-})<{
-	readonly issueId: string;
-	readonly name: string;
-	readonly oid: string;
-	readonly repositoryId: string;
-}>();
+});
 
 /**
  * What {@link GitBranchShape.upsert} did.

@@ -399,8 +399,9 @@ const UpdateRepository = GraphQLDocument.make({
 		repository { id }
 	}
 }`,
+	variables: Schema.Struct({ input: Schema.Record(Schema.String, Schema.Unknown) }),
 	response: UpdateRepositoryResponse,
-})<{ readonly input: Record<string, unknown> }>();
+});
 
 /**
  * Keys GitHub rejects when the strategy that owns them is being turned off.

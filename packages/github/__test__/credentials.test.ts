@@ -134,8 +134,9 @@ describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () =>
 	const Lookup = GraphQLDocument.make({
 		name: "lookup",
 		document: "query ($owner: String!) { repositoryOwner(login: $owner) { login } }",
+		variables: Schema.Record(Schema.String, Schema.Unknown),
 		response: Schema.Struct({ repositoryOwner: Schema.Struct({ login: Schema.String }) }),
-	})<Record<string, unknown>>();
+	});
 
 	for (const [label, reply] of [
 		[

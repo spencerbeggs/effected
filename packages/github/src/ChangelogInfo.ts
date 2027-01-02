@@ -330,7 +330,7 @@ const documentFor = (owner: string, repo: string, lookups: ReadonlyArray<Lookup>
 		name: "changelogInfo",
 		document: queryFor(owner, repo, lookups),
 		response: BatchResponse,
-	})<Record<string, never>>();
+	});
 
 /** A commit's pull requests page by page: asked for only when the batch's first page did not hold them all. */
 const AssociatedPullsDocument = GraphQLDocument.make({
@@ -347,6 +347,13 @@ const AssociatedPullsDocument = GraphQLDocument.make({
     }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		sha: Schema.String,
+		first: Schema.Number,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			object: Schema.Struct({
@@ -357,13 +364,7 @@ const AssociatedPullsDocument = GraphQLDocument.make({
 			}),
 		}),
 	}),
-})<{
-	readonly owner: string;
-	readonly repo: string;
-	readonly sha: string;
-	readonly first: number;
-	readonly after: string | null;
-}>();
+});
 
 const decodeCommit = Schema.decodeUnknownEffect(Schema.NullOr(Schema.Union([CommitNode, NotACommit])));
 const decodePull = Schema.decodeUnknownEffect(Schema.NullOr(PullNode));

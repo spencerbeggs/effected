@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:22:03Z
+  at: 2027-01-02T07:53:48Z
 x-okfit-integrity:
   generated:
-    body: f7c6fe5c4cd3959d
+    body: 79610faf109134bf
 ---
 
 # @effected/github
@@ -307,7 +307,8 @@ or the default version.
   `GitHubGraphQLError` both have the kind, neither retries it, and `rejected`
   is an answer from GitHub
   ([errors and retry](../interfaces/github-errors-and-retry.md)). On the
-  GraphQL side it is a variable JSON cannot hold.
+  GraphQL side it is a variable the document's schema refuses, or one JSON
+  cannot hold.
 - **`WorkflowDispatch.dispatchAndWait` is bounded by `poll.timeout` as a
   duration**, requests and their retries counted. It makes a last check when
   the time runs out, fails with `RunTimeoutError` when that check does not find
@@ -675,7 +676,8 @@ once.
 - `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
-  github.com's REST root, a body or GraphQL variables JSON cannot hold) with
+  github.com's REST root, a body or GraphQL variables JSON cannot hold,
+  variables the document's schema refuses) with
   the same `kind: "refused"` error, through the shared
   `src/internal/confinement.ts` and `src/internal/wireBody.ts`; a refused call is not recorded
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).

@@ -1,6 +1,7 @@
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
@@ -50,7 +51,8 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	 * `"alreadyExists"` exists here for the same reason it exists on the REST
 	 * error: it lets a caller make a create idempotent without lowercasing the
 	 * message and grepping it. `"refused"` is a check in this package, not GitHub:
-	 * the variables hold a value JSON cannot, and the document was not sent.
+	 * the document's schema refuses a variable, or a variable holds a value JSON
+	 * cannot, and the document was not sent.
 	 * `"decode"` is an answer this package could not read or trust: one outside
 	 * the document's schema, or a page cursor that would repeat the walk.
 	 */
@@ -204,8 +206,8 @@ const classify = (
  *
  * @remarks
  * This is the mechanism that makes `client.graphql` return a **domain value**
- * rather than an `unknown` the caller casts: the response schema ties the
- * query to its decoded type.
+ * rather than an `unknown` the caller casts: one schema encodes the variables
+ * the query declares, and another decodes its answer.
  *
  * This package owns the documents its resource services need; a consumer with a
  * domain of its own (GitHub Projects, say) builds its own `GraphQLDocument` and
@@ -219,8 +221,9 @@ const classify = (
  * const OwnerLogin = GraphQLDocument.make({
  *   name: "ownerLogin",
  *   document: `query ($owner: String!) { repositoryOwner(login: $owner) { login } }`,
+ *   variables: Schema.Struct({ owner: Schema.String }),
  *   response: Schema.Struct({ repositoryOwner: Schema.NullOr(Schema.Struct({ login: Schema.String })) }),
- * })<{ readonly owner: string }>();
+ * });
  *
  * const login = Effect.gen(function* () {
  *   const client = yield* GitHubClient;
@@ -231,7 +234,9 @@ const classify = (
  *
  * @public
  */
-export class GraphQLDocument<A, V extends Record<string, unknown>> {
+export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
+	// `in out V`: a document takes exactly the variables it declares. Without the annotation one that declares fewer
+	// would pass for one that declares more, and its schema would drop the rest in silence.
 	private constructor(
 		/** Names the span and the error's `operation`. */
 		readonly name: string,
@@ -240,15 +245,10 @@ export class GraphQLDocument<A, V extends Record<string, unknown>> {
 		/** Decodes the raw `data` payload into the domain value. */
 		readonly decode: (raw: unknown) => Effect.Effect<A, Schema.SchemaError>,
 		/**
-		 * Turns the caller's variables into the wire object.
-		 *
-		 * @remarks
-		 * Identity by default. It exists so `V` is genuinely load-bearing: without
-		 * a member mentioning it, TypeScript's structural typing would make
-		 * documents with different variable shapes interchangeable and the
-		 * call-site checking would be decorative.
+		 * Encodes the caller's variables into the object that is sent, or says
+		 * why the document's schema refuses them.
 		 */
-		readonly encodeVariables: (variables: V) => Record<string, unknown>,
+		readonly encodeVariables: (variables: V) => Result.Result<Record<string, unknown>, Schema.SchemaError>,
 		/**
 		 * Extra request headers the document is sent with, keys lowercased.
 		 *
@@ -261,16 +261,27 @@ export class GraphQLDocument<A, V extends Record<string, unknown>> {
 	) {}
 
 	/**
-	 * Build a document from a response schema.
+	 * Build a document from its text and the schemas of its two sides.
 	 *
 	 * @remarks
-	 * Curried, because `A` is inferred from `response` while `V` is stated:
-	 * TypeScript takes explicit type arguments all-or-nothing, so a single call
-	 * would force the caller to spell out the decoded type as well.
+	 * Both types are inferred: what a call takes from `variables`, and what it
+	 * answers from `response`.
 	 */
-	static make<A, I>(options: {
+	static make<A, I, V extends Record<string, unknown> = Record<string, never>>(options: {
 		readonly name: string;
 		readonly document: string;
+		/**
+		 * Encodes the variables of each call. Leave it out for a document that
+		 * declares none, and call that one with `{}`.
+		 *
+		 * @remarks
+		 * Declare every variable the document does: a key the schema does not
+		 * declare is not sent, and a value it refuses fails the call with kind
+		 * `"refused"` before any request. A variable that holds keys of its own
+		 * choosing, such as a mutation's open `input`, is a
+		 * `Schema.Record(Schema.String, Schema.Unknown)`.
+		 */
+		readonly variables?: Schema.Codec<V, Record<string, unknown>> | undefined;
 		readonly response: Schema.Codec<A, I>;
 		/**
 		 * Extra request headers, sent with every call of this document.
@@ -286,21 +297,25 @@ export class GraphQLDocument<A, V extends Record<string, unknown>> {
 		 * written, as `repositoryPatch` raises one.
 		 */
 		readonly headers?: Readonly<Record<string, string>> | undefined;
-	}): <V extends Record<string, unknown>>(
-		encodeVariables?: (variables: V) => Record<string, unknown>,
-	) => GraphQLDocument<A, V> {
-		const decode = Schema.decodeUnknownEffect(options.response);
+	}): GraphQLDocument<A, V> {
 		const headers = documentHeaders(options.name, options.headers);
-		return <V extends Record<string, unknown>>(encodeVariables?: (variables: V) => Record<string, unknown>) =>
-			new GraphQLDocument<A, V>(
-				options.name,
-				options.document,
-				(raw) => decode(raw),
-				encodeVariables ?? ((variables) => variables),
-				headers,
-			);
+		const decode = Schema.decodeUnknownEffect(options.response);
+		// Without `variables` there is nothing to infer `V` from, so it is its default, which `NoVariables` encodes.
+		const encode = Schema.encodeResult(
+			options.variables ?? (NoVariables as unknown as Schema.Codec<V, Record<string, unknown>>),
+		);
+		return new GraphQLDocument<A, V>(
+			options.name,
+			options.document,
+			(raw) => decode(raw),
+			(variables) => encode(variables),
+			headers,
+		);
 	}
 }
+
+/** The variables of a document that declares none. It refuses a key, where an empty struct would let any through. */
+const NoVariables = Schema.Record(Schema.String, Schema.Never);
 
 /**
  * Headers a GraphQL document may not set: the client owns the credential and
@@ -375,9 +390,9 @@ export interface GraphQLConnectionVariables {
  * `perPage` is the connection's `first` (default 100, GitHub's ceiling) and
  * `maxPages` stops issuing requests rather than trimming afterwards.
  *
- * `document` declares `$first` and `$after` and passes them to the
- * connection, and `connection` picks that connection out of the decoded
- * answer. The cursor advances only on a decoded page, so a retried call
+ * `document` declares `$first` and `$after`, in its text and in its
+ * `variables` schema, and passes them to the connection. `connection` picks
+ * that connection out of the decoded answer. The cursor advances only on a decoded page, so a retried call
  * re-requests the same page. A page claiming `hasNextPage` with no
  * `endCursor`, or with one the walk has already asked for, fails
  * `kind: "decode"` rather than ending early or looping.
@@ -398,12 +413,18 @@ export interface GraphQLConnectionVariables {
  *       labels(first: $first, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } }
  *     }
  *   }`,
+ *   variables: Schema.Struct({
+ *     owner: Schema.String,
+ *     repo: Schema.String,
+ *     first: Schema.Int,
+ *     after: Schema.NullOr(Schema.String),
+ *   }),
  *   response: Schema.Struct({
  *     repository: Schema.Struct({
  *       labels: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })), pageInfo: GraphQLPageInfo }),
  *     }),
  *   }),
- * })<{ readonly owner: string; readonly repo: string; readonly first: number; readonly after: string | null }>();
+ * });
  *
  * const names = Effect.gen(function* () {
  *   const client = yield* GitHubClient;

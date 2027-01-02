@@ -28,7 +28,7 @@ const Viewer = GraphQLDocument.make({
 	name: "viewer",
 	document: "query { viewer { login } }",
 	response: Schema.Unknown,
-})<Record<string, never>>();
+});
 
 /** What a second mint answers: a reply, or nothing because the network is down. */
 type Refusal = { readonly status: number; readonly headers?: Record<string, string> } | "network";

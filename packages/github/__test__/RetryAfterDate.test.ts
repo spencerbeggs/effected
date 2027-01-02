@@ -134,7 +134,7 @@ describe("retry-after", () => {
 							name: "probe",
 							document: "query { ok }",
 							response: Schema.Struct({ ok: Schema.Boolean }),
-						})(),
+						}),
 						{},
 					),
 				),

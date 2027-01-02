@@ -19,6 +19,12 @@ const Labels = GraphQLDocument.make({
     labels(first: $first, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } }
   }
 }`,
+	variables: Schema.Struct({
+		owner: Schema.String,
+		repo: Schema.String,
+		first: Schema.Int,
+		after: Schema.NullOr(Schema.String),
+	}),
 	response: Schema.Struct({
 		repository: Schema.Struct({
 			labels: Schema.Struct({
@@ -27,7 +33,7 @@ const Labels = GraphQLDocument.make({
 			}),
 		}),
 	}),
-})<{ readonly owner: string; readonly repo: string; readonly first: number; readonly after: string | null }>();
+});
 
 const page = (names: ReadonlyArray<string>, endCursor: string | null, hasNextPage: boolean): Reply => ({
 	status: 200,
@@ -210,7 +216,7 @@ const Preview = GraphQLDocument.make({
 	document: "query previewProbe { viewer { login } }",
 	response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
 	headers: { Accept: "application/vnd.github.merge-info-preview+json", "X-Probe": "1" },
-})<Record<string, never>>();
+});
 
 describe("GraphQLDocument headers", () => {
 	it.effect("sends a document's headers, lowercased, beside the client's own credential", () =>

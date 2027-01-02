@@ -23,7 +23,7 @@ import type { PageSource } from "./paginate.js";
 import { SingleAttempt } from "./singleAttempt.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
-import { graphqlBody, wireRequest } from "./wireBody.js";
+import { wireRequest } from "./wireBody.js";
 
 /**
  * The REST and GraphQL transport: route expansion, the request call, and the
@@ -109,8 +109,7 @@ export interface Transport {
 	 */
 	readonly graphql: (
 		operation: string,
-		document: string,
-		variables: Record<string, unknown>,
+		body: Record<string, unknown>,
 		headers: Readonly<Record<string, string>>,
 	) => Effect.Effect<unknown, GitHubGraphQLError>;
 	/** The most recent rate-limit headers seen, if any. */
@@ -507,12 +506,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		};
 
 		const graphqlUrl = graphqlEndpoint(options.baseUrl);
-		const graphql = (
-			operation: string,
-			document: string,
-			variables: Record<string, unknown>,
-			headers: Readonly<Record<string, string>>,
-		) =>
+		const graphql = (operation: string, body: Record<string, unknown>, headers: Readonly<Record<string, string>>) =>
 			withRetry(
 				operation,
 				"POST",
@@ -525,7 +519,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							// nowhere else: no variable is ever read as a request option. (A
 							// variable named `baseUrl` once sent the authenticated call, token
 							// attached, to that host, through octokit's own `graphql`.)
-							data: graphqlBody(document, variables),
+							data: body,
 						}),
 					),
 				).pipe(

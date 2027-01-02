@@ -4,6 +4,8 @@
 // exactly the input the live client cannot send.
 
 import { HttpMethod } from "effect/http";
+import * as Result from "effect/Result";
+import type * as Schema from "effect/Schema";
 import type { EndpointRequest } from "./endpoint.js";
 import { isPlainObject } from "./endpoint.js";
 
@@ -42,6 +44,28 @@ export const wireRefusal = (request: Pick<EndpointRequest, "method" | "body">): 
 	return wire._tag === "Refused" ? wire.reason : undefined;
 };
 
-/** The whole body of a GraphQL call. @internal */
-export const graphqlBody = (document: string, variables: Record<string, unknown>): Record<string, unknown> =>
-	Object.keys(variables).length > 0 ? { query: document, variables } : { query: document };
+/** What a GraphQL call's body is built from: a `GraphQLDocument`'s text and its encoder. */
+interface EncodableDocument<V> {
+	readonly document: string;
+	readonly encodeVariables: (variables: V) => Result.Result<Record<string, unknown>, Schema.SchemaError>;
+}
+
+/**
+ * The whole body of a GraphQL call, its variables encoded, or why the document's schema refuses them.
+ *
+ * @remarks
+ * The reason is Effect's own message, which names what was expected and where but not the value: it reaches logs, and
+ * a variable may be a secret.
+ *
+ * @internal
+ */
+export const graphqlBody = <V>(
+	document: EncodableDocument<V>,
+	variables: V,
+): Result.Result<Record<string, unknown>, string> =>
+	document.encodeVariables(variables).pipe(
+		Result.map((encoded) =>
+			Object.keys(encoded).length > 0 ? { query: document.document, variables: encoded } : { query: document.document },
+		),
+		Result.mapError((error) => `variables did not match their schema: ${error.message.replace(/\s*\n\s*/g, " ")}`),
+	);

@@ -7,6 +7,7 @@ import { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubError } from "./GitHubError.js";
@@ -141,7 +142,13 @@ export interface GitHubClientShape {
 		options?: PageOptions,
 	) => Stream.Stream<Rest.Item<R>, GitHubError>;
 
-	/** Run an owned GraphQL document and decode its answer. */
+	/**
+	 * Run a GraphQL document: encode its variables, send it, and decode its answer.
+	 *
+	 * @remarks
+	 * A variable the document's `variables` schema refuses, or one JSON cannot
+	 * hold, fails with kind `"refused"` and nothing is sent.
+	 */
 	readonly graphql: <A, V extends Record<string, unknown>>(
 		document: GraphQLDocument<A, V>,
 		variables: V,
@@ -463,8 +470,8 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 		}),
 	graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) =>
 		Effect.suspend(() => {
-			const body = graphqlBody(document.document, document.encodeVariables(variables));
-			const reason = wireRefusal({ method: "POST", body });
+			const body = graphqlBody(document, variables);
+			const reason = Result.isFailure(body) ? body.failure : wireRefusal({ method: "POST", body: body.success });
 			return reason !== undefined
 				? Effect.fail(GitHubGraphQLError.refused(document.name, reason))
 				: shape.graphql(document, variables);
@@ -760,12 +767,9 @@ export const makeClientShape = (
 			variables: V,
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.graphqlDocument]: document.name });
-			const raw = yield* transport.graphql(
-				document.name,
-				document.document,
-				document.encodeVariables(variables),
-				document.headers,
-			);
+			const body = graphqlBody(document, variables);
+			if (Result.isFailure(body)) return yield* GitHubGraphQLError.refused(document.name, body.failure);
+			const raw = yield* transport.graphql(document.name, body.success, document.headers);
 			return yield* document.decode(raw).pipe(
 				// Normalized at the boundary: a SchemaError never escapes into
 				// application logic.

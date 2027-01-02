@@ -56,7 +56,7 @@ App credentials also need a `Signature` layer (see `GitHubApp` below).
 | `TokenPermissions` | checking a token's grants against what an operation needs, before the call fails at GitHub |
 | `GitHubError`, `RetryPolicy`, `RateLimitSnapshot` | routing failures and tuning retry |
 | `collectReferenceLists`, `harvestIssueReferences`, `parseClosingList` and the rest of the [issue-reference grammar](#issue-references) | reading `Closes #12` out of a commit message, PR body or changelog, with no client |
-| `GraphQLDocument` | a typed GraphQL query — a name, a document and a response codec |
+| `GraphQLDocument` | a typed GraphQL query — a name, a document, a variables schema and a response schema |
 | `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that need no layer and reach nothing but `effect` (`RepoRef` also `@effected/telemetry`) |
 
 Task-level guides live elsewhere: [GitHub API](../../actions/references/github-api.md) teaches calling the API,
@@ -82,7 +82,8 @@ tempted to reach for `as`.
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
   the same error, held to github.com's API host, and refuse a body or GraphQL
-  variables JSON cannot hold (a `bigint`, a cycle) as the live client does. **Interrupting any call
+  variables JSON cannot hold (a `bigint`, a cycle), and variables the document's
+  schema refuses, as the live client does. **Interrupting any call
   (`request`, `paginate`, `paginateStream`, `graphql`) interrupts its request on
   the application's `HttpClient`, body read included, and is not retried, so
   `Effect.timeout` around a call is safe**. `RestData<R>`,
@@ -139,8 +140,8 @@ tempted to reach for `as`.
   `validation` entries (`GitHubValidationEntry`, codes named by
   `GitHubValidationCode`) — only `already_exists` gets its own `kind`, so the
   other codes are read there, never out of `reason`. GraphQL fails with `GitHubGraphQLError`
-  (carries `errors: GraphQLErrorEntry[]`; `kind: "refused"` for a variable JSON
-  cannot hold, with nothing sent), App auth with `GitHubAppError`
+  (carries `errors: GraphQLErrorEntry[]`; `kind: "refused"` for a variable the
+  document's schema refuses or JSON cannot hold, with nothing sent), App auth with `GitHubAppError`
   (`kind: jwt | token | permission | revoke | identity | installation`), and the pure
   comparator with `TokenPermissionError`.
 - **`RetryPolicy` / `RateLimitSnapshot` / `PageOptions`** — `RetryPolicy.default`
@@ -469,8 +470,12 @@ tempted to reach for `as`.
   `TokenPermissions.fromGitHub(record)`, then `compare(required)` →
   `PermissionResult { missing, extra }`, `assertSufficient(required)` and
   `assertExact(required)`. Feed it `InstallationToken.permissions`.
-- **`GraphQLDocument.make({ name, document, response })`** — the typed GraphQL
-  unit; `client.graphql(document, variables)` decodes through its codec. The
+- **`GraphQLDocument.make({ name, document, variables?, response, headers? })`** —
+  the typed GraphQL unit, both types inferred from the one call.
+  `client.graphql(document, variables)` encodes through `variables` and decodes
+  through `response`. Declare every variable: a key the `variables` schema does
+  not declare is not sent, and a value it refuses fails `kind: "refused"`. Leave
+  `variables` out for a document that takes none, and call it with `{}`. The
   variables travel inside a `{ query, variables }` body, so a variable named
   `baseUrl`, `headers` or `query` stays a variable (octokit's own `graphql`
   method would read those names as request options or refuse them).
