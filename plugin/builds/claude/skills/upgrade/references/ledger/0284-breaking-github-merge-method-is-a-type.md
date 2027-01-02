@@ -5,6 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github": ">=0.48.0"
+  "@effected/github-actions": ">=0.48.0"
 detect: ["(^|[^A-Za-z0-9_])type[[:space:]]+MergeMethod[[:space:]]*=", "(^|[^A-Za-z0-9_])(interface|enum|class)[[:space:]]+MergeMethod([^A-Za-z0-9_]|$)"]
 ---
 

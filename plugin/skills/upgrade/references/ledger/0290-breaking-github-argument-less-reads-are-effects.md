@@ -5,6 +5,7 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/github": ">=0.48.0"
+  "@effected/github-actions": ">=0.48.0"
 detect: ["[.](languages|vulnerabilityAlerts|automatedSecurityFixes|privateVulnerabilityReporting)\\(\\)", "(^|[^A-Za-z0-9_])(rulesets?|variables?|environments?)[.]list\\(\\)", "(^|[^A-Za-z0-9_])(AuthenticatedApp|CodeScanning|DeploymentEnvironment|RepositorySecurity|RepositoryVariable|Ruleset)[.](makeTest|layerTest)\\(", "(yield[*][[:space:]]*|(map|flatMap|andThen|succeed|mock|provideService)\\()(AuthenticatedApp|CodeScanning|DeploymentEnvironment|RepositorySecurity|RepositoryVariable|Ruleset)([^A-Za-z0-9_.]|$)", "[^A-Za-z0-9_](get|list|languages|vulnerabilityAlerts|automatedSecurityFixes|privateVulnerabilityReporting)[\\\\]*\\([\\\\]*\\) was called but not stubbed"]
 ---
 

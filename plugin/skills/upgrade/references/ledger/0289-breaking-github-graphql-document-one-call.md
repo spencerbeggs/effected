@@ -5,6 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github": ">=0.48.0"
+  "@effected/github-actions": ">=0.48.0"
 detect: ["(^|[^A-Za-z0-9_])GraphQLDocument[.]make([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])GraphQLDocument<", "(^|[^A-Za-z0-9_])encodeVariables([^A-Za-z0-9_]|$)"]
 ---
 

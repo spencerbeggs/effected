@@ -5,6 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github": ">=0.48.0"
+  "@effected/github-actions": ">=0.48.0"
 detect: ["[.]layerFixture([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])GitHubFixtures[.]failure([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(GitHubFixtures|RawFailure|RecordedCall|TestArtifactServer|TestArtifactAnswer|TestArtifactRequest)([^A-Za-z0-9_].*)?from [\"']@effected/github[\"']", "^[[:space:]]*(type )?(RawFailure|TestArtifactAnswer|TestArtifactRequest),?$", "(^|[^A-Za-z0-9_])TestArtifactServerOptions([^A-Za-z0-9_]|$)"]
 ---
 

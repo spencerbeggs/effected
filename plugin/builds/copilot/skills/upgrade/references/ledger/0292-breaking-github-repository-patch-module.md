@@ -5,6 +5,7 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/github": ">=0.48.0"
+  "@effected/github-actions": ">=0.48.0"
 detect: ["(^|[^A-Za-z0-9_])repositoryPatch([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])RepositoryPatch(Draft|Extra|Options|ReservedKey)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_.])RepositoryPatch([^A-Za-z0-9_.]|$)"]
 ---
 
