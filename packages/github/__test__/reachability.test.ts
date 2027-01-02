@@ -329,6 +329,11 @@ describe("bundle reachability", () => {
 		// visiting one file says the module has no sibling either; the client
 		// reaching several is the control that the walk follows relative imports.
 		assert.isAbove(walk("GitHubClient.ts").size, 1, "control: the walk follows relative imports");
+		// Every specifier the module's own text names: a type-only import, a bare
+		// `import "..."` and a dynamic `import(...)` count too.
+		const named = ModuleGraph.specifiers(readFileSync(resolve(SRC, "IssueReferences.ts"), "utf8"));
+		assert.isNotEmpty(named, "control: the scan finds the module's imports");
+		assert.deepStrictEqual([...new Set(named.map(ModuleGraph.foldCoreModule))], ["effect"]);
 		assert.deepStrictEqual([...walk("IssueReferences.ts")], [resolve(SRC, "IssueReferences.ts")]);
 		assert.deepStrictEqual([...reachableBareImports("IssueReferences.ts")], ["effect"]);
 	});
