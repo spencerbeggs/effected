@@ -5,8 +5,8 @@ import type { Duration, Scope } from "effect";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthClientOptions, OAuthExpired } from "../../src/index.js";
-import { OAuthClient, OAuthRequestFailed, Pkce, TokenSet } from "../../src/index.js";
+import type { OAuthClientOptions, OAuthExpiredError } from "../../src/index.js";
+import { OAuthClient, OAuthRequestFailedError, Pkce, TokenSet } from "../../src/index.js";
 import type { SignInRecord, TokenStoreShape } from "../../src/node.js";
 import { Session, TokenStore, TokenStoreError } from "../../src/node.js";
 import type { TestAuthServerOptions } from "../../src/testing.js";
@@ -177,9 +177,9 @@ export const outcome = <E, R>(step: Effect.Effect<Redacted.Redacted<string> | To
 		}
 		const [reason] = exit.cause.reasons;
 		if (reason === undefined || reason._tag !== "Fail") return reason?._tag ?? "empty";
-		const error = reason.error as string | OAuthExpired | { readonly _tag: string; readonly reason: string };
+		const error = reason.error as string | OAuthExpiredError | { readonly _tag: string; readonly reason: string };
 		if (typeof error === "string") return error;
-		if (error instanceof OAuthRequestFailed) {
+		if (error instanceof OAuthRequestFailedError) {
 			return [error.operation, error.reason, error.status, error.error].filter((part) => part !== undefined).join(" ");
 		}
 		return "reason" in error ? `${error._tag} ${error.reason}` : error._tag;

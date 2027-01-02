@@ -7,8 +7,8 @@ Signs a person in from a program that acts for them and cannot keep a secret (a 
 ## Import
 
 ```ts
-import { OAuthClient, OAuthExpired, OAuthMetadata, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed, Pkce, TokenSet } from "@effected/oauth";
-import { Browser, BrowserError, CallbackError, LoopbackCallback, Session, SignInRequired, TokenStore, TokenStoreError } from "@effected/oauth/node";
+import { OAuthClient, OAuthExpiredError, OAuthMetadata, OAuthMetadataError, OAuthRequestFailedError, OAuthSaveFailedError, Pkce, TokenSet } from "@effected/oauth";
+import { Browser, BrowserError, CallbackError, LoopbackCallback, Session, SignInRequiredError, TokenStore, TokenStoreError } from "@effected/oauth/node";
 import { TestAuthServer } from "@effected/oauth/testing";
 ```
 
@@ -88,13 +88,13 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 
 | Error | `reason` | What it means |
 | --- | --- | --- |
-| `SignInRequired` | `none`, `expired`, `in_doubt` | the person signs in again |
-| `OAuthRequestFailed` | `not_sent` | the connection never opened; a refresh token may be sent again |
+| `SignInRequiredError` | `none`, `expired`, `in_doubt` | the person signs in again |
+| `OAuthRequestFailedError` | `not_sent` | the connection never opened; a refresh token may be sent again |
 | | `refused` | with a `status` from 400 to 499 and an `error` other than `invalid_grant` it may be sent again, otherwise not |
 | | `no_answer`, `unreadable_answer` | take the refresh token as spent |
 | | `not_validated` | `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint. After a refresh the old refresh token is spent too, a `Session` has cleared the store, and its next call says `none`. After an exchange, as in `signIn`, an earlier stored sign-in stays |
-| `OAuthExpired` | | the issuer ended the sign-in, or there is no refresh token |
-| `OAuthSaveFailed` | | the refresh worked and `save` failed; `tokens` holds the new set, so save it |
+| `OAuthExpiredError` | | the issuer ended the sign-in, or there is no refresh token |
+| `OAuthSaveFailedError` | | the refresh worked and `save` failed; `tokens` holds the new set, so save it |
 | `TokenStoreError` | `busy`, `io` | try again |
 | | `locked` | the key cannot be read here (ssh, a sandbox, a locked keychain); do not start a new sign-in by yourself |
 | | `malformed`, `newer_version` | only `clear` or `signOut` removes the file |
@@ -111,8 +111,8 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 - **An encrypted file cannot be moved.** Its key belongs to the directory, so elsewhere it is `locked`.
 - **`TokenStore.layer` never encrypts a plain file that is there.** Someone who first signed in where the keychain did not work keeps a plain file where it does, after a new `signIn` too. `signOut` and then `signIn` makes a new file, and `layerKeychain` encrypts the old one at its next write.
 - **The keychain protects a copy of the encrypted file alone.** A copy that also has the keychain, such as a backup of the home directory, is only as safe as the keychain's own password. It does not stop another program of the same person. Windows has no keychain here.
-- **Pass `endpoints` where `signOut` must work offline.** Without them `OAuthClient.make` fails first, and the sign-in stays stored. With them `signOut` clears the store, and then fails with `OAuthRequestFailed` because it could not revoke.
-- **An MCP server prints nothing on stdout.** On `SignInRequired` it answers that the person must sign in with the CLI, and does not open a browser by itself.
+- **Pass `endpoints` where `signOut` must work offline.** Without them `OAuthClient.make` fails first, and the sign-in stays stored. With them `signOut` clears the store, and then fails with `OAuthRequestFailedError` because it could not revoke.
+- **An MCP server prints nothing on stdout.** On `SignInRequiredError` it answers that the person must sign in with the CLI, and does not open a browser by itself.
 - **A program with several issuers is exposed to a mix-up where one sends no `iss`** (RFC 9207) and does not announce it: a bad issuer can then get an honest one's code. With `endpoints` of your own, set `issuerInCallback: true` where the issuer's metadata has `authorization_response_iss_parameter_supported`.
 - **Many issuers give a refresh token only for the scope `offline_access`.** Without one the sign-in ends with the access token.
 - **When you call `refresh` yourself**, let one caller refresh at a time, pass `save`, and give `save` a time limit. After any failure not named above, do not send that token again.

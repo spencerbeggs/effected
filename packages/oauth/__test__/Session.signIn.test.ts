@@ -5,7 +5,7 @@ import { Deferred, Effect, Fiber } from "effect";
 import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { OAuthRequestFailed, TokenSet } from "../src/index.js";
+import type { OAuthRequestFailedError, TokenSet } from "../src/index.js";
 import { Platform } from "../src/internal/platform.js";
 import type { BrowserError, CallbackError, TokenStoreError } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
@@ -38,7 +38,7 @@ describe("the types", () => {
 	it("say who brings the person to the URL, and what that needs", () => {
 		const session = { signIn: () => undefined } as unknown as Session<"wrong account">;
 		const opened = session.signIn({ open: () => Effect.void });
-		type Common = CallbackError | OAuthRequestFailed | TokenStoreError | "wrong account";
+		type Common = CallbackError | OAuthRequestFailedError | TokenStoreError | "wrong account";
 		assertSame<Effect.Error<typeof opened>, Common>();
 		assertSame<Effect.Services<typeof opened>, SecureRandom.SecureRandom | Digest.Digest>();
 		assertSame<Effect.Success<typeof opened>, TokenSet>();
@@ -71,7 +71,7 @@ describe("signIn", () => {
 			yield* world.store.write(interruptedRecord(yield* world.grant, 0));
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired in_doubt");
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
 			yield* session.signIn({ open: (url) => consentAt(world.server, url) }).pipe(Effect.provide(Crypto));
 			assert.strictEqual(yield* outcome(session.accessToken), access(2));
 			assert.deepStrictEqual(yield* world.sent, []);

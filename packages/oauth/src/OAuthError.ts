@@ -8,7 +8,7 @@ import { TokenSet } from "./TokenSet.js";
  *
  * @public
  */
-export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpired", {
+export class OAuthExpiredError extends Schema.TaggedError<OAuthExpiredError>()("OAuthExpiredError", {
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}
@@ -48,7 +48,7 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  *
  * @public
  */
-export class OAuthRequestFailed extends Schema.TaggedError<OAuthRequestFailed>()("OAuthRequestFailed", {
+export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFailedError>()("OAuthRequestFailedError", {
 	/** Which request failed. */
 	operation: Schema.Literals(["exchange", "refresh", "revoke"]),
 	/** How far it came; the routing key. */
@@ -73,14 +73,17 @@ export class OAuthRequestFailed extends Schema.TaggedError<OAuthRequestFailed>()
  *
  * @public
  */
-export class OAuthSaveFailed<E = unknown> extends Schema.TaggedError<OAuthSaveFailed<unknown>>()("OAuthSaveFailed", {
-	/** The new tokens, which nothing has stored. */
-	tokens: TokenSet,
-	/** What `save` failed with. */
-	cause: Schema.Unknown,
-	/** What happened, for a person. It holds no text of `cause`. */
-	message: Schema.String,
-}) {
+export class OAuthSaveFailedError<E = unknown> extends Schema.TaggedError<OAuthSaveFailedError<unknown>>()(
+	"OAuthSaveFailedError",
+	{
+		/** The new tokens, which nothing has stored. */
+		tokens: TokenSet,
+		/** What `save` failed with. */
+		cause: Schema.Unknown,
+		/** What happened, for a person. It holds no text of `cause`. */
+		message: Schema.String,
+	},
+) {
 	/** What `save` failed with. */
 	declare readonly cause: E;
 }

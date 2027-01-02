@@ -3,7 +3,7 @@ import { Cause, Clock, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { Digest, SecureRandom, WebCrypto } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthExpired, OAuthRequestFailed } from "../src/index.js";
+import type { OAuthExpiredError, OAuthRequestFailedError } from "../src/index.js";
 import { OAuthClient, Pkce, TokenSet } from "../src/index.js";
 import type { TestAuthBehaviour, TestAuthGrant, TestAuthRequest } from "../src/testing.js";
 import { TestAuthServer } from "../src/testing.js";
@@ -50,12 +50,12 @@ const operations = (server: TestAuthServer) =>
 	Effect.map(server.requests, (requests) => requests.map(({ operation }) => operation));
 
 /** What a failed step says, its message aside. */
-const facts = (error: OAuthExpired | OAuthRequestFailed) =>
-	error._tag === "OAuthExpired"
+const facts = (error: OAuthExpiredError | OAuthRequestFailedError) =>
+	error._tag === "OAuthExpiredError"
 		? "expired"
 		: [error.reason, error.status, error.error].filter((fact) => fact !== undefined).join(" ");
 
-const failureOf = <A, R>(step: Effect.Effect<A, OAuthExpired | OAuthRequestFailed, R>) =>
+const failureOf = <A, R>(step: Effect.Effect<A, OAuthExpiredError | OAuthRequestFailedError, R>) =>
 	Effect.map(Effect.flip(step), facts);
 
 const ENDPOINT = { token: "https://issuer.example.com/oauth/token", revoke: "https://issuer.example.com/oauth/revoke" };
@@ -367,8 +367,8 @@ describe("TestAuthServer", () => {
 			it.effect(`of ${what} is refused though the challenge is its own`, () =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(exchangeWith(verifier));
-					assert.strictEqual(error._tag, "OAuthRequestFailed");
-					assert.strictEqual(facts(error as OAuthRequestFailed), "refused 400 invalid_request");
+					assert.strictEqual(error._tag, "OAuthRequestFailedError");
+					assert.strictEqual(facts(error as OAuthRequestFailedError), "refused 400 invalid_request");
 				}),
 			);
 		}
@@ -780,7 +780,7 @@ describe("TestAuthServer", () => {
 				]);
 				assert.deepStrictEqual(yield* operations(server), ["exchange", "refresh", "revoke"]);
 				const error = yield* Effect.flip(client.refresh({ tokens: next }));
-				assert.strictEqual(typeof error === "string" ? error : error._tag, "OAuthExpired");
+				assert.strictEqual(typeof error === "string" ? error : error._tag, "OAuthExpiredError");
 			}),
 		);
 

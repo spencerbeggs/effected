@@ -329,7 +329,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   const requests = yield* server.requests;
  *   return { error, sent: requests.filter(({ operation }) => operation === "refresh").length };
  * }).pipe(Effect.provide(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto)));
- * // `error` is an `OAuthRequestFailed` with the reason "no_answer", and `sent` is 1.
+ * // `error` is an `OAuthRequestFailedError` with the reason "no_answer", and `sent` is 1.
  * ```
  *
  * @public

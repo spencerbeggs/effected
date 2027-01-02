@@ -3,7 +3,7 @@ import { assertSame } from "@effected/testing";
 import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthMetadataError, OAuthRequestFailed } from "../src/index.js";
+import type { OAuthMetadataError, OAuthRequestFailedError } from "../src/index.js";
 import { OAuthClient, TokenSet } from "../src/index.js";
 import {
 	CLIENT_ID,
@@ -22,7 +22,7 @@ import {
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
 /** What a failed request says, its message aside. */
-const facts = ({ operation, reason, status, error }: OAuthRequestFailed) => ({
+const facts = ({ operation, reason, status, error }: OAuthRequestFailedError) => ({
 	operation,
 	reason,
 	...(status === undefined ? {} : { status }),
@@ -322,7 +322,7 @@ describe("OAuthClient.refresh", () => {
 				let saved = 0;
 				const client = yield* plain;
 				const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.sync(() => void saved++) }));
-				assert.strictEqual(error._tag, "OAuthExpired");
+				assert.strictEqual(error._tag, "OAuthExpiredError");
 				assert.strictEqual(saved, 0);
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -335,7 +335,7 @@ describe("OAuthClient.refresh", () => {
 			const error = yield* Effect.flip(
 				client.refresh({ tokens: TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) }),
 			);
-			assert.strictEqual(error._tag, "OAuthExpired");
+			assert.strictEqual(error._tag, "OAuthExpiredError");
 			assert.lengthOf(fake.sent, 0);
 		}).pipe(Effect.provide(fake.layer));
 	});
@@ -400,7 +400,7 @@ describe("OAuthClient.refresh", () => {
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.fail("disk full" as const) }));
-			if (error._tag !== "OAuthSaveFailed") return assert.fail(error._tag);
+			if (error._tag !== "OAuthSaveFailedError") return assert.fail(error._tag);
 			const cause: "disk full" = error.cause;
 			assert.strictEqual(cause, "disk full");
 			assert.strictEqual(Redacted.value(error.tokens.accessToken), "secret-new-access");
@@ -532,7 +532,7 @@ describe("an answer that is no token set", () => {
 					["refresh", refresh],
 				] as const) {
 					const error = yield* Effect.flip(run(client));
-					if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+					if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 					assert.deepStrictEqual<unknown>(facts(error), { operation, ...expected });
 				}
 			}).pipe(Effect.provide(fake.layer));
@@ -760,7 +760,7 @@ describe("validate", () => {
 						yield* revoking.opened;
 						yield* TestClock.adjust("5 seconds");
 						const error = yield* Fiber.join(fiber);
-						if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+						if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 						assert.deepStrictEqual(facts(error), { operation, reason: "not_validated", status: 200 });
 						assert.include(error.message, "not validated in time");
 						assert.lengthOf(fake.sent, 2);

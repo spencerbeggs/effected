@@ -15,17 +15,17 @@
 | `OAuthClient` | Class | Signs a person in to one issuer with the authorization-code flow, PKCE and no client secret. | exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret |
 | `OAuthClientOptions` | Interface | What `OAuthClient.make` takes. | |
 | `OAuthEndpoints` | Interface | Where an issuer answers. Each address is https, or http on a loopback host for an issuer that is itself http on one. | |
-| `OAuthExpired` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant` and a status from 400 to 499, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
+| `OAuthExpiredError` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant` and a status from 400 to 499, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
 | `OAuthMetadata` | Class | Reads what an issuer publishes about itself. | discover an issuer's authorization, token and revocation endpoints, read `.well-known` server metadata |
 | `OAuthMetadataError` | Class | The issuer's addresses are not known, or are not safe to send a secret to. | handle an unreachable, insecure or mismatched issuer, missing S256 support |
-| `OAuthRequestFailed` | Class | The issuer did not do what a request asked. | tell offline from refused, decide whether a refresh token may be sent again |
-| `OAuthSaveFailed` | Class | The tokens were refreshed and could not be saved. They are good, and the refresh token they replace may be spent: save or use `tokens`, or the sign-in is lost. | recover new tokens that could not be saved after a refresh |
+| `OAuthRequestFailedError` | Class | The issuer did not do what a request asked. | tell offline from refused, decide whether a refresh token may be sent again |
+| `OAuthSaveFailedError` | Class | The tokens were refreshed and could not be saved. They are good, and the refresh token they replace may be spent: save or use `tokens`, or the sign-in is lost. | recover new tokens that could not be saved after a refresh |
 | `Pkce` | Class | The random values of one sign-in: the PKCE pair of RFC 7636, whose `S256` method is the only one offered, and the `state` that ties the browser's callback to it. | make a code verifier and S256 challenge, random state for a login |
 | `Session` | Class | One person's sign-in, shared by every process that uses the same `TokenStore`. | from `@effected/oauth/node` — log a person in and out of a cli or mcp server, get a valid access token, refresh across processes, handle a 401 |
 | `SessionOptions` | Interface | What `Session.make` takes. | from `@effected/oauth/node` |
 | `SignInOptions` | Interface | How `Session.signIn` receives the callback. | from `@effected/oauth/node` |
 | `SignInRecord` | Interface | What a `TokenStore` keeps for one sign-in. | from `@effected/oauth/node` |
-| `SignInRequired` | Class | There is no usable sign-in, and the person signs in again. | from `@effected/oauth/node` — tell the person to log in, nobody signed in, expired or uncertain sign-in |
+| `SignInRequiredError` | Class | There is no usable sign-in, and the person signs in again. | from `@effected/oauth/node` — tell the person to log in, nobody signed in, expired or uncertain sign-in |
 | `SignInWithOpenOptions` | Interface | `SignInOptions`, and the caller's own way to bring the person to the issuer. | from `@effected/oauth/node` |
 | `StoredTokenSet` | Interface | A token set as `TokenSet.Stored` writes it, secrets in the clear. | |
 | `TestAuthBehaviour` | TypeAlias | What a `TestAuthServer` does with one request instead of answering it normally. | from `@effected/oauth/testing` |

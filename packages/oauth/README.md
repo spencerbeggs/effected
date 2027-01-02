@@ -141,7 +141,7 @@ const whoami = Command.make("whoami", {}, () =>
     const response = first.status === 401 ? yield* profile(yield* session.refused(token)) : first;
     yield* Console.log(yield* (yield* HttpClientResponse.filterStatusOk(response)).text);
   }).pipe(
-    Effect.catchTag("SignInRequired", ({ message }) => Effect.fail(new Error(`${message} (run "example login")`))),
+    Effect.catchTag("SignInRequiredError", ({ message }) => Effect.fail(new Error(`${message} (run "example login")`))),
   ),
 );
 
@@ -157,9 +157,9 @@ Command.make("example").pipe(
 
 The issuer must accept `http://127.0.0.1/callback` as a redirect address with any port, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252#section-7.3) asks. Pass `port` to `signIn` for one that wants a fixed port.
 
-A local MCP server uses the same `Store` and `openSession`, and asks for `session.accessToken` before each request. Its stdout is the protocol, so it prints nothing there. On `SignInRequired` it answers that the person must run `example login`.
+A local MCP server uses the same `Store` and `openSession`, and asks for `session.accessToken` before each request. Its stdout is the protocol, so it prints nothing there. On `SignInRequiredError` it answers that the person must run `example login`.
 
-Without `endpoints`, `OAuthClient.make` reads the issuer's metadata each time. Offline, each command then fails before it looks at the sign-in, `logout` included, and the sign-in stays stored. With them, `logout` removes the stored sign-in offline too. It still fails, with `OAuthRequestFailed`, because the issuer could not be told to revoke it.
+Without `endpoints`, `OAuthClient.make` reads the issuer's metadata each time. Offline, each command then fails before it looks at the sign-in, `logout` included, and the sign-in stays stored. With them, `logout` removes the stored sign-in offline too. It still fails, with `OAuthRequestFailedError`, because the issuer could not be told to revoke it.
 
 ## Where the sign-in is kept
 
@@ -212,15 +212,15 @@ Retry your own API's requests as you like, with a client of their own.
 
 ## When it fails
 
-`session.accessToken` and `session.refused` fail with `SignInRequired`, `OAuthRequestFailed`, `TokenStoreError`, or the error of your `validate`. Route on `reason`:
+`session.accessToken` and `session.refused` fail with `SignInRequiredError`, `OAuthRequestFailedError`, `TokenStoreError`, or the error of your `validate`. Route on `reason`:
 
 | Error and `reason` | What to do |
 | --- | --- |
-| `SignInRequired`: `none`, `expired`, `in_doubt` | Ask the person to sign in. |
-| `OAuthRequestFailed`: `not_sent` | The person is offline. The sign-in is as it was. |
-| `OAuthRequestFailed`: `refused`, with a 4xx `status` and an `error` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
-| `OAuthRequestFailed`: `not_validated` | Your `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint, and the sign-in is removed, so the next call says `none`. Ask the person to sign in. |
-| `OAuthRequestFailed`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`. |
+| `SignInRequiredError`: `none`, `expired`, `in_doubt` | Ask the person to sign in. |
+| `OAuthRequestFailedError`: `not_sent` | The person is offline. The sign-in is as it was. |
+| `OAuthRequestFailedError`: `refused`, with a 4xx `status` and an `error` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
+| `OAuthRequestFailedError`: `not_validated` | Your `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint, and the sign-in is removed, so the next call says `none`. Ask the person to sign in. |
+| `OAuthRequestFailedError`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`. |
 | `TokenStoreError`: `busy`, `io` | Try again. After a refresh that could not be saved, the session keeps the new tokens and saves them on the next call. |
 | `TokenStoreError`: `locked` | The keychain cannot be reached here. |
 | `TokenStoreError`: `malformed`, `newer_version` | The file is damaged, or a later version wrote it. Only `signOut` removes it. |
@@ -328,7 +328,7 @@ const test = Effect.gen(function* () {
   });
 
   yield* server.next("offline");
-  const error = yield* Effect.flip(session.accessToken); // OAuthRequestFailed, "not_sent"
+  const error = yield* Effect.flip(session.accessToken); // OAuthRequestFailedError, "not_sent"
   const token = yield* session.accessToken; // and the sign-in is still good
   return { error, token };
 }).pipe(Effect.provide(Layer.mergeAll(TokenStore.layerMemory, Digest.layerWebCrypto, SecureRandom.layerWebCrypto)));

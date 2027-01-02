@@ -33,11 +33,11 @@ describe("entry points", () => {
 		const main = await import("../src/index.js");
 		assert.deepStrictEqual(Object.keys(main).sort(), [
 			"OAuthClient",
-			"OAuthExpired",
+			"OAuthExpiredError",
 			"OAuthMetadata",
 			"OAuthMetadataError",
-			"OAuthRequestFailed",
-			"OAuthSaveFailed",
+			"OAuthRequestFailedError",
+			"OAuthSaveFailedError",
 			"Pkce",
 			"TokenSet",
 		]);
@@ -62,7 +62,7 @@ describe("entry points", () => {
 			"CallbackError",
 			"LoopbackCallback",
 			"Session",
-			"SignInRequired",
+			"SignInRequiredError",
 			"TokenStore",
 			"TokenStoreError",
 		]);

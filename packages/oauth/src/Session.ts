@@ -21,7 +21,7 @@ import { DISCARD_TIMEOUT } from "./internal/request.js";
 import type { CallbackError } from "./LoopbackCallback.js";
 import { LoopbackCallback } from "./LoopbackCallback.js";
 import type { OAuthClient } from "./OAuthClient.js";
-import type { OAuthExpired, OAuthRequestFailed } from "./OAuthError.js";
+import type { OAuthExpiredError, OAuthRequestFailedError } from "./OAuthError.js";
 import { Pkce } from "./Pkce.js";
 import { TokenSet } from "./TokenSet.js";
 import type { SignInRecord } from "./TokenStore.js";
@@ -65,20 +65,21 @@ const stillHeld = (times: Times): Effect.Effect<void, Stopped> =>
  *
  * @public
  */
-export class SignInRequired extends Schema.TaggedError<SignInRequired>()("SignInRequired", {
+export class SignInRequiredError extends Schema.TaggedError<SignInRequiredError>()("SignInRequiredError", {
 	/** Why the person signs in again; the routing key. */
 	reason: Schema.Literals(["none", "expired", "in_doubt"]),
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}
 
-const MESSAGES: Readonly<Record<SignInRequired["reason"], string>> = {
+const MESSAGES: Readonly<Record<SignInRequiredError["reason"], string>> = {
 	none: "nobody is signed in: sign in first",
 	expired: "the sign-in has ended: sign in again",
 	in_doubt: "the sign-in could not be renewed, and it is not known whether it is still good: sign in again",
 };
 
-const signInRequired = (reason: SignInRequired["reason"]) => SignInRequired.make({ reason, message: MESSAGES[reason] });
+const signInRequired = (reason: SignInRequiredError["reason"]) =>
+	SignInRequiredError.make({ reason, message: MESSAGES[reason] });
 
 /**
  * What {@link Session.make} takes.
@@ -106,7 +107,7 @@ export interface SessionOptions<E> {
 	 */
 	readonly client: OAuthClient<NoInfer<E>> & {
 		// The one place `E` is read from. Each entry point has declarations of its own, so a client from the root is matched
-		// by its shape here, and `refresh` would add `OAuthSaveFailed` to `E`, which a session never fails with.
+		// by its shape here, and `refresh` would add `OAuthSaveFailedError` to `E`, which a session never fails with.
 		readonly exchange: OAuthClient<E>["exchange"];
 	};
 	/**
@@ -175,7 +176,7 @@ const heeding =
 		});
 
 /** Whether the issuer itself refused a refresh and spent nothing. A proxy sends no OAuth error code. */
-const isRefusedUnspent = ({ status, error }: OAuthRequestFailed): boolean =>
+const isRefusedUnspent = ({ status, error }: OAuthRequestFailedError): boolean =>
 	status !== undefined && status >= 400 && status < 500 && error !== undefined && error !== "invalid_grant";
 
 /** Whether `then` is less than `millis` ago. A clock that was set back does not say, which counts as too long. */
@@ -205,7 +206,7 @@ const usable = (
  * records that it is pending. A process that finds such a record under the
  * lock knows that a refresh was not finished, for example because the program
  * crashed, and does not send the token again: it fails as
- * {@link SignInRequired} with the reason `in_doubt`.
+ * {@link SignInRequiredError} with the reason `in_doubt`.
  *
  * What a failed refresh leaves:
  *
@@ -216,7 +217,7 @@ const usable = (
  * - `invalid_grant` with such a status, or tokens that the client's `validate`
  *   did not accept: the sign-in is gone, and the store is cleared.
  * - No answer, an unreadable one, or any other refusal, such as a proxy's 502:
- *   the call fails as `OAuthRequestFailed`, and the next one that needs a
+ *   the call fails as `OAuthRequestFailedError`, and the next one that needs a
  *   refresh as `in_doubt`. `resendWithin` allows one more attempt.
  *
  * `not_sent` is only as true as the client's `HttpClient`. One with a retry of
@@ -254,7 +255,7 @@ const usable = (
  *   });
  *   const session = yield* Session.make({ client });
  *   return yield* session.accessToken.pipe(
- *     Effect.catchTag("SignInRequired", ({ message }) =>
+ *     Effect.catchTag("SignInRequiredError", ({ message }) =>
  *       Effect.gen(function* () {
  *         yield* Console.error(message);
  *         const tokens = yield* session.signIn({ open: (url) => Console.error(`Sign in at ${url}`) });
@@ -301,7 +302,7 @@ export class Session<E = never> {
 			options: SignInWithOpenOptions<R>,
 		): Effect.Effect<
 			TokenSet,
-			CallbackError | OAuthRequestFailed | TokenStoreError | E,
+			CallbackError | OAuthRequestFailedError | TokenStoreError | E,
 			SecureRandom.SecureRandom | Digest.Digest | R
 		>;
 		/** With the default browser, whose failure fails the sign-in. */
@@ -309,7 +310,7 @@ export class Session<E = never> {
 			options?: SignInOptions & { readonly open?: undefined },
 		): Effect.Effect<
 			TokenSet,
-			BrowserError | CallbackError | OAuthRequestFailed | TokenStoreError | E,
+			BrowserError | CallbackError | OAuthRequestFailedError | TokenStoreError | E,
 			SecureRandom.SecureRandom | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner
 		>;
 	};
@@ -336,7 +337,7 @@ export class Session<E = never> {
 	 */
 	readonly accessToken: Effect.Effect<
 		Redacted.Redacted<string>,
-		SignInRequired | OAuthRequestFailed | TokenStoreError | E
+		SignInRequiredError | OAuthRequestFailedError | TokenStoreError | E
 	>;
 
 	/**
@@ -350,7 +351,7 @@ export class Session<E = never> {
 	 */
 	readonly refused: (
 		token: Redacted.Redacted<string>,
-	) => Effect.Effect<Redacted.Redacted<string>, SignInRequired | OAuthRequestFailed | TokenStoreError | E>;
+	) => Effect.Effect<Redacted.Redacted<string>, SignInRequiredError | OAuthRequestFailedError | TokenStoreError | E>;
 
 	/**
 	 * Signs the person out: clears the store, then revokes the sign-in at the
@@ -359,7 +360,7 @@ export class Session<E = never> {
 	 *
 	 * @remarks
 	 * The store is cleared whatever becomes of the revocation, which is sent
-	 * once. `OAuthRequestFailed` then says that the issuer may still accept the
+	 * once. `OAuthRequestFailedError` then says that the issuer may still accept the
 	 * tokens. Call it again to revoke them: this session keeps them for that,
 	 * unless another sign-in is stored by then. A store that cannot be read is cleared
 	 * too, without a revocation of what it held, and the failure is the read's.
@@ -376,7 +377,7 @@ export class Session<E = never> {
 	 *
 	 * An access token already given out may stay good until it expires.
 	 */
-	readonly signOut: Effect.Effect<void, OAuthRequestFailed | TokenStoreError>;
+	readonly signOut: Effect.Effect<void, OAuthRequestFailedError | TokenStoreError>;
 
 	private constructor(steps: Pick<Session<E>, "signIn" | "accessToken" | "refused" | "signOut">) {
 		this.signIn = steps.signIn;
@@ -513,9 +514,9 @@ export class Session<E = never> {
 				// Before the error is looked at, which is `validate`'s own by now: the old token is spent and the new one revoked.
 				if (granted) return { owns, record: undefined };
 				// Anything else is a defect of the transport, or one of the client's own two errors.
-				const failure = error as OAuthExpired | OAuthRequestFailed | undefined;
-				if (failure?._tag === "OAuthExpired") return { owns, record: undefined };
-				if (failure?._tag !== "OAuthRequestFailed") return undefined;
+				const failure = error as OAuthExpiredError | OAuthRequestFailedError | undefined;
+				if (failure?._tag === "OAuthExpiredError") return { owns, record: undefined };
+				if (failure?._tag !== "OAuthRequestFailedError") return undefined;
 				// With the `pending` that was there: that this request was not sent says nothing of an earlier one.
 				if (failure.reason === "not_sent") return { owns, record: previous };
 				return isRefusedUnspent(failure) && previous.pending === undefined ? { owns, record: previous } : undefined;
@@ -564,11 +565,11 @@ export class Session<E = never> {
 						const own = yield* Effect.catchTag(settle(times), "TokenStoreError", () => Effect.succeed(true));
 						if (!own) return yield* answerStored(refused);
 					}
-					if (!reached.has("granted") && (error as OAuthExpired | undefined)?._tag === "OAuthExpired") {
+					if (!reached.has("granted") && (error as OAuthExpiredError | undefined)?._tag === "OAuthExpiredError") {
 						return yield* signInRequired("expired");
 					}
-					// `save` cannot fail here, so `OAuthSaveFailed` is not among them.
-					return yield* Effect.failCause(exit.cause as Cause.Cause<OAuthRequestFailed | E>);
+					// `save` cannot fail here, so `OAuthSaveFailedError` is not among them.
+					return yield* Effect.failCause(exit.cause as Cause.Cause<OAuthRequestFailedError | E>);
 				});
 
 			/** A good token under the lock: the one another caller saved, or a new one. */

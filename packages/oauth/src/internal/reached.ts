@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 
 /**
  * - `granted`: the issuer answered a refresh with new tokens, so the one that was sent is spent. A `validate` may fail
- *   with anything after that, an `OAuthRequestFailed` of another client included.
+ *   with anything after that, an `OAuthRequestFailedError` of another client included.
  * - `no_revocation_endpoint`: there is nowhere to send a revocation, which fails as `not_sent` like one sent offline.
  */
 export type Point = "granted" | "no_revocation_endpoint";

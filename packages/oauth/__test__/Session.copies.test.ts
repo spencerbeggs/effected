@@ -1,12 +1,22 @@
 // A store, a client and a session from two installed copies of the package: what one marks, the other reads.
 import { assert, describe, it, vi } from "@effect/vitest";
 import type { Exit } from "effect";
-import { Cause, Context, Effect, Layer, Redacted } from "effect";
-import { OAuthClient } from "../src/index.js";
+import { Cause, Context, Effect, Layer, Redacted, Schema } from "effect";
+import { OAuthClient, OAuthExpiredError, OAuthRequestFailedError } from "../src/index.js";
 import type { TokenStoreShape } from "../src/node.js";
 import { Session, TokenStore, TokenStoreError } from "../src/node.js";
 import { CLIENT_ID, ENDPOINTS, ISSUER } from "./support/client.js";
-import { access, consentAt, inWorld, outcome } from "./support/session.js";
+import type { World } from "./support/session.js";
+import {
+	access,
+	anHourLater,
+	assertHolds,
+	consentAt,
+	inWorld,
+	outcome,
+	refreshToken,
+	signedIn,
+} from "./support/session.js";
 import { Crypto, makeMachine } from "./support/store.js";
 
 /** The modules once more, each a new instance. `effect` is the same one, as the peer asks for. */
@@ -64,6 +74,73 @@ describe("with two copies of the package", () => {
 			);
 			const step = session.signIn({ open: () => Effect.die(new Error("it opened")) }).pipe(Effect.provide(Crypto));
 			assert.strictEqual(yield* outcome(step), "TokenStoreError keychain_unavailable");
+		}),
+	);
+});
+
+/** The two errors of a refresh as version 0.3 of the package tags them. */
+class ExpiredOf03 extends Schema.TaggedError<ExpiredOf03>()("OAuthExpired", { message: Schema.String }) {}
+class RequestFailedOf03 extends Schema.TaggedError<RequestFailedOf03>()("OAuthRequestFailed", {
+	operation: Schema.Literals(["exchange", "refresh", "revoke"]),
+	reason: Schema.Literals(["not_sent", "no_answer", "refused", "unreadable_answer", "not_validated"]),
+	message: Schema.String,
+}) {}
+
+describe("a refresh that failed in another copy's client", () => {
+	const message = "it failed";
+	const request = { operation: "refresh", reason: "not_sent", message } as const;
+
+	/** A session of a signed-in person whose token has ended, over a client whose first refresh fails with `error`. */
+	const failingOnce = (world: World, error: unknown) =>
+		Effect.gen(function* () {
+			const calls = { count: 0 };
+			const refresh = (options: Parameters<World["client"]["refresh"]>[0]) =>
+				Effect.suspend(() => {
+					calls.count += 1;
+					return calls.count === 1 ? Effect.fail(error) : world.client.refresh(options);
+				});
+			yield* signedIn(world);
+			yield* anHourLater;
+			const client = { ...world.client, refresh: refresh as World["client"]["refresh"] };
+			const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore, world.store));
+			return { session, calls };
+		});
+
+	for (const [error, says] of [
+		[RequestFailedOf03.make(request), "OAuthRequestFailed not_sent"],
+		[ExpiredOf03.make({ message }), "OAuthExpired"],
+	] as const) {
+		inWorld(`as ${says}, a tag this copy does not know, sends nothing again`, {}, (world) =>
+			Effect.gen(function* () {
+				const { session, calls } = yield* failingOnce(world, error);
+				assert.strictEqual(yield* outcome(session.accessToken), says);
+				const left = yield* world.stored;
+				assertHolds(left, { accessToken: access(1), refreshToken: refreshToken(1) });
+				assert.isDefined(left?.pending);
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
+				assert.deepStrictEqual(yield* world.stored, left);
+				assert.strictEqual(calls.count, 1);
+			}),
+		);
+	}
+
+	inWorld("the control: this copy's not_sent leaves nothing pending, and the next call refreshes", {}, (world) =>
+		Effect.gen(function* () {
+			const { session, calls } = yield* failingOnce(world, OAuthRequestFailedError.make(request));
+			assert.strictEqual(yield* outcome(session.accessToken), "refresh not_sent");
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(1), pending: undefined });
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.strictEqual(calls.count, 2);
+		}),
+	);
+
+	inWorld("the control: this copy's OAuthExpiredError empties the store", {}, (world) =>
+		Effect.gen(function* () {
+			const { session, calls } = yield* failingOnce(world, OAuthExpiredError.make({ message }));
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError expired");
+			assert.isUndefined(yield* world.stored);
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");
+			assert.strictEqual(calls.count, 1);
 		}),
 	);
 });

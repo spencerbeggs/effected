@@ -16,7 +16,7 @@ import { DISCARD_TIMEOUT, TIMEOUT } from "./internal/request.js";
 import type { Operation } from "./internal/tokenRequest.js";
 import { failed, post } from "./internal/tokenRequest.js";
 import type { OAuthMetadataError } from "./OAuthError.js";
-import { OAuthExpired, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
+import { OAuthExpiredError, OAuthRequestFailedError, OAuthSaveFailedError } from "./OAuthError.js";
 import type { TokenSet } from "./TokenSet.js";
 
 /**
@@ -115,14 +115,14 @@ const revocable = (tokens: TokenSet): Readonly<Record<"token" | "token_type_hint
 		? { token: Redacted.value(tokens.accessToken), token_type_hint: "access_token" }
 		: { token: Redacted.value(tokens.refreshToken), token_type_hint: "refresh_token" };
 
-const refusal = (operation: Operation, status: number, code: string | undefined): OAuthRequestFailed =>
+const refusal = (operation: Operation, status: number, code: string | undefined): OAuthRequestFailedError =>
 	failed(operation, "refused", { status, ...(code === undefined ? {} : { error: code }) });
 
 /**
  * Whether the issuer says that the token it was sent is no longer good. RFC 6749 has status 400 for that, and the code
  * says the same with any other 4xx.
  */
-const isEnded = ({ status, error }: OAuthRequestFailed): boolean =>
+const isEnded = ({ status, error }: OAuthRequestFailedError): boolean =>
 	status !== undefined && status >= 400 && status < 500 && error === "invalid_grant";
 
 /**
@@ -154,7 +154,7 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean =>
  *   address is used, although the form was sent twice.
  * - `filterStatusOk` with a `retry` on top of it, or with a step that replaces
  *   its error. A refusal then ends as `no_answer`, which hides
- *   {@link OAuthExpired}. As the last step, with no retry below it, it
+ *   {@link OAuthExpiredError}. As the last step, with no retry below it, it
  *   hides nothing.
  * - A retry below `timeout`, `transform` or another step built on `transform`.
  *   A `retry` directly on the client is refused and the request fails as
@@ -217,7 +217,7 @@ export class OAuthClient<E = never> {
 		readonly code: Redacted.Redacted<string>;
 		readonly verifier: Redacted.Redacted<string>;
 		readonly redirectUri: string;
-	}) => Effect.Effect<TokenSet, OAuthRequestFailed | E>;
+	}) => Effect.Effect<TokenSet, OAuthRequestFailedError | E>;
 
 	/**
 	 * Trades the refresh token for a new token set, and saves it.
@@ -231,7 +231,7 @@ export class OAuthClient<E = never> {
 	 * on `save`, so give it one of its own when it can wait.
 	 *
 	 * `save` must fail through its error channel, which gives the tokens back in
-	 * {@link OAuthSaveFailed}. One that throws, or dies, is a defect, and the new
+	 * {@link OAuthSaveFailedError}. One that throws, or dies, is a defect, and the new
 	 * tokens are lost with it.
 	 *
 	 * An answer that names no new refresh token, or no scope, leaves the old one
@@ -239,9 +239,9 @@ export class OAuthClient<E = never> {
 	 *
 	 * After a failure the old refresh token may be sent again only in two cases:
 	 *
-	 * - {@link OAuthRequestFailed} with the reason `not_sent`, under the
+	 * - {@link OAuthRequestFailedError} with the reason `not_sent`, under the
 	 *   conditions named there.
-	 * - `OAuthRequestFailed` with the reason `refused`, a status from 400 to 499
+	 * - `OAuthRequestFailedError` with the reason `refused`, a status from 400 to 499
 	 *   and an `error` other than `invalid_grant`: the issuer itself refused the
 	 *   request and spent nothing.
 	 *
@@ -253,11 +253,11 @@ export class OAuthClient<E = never> {
 		(options: {
 			readonly tokens: TokenSet;
 			readonly save?: undefined;
-		}): Effect.Effect<TokenSet, OAuthExpired | OAuthRequestFailed | E>;
+		}): Effect.Effect<TokenSet, OAuthExpiredError | OAuthRequestFailedError | E>;
 		<E2, R2>(options: {
 			readonly tokens: TokenSet;
 			readonly save: (next: TokenSet) => Effect.Effect<void, E2, R2>;
-		}): Effect.Effect<TokenSet, OAuthExpired | OAuthRequestFailed | OAuthSaveFailed<E2> | E, R2>;
+		}): Effect.Effect<TokenSet, OAuthExpiredError | OAuthRequestFailedError | OAuthSaveFailedError<E2> | E, R2>;
 	};
 
 	/**
@@ -268,7 +268,7 @@ export class OAuthClient<E = never> {
 	 * An access token already given out may stay good until it expires. An issuer
 	 * with no revocation endpoint fails as `not_sent`.
 	 */
-	readonly revoke: (options: { readonly tokens: TokenSet }) => Effect.Effect<void, OAuthRequestFailed>;
+	readonly revoke: (options: { readonly tokens: TokenSet }) => Effect.Effect<void, OAuthRequestFailedError>;
 
 	private constructor(steps: Pick<OAuthClient<E>, "authorizeUrl" | "exchange" | "refresh" | "revoke">) {
 		this.authorizeUrl = steps.authorizeUrl;
@@ -346,7 +346,7 @@ export class OAuthClient<E = never> {
 			operation: Operation,
 			url: string,
 			form: Readonly<Record<string, string>>,
-		): Effect.Effect<Answer, OAuthRequestFailed> =>
+		): Effect.Effect<Answer, OAuthRequestFailedError> =>
 			Effect.annotateCurrentSpan("server.address", new URL(url).hostname).pipe(
 				Effect.andThen(send(operation, url, form)),
 				Effect.tap(({ status }) => Effect.annotateCurrentSpan("http.response.status_code", status)),
@@ -363,7 +363,7 @@ export class OAuthClient<E = never> {
 		const validated = (
 			operation: "exchange" | "refresh",
 			tokens: TokenSet,
-		): Effect.Effect<TokenSet, OAuthRequestFailed | E> => {
+		): Effect.Effect<TokenSet, OAuthRequestFailedError | E> => {
 			const { validate } = options;
 			if (validate === undefined) return Effect.succeed(tokens);
 			return Effect.suspend(() => validate(tokens)).pipe(
@@ -414,7 +414,7 @@ export class OAuthClient<E = never> {
 			}) {
 				const { tokens, save } = request;
 				if (tokens.refreshToken === undefined) {
-					return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
+					return yield* OAuthExpiredError.make({ message: "the sign-in cannot be renewed: sign in again" });
 				}
 				const form = {
 					grant_type: "refresh_token",
@@ -422,7 +422,7 @@ export class OAuthClient<E = never> {
 					...(resource === undefined ? {} : { resource }),
 				};
 				const granted = yield* grant("refresh", form, tokens).pipe(
-					Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
+					Effect.catchIf(isEnded, () => OAuthExpiredError.make({ message: "the sign-in has ended: sign in again" })),
 				);
 				(yield* Reached)("granted");
 				const next = yield* validated("refresh", granted);
@@ -430,7 +430,7 @@ export class OAuthClient<E = never> {
 					yield* Effect.mapError(
 						Effect.suspend(() => save(next)),
 						(cause) =>
-							new OAuthSaveFailed<E2>({
+							new OAuthSaveFailedError<E2>({
 								tokens: next,
 								cause,
 								message: "the sign-in was renewed and its new tokens could not be saved",
@@ -450,7 +450,7 @@ export class OAuthClient<E = never> {
 		}) {
 			if (endpoints.revocation === undefined) {
 				(yield* Reached)("no_revocation_endpoint");
-				return yield* OAuthRequestFailed.make({
+				return yield* OAuthRequestFailedError.make({
 					operation: "revoke",
 					reason: "not_sent",
 					message: "the revoke was not sent: the issuer has no revocation endpoint",

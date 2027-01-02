@@ -11,7 +11,7 @@
 
 export type { CallbackIssuer, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
 export { OAuthClient } from "./OAuthClient.js";
-export { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
+export { OAuthExpiredError, OAuthMetadataError, OAuthRequestFailedError, OAuthSaveFailedError } from "./OAuthError.js";
 export { OAuthMetadata } from "./OAuthMetadata.js";
 export { Pkce } from "./Pkce.js";
 export type { StoredTokenSet } from "./TokenSet.js";

@@ -276,7 +276,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 				});
 				return session.signOut.pipe(
 					Effect.tap(() => isOver),
-					Effect.tapError((error) => (error._tag === "OAuthRequestFailed" ? isOver : Effect.void)),
+					Effect.tapError((error) => (error._tag === "OAuthRequestFailedError" ? isOver : Effect.void)),
 					Effect.ensuring(
 						Effect.sync(() => {
 							program.signingOut = false;
@@ -351,11 +351,11 @@ describe("three programs with one sign-in, at random", () => {
 					"the clock was set",
 					"signed out",
 					"died at work",
-					"SignInRequired none",
-					"SignInRequired in_doubt",
-					"OAuthRequestFailed not_sent",
-					"OAuthRequestFailed no_answer",
-					"OAuthRequestFailed refused",
+					"SignInRequiredError none",
+					"SignInRequiredError in_doubt",
+					"OAuthRequestFailedError not_sent",
+					"OAuthRequestFailedError no_answer",
+					"OAuthRequestFailedError refused",
 					"TokenStoreError io",
 					"TokenStoreError busy",
 				]) {
