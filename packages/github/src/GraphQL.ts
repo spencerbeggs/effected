@@ -261,18 +261,33 @@ export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
 	) {}
 
 	/**
+	 * Build a document that declares no variables. Call it with `{}`.
+	 *
+	 * @remarks
+	 * What it answers is inferred from `response`. Nothing but a `variables`
+	 * schema can make a document take a variable: an annotation or a type
+	 * argument that claims one does not compile.
+	 */
+	static make<A, I>(options: {
+		readonly name: string;
+		readonly document: string;
+		readonly variables?: undefined;
+		readonly response: Schema.Codec<A, I>;
+		/** Extra request headers, under the rules of the overload that takes `variables`. */
+		readonly headers?: Readonly<Record<string, string>> | undefined;
+	}): GraphQLDocument<A, Record<string, never>>;
+	/**
 	 * Build a document from its text and the schemas of its two sides.
 	 *
 	 * @remarks
 	 * Both types are inferred: what a call takes from `variables`, and what it
 	 * answers from `response`.
 	 */
-	static make<A, I, V extends Record<string, unknown> = Record<string, never>>(options: {
+	static make<A, I, V extends Record<string, unknown>>(options: {
 		readonly name: string;
 		readonly document: string;
 		/**
-		 * Encodes the variables of each call. Leave it out for a document that
-		 * declares none, and call that one with `{}`.
+		 * Encodes the variables of each call.
 		 *
 		 * @remarks
 		 * Declare every variable the document does: a key the schema does not
@@ -281,7 +296,7 @@ export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
 		 * choosing, such as a mutation's open `input`, is a
 		 * `Schema.Record(Schema.String, Schema.Unknown)`.
 		 */
-		readonly variables?: Schema.Codec<V, Record<string, unknown>> | undefined;
+		readonly variables: Schema.Codec<V, Record<string, unknown>>;
 		readonly response: Schema.Codec<A, I>;
 		/**
 		 * Extra request headers, sent with every call of this document.
@@ -297,13 +312,17 @@ export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
 		 * written, as `repositoryPatch` raises one.
 		 */
 		readonly headers?: Readonly<Record<string, string>> | undefined;
+	}): GraphQLDocument<A, V>;
+	static make<A, I, V extends Record<string, unknown>>(options: {
+		readonly name: string;
+		readonly document: string;
+		readonly variables?: Schema.Codec<V, Record<string, unknown>> | undefined;
+		readonly response: Schema.Codec<A, I>;
+		readonly headers?: Readonly<Record<string, string>> | undefined;
 	}): GraphQLDocument<A, V> {
 		const headers = documentHeaders(options.name, options.headers);
 		const decode = Schema.decodeUnknownEffect(options.response);
-		// Without `variables` there is nothing to infer `V` from, so it is its default, which `NoVariables` encodes.
-		const encode = Schema.encodeResult(
-			options.variables ?? (NoVariables as unknown as Schema.Codec<V, Record<string, unknown>>),
-		);
+		const encode = Schema.encodeUnknownResult(options.variables ?? NoVariables);
 		return new GraphQLDocument<A, V>(
 			options.name,
 			options.document,
@@ -392,9 +411,13 @@ export interface GraphQLConnectionVariables {
  *
  * `document` declares `$first` and `$after`, in its text and in its
  * `variables` schema, and passes them to the connection. `connection` picks
- * that connection out of the decoded answer. The cursor advances only on a decoded page, so a retried call
- * re-requests the same page. A page claiming `hasNextPage` with no
- * `endCursor`, or with one the walk has already asked for, fails
+ * that connection out of the decoded answer. `variables` is every other
+ * variable of the document: the walk sends `first` as a number and `after` as
+ * a string or `null`, so a document that takes less does not compile.
+ *
+ * The cursor advances only on a decoded page, so a retried call re-requests
+ * the same page. A page claiming `hasNextPage` with no `endCursor`, or with
+ * one the walk has already asked for, fails
  * `kind: "decode"` rather than ending early or looping.
  *
  * Every call goes through `client.graphql`, so it carries the document's
@@ -435,10 +458,12 @@ export interface GraphQLConnectionVariables {
  *
  * @public
  */
-export const paginateConnectionStream = <A, W extends Record<string, unknown>, N>(
+export const paginateConnectionStream = <A, V extends Record<string, unknown> & GraphQLConnectionVariables, N>(
 	client: Pick<GitHubClientShape, "graphql">,
-	document: GraphQLDocument<A, W & GraphQLConnectionVariables>,
-	variables: W,
+	document: GraphQLDocument<A, V> & {
+		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & GraphQLConnectionVariables) => unknown;
+	},
+	variables: Omit<V, "first" | "after">,
 	connection: (data: A) => GraphQLConnection<N>,
 	options?: PageOptions,
 ): Stream.Stream<N, GitHubGraphQLError> => {
@@ -448,10 +473,12 @@ export const paginateConnectionStream = <A, W extends Record<string, unknown>, N
 		let finished = false;
 		const askedFor = new Set<string>();
 		return {
+			// The cast restores what `Omit` took apart: the `encodeVariables` bound on `document` is the proof that `V`
+			// admits the rest plus the cursor.
 			next: Effect.suspend(() => {
 				if (finished) return Effect.succeed(Option.none());
 				if (after !== null) askedFor.add(after);
-				return Effect.flatMap(client.graphql(document, { ...variables, first, after }), (data) => {
+				return Effect.flatMap(client.graphql(document, { ...variables, first, after } as unknown as V), (data) => {
 					const page = connection(data);
 					const { hasNextPage, endCursor } = page.pageInfo;
 					if (hasNextPage && (endCursor === null || askedFor.has(endCursor))) {
@@ -483,10 +510,12 @@ export const paginateConnectionStream = <A, W extends Record<string, unknown>, N
  *
  * @public
  */
-export const paginateConnection = <A, W extends Record<string, unknown>, N>(
+export const paginateConnection = <A, V extends Record<string, unknown> & GraphQLConnectionVariables, N>(
 	client: Pick<GitHubClientShape, "graphql">,
-	document: GraphQLDocument<A, W & GraphQLConnectionVariables>,
-	variables: W,
+	document: GraphQLDocument<A, V> & {
+		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & GraphQLConnectionVariables) => unknown;
+	},
+	variables: Omit<V, "first" | "after">,
 	connection: (data: A) => GraphQLConnection<N>,
 	options?: PageOptions,
 ): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> =>

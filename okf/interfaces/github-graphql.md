@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T07:53:48Z
+  at: 2027-01-02T08:09:23Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: d93ffb6a07fbd6a3
+    body: d12b622a03f9349c
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -80,7 +80,14 @@ with the schema error carried structurally.
   `{}`. Core answers `Schema.Struct<{}>` there, whose type `{}` accepts any
   object and whose encoder passes any key through, so a stray variable would
   compile and be sent. The schema behind the default is a record of `Never`,
-  which refuses a key at runtime too.
+  which refuses a key at runtime too. It is an overload of its own, not a
+  default type parameter, so an annotation or a type argument cannot claim
+  variables that no schema encodes.
+- **A walk takes its type from the document.** `paginateConnection` infers `V`
+  from the document and asks for `Omit<V, "first" | "after">`. Inferring it from
+  the variables argument would make an invariant document match that argument
+  exactly, and refuse `"x"` for a nullable variable. A bound on the document's
+  encoder requires that `V` admits the cursor the walk sends, `null` included.
 
 The name is not decoration: it names the span and the error's operation
 field, rather than a literal `"graphql"` standing in for every call.

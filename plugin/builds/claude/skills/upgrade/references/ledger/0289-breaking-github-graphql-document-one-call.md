@@ -27,10 +27,11 @@ const OwnerLogin = GraphQLDocument.make({
 });
 ```
 
-- Delete the trailing `<...>()` and write its type as the `variables` schema. For `<Record<string, never>>()` or `<{}>()`, leave `variables` out; the call still takes `{}`.
-- **A key the schema does not declare is no longer sent.** Every key of the object used to go out. A literal with an extra key does not compile, but a key that arrives through a wider object or a cast is dropped in silence. Declare every variable the document text does, a connection's `first` and `after` included, which `paginateConnection` adds itself. The typecheck rejects a connection document that leaves them out.
+- Delete the trailing `<...>()` and write its type as the `variables` schema. For `<Record<string, never>>()` or `<{}>()`, leave `variables` out; the call still takes `{}`. A document that takes a variable needs the schema: an annotation or a type argument alone does not compile.
+- **A key the schema does not declare is no longer sent.** Every key of the object used to go out. A literal with an extra key does not compile, but a key that arrives through a wider object or a cast is dropped in silence. Declare every variable the document text does, a connection's `first` and `after` included, which `paginateConnection` adds itself. The typecheck rejects a connection document that leaves them out, or whose `after` does not take both a string and `null`.
 - A variable that holds an open object, such as a mutation's `input`, is `Schema.Record(Schema.String, Schema.Unknown)`, which sends every key.
 - An encoder passed to the second call goes into the schema. `make({...})<{ since: Date }>((v) => ({ since: v.since.toISOString() }))` becomes `variables: Schema.Struct({ since: Schema.DateFromString })`.
 - A value the schema refuses fails `client.graphql` with a `GitHubGraphQLError` of kind `"refused"`, named for the document, before any request. Nothing checked a value before. `makeTest`, `layerTest` and `layerFixture` refuse it too, so a test that passes a wrong value through a cast now fails.
 - `document.encodeVariables(variables)` answers a `Result` of the encoded object or a `SchemaError`, where it answered the object. Read it with `Result.match` or `Result.getOrThrow`.
 - `GraphQLDocument<A, V>` is exact in `V`. A document that needs other variables than a parameter declares no longer passes for it, in either direction. Give both the same variables.
+- The second type parameter of `paginateConnection` and `paginateConnectionStream` is the document's whole variables type, where it was the variables without `first` and `after`. Drop explicit type arguments and let the call infer them.
