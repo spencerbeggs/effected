@@ -454,8 +454,8 @@ tempted to reach for `as`.
 - **The configuration-write six** — `RepositorySecret` (`set`/`list`/`delete`
   over `SecretScope` = `actions | dependabot | codespaces`, plus the
   `*ForEnvironment` trio; values are `Redacted`), `RepositoryVariable` (same
-  shape without a scope, plain strings), `Ruleset` (`upsert`/`list`/`delete`, plus `teamId` and
-  `roleId` lookups), `DeploymentEnvironment` (`upsert(name, config)` sends the
+  shape without a scope, plain strings), `Ruleset` (`upsert`/`list`/`delete`, plus `teamId`, and
+  `roleId(name)` → an `Option` of the id, `none` for a role the organization lacks), `DeploymentEnvironment` (`upsert(name, config)` sends the
   open `config` as the `PUT`'s `data` body, and dies with a `RangeError` on an
   request option name, `owner`, `repo`, `environment_name` or `__proto__`),
   `RepositorySecurity` (three

@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T08:17:14Z
+  at: 2027-01-02T08:20:28Z
 x-okfit-integrity:
   generated:
-    body: 1a64e47871f2ce09
+    body: 520f2657ee31486f
 ---
 
 # @effected/github resource services
@@ -303,6 +303,12 @@ a fleet — a different kind of surface from the read-and-report services.
   without `source_type`. `upsert` filters on `source_type` before matching:
   when a listing mixes scopes, the scope discriminant is not an optional
   field of the projection, it is the projection's reason for existing.
+- **A role the organization lacks is an answer, not a failure.** GitHub has
+  no read of an organization role by name, so `Ruleset.roleId` reads the
+  whole list and answers an `Option`, `none` when no role has the name. A 403
+  or a 404 for the list stays a `GitHubError`: absence and being unable to ask
+  never look alike. `teamId` is a by-slug read, so GitHub's own 404 is its
+  failure.
 - **A truncated list read is worse than a failed one, because it looks
   complete.** Secrets, variables, rulesets, environments and the workflow
   listing all paginate: a cleanup policy deleting undeclared resources

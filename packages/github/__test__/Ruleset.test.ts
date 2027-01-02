@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo, RepoRef } from "../src/Repo.js";
 import { Ruleset } from "../src/Ruleset.js";
+import { harness } from "./harness.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Ruleset | GitHubClient | Repo>,
@@ -160,32 +161,42 @@ describe("Ruleset bypass-actor lookups", () => {
 				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "security_manager" }] } },
 			);
 
-			assert.strictEqual(value, 5);
+			assert.deepStrictEqual(value, Option.some(5));
 			assert.deepStrictEqual(requested[0]?.params, { org: "acme" });
 		}),
 	);
 
-	it.effect("roleId fails listing what WAS available, since role ids are per-org", () =>
+	it.effect.each([
+		["whose organization has other roles", { total_count: 1, roles: [{ id: 5, name: "other" }] }],
+		["that differs in case", { total_count: 1, roles: [{ id: 5, name: "Missing" }] }],
+		["whose organization has no roles", { total_count: 0, roles: [] }],
+		["when the answer names no roles at all", {}],
+	] as const)("roleId is none for a name %s", ([, body]) =>
 		Effect.gen(function* () {
-			const error = yield* run(
+			const { value, requested } = yield* run(
 				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
-				{ "GET /orgs/{org}/organization-roles": { roles: [{ id: 5, name: "other" }] } },
-			).pipe(Effect.flip);
+				{ "GET /orgs/{org}/organization-roles": body },
+			);
 
-			assert.strictEqual(error.reason, "organization role 'missing' in 'acme' (available: other) not found");
-			// GitHub answered the list, so no 404 of its own stands behind this.
-			assert.deepStrictEqual([error.kind, error.status], ["refused", undefined]);
+			assert.deepStrictEqual(value, Option.none());
+			assert.lengthOf(requested, 1);
 		}),
 	);
 
-	it.effect("roleId says 'none' rather than an empty parenthesis when there are no roles", () =>
+	it.effect.each([
+		[404, "notFound"],
+		[403, "unauthorized"],
+	] as const)("roleId fails when GitHub answers the role list with %i", ([status, kind]) =>
 		Effect.gen(function* () {
-			const exit = yield* run(
-				Effect.flatMap(Ruleset, (r) => r.roleId("missing")),
-				{ "GET /orgs/{org}/organization-roles": {} },
-			).pipe(Effect.exit);
+			const { script, base } = harness([{ status, body: { message: "no" } }]);
+			const error = yield* Effect.flatMap(Ruleset, (r) => r.roleId("security_manager")).pipe(
+				Effect.provide(Ruleset.layer),
+				Effect.provide(base),
+				Effect.flip,
+			);
 
-			assert.include(JSON.stringify(exit), "available: none");
+			assert.deepStrictEqual([error.kind, error.status], [kind, status]);
+			assert.strictEqual(script.calls[0]?.path, "/orgs/acme/organization-roles");
 		}),
 	);
 });

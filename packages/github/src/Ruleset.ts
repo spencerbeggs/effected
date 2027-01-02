@@ -425,11 +425,18 @@ export interface RulesetShape {
 	 * An organization role's numeric id, for a bypass actor.
 	 *
 	 * @remarks
-	 * GitHub has no read by name, so this looks `name` up in the organization's
-	 * roles. A name none of them has fails `kind: "refused"`, with the names
-	 * there are in its `reason`.
+	 * GitHub has no read by name, so this looks `name` up, exactly as GitHub
+	 * spells it, in the roles of the organization that owns the repository.
+	 * `Option.none()` means the organization has no role of that name. A list
+	 * that cannot be read is a failure, never `none`: GitHub's 404 for it, such
+	 * as for an owner that is no organization, is `kind: "notFound"`, and its 403
+	 * is `kind: "unauthorized"`.
+	 *
+	 * Ids belong to one organization, predefined roles included, so never carry
+	 * one to another. To show which names there are, read the list yourself:
+	 * `GET /orgs/{org}/organization-roles`, with `GitHubClient.requestDecoded`.
 	 */
-	readonly roleId: (name: string) => Effect.Effect<number, GitHubError, Repo>;
+	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError, Repo>;
 
 	/**
 	 * Every rule in force on a branch, from every active ruleset that applies.
@@ -797,21 +804,8 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		yield* Effect.annotateCurrentSpan({ [Attr.org]: owner, [Attr.roleName]: name });
 
 		const data = yield* client.request("GET /orgs/{org}/organization-roles", { org: owner });
-		const roles = (data as OrganizationRoles).roles ?? [];
-		const role = roles.find((candidate) => candidate.name === name);
-
-		if (role === undefined) {
-			const available = roles.map((candidate) => candidate.name).join(", ");
-			// Listing what WAS available is the difference between a user fixing a
-			// typo and a user guessing. Role ids are per-organization even for
-			// predefined roles, so the list cannot be hardcoded.
-			return yield* GitHubError.refused(
-				"Ruleset.roleId",
-				`organization role '${name}' in '${owner}' (available: ${available || "none"}) not found`,
-			);
-		}
-
-		return role.id;
+		const role = ((data as OrganizationRoles).roles ?? []).find((candidate) => candidate.name === name);
+		return Option.map(Option.fromUndefinedOr(role), ({ id }) => id);
 	}, SpanSeal.seal);
 
 	const branchRules = Effect.fn("effected.github.Ruleset.branchRules")(function* (
