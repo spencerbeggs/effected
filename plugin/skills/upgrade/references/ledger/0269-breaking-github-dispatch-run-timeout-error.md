@@ -16,6 +16,6 @@ detect: ["(^|[^A-Za-z0-9_])dispatchAndWait([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])
 - A request in progress when the time runs out is aborted for the last check. The run itself keeps going, as before: call `cancelRun` if you want it stopped.
 - A `timeout` that is not a multiple of `interval` makes its last check at the `timeout`, not at the multiple before it or after it. A test that counts requests can see one more or one fewer.
 - A `poll.interval` of zero, or less, fails with a `GitHubError` of kind `"refused"` and dispatches nothing. A zero interval used to poll without a pause and without an end. In a test, pass a real interval and drive `TestClock`.
-- A `poll.timeout` of zero, or less, fails the same way. It used to dispatch and check once. To dispatch without waiting, call `dispatchWithRun`.
+- A `poll.timeout` of zero, or less, fails the same way. It used to dispatch and make two checks. To dispatch without waiting, call `dispatchWithRun`.
 - The `effected.github.attempts` attribute of the `dispatchAndWait` span is now the number of checks made. It was the number planned.
 - The service can be held under any name. The search finds the method name, `PollOptions` and a comparison with 408, not a 408 held in a list or compared the other way round.

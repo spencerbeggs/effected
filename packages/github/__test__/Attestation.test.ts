@@ -62,6 +62,8 @@ describe("Attestation's web addresses", () => {
 			[undefined, "https://github.com"],
 			["https://api.github.com", "https://github.com"],
 			["https://api.github.com/", "https://github.com"],
+			["https://API.GitHub.com", "https://github.com"],
+			["https://API.GitHub.com:443/", "https://github.com"],
 			["https://ghe.example/api/v3/", "https://ghe.example"],
 			["https://ghe.example:8443/api/v3", "https://ghe.example:8443"],
 			// GitHub Enterprise Cloud with data residency: one subdomain, its API under `api.`.

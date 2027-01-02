@@ -14,11 +14,13 @@ detect: ["(^|[^A-Za-z0-9_])AttestationRecord([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_
 
 | Client `baseUrl` | Web host |
 | --- | --- |
-| none, or `https://api.github.com` | `https://github.com`, as before |
+| none, or `https://api.github.com` in any letter case | `https://github.com`, as before |
 | `https://ghe.example/api/v3` | `https://ghe.example` |
 | `https://api.octocorp.ghe.com` | `https://octocorp.ghe.com` |
 | anything else, such as a proxy | the origin of the `baseUrl` |
 
+- The `ghe.com` row follows the host GitHub documents and is not checked against a live server. Check one `url` by hand before you rely on it.
+- A `baseUrl` of github.com written with capitals, such as `https://API.github.com`, now also sends release uploads to `uploads.github.com`. They went to the API host, which does not take them.
 - Delete code that swaps the host of these addresses for an Enterprise Server. Behind a proxy to github.com, build the address from the record's `id`.
 - A client built by `GitHubClient.makeTest` or a fixture has no `baseUrl` and answers `https://github.com`.
 - No pattern finds a wrapper that holds the service under another name and reads only `url`.
