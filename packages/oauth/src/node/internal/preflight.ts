@@ -1,7 +1,7 @@
 // What a store can say before a sign-in begins. The public service has no such step: `protection` answers for a file that
 // is there, and asks the keychain also where a plain file would do.
 import * as Effect from "effect/Effect";
-import type { TokenStoreError, TokenStoreShape } from "../TokenStore.js";
+import type { Shape, TokenStoreError } from "../TokenStore.js";
 
 /**
  * A symbol and not a table by the store, so that a copy such as `{ ...store, read }` keeps it. A registered one, so that
@@ -10,10 +10,10 @@ import type { TokenStoreError, TokenStoreShape } from "../TokenStore.js";
  */
 const preflight = Symbol.for("@effected/oauth/preflight/1");
 
-type Checked = TokenStoreShape & { readonly [preflight]?: unknown };
+type Checked = Shape & { readonly [preflight]?: unknown };
 
 /** `store` with `check`, which fails where a write of new tokens is sure to. */
-export const withPreflight = (store: TokenStoreShape, check: Effect.Effect<void, TokenStoreError>): Checked => ({
+export const withPreflight = (store: Shape, check: Effect.Effect<void, TokenStoreError>): Checked => ({
 	...store,
 	[preflight]: check,
 });

@@ -5,35 +5,36 @@ import type { Scope } from "effect";
 import { Cause, Effect, Exit, Fiber, Option, Redacted, Scope as Scopes } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { LastPageMillis } from "../src/internal/callbackServer.js";
-import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
-import { CallbackError, LoopbackCallback } from "../src/node.js";
+import { LastPageMillis } from "../src/node/internal/callbackServer.js";
+import { LoopbackCallback } from "../src/node.js";
 import * as OAuthClient from "../src/OAuthClient.js";
 import { options as clientOptions, everyText, recordSpans, spanText } from "./support/client.js";
 import { fakeFetch, never } from "./support/fetch.js";
 import { ask, hold } from "./support/loopback.js";
 
-const listen = (options?: LoopbackCallbackOptions): Effect.Effect<LoopbackListener, CallbackError, Scope.Scope> =>
+const listen = (
+	options?: LoopbackCallback.Options,
+): Effect.Effect<LoopbackCallback.Listener, LoopbackCallback.CallbackError, Scope.Scope> =>
 	LoopbackCallback.listen(options).pipe(Effect.provide(SecureRandom.layerWebCrypto));
 
-const portOf = ({ redirectUri }: LoopbackListener): number => Number(new URL(redirectUri).port);
+const portOf = ({ redirectUri }: LoopbackCallback.Listener): number => Number(new URL(redirectUri).port);
 
 /** The callback's address with `fields`, in which a name may come twice. */
-const at = (listener: LoopbackListener, fields: ReadonlyArray<readonly [string, string]>): string =>
+const at = (listener: LoopbackCallback.Listener, fields: ReadonlyArray<readonly [string, string]>): string =>
 	`${listener.redirectUri}?${new URLSearchParams(fields.map(([name, value]) => [name, value]))}`;
 
-const good = (listener: LoopbackListener, code = "the-code"): string =>
+const good = (listener: LoopbackCallback.Listener, code = "the-code"): string =>
 	at(listener, [
 		["code", code],
 		["state", listener.state],
 	]);
 
 /** What `code` answers, in the clear. */
-const received = (listener: LoopbackListener): Effect.Effect<string, CallbackError> =>
+const received = (listener: LoopbackCallback.Listener): Effect.Effect<string, LoopbackCallback.CallbackError> =>
 	Effect.map(listener.code, Redacted.value);
 
 /** A right callback after everything a test did still settles `code` with its own value. */
-const assertStillOpen = (listener: LoopbackListener) =>
+const assertStillOpen = (listener: LoopbackCallback.Listener) =>
 	Effect.gen(function* () {
 		assert.strictEqual((yield* ask(good(listener, "the-real-code"))).status, 200);
 		assert.strictEqual(yield* received(listener), "the-real-code");
@@ -84,7 +85,7 @@ describe("the address", () => {
 		Effect.gen(function* () {
 			const port = portOf(yield* listen());
 			const error = yield* Effect.flip(listen({ port }));
-			assert.instanceOf(error, CallbackError);
+			assert.instanceOf(error, LoopbackCallback.CallbackError);
 			assert.strictEqual(error.reason, "port_taken");
 			assert.include(error.message, String(port));
 		}),
@@ -265,7 +266,7 @@ describe("the issuer in a callback", () => {
 		// @ts-expect-error the same through a variable, and after the other option.
 		listen({ timeout: "1 minute", ...found });
 		// What stays good: no option at all, options from elsewhere, and the pair beside them.
-		const options: LoopbackCallbackOptions = { timeout: "1 minute" };
+		const options: LoopbackCallback.Options = { timeout: "1 minute" };
 		listen({});
 		listen(options);
 		listen({ ...options, issuer: pair });
@@ -275,7 +276,7 @@ describe("the issuer in a callback", () => {
 		Effect.gen(function* () {
 			const client = yield* OAuthClient.make(clientOptions).pipe(Effect.provide(fakeFetch(never).layer));
 			const found = OAuthClient.callbackIssuer(client);
-			const foreign = (listener: LoopbackListener) =>
+			const foreign = (listener: LoopbackCallback.Listener) =>
 				ask(at(listener, [...CODE, ["state", listener.state], ["iss", OTHER]]));
 			const mistaken = yield* listen({ ...found, timeout: "1 minute" } as never);
 			yield* foreign(mistaken);

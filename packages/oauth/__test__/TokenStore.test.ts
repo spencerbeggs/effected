@@ -19,24 +19,25 @@ import {
 } from "effect";
 import { Aead, CryptoError } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { open } from "../src/internal/storeFile.js";
-import type { SignInRecord, TokenStoreShape } from "../src/node.js";
-import { TokenStore, TokenStoreError } from "../src/node.js";
+import { open } from "../src/node/internal/storeFile.js";
+import { TokenStore } from "../src/node.js";
 import * as TokenSet from "../src/TokenSet.js";
 import { assertNoSecret, everyText, holdsSecret, recordSpans, spanText } from "./support/client.js";
 import { NOISE } from "./support/keychain.js";
 import type { FileLayer } from "./support/store.js";
 import { Crypto, DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
 
-const OTHER: SignInRecord = { tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access") }) };
+const OTHER: TokenStore.SignInRecord = {
+	tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access") }),
+};
 
-const reasonOf = <A, R>(effect: Effect.Effect<A, TokenStoreError, R>) =>
+const reasonOf = <A, R>(effect: Effect.Effect<A, TokenStore.TokenStoreError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => {
-		assert.instanceOf(error, TokenStoreError);
+		assert.instanceOf(error, TokenStore.TokenStoreError);
 		return error.reason;
 	});
 
-const assertStored = (store: TokenStoreShape, record: SignInRecord) =>
+const assertStored = (store: TokenStore.Shape, record: TokenStore.SignInRecord) =>
 	Effect.map(store.read, (read) =>
 		assert.deepStrictEqual(Option.getOrUndefined(Option.map(read, plainOf)), plainOf(record)),
 	);
@@ -70,7 +71,7 @@ const KINDS = {
 	"layerKeychain on Linux": Effect.flatMap(makeMachine("linux"), ({ store }) => store("layerKeychain")),
 	layer: Effect.flatMap(makeMachine("darwin"), ({ store }) => store("layer")),
 	"layer on Windows": Effect.flatMap(makeMachine("win32"), ({ store }) => store("layer")),
-	layerMemory: Effect.map(Layer.build(TokenStore.layerMemory), Context.get(TokenStore)),
+	layerMemory: Effect.map(Layer.build(TokenStore.layerMemory), Context.get(TokenStore.TokenStore)),
 };
 
 for (const [kind, make] of Object.entries(KINDS)) {
@@ -118,7 +119,7 @@ for (const [kind, make] of Object.entries(KINDS)) {
 			Effect.gen(function* () {
 				const store = yield* make;
 				// An error of the store's own type is the effect's as well, and is not taken for the lock's.
-				const own = TokenStoreError.make({ reason: "malformed", message: "from inside" });
+				const own = TokenStore.TokenStoreError.make({ reason: "malformed", message: "from inside" });
 				assert.strictEqual(yield* Effect.flip(store.withLock(Effect.fail(own))), own);
 				assert.isTrue(Exit.hasDies(yield* Effect.exit(store.withLock(Effect.die("broken")))));
 				assert.isTrue(Exit.hasInterrupts(yield* Effect.exit(store.withLock(Effect.interrupt))));
@@ -942,7 +943,7 @@ describe("the lock", () => {
 describe("layerMemory", () => {
 	it.effect("says so, and each build starts empty", () =>
 		Effect.gen(function* () {
-			const build = Effect.map(Layer.build(Layer.fresh(TokenStore.layerMemory)), Context.get(TokenStore));
+			const build = Effect.map(Layer.build(Layer.fresh(TokenStore.layerMemory)), Context.get(TokenStore.TokenStore));
 			const [one, two] = [yield* build, yield* build];
 			yield* one.write(RECORD);
 			assert.strictEqual(yield* one.protection, "memory");

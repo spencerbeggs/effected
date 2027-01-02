@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { FromStored } from "./tokenSet.js";
+import { FromStored } from "../../internal/tokenSet.js";
 
 /** The 32 hex digits that name a sign-in, or a place, without saying which it is. */
 export const shortDigest = (message: string): Effect.Effect<string, never, Digest.Digest> =>

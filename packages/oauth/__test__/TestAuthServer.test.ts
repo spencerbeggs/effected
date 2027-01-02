@@ -6,7 +6,6 @@ import { TestClock } from "effect/testing";
 import * as OAuthClient from "../src/OAuthClient.js";
 import * as Pkce from "../src/Pkce.js";
 import * as TokenSet from "../src/TokenSet.js";
-import type { TestAuthBehaviour, TestAuthGrant, TestAuthRequest } from "../src/testing.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI, RESOURCE } from "./support/client.js";
 import { gate } from "./support/fetch.js";
@@ -14,7 +13,7 @@ import { gate } from "./support/fetch.js";
 const Crypto = Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto);
 
 /** The real client, its endpoints read from the server's own metadata. */
-const clientOf = (server: TestAuthServer, clientId: string = CLIENT_ID) =>
+const clientOf = (server: TestAuthServer.TestAuthServer, clientId: string = CLIENT_ID) =>
 	OAuthClient.make({
 		issuer: server.issuer,
 		clientId,
@@ -23,7 +22,7 @@ const clientOf = (server: TestAuthServer, clientId: string = CLIENT_ID) =>
 	}).pipe(Effect.provide(server.layer));
 
 /** A person's consent, and what the exchange of its code needs. */
-const consent = (server: TestAuthServer, client: OAuthClient.OAuthClient) =>
+const consent = (server: TestAuthServer.TestAuthServer, client: OAuthClient.OAuthClient) =>
 	Effect.gen(function* () {
 		const { verifier, challenge } = yield* Pkce.make;
 		const { code } = yield* server.authorize(
@@ -32,7 +31,7 @@ const consent = (server: TestAuthServer, client: OAuthClient.OAuthClient) =>
 		return { code: Redacted.make(code), verifier, redirectUri: REDIRECT_URI };
 	}).pipe(Effect.provide(Crypto));
 
-const signIn = (server: TestAuthServer) =>
+const signIn = (server: TestAuthServer.TestAuthServer) =>
 	Effect.gen(function* () {
 		const client = yield* clientOf(server);
 		return { client, tokens: yield* client.exchange(yield* consent(server, client)) };
@@ -47,7 +46,7 @@ const refreshTokenOf = ({ refreshToken }: TokenSet.TokenSet): string => {
 const holding = (token: string) =>
 	TokenSet.TokenSet.make({ accessToken: Redacted.make("test-other"), refreshToken: Redacted.make(token) });
 
-const operations = (server: TestAuthServer) =>
+const operations = (server: TestAuthServer.TestAuthServer) =>
 	Effect.map(server.requests, (requests) => requests.map(({ operation }) => operation));
 
 /** What a failed step says, its message aside. */
@@ -63,7 +62,7 @@ const failureOf = <A, R>(
 const ENDPOINT = { token: "https://issuer.example.com/oauth/token", revoke: "https://issuer.example.com/oauth/revoke" };
 
 /** What the server answers to a request the real client would not send. */
-const answerTo = (server: TestAuthServer, request: HttpClientRequest.HttpClientRequest) =>
+const answerTo = (server: TestAuthServer.TestAuthServer, request: HttpClientRequest.HttpClientRequest) =>
 	HttpClient.execute(request).pipe(
 		Effect.flatMap((response) => Effect.all([Effect.succeed(response.status), response.json])),
 		Effect.provide(server.layer),
@@ -74,7 +73,7 @@ const refreshForm = (token: string) => ({ client_id: CLIENT_ID, grant_type: "ref
 const FORM = "application/x-www-form-urlencoded";
 
 /** Waits until `count` requests have arrived. */
-const arrived = (server: TestAuthServer, count: number): Effect.Effect<void> =>
+const arrived = (server: TestAuthServer.TestAuthServer, count: number): Effect.Effect<void> =>
 	Effect.flatMap(server.requests, (requests) =>
 		requests.length >= count ? Effect.void : Effect.andThen(Effect.yieldNow, arrived(server, count)),
 	);
@@ -154,7 +153,7 @@ describe("TestAuthServer", () => {
 			readonly what: string;
 			readonly request: HttpClientRequest.HttpClientRequest;
 			readonly error?: string;
-			readonly recorded: TestAuthRequest;
+			readonly recorded: TestAuthServer.TestAuthRequest;
 		}> = [
 			{
 				what: "another grant type",
@@ -607,7 +606,7 @@ describe("TestAuthServer", () => {
 
 	describe("next", () => {
 		const cases: ReadonlyArray<{
-			readonly behaviour: TestAuthBehaviour;
+			readonly behaviour: TestAuthServer.TestAuthBehaviour;
 			readonly says: string;
 			readonly counted: boolean;
 			readonly acted: boolean;
@@ -743,7 +742,7 @@ describe("TestAuthServer", () => {
 					["{}", JSON.stringify(claims), ""].map((part) => Buffer.from(part).toString("base64url")).join(".");
 				const claimsOf = ({ accessToken }: TokenSet.TokenSet) =>
 					JSON.parse(Buffer.from(Redacted.value(accessToken).split(".")[1] ?? "", "base64url").toString());
-				const grants: Array<TestAuthGrant> = [];
+				const grants: Array<TestAuthServer.TestAuthGrant> = [];
 				const server = TestAuthServer.make({
 					issuer: "https://login.example.net",
 					endpoints: OWN,
@@ -945,7 +944,7 @@ describe("TestAuthServer", () => {
 
 	it.effect("tells accessToken of no scope and no resource where none was asked for", () =>
 		Effect.gen(function* () {
-			const grants: Array<TestAuthGrant> = [];
+			const grants: Array<TestAuthServer.TestAuthGrant> = [];
 			const server = TestAuthServer.make({
 				accessToken: (grant) => {
 					grants.push(grant);

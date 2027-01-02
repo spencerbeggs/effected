@@ -3,8 +3,8 @@ import { ScriptedSpawner } from "@effected/commands/testing";
 import { Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { Keychain } from "../src/internal/keychain.js";
-import { keychainOf } from "../src/internal/keychain.js";
+import type { Keychain } from "../src/node/internal/keychain.js";
+import { keychainOf } from "../src/node/internal/keychain.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 import { stdinOf } from "./support/keychain.js";
 

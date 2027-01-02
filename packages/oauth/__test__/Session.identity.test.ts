@@ -2,7 +2,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Redacted } from "effect";
-import type { TokenStoreShape } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
 import * as OAuthClient from "../src/OAuthClient.js";
 import type * as OAuthMetadata from "../src/OAuthMetadata.js";
@@ -23,8 +22,8 @@ const clientFor = (identity: Identity, endpoints?: OAuthMetadata.Endpoints) =>
 		Effect.provide(TestAuthServer.make({ issuer: identity.issuer }).layer),
 	);
 
-const makeWith = <E>(client: OAuthClient.OAuthClient<E>, store: TokenStoreShape) =>
-	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore, store)));
+const makeWith = <E>(client: OAuthClient.OAuthClient<E>, store: TokenStore.Shape) =>
+	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore.TokenStore, store)));
 
 /** The defect's message, or `undefined` for a session that was made. */
 const defectOf = <A, E>(exit: Exit.Exit<A, E>): string | undefined => {
@@ -151,7 +150,7 @@ describe("Session.make over a client with no issuer to check a callback against"
 				for (const endpoints of [ENDPOINTS, undefined]) {
 					const client = yield* clientFor({ ...PLAIN, issuer: PRIVATE }, endpoints);
 					const untouched = Effect.die(new Error("the store was used"));
-					const store: TokenStoreShape = {
+					const store: TokenStore.Shape = {
 						read: untouched,
 						write: () => untouched,
 						clear: untouched,

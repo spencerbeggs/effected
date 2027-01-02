@@ -72,7 +72,7 @@ describe("two processes with one sign-in", () => {
 					expiresAt: 0,
 					...(first === undefined ? {} : { refreshToken: first }),
 				});
-				const store = yield* TokenStore.pipe(
+				const store = yield* TokenStore.TokenStore.pipe(
 					Effect.provide(TokenStore.layerFile({ directory: place, issuer, clientId: CLIENT_ID })),
 				);
 				yield* store.withLock(store.write({ tokens }));

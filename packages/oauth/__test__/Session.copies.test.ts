@@ -2,8 +2,7 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 import type { Exit } from "effect";
 import { Cause, Context, Effect, Layer, Redacted, Schema } from "effect";
-import type { TokenStoreShape } from "../src/node.js";
-import { Session, TokenStore, TokenStoreError } from "../src/node.js";
+import { Session, TokenStore } from "../src/node.js";
 import * as OAuthClient from "../src/OAuthClient.js";
 import { CLIENT_ID, ENDPOINTS, ISSUER } from "./support/client.js";
 import type { World } from "./support/session.js";
@@ -29,11 +28,12 @@ const otherCopy = Effect.promise(async () => {
 	]);
 	assert.notStrictEqual<unknown>(root.OAuthClient.make, OAuthClient.make);
 	assert.notStrictEqual<unknown>(root.OAuthClient.OAuthExpiredError, OAuthClient.OAuthExpiredError);
-	assert.notStrictEqual<unknown>(node.Session, Session);
+	assert.notStrictEqual<unknown>(node.Session.make, Session.make);
+	assert.notStrictEqual<unknown>(node.TokenStore.TokenStore, TokenStore.TokenStore);
 	return { ...root, ...node, makeMachine: store.makeMachine };
 });
 
-const memory = Effect.map(Layer.build(TokenStore.layerMemory), (built) => Context.get(built, TokenStore));
+const memory = Effect.map(Layer.build(TokenStore.layerMemory), (built) => Context.get(built, TokenStore.TokenStore));
 
 /** What a session that was not made says, or `undefined`. */
 const defectOf = (exit: Exit.Exit<unknown, unknown>): string | undefined =>
@@ -51,9 +51,9 @@ describe("with two copies of the package", () => {
 			const http = (yield* Effect.promise(() => import("../src/testing.js"))).TestAuthServer.make().layer;
 			const client = yield* OAuthClient.make(CLIENT).pipe(Effect.provide(http));
 			const theirClient = yield* other.OAuthClient.make(CLIENT).pipe(Effect.provide(http));
-			const make = (from: OAuthClient.OAuthClient, store: TokenStoreShape) =>
+			const make = (from: OAuthClient.OAuthClient, store: TokenStore.Shape) =>
 				Effect.map(
-					Effect.exit(Session.make({ client: from }).pipe(Effect.provideService(TokenStore, store))),
+					Effect.exit(Session.make({ client: from }).pipe(Effect.provideService(TokenStore.TokenStore, store))),
 					defectOf,
 				);
 			assert.isUndefined(yield* make(client, yield* theirs.store("layerFile")));
@@ -73,7 +73,7 @@ describe("with two copies of the package", () => {
 			const machine = yield* (yield* otherCopy).makeMachine("linux");
 			machine.keychain.state.fault = "not_installed";
 			const session = yield* Session.make({ client: world.client }).pipe(
-				Effect.provideService(TokenStore, yield* machine.store("layerKeychain")),
+				Effect.provideService(TokenStore.TokenStore, yield* machine.store("layerKeychain")),
 			);
 			const step = session.signIn({ open: () => Effect.die(new Error("it opened")) }).pipe(Effect.provide(Crypto));
 			assert.strictEqual(yield* outcome(step), "TokenStoreError keychain_unavailable");
@@ -105,7 +105,7 @@ describe("a refresh that failed in another copy's client", () => {
 			yield* signedIn(world);
 			yield* anHourLater;
 			const client = { ...world.client, refresh: refresh as World["client"]["refresh"] };
-			const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore, world.store));
+			const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore.TokenStore, world.store));
 			return { session, calls };
 		});
 
@@ -170,7 +170,7 @@ describe("what another version may have put there", () => {
 			Effect.gen(function* () {
 				const store = { ...(yield* memory), [Symbol.for("@effected/oauth/identity/1")]: value };
 				const exit = yield* Effect.exit(
-					Session.make({ client: world.client }).pipe(Effect.provideService(TokenStore, store)),
+					Session.make({ client: world.client }).pipe(Effect.provideService(TokenStore.TokenStore, store)),
 				);
 				if (says === undefined) assert.isUndefined(defectOf(exit));
 				else assert.include(defectOf(exit), says);
@@ -178,7 +178,7 @@ describe("what another version may have put there", () => {
 		);
 	}
 
-	const failure = TokenStoreError.make({ reason: "keychain_unavailable", message: "none" });
+	const failure = TokenStore.TokenStoreError.make({ reason: "keychain_unavailable", message: "none" });
 	for (const [what, value, says] of [
 		["an effect", Effect.fail(failure), "TokenStoreError keychain_unavailable"],
 		["undefined", undefined, access(1)],
@@ -189,7 +189,9 @@ describe("what another version may have put there", () => {
 		inWorld(`as a check before a sign-in, ${what}: ${says}`, {}, (world) =>
 			Effect.gen(function* () {
 				const store = { ...(yield* memory), [Symbol.for("@effected/oauth/preflight/1")]: value };
-				const session = yield* Session.make({ client: world.client }).pipe(Effect.provideService(TokenStore, store));
+				const session = yield* Session.make({ client: world.client }).pipe(
+					Effect.provideService(TokenStore.TokenStore, store),
+				);
 				const step = session.signIn({ open: (url) => consentAt(world.server, url) }).pipe(Effect.provide(Crypto));
 				assert.strictEqual(yield* outcome(step), says);
 			}),

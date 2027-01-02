@@ -5,8 +5,8 @@ import { Deferred, Effect, Fiber } from "effect";
 import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Platform } from "../src/internal/platform.js";
-import type { BrowserError, CallbackError, TokenStoreError } from "../src/node.js";
+import { Platform } from "../src/node/internal/platform.js";
+import type { Browser, LoopbackCallback } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
 import type * as OAuthClient from "../src/OAuthClient.js";
 import type * as TokenSet from "../src/TokenSet.js";
@@ -37,14 +37,18 @@ const until = (condition: Effect.Effect<boolean>): Effect.Effect<void> =>
 
 describe("the types", () => {
 	it("say who brings the person to the URL, and what that needs", () => {
-		const session = { signIn: () => undefined } as unknown as Session<"wrong account">;
+		const session = { signIn: () => undefined } as unknown as Session.Session<"wrong account">;
 		const opened = session.signIn({ open: () => Effect.void });
-		type Common = CallbackError | OAuthClient.OAuthRequestFailedError | TokenStoreError | "wrong account";
+		type Common =
+			| LoopbackCallback.CallbackError
+			| OAuthClient.OAuthRequestFailedError
+			| TokenStore.TokenStoreError
+			| "wrong account";
 		assertSame<Effect.Error<typeof opened>, Common>();
 		assertSame<Effect.Services<typeof opened>, SecureRandom.SecureRandom | Digest.Digest>();
 		assertSame<Effect.Success<typeof opened>, TokenSet.TokenSet>();
 		const byBrowser = session.signIn({ timeout: "1 minute" });
-		assertSame<Effect.Error<typeof byBrowser>, Common | BrowserError>();
+		assertSame<Effect.Error<typeof byBrowser>, Common | Browser.BrowserError>();
 		assertSame<
 			Effect.Services<typeof byBrowser>,
 			SecureRandom.SecureRandom | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner
@@ -206,7 +210,7 @@ describe("signIn", () => {
 	);
 
 	/** Consents at `server`, and changes the callback before the browser follows it. */
-	const consentWith = (server: TestAuthServer, url: string, change: (query: URLSearchParams) => void) =>
+	const consentWith = (server: TestAuthServer.TestAuthServer, url: string, change: (query: URLSearchParams) => void) =>
 		Effect.gen(function* () {
 			const callback = new URL(new URL(url).searchParams.get("redirect_uri") ?? "");
 			for (const [name, value] of Object.entries(yield* server.authorize(url))) callback.searchParams.set(name, value);
@@ -255,7 +259,7 @@ describe("signIn", () => {
 			};
 			const own = yield* world.clientWith({ endpoints: { authorization, token } });
 			for (const client of [{ ...world.client }, own] as ReadonlyArray<typeof world.client>) {
-				const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore, world.store));
+				const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore.TokenStore, world.store));
 				const foreign = (url: string) =>
 					consentWith(world.server, url, (query) => query.set("iss", "https://honest.example.com"));
 				const step = session.signIn({ open: foreign }).pipe(Effect.provide(Crypto));
@@ -278,7 +282,7 @@ describe("signIn", () => {
 	const signInOver = (world: World, { store, keychain }: Machine, layer: FileLayer) =>
 		Effect.gen(function* () {
 			const session = yield* Session.make({ client: world.client }).pipe(
-				Effect.provideService(TokenStore, yield* store(layer)),
+				Effect.provideService(TokenStore.TokenStore, yield* store(layer)),
 			);
 			const asked = keychain.spawns.length;
 			let before: ReadonlyArray<string> | undefined;

@@ -1,3 +1,10 @@
+/**
+ * Receives the authorization code on this machine, as RFC 8252 describes for
+ * programs that open the system's browser.
+ *
+ * @packageDocumentation
+ */
+
 import type { IncomingMessage } from "node:http";
 import * as ConstantTime from "@effected/crypto/ConstantTime";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -9,11 +16,11 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import { ERROR_CODE } from "./internal/answer.js";
+import { ERROR_CODE } from "../internal/answer.js";
+import type * as OAuthClient from "../OAuthClient.js";
+import * as Pkce from "../Pkce.js";
 import type { Answer } from "./internal/callbackServer.js";
 import { serve } from "./internal/callbackServer.js";
-import type * as OAuthClient from "./OAuthClient.js";
-import * as Pkce from "./Pkce.js";
 
 /**
  * No authorization code came.
@@ -41,7 +48,7 @@ export class CallbackError extends Schema.TaggedError<CallbackError>()("Callback
 	/**
 	 * The issuer's OAuth error code, such as `access_denied`. Kept only when
 	 * there is one and it is 1 to 64 lowercase letters and underscores. Never
-	 * the authorization code, which {@link LoopbackListener} answers as `code`
+	 * the authorization code, which {@link LoopbackCallback.Listener} answers as `code`
 	 * and no error holds.
 	 */
 	code: Schema.optionalKey(Schema.String),
@@ -55,7 +62,7 @@ export class CallbackError extends Schema.TaggedError<CallbackError>()("Callback
  *
  * @public
  */
-export interface LoopbackCallbackOptions {
+export interface Options {
 	/**
 	 * The issuer that the callback must come from, and whether it must name it:
 	 * the pair in what `OAuthClient.callbackIssuer` answers for a client. Left
@@ -94,7 +101,7 @@ export interface LoopbackCallbackOptions {
  *
  * @public
  */
-export interface LoopbackListener {
+export interface Listener {
 	/** The redirect URI for the authorize URL and the exchange: `http://127.0.0.1`, the port and the path. */
 	readonly redirectUri: string;
 	/** The `state` for the authorize URL. A callback without it does not count. */
@@ -204,7 +211,62 @@ const answerer = (
 	};
 };
 
-const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {}) {
+/**
+ * Listens on `127.0.0.1` for the callback of one sign-in, until the scope
+ * closes.
+ *
+ * @remarks
+ * Any program on the machine can send a request to the port. Only a `GET` of
+ * the path with the right `state`, given once, counts. Every other one is
+ * refused and the wait goes on: another path is answered 404, another method
+ * 405, and a wrong, missing or repeated `state` 400. So is the right one with
+ * no `error` and without exactly one `code`.
+ *
+ * So a program that does not know the `state` cannot end the sign-in. One
+ * that knows it can, with an `error` or a code of its own. The `state` is in
+ * the authorize URL, and `Browser.open` shows that URL to programs that can
+ * list process arguments, while its helper runs. The verifier stays unknown
+ * to them.
+ *
+ * With `issuer`, a callback with the right `state` must also come from that
+ * issuer. One that names another, or names one twice, or names none where
+ * its `issuerRequired` is `true`, ends the wait as `issuer_mismatch` before
+ * its `code` or `error` is used. `OAuthClient.callbackIssuer` says what that
+ * protects from. Pass the pair it answers, as below: without it nothing is
+ * checked.
+ *
+ * The pages are fixed and show nothing of a request. They are not stored and
+ * send no referrer, since their address holds the code.
+ *
+ * Closing the scope frees the port. It ends every connection, but leaves the
+ * page that is being sent up to a second to arrive.
+ *
+ * Provide `SecureRandom` from `effect/crypto`, for example
+ * `SecureRandom.layerWebCrypto`.
+ *
+ * @example
+ * ```ts
+ * import { OAuthClient, Pkce } from "@effected/oauth";
+ * import { Browser, LoopbackCallback } from "@effected/oauth/node";
+ * import { Effect, Option } from "effect";
+ *
+ * const signIn = (client: OAuthClient.OAuthClient) =>
+ *   Effect.gen(function* () {
+ *     const { verifier, challenge } = yield* Pkce.make;
+ *     const issuer = Option.getOrThrow(OAuthClient.callbackIssuer(client));
+ *     const { redirectUri, state, code } = yield* LoopbackCallback.listen({ issuer });
+ *     yield* Browser.open(client.authorizeUrl({ challenge, state, redirectUri }));
+ *     return yield* client.exchange({ code: yield* code, verifier, redirectUri });
+ *   }).pipe(Effect.scoped);
+ * ```
+ *
+ * @public
+ */
+export const listen: (
+	options?: Options,
+) => Effect.Effect<Listener, CallbackError, Scope.Scope | SecureRandom.SecureRandom> = Effect.fnUntraced(function* (
+	options: Options = {},
+) {
 	const { port = 0, path = "/callback", timeout = "5 minutes", page = RECEIVED, issuer: expected } = options;
 	if (URL.parse(`http://127.0.0.1${path}`)?.pathname !== path) {
 		return yield* Effect.die(new Error("LoopbackCallback.listen: path is not a URL path with a leading slash"));
@@ -235,66 +297,3 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 		code: Deferred.await(code).pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.LoopbackCallback.code")),
 	};
 });
-
-/**
- * Receives the authorization code on this machine, as RFC 8252 describes for
- * programs that open the system's browser.
- *
- * @public
- */
-export class LoopbackCallback {
-	private constructor() {}
-
-	/**
-	 * Listens on `127.0.0.1` for the callback of one sign-in, until the scope
-	 * closes.
-	 *
-	 * @remarks
-	 * Any program on the machine can send a request to the port. Only a `GET` of
-	 * the path with the right `state`, given once, counts. Every other one is
-	 * refused and the wait goes on: another path is answered 404, another method
-	 * 405, and a wrong, missing or repeated `state` 400. So is the right one with
-	 * no `error` and without exactly one `code`.
-	 *
-	 * So a program that does not know the `state` cannot end the sign-in. One
-	 * that knows it can, with an `error` or a code of its own. The `state` is in
-	 * the authorize URL, and `Browser.open` shows that URL to programs that can
-	 * list process arguments, while its helper runs. The verifier stays unknown
-	 * to them.
-	 *
-	 * With `issuer`, a callback with the right `state` must also come from that
-	 * issuer. One that names another, or names one twice, or names none where
-	 * its `issuerRequired` is `true`, ends the wait as `issuer_mismatch` before
-	 * its `code` or `error` is used. `OAuthClient.callbackIssuer` says what that
-	 * protects from. Pass the pair it answers, as below: without it nothing is
-	 * checked.
-	 *
-	 * The pages are fixed and show nothing of a request. They are not stored and
-	 * send no referrer, since their address holds the code.
-	 *
-	 * Closing the scope frees the port. It ends every connection, but leaves the
-	 * page that is being sent up to a second to arrive.
-	 *
-	 * Provide `SecureRandom` from `effect/crypto`, for example
-	 * `SecureRandom.layerWebCrypto`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { OAuthClient, Pkce } from "@effected/oauth";
-	 * import { Browser, LoopbackCallback } from "@effected/oauth/node";
-	 * import { Effect, Option } from "effect";
-	 *
-	 * const signIn = (client: OAuthClient.OAuthClient) =>
-	 *   Effect.gen(function* () {
-	 *     const { verifier, challenge } = yield* Pkce.make;
-	 *     const issuer = Option.getOrThrow(OAuthClient.callbackIssuer(client));
-	 *     const { redirectUri, state, code } = yield* LoopbackCallback.listen({ issuer });
-	 *     yield* Browser.open(client.authorizeUrl({ challenge, state, redirectUri }));
-	 *     return yield* client.exchange({ code: yield* code, verifier, redirectUri });
-	 *   }).pipe(Effect.scoped);
-	 * ```
-	 */
-	static readonly listen: (
-		options?: LoopbackCallbackOptions,
-	) => Effect.Effect<LoopbackListener, CallbackError, Scope.Scope | SecureRandom.SecureRandom> = listen;
-}

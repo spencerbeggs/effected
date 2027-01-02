@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2027-01-02T18:00:12Z
+  at: 2027-01-02T18:17:46Z
 x-okfit-integrity:
   generated:
-    body: ec4b43fafbcabd0f
+    body: 25dfd9f21e04c327
 ---
 
 # `@effected/oauth`
@@ -90,21 +90,21 @@ x-okfit-integrity:
 | `src/OAuthClient.ts` | `OAuthClient.make` and the client's four steps |
 | `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts` |
 | `src/testing.ts` | the `./testing` entry point, which exports `TestAuthServer` alone |
-| `src/TestAuthServer.ts` | an authorization server in memory, behind an `HttpClient` layer |
+| `src/testing/TestAuthServer.ts` | an authorization server in memory, behind an `HttpClient` layer |
 | `src/node.ts` | the `./node` entry point |
-| `src/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
-| `src/Browser.ts` | `Browser.open`, `BrowserError` |
-| `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
-| `src/Session.ts` | `Session`, `SignInRequiredError`: one stored sign-in, used and refreshed by many processes |
+| `src/node/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
+| `src/node/Browser.ts` | `Browser.open`, `BrowserError` |
+| `src/node/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
+| `src/node/Session.ts` | `Session`, `SignInRequiredError`: one stored sign-in, used and refreshed by many processes |
 | `src/internal/identity.ts` | which sign-in a store and a client are for: the text that names the file, and the comparison in `Session.make` |
 | `src/internal/mark.ts` | a value put on one of this package's objects under a registered symbol, redacted, and read back with care |
 | `src/internal/callbackIssuer.ts` | the mark for the issuer that a client's callback must come from |
-| `src/internal/preflight.ts` | what a store checks before a sign-in begins, which the public service does not show |
+| `src/node/internal/preflight.ts` | what a store checks before a sign-in begins, which the public service does not show |
 | `src/internal/reached.ts` | the two points of a client's step that `Session` hears of and an error does not say |
-| `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
-| `src/internal/keychain.ts` | the system keychain through `security` and `secret-tool` |
-| `src/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
-| `src/internal/platform.ts` | the operating system and `SystemRoot`, references that a test can replace |
+| `src/node/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
+| `src/node/internal/keychain.ts` | the system keychain through `security` and `secret-tool` |
+| `src/node/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
+| `src/node/internal/platform.ts` | the operating system and `SystemRoot`, references that a test can replace |
 | `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
 | `src/internal/tokenRequest.ts` | one form with secrets posted through it, and `OAuthRequestFailedError`'s messages |
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |

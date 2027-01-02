@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { ModuleGraph } from "@effected/testing";
@@ -8,21 +8,37 @@ import { ModuleGraph } from "@effected/testing";
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * The entry points that run in Workers and browsers, each with a package that only a module behind it imports. A new
- * one is one line here.
+ * What runs in Workers and browsers: the root, each of its modules, which has a subpath of its own, and `./testing`.
+ * Each with an import that only a module behind it writes, or that the module itself does where it has none behind it.
  */
 const PLATFORM_FREE: ReadonlyArray<readonly [entry: string, behind: string]> = [
+	["src/OAuthClient.ts", "@effected/http/HttpTracing"],
+	["src/OAuthMetadata.ts", "@effected/http/HttpTracing"],
+	["src/Pkce.ts", "@effected/crypto/MessageDigest"],
+	["src/TokenSet.ts", "effect/Schema"],
 	["src/index.ts", "@effected/http/HttpTracing"],
 	["src/testing.ts", "effect/crypto"],
 ];
 
-/** Every module reachable from `entry`, types and dynamic imports included. */
+/** The package's files below `folder`, as paths from the package. */
+const filesOf = (folder: string): ReadonlyArray<string> =>
+	readdirSync(resolve(PACKAGE, folder), { recursive: true, encoding: "utf8" })
+		.filter((file) => file.endsWith(".ts"))
+		.map((file) => `${folder}/${file}`);
+
+/** Whether `file` is the special entry `name` or anything in its folder. */
+const isBehind =
+	(name: "node" | "testing") =>
+	(file: string): boolean =>
+		file === `src/${name}.ts` || file.startsWith(`src/${name}/`);
+
+/** Every module reachable from `entry`, types and dynamic imports included, as paths from the package. */
 const modulesOf = (entry: string): ReadonlyArray<string> =>
-	ModuleGraph.walk(resolve(PACKAGE, entry), { extension: ".ts" }).modules;
+	ModuleGraph.walk(resolve(PACKAGE, entry), { extension: ".ts" }).modules.map((file) => relative(PACKAGE, file));
 
 /** Every import specifier those modules write. */
 const importsOf = (entry: string): ReadonlyArray<string> =>
-	modulesOf(entry).flatMap((file) => ModuleGraph.specifiers(readFileSync(file, "utf8")));
+	modulesOf(entry).flatMap((file) => ModuleGraph.specifiers(readFileSync(resolve(PACKAGE, file), "utf8")));
 
 /** What only Node has, or what the kit's Node-side packages bring. */
 const isNodeOnly = (specifier: string): boolean =>
@@ -35,30 +51,25 @@ describe("entry points", () => {
 		assert.isFalse(reexported.some((specifier) => specifier.includes("internal")));
 	});
 
-	it("./testing exports the authorization server alone, and the root does not reach it", async () => {
-		const testing = await import("../src/testing.js");
-		assert.deepStrictEqual(Object.keys(testing), ["TestAuthServer"]);
-		const isTesting = (file: string) => /\/(?:testing|TestAuthServer)\.ts$/.test(file);
-		assert.lengthOf(modulesOf("src/testing.ts").filter(isTesting), 2);
-		assert.deepStrictEqual(modulesOf("src/index.ts").filter(isTesting), []);
+	it("the list of what runs anywhere has every module of the root", () => {
+		const modules = readdirSync(resolve(PACKAGE, "src")).filter((file) => /^[A-Z].*\.ts$/.test(file));
+		const listed = PLATFORM_FREE.map(([entry]) => entry);
+		for (const module of modules) assert.include(listed, `src/${module}`);
 	});
 
-	it("./node exports the callback, the browser, the store and the session, and the other entries reach none of them", async () => {
-		const node = await import("../src/node.js");
-		assert.deepStrictEqual(Object.keys(node).sort(), [
-			"Browser",
-			"BrowserError",
-			"CallbackError",
-			"LoopbackCallback",
-			"Session",
-			"SignInRequiredError",
-			"TokenStore",
-			"TokenStoreError",
-		]);
-		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser|Session|TokenStore)\.ts$/.test(file);
-		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 5);
-		for (const [entry] of PLATFORM_FREE) assert.deepStrictEqual(modulesOf(entry).filter(isNode), []);
-	});
+	for (const name of ["node", "testing"] as const) {
+		it(`./${name} reaches all of its folder, and nothing else reaches any of it`, () => {
+			assert.deepStrictEqual(
+				modulesOf(`src/${name}.ts`).filter(isBehind(name)).sort(),
+				[`src/${name}.ts`, ...filesOf(`src/${name}`)].sort(),
+			);
+			const others = ["src/node.ts", ...PLATFORM_FREE.map(([entry]) => entry)].filter(
+				(entry) => !isBehind(name)(entry),
+			);
+			assert.isNotEmpty(others);
+			for (const entry of others) assert.deepStrictEqual(modulesOf(entry).filter(isBehind(name)), [], entry);
+		});
+	}
 
 	it("./node brings its own server, so the application chooses the platform layer", () => {
 		const imports = importsOf("src/node.ts");

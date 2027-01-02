@@ -61,6 +61,8 @@
 * Updated github-actions
 * Added Converting github cut its token client bundle by 4,651 bytes under rolldown and 2,455 under esbuild
 * Updated @effected/oauth
+* Updated Some subprocess paths record no spawn metric
+* Updated The system keychain holds a key, and a file holds the sign-in
 
 ## 2027-01-01
 
