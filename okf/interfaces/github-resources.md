@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:22:03Z
+  at: 2027-01-02T06:40:45Z
 x-okfit-integrity:
   generated:
-    body: 2cab067aa37e11fb
+    body: 87c1660ba7e07df3
 ---
 
 # @effected/github resource services
@@ -525,10 +525,12 @@ comparison returns the extras and the caller decides what to log.
 
 Attestation upload and listing are the REST half of a three-way split —
 signing and SBOM assembly are `@effected/sbom`'s, and the mint-sign-build-attest
-pipeline is consumer composition. Two behaviours are deliberate: the decoding
-request with an owned schema rather than a generated response type, because the
-generated types describe another API version than the one the client sends, and
-two distinct statuses both meaning "no attestations", degraded to an empty list. A
+pipeline is consumer composition. Two behaviours are deliberate: an owned schema rather
+than a generated response type, because the generated types describe another API
+version than the one the client sends, and two distinct statuses both meaning "no
+attestations", degraded to an empty list. The listing walks every page, and those
+two statuses mean none only before an entry has been read: after one, they fail
+the call like any other failure, so a listing is complete or a failure. A
 listed entry with neither a `bundle_url` nor an `id` fails `kind: "decode"`
 rather than being left out: a verifier that silently sees fewer attestations
 than exist is the unsafe direction. An

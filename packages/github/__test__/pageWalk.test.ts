@@ -64,6 +64,51 @@ describe("the Link-header walk", () => {
 		),
 	);
 
+	it.effect("fails the walk when a page names one already read, whether the last page or an earlier one", () =>
+		Effect.gen(function* () {
+			const at = (page: number) => `https://api.github.com/repositories/1/pulls?page=${page}`;
+			const pulls = (number: number, next: number): Reply => ({
+				status: 200,
+				body: [{ number }],
+				headers: linkNext(at(next)),
+			});
+			// A walk that loops ends on the 500, past the replies it was meant to ask for.
+			for (const replies of [
+				[pulls(1, 2), pulls(2, 2), { status: 500 }],
+				[pulls(1, 2), pulls(2, 3), pulls(3, 2), { status: 500 }],
+			]) {
+				yield* withClient(replies, (client, script) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS));
+						assert.deepStrictEqual([error.kind, error.status], ["decode", undefined]);
+						assert.strictEqual(script.count(), replies.length - 1);
+					}),
+				);
+				// A bound that is reached first asks for nothing more, so nothing is wrong yet.
+				const bounded = yield* withClient(replies, (client) =>
+					client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS, PageOptions.make({ maxPages: 2 })),
+				);
+				assert.strictEqual(bounded.length, 2);
+			}
+		}),
+	);
+
+	it.effect("a 409 is an empty repository on the first page, and a failure on a later one", () =>
+		Effect.gen(function* () {
+			const empty: Reply = { status: 409, body: { message: "Git Repository is empty." } };
+			const commits = (replies: ReadonlyArray<Reply>) =>
+				withClient(replies, (client) => client.paginate("GET /repos/{owner}/{repo}/commits", COORDS));
+			assert.deepStrictEqual(yield* commits([empty]), []);
+			const first: Reply = {
+				status: 200,
+				body: [{ sha: "a" }],
+				headers: linkNext("https://api.github.com/repositories/1/commits?page=2"),
+			};
+			const error = yield* Effect.flip(commits([first, empty]));
+			assert.strictEqual(error.status, 409);
+		}),
+	);
+
 	it.effect("a relative next link stays under the configured base", () =>
 		withClient(
 			[

@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
@@ -39,17 +40,15 @@ export class AttestationListEntry extends Schema.Class<AttestationListEntry>("At
 // describe GitHub's oldest api-version, not the one the client sends.
 const UploadResponse = Schema.Struct({ id: Schema.Int });
 
-const ListResponse = Schema.Struct({
-	attestations: Schema.optionalKey(
-		Schema.Array(
-			Schema.Struct({
-				id: Schema.optionalKey(Schema.Int),
-				bundle_url: Schema.optionalKey(Schema.String),
-				predicate_type: Schema.optionalKey(Schema.String),
-			}),
-		),
-	),
-});
+const ListedAttestations = Schema.Array(
+	Schema.Struct({
+		id: Schema.optionalKey(Schema.Int),
+		bundle_url: Schema.optionalKey(Schema.String),
+		predicate_type: Schema.optionalKey(Schema.String),
+	}),
+);
+
+const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 
 /**
  * The attestation REST surface.
@@ -68,6 +67,9 @@ export interface AttestationShape {
 	 * Everything attested about a subject digest.
 	 *
 	 * @remarks
+	 * Every page is read, and a page that cannot be read fails the whole call, so
+	 * the answer is never part of the list.
+	 *
 	 * **404 and 422 both mean "none"**, not "broken" — GitHub answers a digest it
 	 * has never seen either way depending on the path, and a caller asking "is
 	 * this attested?" wants an empty list for both.
@@ -137,24 +139,29 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		const { owner, repo } = target;
 		const digest = sha256.startsWith("sha256:") ? sha256 : `sha256:${sha256}`;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
-		const listed = yield* client
-			.requestDecoded(
-				"GET /repos/{owner}/{repo}/attestations/{subject_digest}",
-				{
-					owner,
-					repo,
-					subject_digest: digest,
-					...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
-				},
-				ListResponse,
-			)
+		const raw: Array<unknown> = [];
+		yield* client
+			.paginateStream(LIST, {
+				owner,
+				repo,
+				subject_digest: digest,
+				...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
+			})
 			.pipe(
+				Stream.runForEach((item) => Effect.sync(() => raw.push(item))),
+				// Only an answer about the subject itself says "none": once an entry has been read, the same status means that
+				// the rest could not be.
 				Effect.catchIf(
-					(error) => error.kind === "notFound" || (error.status === 422 && error.kind === "rejected"),
-					() => Effect.succeed({ attestations: [] as ReadonlyArray<never> }),
+					(error) =>
+						raw.length === 0 && (error.kind === "notFound" || (error.status === 422 && error.kind === "rejected")),
+					() => Effect.void,
 				),
 			);
-		const found = listed.attestations ?? [];
+		const found = yield* Schema.decodeUnknownEffect(ListedAttestations)(raw).pipe(
+			Effect.catchTag("SchemaError", (error) =>
+				Effect.fail(GitHubError.decode(LIST, "response did not match its schema", error)),
+			),
+		);
 		const entries: Array<AttestationListEntry> = [];
 		for (const [index, entry] of found.entries()) {
 			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);

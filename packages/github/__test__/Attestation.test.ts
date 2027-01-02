@@ -4,10 +4,11 @@ import { Attestation } from "../src/Attestation.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { webBaseUrlFor } from "../src/internal/uploads.js";
 import type { Reply } from "./fixtures.js";
+import { linkNext } from "./fixtures.js";
 import { harness } from "./harness.js";
 
-const drive = (reply: Reply, options?: Parameters<typeof harness>[1]) => {
-	const { script, base } = harness([reply], options);
+const drive = (reply: Reply | ReadonlyArray<Reply>, options?: Parameters<typeof harness>[1]) => {
+	const { script, base } = harness(Array.isArray(reply) ? (reply as ReadonlyArray<Reply>) : [reply as Reply], options);
 	return {
 		script,
 		layer: Attestation.layer.pipe(Layer.provideMerge(base)),
@@ -132,4 +133,100 @@ describe("Attestation's api-version", () => {
 			}),
 		);
 	}
+});
+
+describe("Attestation.listForSubject over several pages", () => {
+	const PAGE_2 = "https://api.github.com/repositories/1/attestations/sha256:abc?per_page=100&after=c1";
+	const page = (ids: ReadonlyArray<number>, next?: string): Reply => ({
+		status: 200,
+		body: { attestations: ids.map((id) => ({ id })) },
+		...(next === undefined ? {} : { headers: linkNext(next) }),
+	});
+	const addresses = (ids: ReadonlyArray<number>) =>
+		ids.map((id) => `https://github.com/acme/widget/attestations/${id}`);
+
+	it.effect("reads every page, and ends at one with no next link", () =>
+		Effect.gen(function* () {
+			const { script, layer } = drive([page([1, 2], PAGE_2), page([3])]);
+			const entries = yield* list.pipe(Effect.provide(layer));
+			assert.deepStrictEqual(
+				entries.map((entry) => entry.url),
+				addresses([1, 2, 3]),
+			);
+			assert.strictEqual(script.count(), 2);
+			assert.strictEqual(script.queryOf(0).get("per_page"), "100");
+			assert.strictEqual(script.calls[1]?.url, PAGE_2);
+		}),
+	);
+
+	it.effect("a 404 or a 422 on the first page is none", () =>
+		Effect.gen(function* () {
+			for (const status of [404, 422]) {
+				const { script, layer } = drive({ status, body: { message: "no" } });
+				assert.deepStrictEqual(yield* list.pipe(Effect.provide(layer)), []);
+				assert.strictEqual(script.count(), 1);
+			}
+		}),
+	);
+
+	it.effect("a 409 on the first page is a failure, not none", () =>
+		Effect.gen(function* () {
+			const { layer } = drive({ status: 409, body: { message: "Conflict" } });
+			assert.strictEqual((yield* Effect.flip(list).pipe(Effect.provide(layer))).status, 409);
+		}),
+	);
+
+	it.effect("any failure on a later page fails the listing, with no partial answer", () =>
+		Effect.gen(function* () {
+			for (const [status, kind] of [
+				[404, "notFound"],
+				[422, "rejected"],
+				[409, "rejected"],
+				[500, "transport"],
+			] as const) {
+				const { layer } = drive([page([1], PAGE_2), { status, body: { message: "no" } }]);
+				const exit = yield* Effect.exit(list).pipe(Effect.provide(layer));
+				if (Exit.isSuccess(exit)) return assert.fail(`${status}: answered ${exit.value.length}`);
+				const error = Cause.squash(exit.cause);
+				assert.instanceOf(error, GitHubError);
+				assert.deepStrictEqual([error.status, error.kind], [status, kind]);
+			}
+		}),
+	);
+
+	it.effect("an entry that cannot be addressed on a later page is counted across the pages", () =>
+		Effect.gen(function* () {
+			const { layer } = drive([page([1, 2], PAGE_2), { status: 200, body: { attestations: [{}] } }]);
+			const error = yield* Effect.flip(list).pipe(Effect.provide(layer));
+			assert.strictEqual(error.kind, "decode");
+			assert.strictEqual(error.reason, "listed attestation 3 of 3 has no bundle_url and no id");
+		}),
+	);
+
+	it.effect("a next link that was already followed fails the listing instead of looping", () =>
+		Effect.gen(function* () {
+			const { script, layer } = drive([page([1], PAGE_2), page([2], PAGE_2), { status: 500 }]);
+			const error = yield* Effect.flip(list).pipe(Effect.provide(layer));
+			assert.strictEqual(error.kind, "decode");
+			assert.strictEqual(script.count(), 2);
+		}),
+	);
+
+	it.effect("an answer with no list of attestations is not read as none", () =>
+		Effect.gen(function* () {
+			const { layer } = drive({ status: 200, body: {} });
+			assert.strictEqual((yield* Effect.flip(list).pipe(Effect.provide(layer))).kind, "decode");
+		}),
+	);
+
+	it.effect("the predicate type is sent, and read back", () =>
+		Effect.gen(function* () {
+			const { script, layer } = drive({ status: 200, body: { attestations: [{ id: 1, predicate_type: "p" }] } });
+			const entries = yield* Effect.flatMap(Attestation, (attestations) =>
+				attestations.listForSubject("abc", { predicateType: "p" }),
+			).pipe(Effect.provide(layer));
+			assert.strictEqual(script.queryOf(0).get("predicate_type"), "p");
+			assert.strictEqual(entries[0]?.predicateType, "p");
+		}),
+	);
 });

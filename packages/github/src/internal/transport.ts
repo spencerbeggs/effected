@@ -443,9 +443,10 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// are normalised to the inner array: the search-shaped
 			// `{ total_count, items }` envelopes and their kin, and a comparison's
 			// `{ total_commits, commits }`, which carries no `Link` and continues by
-			// page number on the response's own URL. A 409 (GitHub's answer to a
-			// commit listing on an empty repository) ends the walk with an empty
-			// page.
+			// page number on the response's own URL. A 409 on the first page (GitHub's
+			// answer to a commit listing on an empty repository) ends the walk with
+			// an empty page. Attestations hang on no commit, and a 409 read as none
+			// would tell a verifier something GitHub did not say, so there it fails.
 			//
 			// The cursor advances only on a SUCCESSFUL page, so retrying `next`
 			// re-requests the same page rather than skipping it. Every page, the
@@ -456,7 +457,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			if (reason !== undefined) return { next: Effect.fail(refusedRequest(operation, reason)) };
 			const first = expand(route, params);
 			const method = routeMethod(route);
+			const conflictIsEmpty = !route.includes("/attestations/");
 			let url: string | undefined = first.url;
+			const read = new Set<string>();
 			const page = (target: string): Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError> => {
 				const origin = originOf(target);
 				if (origin !== apiOrigin) {
@@ -472,6 +475,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						Effect.try({
 							try: () => {
 								const data = normalizePage(answer.data);
+								read.add(target);
 								url = nextPageUrl(answer, defaults.baseUrl);
 								return data;
 							},
@@ -486,7 +490,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					),
 					Effect.catch((failure) => {
 						if (failure._tag === "GitHubError") return Effect.fail(failure);
-						if (failure._tag === "Answer" && failure.answer.status === 409) {
+						if (failure._tag === "Answer" && failure.answer.status === 409 && read.size === 0 && conflictIsEmpty) {
 							url = undefined;
 							return Effect.succeed(Option.some<ReadonlyArray<A>>([]));
 						}
@@ -495,11 +499,14 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				);
 			};
 			return {
-				next: Effect.suspend(() =>
-					url === undefined || url === ""
-						? Effect.succeed(Option.none<ReadonlyArray<A>>())
-						: withRetry(operation, method, page(url)),
-				),
+				next: Effect.suspend(() => {
+					if (url === undefined || url === "") return Effect.succeed(Option.none<ReadonlyArray<A>>());
+					// Followed again it would loop, and ending here would answer a cut list as a whole one.
+					if (read.has(url)) {
+						return Effect.fail(GitHubError.decode(operation, "the next page is one the walk has already read"));
+					}
+					return withRetry(operation, method, page(url));
+				}),
 			};
 		};
 

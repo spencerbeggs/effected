@@ -11,6 +11,8 @@ detect: ["(^|[^A-Za-z0-9_])AttestationRecord([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_
 - `AttestationRecord.id` is required. It was optional. The compiler finds a test double that builds a record without one: give it an id. A check for `id === undefined` is now dead code.
 - `Attestation.upload` fails with a `GitHubError` of kind `"decode"` when GitHub's answer names no id. It used to succeed with a `url` ending in `/attestations/`, which opens nothing. The bundle may still have been stored: ask `listForSubject` before you upload it again.
 - `Attestation.listForSubject` fails with kind `"decode"` when GitHub lists an attestation with neither a `bundle_url` nor an `id`. It used to leave that entry out, so a verifier saw fewer attestations than exist. An entry with either field is read as before.
+- `Attestation.listForSubject` reads every page. It read the first only, 30 entries, and answered that as the whole list. A listing is now complete or a failure: any failure on a later page fails the call, a 404 or a 422 included, which mean "none" on the first page only. An answer without an `attestations` list fails `"decode"`; it read as none.
+- It pages through `GitHubClient.paginateStream`, where it called `requestDecoded`. A `layerFixture` client needs the recorded attestations under `paginate`, as a bare array and not as `{ attestations }`, and a `makeTest` client needs a `paginateStream`.
 - The `url` that `upload` answers, and the one `listForSubject` builds for an entry without a bundle address, is on the web host of the client's `baseUrl`. It was always `https://github.com`.
 
 | Client `baseUrl` | Web host |

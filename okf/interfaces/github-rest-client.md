@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:15:23Z
+  at: 2027-01-02T06:40:45Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 6176e6b9aa8facbb
+    body: 61f76f54d457532a
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -410,7 +410,10 @@ and it carries a compare endpoint's `page` continuation (until
 `page * per_page` reaches `total_commits`), the envelope normalization (an
 envelope yields its one array, a comparison its `commits`, and an envelope of
 counts alone an empty page), and the empty-repository 409, which ends
-the walk empty. Unlike the plugin, it fails `decode` on a success reply that
+the walk empty. Only a first page's 409 does so, and never an attestation
+listing's: anywhere else it fails the walk, because a cut list would read as a
+whole one. Unlike the plugin, it fails `decode` when a page names as next one
+the walk has already read, which would loop. Also unlike the plugin, it fails `decode` on a success reply that
 holds no list, which would otherwise read as an empty one.
 `__test__/pageWalk.test.ts` pins each. The page bound and
 header capture live in the engine.
