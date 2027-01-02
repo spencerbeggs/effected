@@ -36,7 +36,9 @@ const referencedBy = (numbers: ReadonlyArray<number>, page: typeof last | Return
 		repository: {
 			issue: {
 				timelineItems: {
-					nodes: numbers.map((number) => ({ source: { __typename: "PullRequest", number } })),
+					nodes: numbers.map((number) => ({
+						source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } },
+					})),
 					...page,
 				},
 			},

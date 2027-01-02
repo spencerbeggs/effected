@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:22:35Z
+  at: 2027-01-02T06:01:34Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: d359be5a9338f2db
+    body: 093d51b56a53d6fa
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -136,7 +136,10 @@ The package's own connection reads go through it too. `GitHubIssue.linkedIssues`
 and `ChangelogInfo.commit` take the first page in the query they already send,
 and walk the connection from its start only when that page says there is more, so
 the common case stays one request. `GitHubIssue.isCrossReferencedBy` walks the
-timeline from its start and stops at the first match. None of them returns a
+timeline from its start and stops at the first match, which is the pull request
+of that number in the issue's own repository: the source's `nameWithOwner` is
+compared, without case, with the name GitHub answers for the repository asked
+for, so a renamed repository still matches. None of them returns a
 truncated list as a complete one.
 
 They are free functions over the client rather than client members, since

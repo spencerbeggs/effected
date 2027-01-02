@@ -1106,7 +1106,9 @@ describe("GitHubIssue GraphQL documents", () => {
 					repository: {
 						issue: {
 							timelineItems: {
-								nodes: [{ source: { __typename: "PullRequest", number } }],
+								nodes: [
+									{ source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } } },
+								],
 								pageInfo: { hasNextPage: false, endCursor: null },
 							},
 						},

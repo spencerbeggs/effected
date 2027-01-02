@@ -25,7 +25,9 @@ const pageOf = (count: number, node: (number: number) => unknown, after: unknown
 };
 
 const issue = (number: number) => ({ id: "I", number, title: "t", state: "OPEN", url: "u" });
-const reference = (number: number) => ({ source: { __typename: "PullRequest", number } });
+const reference = (number: number) => ({
+	source: { __typename: "PullRequest", number, repository: { nameWithOwner: "acme/widget" } },
+});
 const pull = (number: number) => ({ number, url: "u", mergedAt: "2026-01-01T00:00:00Z", author: null });
 
 /** A client that answers `data` at once, decoded as a live answer is. */

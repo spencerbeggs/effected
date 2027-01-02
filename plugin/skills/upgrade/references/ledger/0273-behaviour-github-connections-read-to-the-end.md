@@ -17,7 +17,7 @@ detect: ["(^|[^A-Za-z0-9_])(linkedIssues|isCrossReferencedBy)([^A-Za-z0-9_]|$)",
 | Document | Where | Field |
 | --- | --- | --- |
 | `linkedIssues` | beside `nodes`, in `allLinked` and in `manuallyLinked` | `pageInfo: { hasNextPage: false }` |
-| `issueCrossReferences` | beside `nodes`, in `timelineItems` | `pageInfo: { hasNextPage: false, endCursor: null }` |
+| `issueCrossReferences` | beside `nodes`, in `timelineItems` | `pageInfo: { hasNextPage: false, endCursor: null }`; each `source` also needs its `repository` (entry 0285) |
 | `changelogInfo` | beside `nodes`, in `associatedPullRequests` | `pageInfo: { hasNextPage: false }` |
 
 - Two documents are new, and a fixture client needs them only for a list longer than one page: `linkedIssuesPages` and `changelogInfoPulls`.

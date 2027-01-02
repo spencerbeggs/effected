@@ -134,6 +134,7 @@ const LinkedIssuesPagesDocument = GraphQLDocument.make({
 
 const CrossReferencedResponse = Schema.Struct({
 	repository: Schema.Struct({
+		nameWithOwner: Schema.optionalKey(Schema.String),
 		issue: Schema.Struct({
 			timelineItems: Schema.Struct({
 				nodes: Schema.Array(
@@ -142,6 +143,7 @@ const CrossReferencedResponse = Schema.Struct({
 							Schema.Struct({
 								__typename: Schema.optionalKey(Schema.String),
 								number: Schema.optionalKey(Schema.Int),
+								repository: Schema.optionalKey(Schema.Struct({ nameWithOwner: Schema.String })),
 							}),
 						),
 					}),
@@ -156,11 +158,12 @@ const CrossReferencedDocument = GraphQLDocument.make({
 	name: "issueCrossReferences",
 	document: `query ($owner: String!, $repo: String!, $issueNumber: Int!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
+    nameWithOwner
     issue(number: $issueNumber) {
       timelineItems(first: $first, after: $after, itemTypes: CROSS_REFERENCED_EVENT) {
         nodes {
           __typename
-          ... on CrossReferencedEvent { source { __typename ... on PullRequest { number } } }
+          ... on CrossReferencedEvent { source { __typename ... on PullRequest { number repository { nameWithOwner } } } }
         }
         pageInfo { hasNextPage endCursor }
       }
@@ -254,9 +257,12 @@ export interface GitHubIssueShape {
 	/** Every issue a pull request closes, however many, with `userLinked` telling you who linked them. */
 	readonly linkedIssues: (prNumber: number) => Effect.Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError, Repo>;
 	/**
-	 * Has `prNumber` already been cross-referenced on this issue?
+	 * Has this repository's pull request `prNumber` already been cross-referenced on this issue?
 	 *
 	 * @remarks
+	 * A pull request of another repository can be cross-referenced too, and one
+	 * with the same number is not a match.
+	 *
 	 * An idempotence guard over the issue's timeline, so that re-running a
 	 * workflow does not comment twice. It reads the timeline from its start and
 	 * stops at the first match, so `false` means the whole timeline was read.
@@ -513,12 +519,22 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			client,
 			CrossReferencedDocument,
 			{ owner, repo, issueNumber },
-			(data) => data.repository.issue.timelineItems,
-		).pipe(
-			Stream.filter((node) => node.source?.__typename === "PullRequest" && node.source.number === prNumber),
+			({ repository }) => {
+				// GitHub answers for a renamed repository under its new name, which is the one a source carries.
+				const own = (repository.nameWithOwner ?? `${owner}/${repo}`).toLowerCase();
+				const { nodes, pageInfo } = repository.issue.timelineItems;
+				return {
+					nodes: nodes.filter(
+						({ source }) =>
+							source?.__typename === "PullRequest" &&
+							source.number === prNumber &&
+							source.repository?.nameWithOwner.toLowerCase() === own,
+					),
+					pageInfo,
+				};
+			},
 			// Stops asking for pages at the first match.
-			Stream.runHead,
-		);
+		).pipe(Stream.runHead);
 		return Option.isSome(found);
 	}, SpanSeal.seal),
 });

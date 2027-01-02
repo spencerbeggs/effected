@@ -160,7 +160,7 @@ there with a `refused` `GitHubError` and nothing sent.
 | `label` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
 | `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page |
-| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference |
+| `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference. A pull request of the same number in another repository is not a match |
 
 `IssueInfo = {number, title, state, labels, url, nodeId}` — `labels`
 normalizes GitHub's `string | {name}` union to plain names.
