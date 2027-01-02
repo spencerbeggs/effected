@@ -977,6 +977,28 @@ describe("GitHubFixtures.layer", () => {
 		}),
 	);
 
+	it.effect("a raw failure under graphql dies naming the document, whatever unstubbed says", () =>
+		Effect.gen(function* () {
+			// This schema takes anything, so undetected the raw failure would be served as the answer.
+			const doc = GraphQL.makeDocument({ name: "Probe", document: "query Probe { x }", response: Schema.Unknown });
+			for (const unstubbed of ["die", "fail", "empty"] as const) {
+				const exit = yield* Effect.exit(
+					Effect.provide(
+						Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(doc, {})),
+						GitHubFixtures.layer({
+							graphql: { Probe: GitHubFixtures.makeRawFailure({ status: 404 }) },
+							unstubbed,
+						}),
+					),
+				);
+				assert.strictEqual(
+					defectMessage(exit),
+					"GitHubFixtures.layer: the graphql fixture for Probe is a raw failure, which only a REST route takes; record a GitHubGraphQLError",
+				);
+			}
+		}),
+	);
+
 	it.effect("records a paginated read that FAILS, so a suite can tell it apart from one never made", () =>
 		Effect.gen(function* () {
 			// Every other surface records before its checks; paginate used to record

@@ -60,7 +60,7 @@ GitHubFixtures.layer({
 })
 ~~~
 
-Under `graphql`, keyed by document name, record a `GraphQL.GitHubGraphQLError` the same way. `GitHubFixtures.makeRawFailure(...)` is a REST answer, so it does not work there:
+Under `graphql`, keyed by document name, record a `GraphQL.GitHubGraphQLError` the same way, as below. `GitHubFixtures.makeRawFailure(...)` is a REST answer, so it is refused there: the call dies, naming the document.
 
 ~~~ts
 GitHubFixtures.layer({

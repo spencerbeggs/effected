@@ -8,7 +8,7 @@ applies:
 detect: ["(^|[^A-Za-z0-9_])kind[\"']?[[:space:]]*:[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])kind[[:space:]]*[!=]==?[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])requested[^A-Za-z0-9_;][^;]*[.]params([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])unstubbed:[[:space:]]*[\"'](fail|empty)[\"']", "no graphql fixture for"]
 ---
 
-This applies to tests that use the fixture client, `GitHubFixtures.layer` from `@effected/github/testing`, which was `GitHubClient.layerFixture`. Two things changed for a GraphQL call.
+This applies to tests that use the fixture client, `GitHubFixtures.layer` from `@effected/github/testing`, which was `GitHubClient.layerFixture`. Three things changed for a GraphQL call.
 
 **The `params` of a recorded call are the encoded variables**, which is what the live client sends. They were the object the caller passed:
 
@@ -34,3 +34,5 @@ assert.deepStrictEqual(requested[0]?.params, { login: "octocat", since: "2026-12
 
 - Check each test that sets `"fail"` or `"empty"`. A missing GraphQL fixture stopped it before. Now the code under test may recover from the failure, or read a field of `{}` and get `undefined`, and the test can pass for the wrong reason. Record a fixture under `graphql` for every document the test reaches.
 - A test that expects the death under `"fail"` or `"empty"` needs the new outcome.
+
+**A raw failure recorded under `graphql` dies, naming the document.** `GitHubFixtures.makeRawFailure(...)`, which was `GitHubFixtures.failure(...)`, is a REST answer. Under `graphql` it was decoded as the document's data, so it failed with kind `"decode"`, or was served as the answer where the schema takes anything. Record a `GraphQL.GitHubGraphQLError` there instead: the call fails with it. Entry 0293 has the search that finds the old name.

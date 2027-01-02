@@ -185,7 +185,8 @@ export interface GitHubFixtures {
 	 * });
 	 * ```
 	 *
-	 * A {@link GitHubFixtures.RawFailure} is a REST answer and fails no document.
+	 * A {@link GitHubFixtures.RawFailure} is a REST answer and is refused here: the call
+	 * dies, naming the document.
 	 */
 	readonly graphql?: Readonly<Record<string, unknown>> | undefined;
 	/**
@@ -372,6 +373,14 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 			const raw = fixtures.graphql?.[document.name];
 			if (raw === undefined) return missingDocument<A>(document.name);
 			if (raw instanceof GraphQL.GitHubGraphQLError) return Effect.fail(raw);
+			// Wiring, like a missing fixture. A document whose schema takes anything would serve it as the answer.
+			if (isRawFailure(raw)) {
+				return Effect.die(
+					new Error(
+						`GitHubFixtures.layer: the graphql fixture for ${document.name} is a raw failure, which only a REST route takes; record a GitHubGraphQLError`,
+					),
+				);
+			}
 			return document
 				.decode(raw)
 				.pipe(
