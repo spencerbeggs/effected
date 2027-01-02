@@ -264,7 +264,8 @@ export interface ConnectionVariables {
  * GitHub answers `null` for a node the token cannot see. Declare `nodes` as an
  * array of `Schema.NullOr(...)`, or a page with one fails `kind: "decode"`. The walk drops
  * every `null`, so what it emits needs no filter, and a page of nothing but
- * `null` still counts as a page and moves the cursor on.
+ * `null` still counts as a page and moves the cursor on. An answer that also
+ * carries `errors` still fails the call, whatever its nodes hold.
  *
  * Every call goes through `client.graphql`, so it carries the document's
  * headers, the client's retry policy and its error taxonomy, and a test

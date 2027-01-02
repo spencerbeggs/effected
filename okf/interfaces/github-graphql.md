@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T15:39:11Z
+  at: 2027-01-02T15:39:57Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 94acdd90821025ab
+    body: 118c7fb49d952220
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -166,7 +166,9 @@ GitHub answers `null` for a node the token cannot see. The walk drops it and
 emits `NonNullable` of the node's type, so a document declares its nodes as
 `Schema.NullOr(...)` and no caller filters. A page of `null` alone still counts
 as a page and moves the cursor. A document that does not admit `null` fails
-`kind: "decode"` on such a page.
+`kind: "decode"` on such a page. An answer that also carries `errors` still
+fails the call: `readGraphQLAnswer` in `internal/transport.ts` refuses it before
+any node is read.
 
 The package's own connection reads go through it too. `GitHubIssue.linkedIssues`
 and `ChangelogInfo.commit` take the first page in the query they already send,
