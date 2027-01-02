@@ -11,12 +11,18 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as GitHubClient from "./GitHubClient.js";
 import type { GitHubGraphQLError } from "./internal/graphqlError.js";
-import { decodeFailed } from "./internal/graphqlError.js";
+import { errorDecodeFailed } from "./internal/graphqlError.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import type { PageOptions } from "./PageOptions.js";
 
-export { ErrorEntry, GitHubGraphQLError, decodeFailed, errorFromThrowable, refused } from "./internal/graphqlError.js";
+export {
+	ErrorEntry,
+	GitHubGraphQLError,
+	errorDecodeFailed,
+	errorFromThrowable,
+	errorRefused,
+} from "./internal/graphqlError.js";
 
 /** `new Document(...)`, for `makeDocument`: the constructor is closed, so the class hands it out. */
 let newDocument: <A, V extends Record<string, unknown>>(
@@ -318,7 +324,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
 					const { hasNextPage, endCursor } = page.pageInfo;
 					if (hasNextPage && (endCursor === null || askedFor.has(endCursor))) {
 						return Effect.fail(
-							decodeFailed(
+							errorDecodeFailed(
 								document.name,
 								endCursor === null
 									? "a page reported hasNextPage with no endCursor"

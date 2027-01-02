@@ -276,12 +276,12 @@ describe("the module surfaces", () => {
 			"ErrorEntry",
 			"GitHubGraphQLError",
 			"PageInfo",
-			"decodeFailed",
+			"errorDecodeFailed",
 			"errorFromThrowable",
+			"errorRefused",
 			"makeDocument",
 			"paginateConnection",
 			"paginateConnectionStream",
-			"refused",
 		]);
 		assertSame<
 			GraphQL.Connection<string>,
@@ -952,8 +952,8 @@ describe("the strings that outlive a build", () => {
 		const errors = [
 			GitHubError.notFound("op", "x"),
 			GitHubError.decodeFailed("op", "bad"),
-			GraphQL.refused("op", "no"),
-			GraphQL.decodeFailed("op", "bad"),
+			GraphQL.errorRefused("op", "no"),
+			GraphQL.errorDecodeFailed("op", "bad"),
 			new Repo.InvalidRepoRefError({ input: "a" }),
 			new RepositoryPatch.RepositoryPatchError({ key: "url", kind: "reserved", reason: "no" }),
 		];

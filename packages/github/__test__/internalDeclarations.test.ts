@@ -34,7 +34,7 @@ describe("the classes the internals build", () => {
 		assert.strictEqual(GitHubError.notFound("op", "x")._tag, "GitHubError");
 		assert.strictEqual(GitHubError.ValidationEntry.identifier, "GitHubValidationEntry");
 		assert.strictEqual(GraphQL.GitHubGraphQLError.identifier, "GitHubGraphQLError");
-		assert.strictEqual(GraphQL.refused("op", "x")._tag, "GitHubGraphQLError");
+		assert.strictEqual(GraphQL.errorRefused("op", "x")._tag, "GitHubGraphQLError");
 		assert.strictEqual(GraphQL.ErrorEntry.identifier, "GraphQLErrorEntry");
 		assert.strictEqual(GitHubClient.RateLimitSnapshot.identifier, "RateLimitSnapshot");
 		assert.strictEqual(GitHubCommit.CommitFile.identifier, "CommitFile");

@@ -88,7 +88,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
  *
  * @public
  */
-export const refused = (operation: string, reason: string): GitHubGraphQLError => {
+export const errorRefused = (operation: string, reason: string): GitHubGraphQLError => {
 	return new GitHubGraphQLError({ kind: "refused", operation, reason, errors: [] });
 };
 
@@ -97,7 +97,7 @@ export const refused = (operation: string, reason: string): GitHubGraphQLError =
  *
  * @public
  */
-export const decodeFailed = (operation: string, reason: string, cause?: unknown): GitHubGraphQLError => {
+export const errorDecodeFailed = (operation: string, reason: string, cause?: unknown): GitHubGraphQLError => {
 	return new GitHubGraphQLError({
 		kind: "decode",
 		operation,

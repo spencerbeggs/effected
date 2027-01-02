@@ -35,6 +35,6 @@ detect: ["hasKind\\([^)]*[\"']rejected[\"']", "kind[[:space:]]*[!=]==?[[:space:]
 - Where code handles `"rejected"` or a 422 from one of those calls, match `"refused"`: `GitHubError.hasKind("rejected", "refused")` keeps both. The compiler flags no comparison with `"rejected"` or `422`, because both are still legal.
 - The `reason` text is unchanged. The `message` no longer holds `(422)`: `GitBranch.create failed: a branch name is required`. Check log searches and snapshots.
 - A 422 from GitHub is still `"rejected"` or `"alreadyExists"`.
-- `"refused"` is never retried. In a test, build one with `GitHubError.refused(operation, reason)` or `GraphQL.refused(operation, reason)`.
+- `"refused"` is never retried. In a test, build one with `GitHubError.refused(operation, reason)` or `GraphQL.errorRefused(operation, reason)`.
 - You can hold such an error through any program that uses those services, and through the `cause` of an error that keeps it.
 - No pattern finds the operands in the other order (`422 === error.status`), a kind held in a variable or a list, or a `Match` or `catchTags` arm that reads `error.kind` indirectly.

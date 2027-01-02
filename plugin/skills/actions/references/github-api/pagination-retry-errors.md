@@ -187,7 +187,7 @@ referred to (a commit sha, an assignee), not the one it acted on. Some 422s
 `GraphQL.GitHubGraphQLError` has the same `kind` vocabulary and keeps
 `errors: ReadonlyArray<{message, type?, path?}>`. Its `refused` is a variable
 the document's `variables` schema refuses, or one JSON cannot hold, such as a
-`bigint` or a cycle: nothing is sent and nothing is retried. Build one with `GraphQL.refused(operation, reason)`. `GitHubApp.GitHubAppError` (auth) and
+`bigint` or a cycle: nothing is sent and nothing is retried. Build one with `GraphQL.errorRefused(operation, reason)`. `GitHubApp.GitHubAppError` (auth) and
 `TokenPermissions.TokenPermissionError` (the pure comparator) are separate classes — see
 [GitHub App tokens](../github-app-tokens.md) for `GitHubApp.GitHubAppError` and `resources.md` for
 `TokenPermissions`.

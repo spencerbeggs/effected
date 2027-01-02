@@ -351,7 +351,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 				.decode(raw)
 				.pipe(
 					Effect.catchTag("SchemaError", (error) =>
-						Effect.fail(GraphQL.decodeFailed(document.name, "fixture did not match its schema", error)),
+						Effect.fail(GraphQL.errorDecodeFailed(document.name, "fixture did not match its schema", error)),
 					),
 				);
 		},

@@ -258,12 +258,12 @@
 | `GraphQL.ErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
 | `GraphQL.GitHubGraphQLError` | Class | A GraphQL call failed. | classify a failed github graphql call, errors array in a 200 response |
 | `GraphQL.PageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
-| `GraphQL.decodeFailed` | Function | An answer arrived that could not be read or trusted, such as one outside the document's schema. | build a graphql failure for an answer outside the document's schema |
+| `GraphQL.errorDecodeFailed` | Function | An answer arrived that could not be read or trusted, such as one outside the document's schema. | build a graphql failure for an answer outside the document's schema |
 | `GraphQL.errorFromThrowable` | Function | Classify a failed GraphQL call, read structurally. | classify a graphql answer you fetched yourself, or any thrown graphql failure, into a typed error |
+| `GraphQL.errorRefused` | Function | A check in this package refused the call, and the document was not sent. Never retried. | build a graphql failure for a call a local check refused before sending |
 | `GraphQL.makeDocument` | Function | Build a document that declares no variables. Call it with `{}`. | build a typed graphql document from its text, a variables schema and a response schema, send extra request headers such as a preview media type |
 | `GraphQL.paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
 | `GraphQL.paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
-| `GraphQL.refused` | Function | A check in this package refused the call, and the document was not sent. Never retried. | build a graphql failure for a call a local check refused before sending |
 | `InstallationTokenStore` | Namespace | Where installation tokens are kept between request scopes. | store installation tokens between request scopes |
 | `InstallationTokenStore.InstallationTokenStore` | Class | Where `GitHubApp.cachedToken` keeps installation tokens between request scopes. | cache installation tokens across requests or worker isolates, kv-backed token store seam |
 | `InstallationTokenStore.Shape` | Interface | The operations of an `InstallationTokenStore.InstallationTokenStore`. | |

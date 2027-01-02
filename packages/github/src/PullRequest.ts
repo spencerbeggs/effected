@@ -861,7 +861,7 @@ const make = (client: GitHubClient["Service"]): Shape => {
 					answer.nodes.length === batch.length
 						? Effect.succeed(answer.nodes)
 						: Effect.fail(
-								GraphQL.decodeFailed(
+								GraphQL.errorDecodeFailed(
 									document.name,
 									`nodes(ids:) answered ${answer.nodes.length} entries for ${batch.length} ids`,
 								),
@@ -1192,7 +1192,7 @@ const make = (client: GitHubClient["Service"]): Shape => {
 			for (const [index, pullRequest] of pulls.entries()) {
 				const mergeState = states[index];
 				if (mergeState == null) {
-					return yield* GraphQL.decodeFailed(
+					return yield* GraphQL.errorDecodeFailed(
 						MergeStatesByIds.name,
 						`nodes(ids:) answered null for pull request #${pullRequest.number}`,
 					);

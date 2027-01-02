@@ -89,7 +89,7 @@ These names changed. `X` stands for the name of a service:
 | `GraphQLDocument`, `GraphQLDocument.make(...)` | `GraphQL.Document`, `GraphQL.makeDocument(...)`, which takes other arguments (entry 0289) |
 | `GraphQLErrorEntry`, `GraphQLPageInfo` | `GraphQL.ErrorEntry`, `GraphQL.PageInfo` |
 | `GraphQLConnection`, `GraphQLConnectionVariables` | `GraphQL.Connection`, `GraphQL.ConnectionVariables` |
-| `GitHubGraphQLError.refused`, `.decode`, `.fromThrowable` | `GraphQL.refused`, `GraphQL.decodeFailed`, `GraphQL.errorFromThrowable` |
+| `GitHubGraphQLError.refused`, `.decode`, `.fromThrowable` | `GraphQL.errorRefused`, `GraphQL.errorDecodeFailed`, `GraphQL.errorFromThrowable` |
 | `harvestIssueReferences`, `harvestReferenceLists`, `parseBareLineReference` | `IssueReferences.harvest`, `IssueReferences.harvestLists`, `IssueReferences.parseBareLine` |
 | `CLOSING_KEYWORDS`, `REFERENCE_KEYWORDS`, `IssueKeywordFamily` | `IssueReferences.closingKeywords`, `IssueReferences.referenceKeywords`, `IssueReferences.KeywordFamily` |
 | `MergeMethodFromGitHub` | `MergeMethod.FromGitHub` |

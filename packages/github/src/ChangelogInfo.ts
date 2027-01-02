@@ -531,7 +531,7 @@ const make = (client: GitHubClient["Service"]): Shape => {
 								: Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
 						return info.pipe(
 							Effect.catchTag("SchemaError", (error) =>
-								Effect.fail(GraphQL.decodeFailed("changelogInfo", "response did not match its schema", error)),
+								Effect.fail(GraphQL.errorDecodeFailed("changelogInfo", "response did not match its schema", error)),
 							),
 							Effect.exit,
 							Effect.flatMap((exit) =>

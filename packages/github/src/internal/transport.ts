@@ -544,7 +544,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					Effect.flatMap((answer) => readGraphQLAnswer(answer)),
 					Effect.catch((failure) =>
 						failure._tag === "Refused"
-							? Effect.fail(GraphQLError.refused(operation, failure.reason))
+							? Effect.fail(GraphQLError.errorRefused(operation, failure.reason))
 							: Effect.flatMap(Clock.currentTimeMillis, (now) =>
 									Effect.fail(GraphQLError.errorFromThrowable(operation, graphqlThrowable(failure), now)),
 								),

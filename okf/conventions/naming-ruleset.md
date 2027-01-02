@@ -61,10 +61,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T11:39:34Z
+  at: 2027-01-02T15:14:27Z
 x-okfit-integrity:
   generated:
-    body: c7730a43dce43ede
+    body: dd2a0bfa1b212bee
   verified:
     by: human:spencer
     at: 2027-01-02T02:42:40Z
@@ -239,8 +239,8 @@ missing here follows from its row in the tables.
 | Types `DetachedLive`, `DetachedLiveOptions` | `DetachedMount`, `DetachedMountOptions` |
 | Type `CliUiTestLive` | `CliUiTestMount` |
 | Module file `ui/CliUiLive` | `ui/CliUiMount` |
-| `GitHubError.decode`, `GitHubGraphQLError.decode` | `GitHubError.decodeFailed`, `GraphQL.decodeFailed`, beside `notFound` and `rejected` |
-| `GitHubGraphQLError.fromThrowable` | `GraphQL.errorFromThrowable`[^owner-github-ruling] |
+| `GitHubError.decode` | `GitHubError.decodeFailed`, beside `notFound` and `rejected` |
+| `GitHubGraphQLError.refused`, `.decode`, `.fromThrowable` | `GraphQL.errorRefused`, `GraphQL.errorDecodeFailed`, `GraphQL.errorFromThrowable`: each builds the error, which is not the module's main value[^owner-github-ruling] |
 | `GitHubClient.layerFixture` | `GitHubFixtures.layer`, in `@effected/github/testing`[^owner-github-ruling] |
 | `CheckRunOutput.NOTICE` | `CheckRun.TRUNCATION_NOTICE`[^owner-github-ruling] |
 | `BranchRulesSummary.fromRules` | `Ruleset.summaryFromRules`[^owner-github-ruling] |
@@ -569,8 +569,9 @@ even when a schema and a type share it.
     types and findings of `commands` and `schemastore`. `Descend.descend` and
     `StructWithAdditional` keep their names.
 [^owner-github-ruling]: conversation with the repository owner, 2027-01-02: the
-    names of the `github` conversion, its nine proposed names and the short and
-    kept names of its name table.
+    names of the `github` conversion, its nine proposed names, the short and
+    kept names of its name table, and the `error` prefix of the factories in
+    `GraphQL`.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a

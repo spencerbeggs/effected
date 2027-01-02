@@ -192,7 +192,7 @@ describe("paginateConnection", () => {
 								};
 					return document
 						.decode(body)
-						.pipe(Effect.mapError((error) => GraphQL.decodeFailed(document.name, "double", error)));
+						.pipe(Effect.mapError((error) => GraphQL.errorDecodeFailed(document.name, "double", error)));
 				},
 			});
 			const value = yield* GraphQL.paginateConnection(double, Labels, { owner: "acme", repo: "widget" }, labelsOf);

@@ -72,7 +72,7 @@ export const confineDouble = (shape: GitHubClient.Shape): GitHubClient.Shape => 
 			const body = graphqlBody(document, variables);
 			const reason = Result.isFailure(body) ? body.failure : wireRefusal({ method: "POST", body: body.success });
 			return reason !== undefined
-				? Effect.fail(GraphQLError.refused(document.name, reason))
+				? Effect.fail(GraphQLError.errorRefused(document.name, reason))
 				: shape.graphql(document, variables);
 		}),
 });

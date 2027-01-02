@@ -152,13 +152,13 @@ export const makeClientShape = (
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.graphqlDocument]: document.name });
 			const body = graphqlBody(document, variables);
-			if (Result.isFailure(body)) return yield* GraphQLError.refused(document.name, body.failure);
+			if (Result.isFailure(body)) return yield* GraphQLError.errorRefused(document.name, body.failure);
 			const raw = yield* transport.graphql(document.name, body.success, document.headers);
 			return yield* document.decode(raw).pipe(
 				// Normalized at the boundary: a SchemaError never escapes into
 				// application logic.
 				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GraphQLError.decodeFailed(document.name, "response did not match its schema", error)),
+					Effect.fail(GraphQLError.errorDecodeFailed(document.name, "response did not match its schema", error)),
 				),
 			);
 		}, SpanSeal.seal);
