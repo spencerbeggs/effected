@@ -2,7 +2,7 @@
 type: Measurement
 title: The oauth conversion branch took 99 bytes off the discover bundle under rolldown and added 151 from the root under esbuild
 description: "Measured 2027-01-02 from base a8065796f on oauth: a root import of OAuthMetadata.discover went from 8,539 to 8,440 minified bytes under rolldown and from 8,640 to 8,791 under esbuild, a subpath import is 8,440 and 8,630, the build takes 3.3 to 3.5 seconds as before, the kit's converted packages went from 32 to 33 of 57 and no span moved."
-status: draft
+status: stable
 stale_after: "2027-07-02T00:00:00Z"
 tags:
   - architecture
@@ -25,6 +25,18 @@ generated:
 x-okfit-integrity:
   generated:
     body: f7a48fa61e75d338
+  verified:
+    by: human:spencer
+    at: 2027-01-02T20:43:38Z
+    content: 3340a4640e2c1d6e
+    resources:
+      '../../lib/scripts/bundle-budgets.ts': 18996190dfd9381a
+      '../../lib/configs/bundle-budgets.json': 9576648a370b2c60
+      '../../packages/oauth/__test__/integration/built-package.int.test.ts': 1db89b58c89c3f2a
+      '../../__test__/module-index.test.ts': 86f485f1ae06eebd
+verified:
+  - by: human:spencer
+    at: 2027-01-02T20:43:38Z
 ---
 
 # The oauth conversion branch took 99 bytes off the discover bundle under rolldown and added 151 from the root under esbuild

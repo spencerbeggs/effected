@@ -59,8 +59,21 @@ x-okfit-integrity:
     body: 93870aba66f90aac
   verified:
     by: human:spencer
-    at: 2027-01-02T01:23:24Z
-    content: 8f7742dcab065f3f
+    at: 2027-01-02T20:43:35Z
+    content: 59788c6ccfa8557a
+    resources:
+      '../../__test__/module-index.test.ts': 86f485f1ae06eebd
+      '../../__test__/main-entry-runtime.test.ts': d7e95bcaca8f2d61
+      '../../__test__/index-reach.test.ts': 8f4c97c07ea439aa
+      '../../__test__/support/reach.ts': b96af8dd81b44c2e
+      '../../__test__/special-entries.test.ts': e378d483a0c7c9b6
+      '../../__test__/module-re-exports.test.ts': 93c84b9c029c052a
+      '../../__test__/kit-specifiers.test.ts': 38b1bffec9c28f61
+      '../../__test__/exports-case.test.ts': 0772f486d78cd021
+      '../../__test__/bundle-budgets.test.ts': 0909b2705572a37b
+      '../../lib/scripts/span-index.ts': 590fc64bafe327fa
+      '../../packages/bundler/src/entries/expand-wildcards.ts': d8fe065fbc63a9e7
+      '../../packages/oauth/__test__/integration/built-package.int.test.ts': 1db89b58c89c3f2a
 verified:
   - by: human:spencer
     at: 2026-12-31T02:18:15Z
@@ -68,6 +81,8 @@ verified:
     at: 2027-01-01T21:06:05Z
   - by: human:spencer
     at: 2027-01-02T01:23:24Z
+  - by: human:spencer
+    at: 2027-01-02T20:43:35Z
 ---
 
 # A converted package publishes one namespace per module
