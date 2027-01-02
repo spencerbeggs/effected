@@ -1761,6 +1761,7 @@
 		"OAuthClient.OAuthSaveFailedError": "recover new tokens that could not be saved after a refresh",
 		"OAuthClient.Options": "configure an oauth client: issuer, client id, scopes, resource, given endpoints, validate the account, request timeout",
 		"OAuthClient.callbackIssuer": "check the `iss` of an oauth callback you receive yourself, mix-up protection of RFC 9207",
+		"OAuthClient.isRefreshTokenUnspent": "decide whether a refresh token may be sent again after a failed refresh, keep the sign-in while offline",
 		"OAuthClient.make": "make an oauth client for one issuer, endpoints given or discovered",
 		"OAuthMetadata": "discover an issuer's authorization, token and revocation endpoints",
 		"OAuthMetadata.Endpoints": "give an oauth client its authorize, token and revocation addresses, keep discovered ones between runs",

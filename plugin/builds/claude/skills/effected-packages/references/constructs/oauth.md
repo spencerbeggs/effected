@@ -21,6 +21,7 @@
 | `OAuthClient.OAuthSaveFailedError` | Class | The tokens were refreshed and could not be saved. They are good, and the refresh token they replace may be spent: save or use `tokens`, or the sign-in is lost. | recover new tokens that could not be saved after a refresh |
 | `OAuthClient.Options` | Interface | What `OAuthClient.make` takes. | configure an oauth client: issuer, client id, scopes, resource, given endpoints, validate the account, request timeout |
 | `OAuthClient.callbackIssuer` | Function | The issuer that `client`'s callback must come from, to give to `LoopbackCallback.listen` or to a callback of your own. | check the `iss` of an oauth callback you receive yourself, mix-up protection of RFC 9207 |
+| `OAuthClient.isRefreshTokenUnspent` | Function | Whether the refresh token that a failed `refresh` was given may be sent again, judged by the error alone. | decide whether a refresh token may be sent again after a failed refresh, keep the sign-in while offline |
 | `OAuthClient.make` | Variable | A client for one issuer, over the `HttpClient` provided here. | make an oauth client for one issuer, endpoints given or discovered |
 | `OAuthMetadata` | Namespace | Reads what an issuer publishes about itself. | discover an issuer's authorization, token and revocation endpoints |
 | `OAuthMetadata.Endpoints` | Interface | Where an issuer answers. Each address is https, or http on a loopback host for an issuer that is itself http on one. | give an oauth client its authorize, token and revocation addresses, keep discovered ones between runs |

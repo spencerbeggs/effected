@@ -20,6 +20,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { callbackIssuerOf } from "../internal/callbackIssuer.js";
 import { differences } from "../internal/identity.js";
+import { isRefreshTokenUnspent } from "../internal/oauthError.js";
 import type { Point } from "../internal/reached.js";
 import { Reached } from "../internal/reached.js";
 import { DISCARD_TIMEOUT } from "../internal/request.js";
@@ -184,10 +185,6 @@ const heeding =
 		Effect.provideService(step, Reached, (point) => {
 			reached.add(point);
 		});
-
-/** Whether the issuer itself refused a refresh and spent nothing. A proxy sends no OAuth error code. */
-const isRefusedUnspent = ({ status, code }: OAuthClient.OAuthRequestFailedError): boolean =>
-	status !== undefined && status >= 400 && status < 500 && code !== undefined && code !== "invalid_grant";
 
 /** Whether `then` is less than `millis` ago. A clock that was set back does not say, which counts as too long. */
 const isWithin = (then: number, millis: number): Effect.Effect<boolean> =>
@@ -532,10 +529,9 @@ export const make = <E = never>({ client, resendWithin }: Options<E>): Effect.Ef
 			// Anything else is a defect of the transport, or one of the client's own two errors.
 			const failure = error as OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError | undefined;
 			if (failure?._tag === "OAuthExpiredError") return { owns, record: undefined };
-			if (failure?._tag !== "OAuthRequestFailedError") return undefined;
+			if (!isRefreshTokenUnspent(failure)) return undefined;
 			// With the `pending` that was there: that this request was not sent says nothing of an earlier one.
-			if (failure.reason === "not_sent") return { owns, record: previous };
-			return isRefusedUnspent(failure) && previous.pending === undefined ? { owns, record: previous } : undefined;
+			return failure?.reason === "not_sent" || previous.pending === undefined ? { owns, record: previous } : undefined;
 		};
 
 		/** Sends the refresh token of `previous`, from the write of `pending` to the record's settling. */

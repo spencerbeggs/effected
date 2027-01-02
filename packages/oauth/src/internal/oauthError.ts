@@ -1,4 +1,6 @@
-// The errors that `internal/` builds: `OAuthClient` and `OAuthMetadata` publish them by name.
+// The errors that `internal/` builds, and what one of them says of a refresh token: `OAuthClient` and `OAuthMetadata`
+// publish them by name.
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 /**
@@ -27,9 +29,10 @@ import * as Schema from "effect/Schema";
  *
  * After a failed refresh the refresh token may be sent again on `not_sent`, and
  * where the issuer itself refused the request: `refused` with a status from 400
- * to 499 and a `code` other than `invalid_grant`. In every other case the
- * issuer may have replaced it, and many read a second use of the old one as
- * theft and end the sign-in.
+ * to 499 and a `code` other than `invalid_grant`.
+ * {@link OAuthClient.isRefreshTokenUnspent} tells these two from the rest. In
+ * every other case the issuer may have replaced it, and many read a second use
+ * of the old one as theft and end the sign-in.
  *
  * It carries no part of the answer but its status and OAuth error code, and no
  * cause, since a transport's error holds the request and with it the secrets.
@@ -51,6 +54,66 @@ export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFail
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}
+
+/**
+ * Whether the refresh token that a failed `refresh` was given may be sent
+ * again, judged by the error alone.
+ *
+ * @remarks
+ * It is `true` for an {@link OAuthClient.OAuthRequestFailedError} of a refresh
+ * in two cases: the request was `not_sent`, or the issuer itself refused it,
+ * with a status from 400 to 499 and a `code` other than `invalid_grant`. It is
+ * `false` for anything else, whatever it is. That includes an error of an
+ * exchange or a revocation, which sent no refresh token to spend. An error of
+ * another installed copy of this package counts by its tag and its fields.
+ *
+ * Three things it cannot know, and each can make `true` wrong:
+ *
+ * - Where the error came from. A `validate` that uses another client, and fails
+ *   with such an error of that one's refresh, runs after the issuer has already
+ *   replaced this token. Give `validate` an error of its own.
+ * - What the `HttpClient` did. One with a retry below a step such as
+ *   `transform` or `timeout` may have sent the token before the attempt that
+ *   failed as `not_sent`.
+ * - What came before. Where an earlier refresh with the same token got no
+ *   usable answer, the token is still in doubt, whatever this error says.
+ *
+ * `Session` asks this itself and keeps track of the earlier requests. It is for
+ * a program that calls `refresh` and stores the tokens on its own.
+ *
+ * @example
+ * ```ts
+ * import { OAuthClient, TokenSet } from "@effected/oauth";
+ * import { Effect } from "effect";
+ *
+ * declare const client: OAuthClient.OAuthClient;
+ * declare const save: (tokens: TokenSet.TokenSet) => Effect.Effect<void>;
+ * declare const forget: Effect.Effect<void>;
+ *
+ * const refresh = (tokens: TokenSet.TokenSet) =>
+ *   client.refresh({ tokens, save }).pipe(
+ *     Effect.tapError((error) => (OAuthClient.isRefreshTokenUnspent(error) ? Effect.void : forget)),
+ *   );
+ * ```
+ *
+ * @public
+ */
+export const isRefreshTokenUnspent = (error: unknown): boolean => {
+	// By tag, since another installed copy has a class of its own.
+	if (!Predicate.isTagged(error, "OAuthRequestFailedError")) return false;
+	const { operation, reason, status, code }: Partial<Record<keyof OAuthRequestFailedError, unknown>> = error;
+	if (operation !== "refresh") return false;
+	if (reason === "not_sent") return true;
+	// A proxy sends no OAuth error code.
+	return (
+		reason === "refused" &&
+		Predicate.isNumber(status) &&
+		status >= 400 &&
+		status < 500 &&
+		Predicate.isString(code) &&
+		code !== "invalid_grant"
+	);
+};
 
 /**
  * The issuer's addresses are not known, or are not safe to send a secret to.

@@ -28,7 +28,7 @@ import { failed, post } from "./internal/tokenRequest.js";
 import type * as OAuthMetadata from "./OAuthMetadata.js";
 import { TokenSet } from "./TokenSet.js";
 
-export { OAuthRequestFailedError } from "./internal/oauthError.js";
+export { OAuthRequestFailedError, isRefreshTokenUnspent } from "./internal/oauthError.js";
 
 /**
  * The sign-in has ended, and the person signs in again: the issuer answered a
@@ -261,7 +261,8 @@ export interface OAuthClient<E = never> {
 	 * An answer that names no new refresh token, or no scope, leaves the old one
 	 * in the set.
 	 *
-	 * After a failure the old refresh token may be sent again only in two cases:
+	 * After a failure the old refresh token may be sent again only in two cases,
+	 * which {@link OAuthClient.isRefreshTokenUnspent} tells from the rest:
 	 *
 	 * - {@link OAuthClient.OAuthRequestFailedError} with the reason `not_sent`,
 	 *   under the conditions named there.

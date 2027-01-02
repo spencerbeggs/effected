@@ -426,6 +426,60 @@ describe("OAuthClient.refresh", () => {
 	});
 });
 
+describe("OAuthClient.isRefreshTokenUnspent", () => {
+	type Fields = Parameters<typeof OAuthClient.OAuthRequestFailedError.make>[0];
+	const failed = (fields: Partial<Fields>) =>
+		OAuthClient.OAuthRequestFailedError.make({
+			operation: "refresh",
+			reason: "refused",
+			message: "what happened",
+			...fields,
+		});
+	const message = "what happened";
+
+	const cases: ReadonlyArray<readonly [what: string, error: unknown, unspent: boolean]> = [
+		["a refresh that was not sent", failed({ reason: "not_sent" }), true],
+		["400 and a code", failed({ status: 400, code: "invalid_client" }), true],
+		["499 and a code", failed({ status: 499, code: "slow_down" }), true],
+		["400 and invalid_grant", failed({ status: 400, code: "invalid_grant" }), false],
+		["400 and no code", failed({ status: 400 }), false],
+		["a code and no status", failed({ code: "invalid_client" }), false],
+		["500 and a code", failed({ status: 500, code: "server_error" }), false],
+		["399 and a code", failed({ status: 399, code: "invalid_client" }), false],
+		["no answer", failed({ reason: "no_answer" }), false],
+		["an unreadable answer", failed({ reason: "unreadable_answer", status: 200 }), false],
+		["tokens that were not validated", failed({ reason: "not_validated", status: 200 }), false],
+		["a status and a code with another reason", failed({ reason: "no_answer", status: 400, code: "a_code" }), false],
+		["an exchange that was not sent", failed({ operation: "exchange", reason: "not_sent" }), false],
+		["a refused exchange", failed({ operation: "exchange", status: 400, code: "invalid_client" }), false],
+		["a revocation that was not sent", failed({ operation: "revoke", reason: "not_sent" }), false],
+		["an ended sign-in", OAuthClient.OAuthExpiredError.make({ message }), false],
+		[
+			"new tokens that were not saved",
+			OAuthClient.OAuthSaveFailedError.make({ tokens: held, cause: failed({ reason: "not_sent" }), message }),
+			false,
+		],
+		[
+			"the error of another copy of the package",
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "not_sent", message },
+			true,
+		],
+		[
+			"a refusal from another copy of the package",
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "refused", status: 400, code: "a_code" },
+			true,
+		],
+		["an object with the tag alone", { _tag: "OAuthRequestFailedError" }, false],
+		["the fields under another tag", { _tag: "OtherError", operation: "refresh", reason: "not_sent" }, false],
+		["a text", "not_sent", false],
+		["undefined", undefined, false],
+		["null", null, false],
+	];
+	for (const [what, error, unspent] of cases) {
+		it(`is ${unspent} for ${what}`, () => assert.strictEqual(OAuthClient.isRefreshTokenUnspent(error), unspent));
+	}
+});
+
 describe("OAuthClient.revoke", () => {
 	it.effect("revokes the refresh token", () => {
 		const fake = fakeFetch(() => new Response(null, { status: 200 }));
