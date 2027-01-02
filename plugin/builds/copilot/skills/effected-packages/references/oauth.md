@@ -29,7 +29,7 @@ Each name is a namespace. `yield* TokenStore.TokenStore` is the service, `TokenS
   - **`signIn({ open?, timeout?, port? })`** opens the issuer's page and waits for the callback, 5 minutes by default. With `open` you show the URL yourself, and it has no error channel. Without it `Browser.open` is used, and its `BrowserError` ends the sign-in. With `layerKeychain` and no keychain it fails as `keychain_unavailable` before anything is opened.
   - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
   - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
-  - **Wrap a client as `{ ...client, refresh }`, and pass all of `refresh`'s options on, `save` included.** In TypeScript write `((options: Parameters<typeof client.refresh>[0]) => client.refresh(options)) as typeof client.refresh`: `refresh` is overloaded, and an arrow function without the cast does not type-check. Where `save` was not called, the session stores the tokens that `refresh` answers, and a failure between the client's answer and the wrapper's loses them. A wrapper that falls back after a failure answers the set it was given, never an earlier one: the session would store that one as new and send a spent refresh token. `Session.make` dies on a client rebuilt member by member.
+  - **A client may be wrapped as `{ ...client, refresh }`**: read [Wrap a client](#wrap-a-client) first. `Session.make` dies on a client rebuilt member by member.
 - **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts a new file with a key in the system keychain where there is one, and makes a plain one (mode 0600) elsewhere. Later writes keep the form of the file they find. `layerKeychain` refuses instead of falling back, and encrypts a plain file at the next write. `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
 - **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Call it as `listen({ issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client)) })`. Without the key `issuer` no callback's issuer is checked. With anything else in it, `undefined` from `Option.getOrUndefined` included, `listen` dies. `signIn` passes it for you. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
 
@@ -89,6 +89,49 @@ export const signIn: Effect.Effect<
 // Provide `NodeServices.layer` beneath it at the edge.
 export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpClient.layer)));
 ```
+
+### Wrap a client
+
+Spread the client, and write out both forms of `refresh`:
+
+```ts
+import { OAuthClient, type TokenSet } from "@effected/oauth";
+import { Effect } from "effect";
+
+type Save<E, R> = (next: TokenSet.TokenSet) => Effect.Effect<void, E, R>;
+// Add what the client's `validate` fails with, where it has one.
+type Failure = OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError;
+
+const logged = (client: OAuthClient.OAuthClient): OAuthClient.OAuthClient => {
+  function refresh(options: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save?: undefined;
+  }): Effect.Effect<TokenSet.TokenSet, Failure>;
+  function refresh<E, R>(options: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save: Save<E, R>;
+  }): Effect.Effect<TokenSet.TokenSet, Failure | OAuthClient.OAuthSaveFailedError<E>, R>;
+  function refresh<E, R>({
+    tokens,
+    save,
+  }: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save?: Save<E, R> | undefined;
+  }): Effect.Effect<TokenSet.TokenSet, Failure | OAuthClient.OAuthSaveFailedError<E>, R> {
+    return (save === undefined ? client.refresh({ tokens }) : client.refresh({ tokens, save })).pipe(
+      Effect.tapError((error) => Effect.logWarning(error.message)),
+    );
+  }
+  return { ...client, refresh };
+};
+```
+
+- **Never cast the function to `typeof client.refresh`.** The cast hides a service that the wrapper needs, an error of its own and an answer it lost. Each of these then compiles, and can cost the person the sign-in.
+- **Pass `save` on.** Where it was not called, the session stores the tokens that `refresh` answers, and a failure between the client's answer and the wrapper's loses them.
+- **Let a failure through where you can.** A wrapper that falls back answers the set it was given, never an earlier one: the session would store that one as new and send a spent refresh token. After a fallback the refresh stays pending, offline too, and the next call that needs one says `in_doubt`.
+- **Where the token was not sent, fail as `OAuthRequestFailedError` with the operation `refresh` and the reason `not_sent`.** With another operation the refresh stays pending.
+
+### Exports in a package that emits declarations
 
 **Error TS2883 on an export built on `Session.make` or `signIn`** means that its inferred type needs a module of `./node` that the file does not import. It happens only where declarations are emitted. Fix it in one of these ways, the first where you can:
 

@@ -254,30 +254,44 @@ A program that lets the person choose an issuer may meet a bad one. It can send 
 
 ## Wrap a client
 
-Spread the client, and pass on what `refresh` is given:
+Spread the client, and pass on what `refresh` is given. `Session.make({ client: logged(client) })` takes this one:
 
 ```ts
-import { OAuthClient } from "@effected/oauth";
-import { Session } from "@effected/oauth/node";
+import { OAuthClient, type TokenSet } from "@effected/oauth";
 import { Effect } from "effect";
 
-const openSession = Effect.gen(function* () {
-  const client = yield* OAuthClient.make({
-    issuer: "https://issuer.example.com",
-    clientId: "example-client",
-    scopes: ["profile", "offline_access"],
-  });
-  // The cast gives the function back the two overloads of the client's `refresh`.
-  const refresh = ((options: Parameters<typeof client.refresh>[0]) =>
-    client.refresh(options).pipe(
+type Save<E, R> = (next: TokenSet.TokenSet) => Effect.Effect<void, E, R>;
+// Add what the client's `validate` fails with, where it has one.
+type Failure = OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError;
+
+const logged = (client: OAuthClient.OAuthClient): OAuthClient.OAuthClient => {
+  function refresh(options: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save?: undefined;
+  }): Effect.Effect<TokenSet.TokenSet, Failure>;
+  function refresh<E, R>(options: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save: Save<E, R>;
+  }): Effect.Effect<TokenSet.TokenSet, Failure | OAuthClient.OAuthSaveFailedError<E>, R>;
+  function refresh<E, R>({
+    tokens,
+    save,
+  }: {
+    readonly tokens: TokenSet.TokenSet;
+    readonly save?: Save<E, R> | undefined;
+  }): Effect.Effect<TokenSet.TokenSet, Failure | OAuthClient.OAuthSaveFailedError<E>, R> {
+    return (save === undefined ? client.refresh({ tokens }) : client.refresh({ tokens, save })).pipe(
       Effect.tapError((error) => Effect.logWarning(error.message)),
-    )) as typeof client.refresh;
-  return yield* Session.make({ client: { ...client, refresh } });
-});
+    );
+  }
+  return { ...client, refresh };
+};
 ```
 
+- **Write out both forms of `refresh`, and do not cast.** A cast to `typeof client.refresh` hides a service that the wrapper needs, an error of its own and an answer it lost, and each of these can cost the person the sign-in.
 - **Pass `save` on.** The new tokens are then stored before the client answers. Where `save` was not called, the session stores the tokens that `refresh` answers, and a failure between the client's answer and the wrapper's loses them.
-- **A wrapper that falls back after a failure answers the set it was given, never an earlier one.** The session takes any other set for a new one, and would store and send a refresh token that is already spent.
+- **A wrapper that falls back after a failure answers the set it was given, never an earlier one.** The session takes any other set for a new one, and would store and send a refresh token that is already spent. Let a failure through where you can: after a fallback the refresh stays pending, and the next call that needs one says `in_doubt`. That holds offline too, where the failure itself would have cost nothing.
+- **A wrapper that fails where the token was not sent fails as `OAuthRequestFailedError` with the operation `refresh` and the reason `not_sent`.** With another operation, such as `exchange`, the refresh stays pending.
 
 ## Refuse the wrong account
 
@@ -378,7 +392,12 @@ export const session: Effect.Effect<
 > = Effect.flatMap(client, (client) => Session.make({ client }));
 ```
 
-Write `Session.Session<E>` where the client's `validate` fails with `E`. An effect that signs in can also fail with `LoopbackCallback.CallbackError` and `TokenStore.TokenStoreError`, so its annotation names those. In a file that derives from an annotated export, `Effect.Error<typeof signIn>` and `Effect.Services<typeof signIn>` spare you the list.
+Write `Session.Session<E>` where the client's `validate` fails with `E`. The annotation of an effect that signs in names more:
+
+- Its errors are also `OAuthClient.OAuthRequestFailedError`, `LoopbackCallback.CallbackError` and `TokenStore.TokenStoreError`, with `Session.SignInRequiredError` where it reads `accessToken`, and `Browser.BrowserError` where it calls `signIn` without `open`.
+- Its services are also `Digest.Digest` and `SecureRandom.SecureRandom`, with `ChildProcessSpawner.ChildProcessSpawner` where a browser is opened, by `signIn` without `open` or by your own `Browser.open`.
+
+In a file that derives from an annotated export, `Effect.Error<typeof signIn>` and `Effect.Services<typeof signIn>` spare you the list.
 
 ## Testing
 
