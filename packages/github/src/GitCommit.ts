@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -185,7 +185,7 @@ export interface CommitFilesOptions {
  */
 export interface GitCommitShape {
 	/** Read a commit's sha, tree and parents. */
-	readonly get: (sha: string) => Effect.Effect<CommitRef, GitHubError, Repo>;
+	readonly get: (sha: string) => Effect.Effect<CommitRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Read every entry of a tree, with its mode.
 	 *
@@ -199,9 +199,9 @@ export interface GitCommitShape {
 	readonly readTree: (
 		tree: string,
 		options?: ReadTreeOptions,
-	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError | TreeTruncatedError, Repo>;
+	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError.GitHubError | TreeTruncatedError, Repo>;
 	/** Build a tree, optionally on top of an existing one. */
-	readonly createTree: (options: CreateTreeOptions) => Effect.Effect<string, GitHubError, Repo>;
+	readonly createTree: (options: CreateTreeOptions) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/**
 	 * Create a commit object, returning its sha and its web URL.
 	 *
@@ -210,7 +210,7 @@ export interface GitCommitShape {
 	 * created**; the `reason` names its sha. Do not create it again because of
 	 * that failure.
 	 */
-	readonly createCommit: (options: CreateCommitOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly createCommit: (options: CreateCommitOptions) => Effect.Effect<CreatedCommit, GitHubError.GitHubError, Repo>;
 	/**
 	 * Write `changes` onto `branch` as one commit, returning its sha and
 	 * its web URL.
@@ -236,7 +236,7 @@ export interface GitCommitShape {
 	 * those calls the branch *is* the target head, an open pull request from it
 	 * has an empty diff, and GitHub auto-closes PRs in that state.
 	 */
-	readonly commitFiles: (options: CommitFilesOptions) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
+	readonly commitFiles: (options: CommitFilesOptions) => Effect.Effect<CreatedCommit, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -391,11 +391,11 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 	const withUrl = (
 		operation: string,
 		created: { readonly sha: string; readonly htmlUrl: string | undefined },
-	): Effect.Effect<CreatedCommit, GitHubError> =>
+	): Effect.Effect<CreatedCommit, GitHubError.GitHubError> =>
 		typeof created.htmlUrl === "string"
 			? Effect.succeed(CreatedCommit.make({ sha: created.sha, htmlUrl: created.htmlUrl }))
 			: Effect.fail(
-					GitHubError.decode(
+					GitHubError.decodeFailed(
 						operation,
 						`the commit ${created.sha} was created, but GitHub's reply carried no html_url`,
 					),

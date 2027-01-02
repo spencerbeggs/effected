@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { GitHubIssue } from "../src/GitHubIssue.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 

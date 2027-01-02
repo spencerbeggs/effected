@@ -5,10 +5,10 @@ import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitHubRelease, ReleaseInfo } from "../src/GitHubRelease.js";
 import { uploadsBaseUrlFor } from "../src/internal/uploads.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
@@ -100,7 +100,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset upload host
 			for (const [label, options, uploadUrl] of cases) {
 				const script = scriptedFetch([{ status: 201, body: ASSET }]);
 				const error = yield* Effect.flip(upload(releaseWith(uploadUrl), clientLayer(script, options)));
-				assert.instanceOf(error, GitHubError, label);
+				assert.instanceOf(error, GitHubError.GitHubError, label);
 				assert.strictEqual(error.kind, "refused", label);
 				assert.strictEqual(error.operation, "GitHubRelease.uploadAsset", label);
 				assert.isUndefined(error.status, label);

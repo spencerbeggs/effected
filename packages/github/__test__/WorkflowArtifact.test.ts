@@ -8,8 +8,8 @@ import { FetchHttpClient, HttpClient } from "effect/http";
 import { GitHubApp } from "../src/GitHubApp.js";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
 import { CryptoLive } from "./crypto.js";
@@ -166,7 +166,7 @@ describe("WorkflowArtifact.download", () => {
 				[500, "transport"],
 			] as const) {
 				const error = yield* Effect.flip(run(network([status(code)]).fetch));
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual([error.kind, error.status], [kind, code]);
 			}
 		}),
@@ -179,7 +179,7 @@ describe("WorkflowArtifact.download", () => {
 			assert.deepStrictEqual(yield* run(fetch, 1024, { retry: ONE_RETRY }), ZIP);
 			assert.strictEqual(seen[3]?.url, `${ADDRESS}-2`);
 			const refused = yield* Effect.flip(run(network(answers).fetch));
-			assert.instanceOf(refused, GitHubError);
+			assert.instanceOf(refused, GitHubError.GitHubError);
 			// The status is storage's, so it is not reported as GitHub's own.
 			assert.deepStrictEqual([refused.kind, refused.status], ["transport", undefined]);
 			assert.include(refused.reason, "403");
@@ -191,7 +191,7 @@ describe("WorkflowArtifact.download", () => {
 			for (const location of ["", "http://storage.example/x?sig=1", "file:///etc/passwd", "https://"]) {
 				const { fetch, seen } = network([redirect(location), bytes()]);
 				const error = yield* Effect.flip(run(fetch));
-				assert.instanceOf(error, GitHubError, location);
+				assert.instanceOf(error, GitHubError.GitHubError, location);
 				assert.strictEqual(error.kind, "decode", location);
 				assert.strictEqual(seen.length, 1, location);
 			}
@@ -203,7 +203,7 @@ describe("WorkflowArtifact.download", () => {
 			const error = yield* Effect.flip(
 				run(network([redirect(), bytes()]).fetch, 1024, {}, (client) => HttpClient.followRedirects(client)),
 			);
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "refused");
 			assert.include(error.reason, "redirect");
 		}),
@@ -214,7 +214,7 @@ describe("WorkflowArtifact.download", () => {
 			for (const code of [403, 404, 410, 500]) {
 				const { fetch } = network([redirect(), status(code, `refused ${ADDRESS}`)]);
 				const error = yield* Effect.flip(run(fetch, 1024, {}, (client) => HttpClient.followRedirects(client)));
-				assert.instanceOf(error, GitHubError, String(code));
+				assert.instanceOf(error, GitHubError.GitHubError, String(code));
 				assert.deepStrictEqual([error.kind, error.status], ["refused", undefined], String(code));
 				assert.notInclude(inspect(error, { depth: null, showHidden: true }), SIGNATURE);
 			}
@@ -242,7 +242,7 @@ describe("WorkflowArtifact.download", () => {
 			const loop = redirect(`https://api.github.com${API_PATH}`);
 			const { fetch, seen } = network(Array.from({ length: 50 }, () => loop));
 			const error = yield* Effect.flip(run(fetch));
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "refused");
 			assert.isBelow(seen.length, 12);
 		}),
@@ -273,7 +273,7 @@ describe("WorkflowArtifact.download", () => {
 			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), ArtifactGoneError);
 			for (const answer of [empty(403), empty(429), broken]) {
 				const error = yield* Effect.flip(run(network([answer]).fetch));
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual([error.kind, error.retryAfterMillis], ["rateLimited", 7000]);
 			}
 		}),

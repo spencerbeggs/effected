@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { GitHubError } from "./githubError.js";
+import * as GitHubError from "./githubError.js";
 
 /**
  * How a file changed in a commit or a comparison.
@@ -62,7 +62,7 @@ const isFileStatus = Schema.is(FileStatus);
 export const filesOf = (
 	operation: string,
 	files: ReadonlyArray<RawFile>,
-): Effect.Effect<ReadonlyArray<CommitFile>, GitHubError> =>
+): Effect.Effect<ReadonlyArray<CommitFile>, GitHubError.GitHubError> =>
 	Effect.forEach(files, (raw) =>
 		isFileStatus(raw.status)
 			? Effect.succeed(
@@ -75,6 +75,6 @@ export const filesOf = (
 					}),
 				)
 			: Effect.fail(
-					GitHubError.decode(operation, `GitHub answered an unknown file status: ${JSON.stringify(raw.status)}`),
+					GitHubError.decodeFailed(operation, `GitHub answered an unknown file status: ${JSON.stringify(raw.status)}`),
 				),
 	);

@@ -13,14 +13,15 @@
  * deliveries, and `GitHubUserAuth` runs the OAuth web flow an app uses to act
  * as a user.
  *
- * {@link harvestIssueReferences}, {@link parseClosingList} and the functions
- * beside them read GitHub's issue references (`fixes #12`) out of text. They
- * are pure: no client, no layer and no Effect to run.
+ * {@link IssueReferences.harvest}, {@link IssueReferences.parseClosingList} and
+ * the functions beside them read GitHub's issue references (`fixes #12`) out of
+ * text. They are pure: no client, no layer and no Effect to run.
  *
  * @example
  * ```ts
  * import { GitHubClient } from "@effected/github";
- * import { Effect } from "effect";
+ * import { Effect, Layer } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
  *   const client = yield* GitHubClient;
@@ -29,7 +30,8 @@
  * });
  *
  * // GITHUB_TOKEN is read through the ambient ConfigProvider.
- * Effect.runPromise(program.pipe(Effect.provide(GitHubClient.layerFromConfig())));
+ * const layer = GitHubClient.layerFromConfig().pipe(Layer.provide(FetchHttpClient.layer));
+ * Effect.runPromise(program.pipe(Effect.provide(layer)));
  * ```
  *
  * @packageDocumentation
@@ -141,7 +143,8 @@ export {
 	type ListCommitsOptions,
 } from "./GitHubCommit.js";
 export { type GetFileOptions, GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
-export { GitHubError, GitHubErrorKind, GitHubValidationCode, GitHubValidationEntry } from "./GitHubError.js";
+/** The error every REST call fails with, the values it is read by, and the functions that build it and match on it. */
+export * as GitHubError from "./GitHubError.js";
 export {
 	CommentOnceResult,
 	GitHubIssue,
@@ -199,42 +202,15 @@ export {
 	type VersionFromTag,
 	versionFromTag,
 } from "./GitTag.js";
-export {
-	GitHubGraphQLError,
-	type GraphQLConnection,
-	type GraphQLConnectionVariables,
-	GraphQLDocument,
-	GraphQLErrorEntry,
-	GraphQLPageInfo,
-	paginateConnection,
-	paginateConnectionStream,
-} from "./GraphQL.js";
+/** Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. */
+export * as GraphQL from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
-export {
-	type BareLineReference,
-	CLOSING_KEYWORDS,
-	type ClosingKeyword,
-	type ClosingList,
-	type HarvestedReferenceList,
-	type IssueKeywordFamily,
-	type IssueReference,
-	REFERENCE_KEYWORDS,
-	type ReferenceKeyword,
-	type ReferenceList,
-	collectReferenceLists,
-	harvestIssueReferences,
-	harvestReferenceLists,
-	keywordFamily,
-	parseBareLineReference,
-	parseBareLines,
-	parseClosingList,
-	parseClosingLists,
-	parseReferenceList,
-	parseReferenceLists,
-} from "./IssueReferences.js";
-export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
-export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
-export { PageOptions } from "./PageOptions.js";
+/** GitHub's issue references (`fixes #12`), read out of text by pure functions. */
+export * as IssueReferences from "./IssueReferences.js";
+/** How a pull request is merged, in the kit's spelling and read from GitHub's. */
+export * as MergeMethod from "./MergeMethod.js";
+/** How far a paginated read goes. */
+export * as PageOptions from "./PageOptions.js";
 export {
 	AutoMergeRequest,
 	type CreatePullRequestOptions,
@@ -262,7 +238,9 @@ export {
 	PullRequestComment,
 	type PullRequestCommentShape,
 } from "./PullRequestComment.js";
-export { InvalidRepoRefError, Repo, RepoRef } from "./Repo.js";
+/** The repository a program acts on, as a value and as a service. */
+export * as Repo from "./Repo.js";
+/** The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. */
 export * as RepositoryPatch from "./RepositoryPatch.js";
 export { RepositorySecret, type RepositorySecretShape, type SecretInfo, type SecretScope } from "./RepositorySecret.js";
 export {
@@ -271,15 +249,8 @@ export {
 	type RepositorySecurityShape,
 } from "./RepositorySecurity.js";
 export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
-export type {
-	Data as RestData,
-	Item as RestItem,
-	PaginatingRoute as RestPaginatingRoute,
-	Params as RestParams,
-	RequestExtras as RestExtras,
-	Response as RestResponse,
-	Route as RestRoute,
-} from "./Rest.js";
+/** The types a REST route literal carries: its parameters, its response and the payload it answers. */
+export * as Rest from "./Rest.js";
 export { RetryPolicy, type RetryableFailure } from "./RetryPolicy.js";
 export {
 	type BranchRule,

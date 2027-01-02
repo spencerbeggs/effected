@@ -2,8 +2,8 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Result, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { GitHubTransportError } from "../src/internal/http.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
@@ -99,7 +99,7 @@ describe("a failed REST call carries no credential", () => {
 		withClient([REFUSED], (client) =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(createHook(client));
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.strictEqual(error.kind, "rejected");
 				assert.strictEqual(error.status, 422);
 				assert.strictEqual(error.reason, "Validation Failed");
@@ -130,8 +130,8 @@ describe("a failed REST call carries no credential", () => {
 	);
 });
 
-describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () => {
-	const Lookup = GraphQLDocument.make({
+describe("GraphQL.errorFromThrowable keeps a credential-free cause", () => {
+	const Lookup = GraphQL.makeDocument({
 		name: "lookup",
 		document: "query ($owner: String!) { repositoryOwner(login: $owner) { login } }",
 		variables: Schema.Record(Schema.String, Schema.Unknown),
@@ -156,7 +156,7 @@ describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () =>
 			withClient([reply], (client) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(client.graphql(Lookup, { owner: VARIABLE }));
-					assert.instanceOf(error, GitHubGraphQLError);
+					assert.instanceOf(error, GraphQL.GitHubGraphQLError);
 					assert.isDefined(error.cause, "a cause is kept");
 					assertNoSecret(error, [TOKEN, VARIABLE, COOKIE]);
 				}),
@@ -168,16 +168,16 @@ describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () =>
 		const parsed = Result.try(() => JSON.parse("s3cretBody-4f1d") as unknown);
 		if (Result.isSuccess(parsed)) return assert.fail("expected JSON.parse to refuse the text");
 		const thrown = Object.assign(new Error("bad answer", { cause: parsed.failure }), { response: { status: 200 } });
-		const error = GitHubGraphQLError.fromThrowable("lookup", thrown, 0);
+		const error = GraphQL.errorFromThrowable("lookup", thrown, 0);
 		assert.instanceOf((error.cause as Error).cause, SyntaxError);
 		assertNoSecret(error, ["s3cretBo"]);
 		// JSON.parse's error on its own, whose message is also the failure's reason.
-		assertNoSecret(GitHubGraphQLError.fromThrowable("lookup", parsed.failure, 0), ["s3cretBo"]);
+		assertNoSecret(GraphQL.errorFromThrowable("lookup", parsed.failure, 0), ["s3cretBo"]);
 	});
 
 	it("a SyntaxError that carries the answer's status, headers or errors is classified by them", () => {
 		const thrown = (fields: object) =>
-			GitHubGraphQLError.fromThrowable(
+			GraphQL.errorFromThrowable(
 				"lookup",
 				Object.assign(new SyntaxError(`Unexpected token 's', "s3cretBody" is not valid JSON`), fields),
 				0,

@@ -92,7 +92,7 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
  *
  * @example
  * ```ts
- * import { GitHubClient, Repo, RepoRef, RetryPolicy, TestArtifactServer, WorkflowArtifact } from "@effected/github";
+ * import { GitHubClient, Repo, RetryPolicy, TestArtifactServer, WorkflowArtifact } from "@effected/github";
  * import { Effect, Layer, Redacted } from "effect";
  *
  * const program = Effect.gen(function* () {
@@ -108,7 +108,7 @@ const stored = (answer: Exclude<TestArtifactAnswer, { readonly api: number }>): 
  *
  *   const toStorage = (yield* server.requests).filter(({ host }) => host === "storage");
  *   return { error, bytes, sentToken: toStorage.some(({ headers }) => "authorization" in headers) };
- * }).pipe(Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))));
+ * }).pipe(Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))));
  * // `error` is a `GitHubError` of the kind "transport", and `sentToken` is false.
  * ```
  *

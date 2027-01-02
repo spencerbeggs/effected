@@ -10,7 +10,7 @@ import { BotIdentity } from "../src/BotIdentity.js";
 import type { TokenRequest } from "../src/GitHubApp.js";
 import { AppIdentity, BotUser, GitHubApp, GitHubAppError, Installation, InstallationToken } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PermissionLevel } from "../src/TokenPermissions.js";
@@ -491,8 +491,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 						Effect.gen(function* () {
 							const error = yield* Effect.flip(app.token({ ...REQUEST, permissions: { issues: "write" } }));
 							assert.strictEqual(error.kind, "permission", message);
-							assert.instanceOf(error.cause, GitHubError);
-							if (error.cause instanceof GitHubError) assert.strictEqual(error.cause.status, 422);
+							assert.instanceOf(error.cause, GitHubError.GitHubError);
+							if (error.cause instanceof GitHubError.GitHubError) assert.strictEqual(error.cause.status, 422);
 						}),
 					);
 				}
@@ -726,7 +726,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
 				),
 			);
 			assert.strictEqual(offline.kind, "token");
-			assert.instanceOf(offline.cause, GitHubError, "control: the failure came from the transport");
+			assert.instanceOf(offline.cause, GitHubError.GitHubError, "control: the failure came from the transport");
 			assert.notProperty(offline, "status");
 		}),
 	);

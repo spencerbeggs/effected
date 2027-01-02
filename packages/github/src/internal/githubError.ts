@@ -11,7 +11,7 @@ import { retryAfterMillisFrom, saysTooOften } from "./headers.js";
  *
  * @public
  */
-export const GitHubErrorKind = Schema.Literals([
+export const Kind = Schema.Literals([
 	/** The resource is not there (404). Often not an error at all — see the `*Option` reads. */
 	"notFound",
 	/** The resource already exists (422/409 saying so). What makes `upsert` implementable. */
@@ -41,8 +41,8 @@ export const GitHubErrorKind = Schema.Literals([
  *
  * @remarks
  * The complete documented set. Only `already_exists` earns its own
- * {@link GitHubErrorKind}; every other code classifies as `rejected`, and a
- * caller that needs to tell them apart reads {@link GitHubError}'s `validation`
+ * {@link GitHubError.Kind}; every other code classifies as `rejected`, and a
+ * caller that needs to tell them apart reads {@link GitHubError.GitHubError}'s `validation`
  * or uses {@link GitHubError.hasValidationCode}.
  *
  * `missing` is the one that looks like `notFound` and is not: it names a
@@ -52,7 +52,7 @@ export const GitHubErrorKind = Schema.Literals([
  *
  * @public
  */
-export const GitHubValidationCode = Schema.Literals([
+export const ValidationCode = Schema.Literals([
 	/** A resource the request referred to does not exist. */
 	"missing",
 	/** A required parameter was not sent. */
@@ -74,18 +74,18 @@ export const GitHubValidationCode = Schema.Literals([
  * Every field is optional because GitHub's entries vary by endpoint: the
  * releases endpoint sends `resource`, `code` and `field` with no `message`,
  * while a `custom` entry may carry only a `message`. `code` is a plain string
- * rather than {@link GitHubValidationCode} so an unexpected code cannot make
+ * rather than {@link GitHubError.ValidationCode} so an unexpected code cannot make
  * the error itself fail to construct: a refused request must still surface as
  * a `GitHubError`, never as a defect.
  *
  * @public
  */
-export class GitHubValidationEntry extends Schema.Class<GitHubValidationEntry>("GitHubValidationEntry")({
+export class ValidationEntry extends Schema.Class<ValidationEntry>("GitHubValidationEntry")({
 	/** The resource type GitHub validated, e.g. `"Release"`. */
 	resource: Schema.optionalKey(Schema.String),
 	/** The parameter at fault, e.g. `"tag_name"`. */
 	field: Schema.optionalKey(Schema.String),
-	/** GitHub's validation code — one of {@link GitHubValidationCode} when documented. */
+	/** GitHub's validation code — one of {@link GitHubError.ValidationCode} when documented. */
 	code: Schema.optionalKey(Schema.String),
 	/** GitHub's prose, when it sent any. */
 	message: Schema.optionalKey(Schema.String),
@@ -95,7 +95,7 @@ export class GitHubValidationEntry extends Schema.Class<GitHubValidationEntry>("
  * Every REST failure this package produces, from every resource.
  *
  * @remarks
- * One error class, not one per resource: {@link GitHubErrorKind} routes and
+ * One error class, not one per resource: {@link GitHubError.Kind} routes and
  * `operation` identifies what was attempted. This mirrors `@effected/git`,
  * where classification happens once so no consumer string-matches stderr.
  *
@@ -103,7 +103,7 @@ export class GitHubValidationEntry extends Schema.Class<GitHubValidationEntry>("
  */
 export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError", {
 	/** Structural routing. Branch on this, never on the rendered message. */
-	kind: GitHubErrorKind,
+	kind: Kind,
 	/** What was attempted: a resource method (`"GitBranch.upsert"`) or a raw route. */
 	operation: Schema.String,
 	/** Human-readable cause, for logs and messages. Never a routing surface. */
@@ -132,7 +132,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	 * rather than on `reason`. Absent when GitHub sent no `errors` array — some
 	 * 422s ("Update is not a fast forward") are prose only.
 	 */
-	validation: Schema.optionalKey(Schema.Array(GitHubValidationEntry)),
+	validation: Schema.optionalKey(Schema.Array(ValidationEntry)),
 	/** The underlying failure, when one exists: a schema error, or the credential-free transport failure. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
@@ -154,170 +154,198 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	get retryable(): boolean {
 		return this.kind === "transport" || this.kind === "rateLimited";
 	}
-
-	/** The requested thing is not there. */
-	static notFound(operation: string, subject: string): GitHubError {
-		return new GitHubError({ kind: "notFound", operation, reason: `${subject} not found`, status: 404 });
-	}
-
-	/** The thing you asked to create is already there. */
-	static alreadyExists(operation: string, subject: string): GitHubError {
-		return new GitHubError({
-			kind: "alreadyExists",
-			operation,
-			reason: `${subject} already exists`,
-			status: 422,
-		});
-	}
-
-	/** GitHub understood the request and refused it. */
-	static rejected(operation: string, status: number, reason: string): GitHubError {
-		return new GitHubError({ kind: "rejected", operation, reason, status });
-	}
-
-	/** A check in this package refused the call. Carries no status, because GitHub refused nothing. */
-	static refused(operation: string, reason: string): GitHubError {
-		return new GitHubError({ kind: "refused", operation, reason });
-	}
-
-	/** An answer arrived that could not be read or trusted. Carries no status. */
-	static decode(operation: string, reason: string, cause?: unknown): GitHubError {
-		return new GitHubError({
-			kind: "decode",
-			operation,
-			reason,
-			...(cause !== undefined ? { cause } : {}),
-		});
-	}
-
-	/**
-	 * Classify a raw HTTP response: a status, its headers and its JSON body.
-	 *
-	 * @remarks
-	 * The single classification step for the whole package: the live client
-	 * classifies every failed response through here, every resource method's
-	 * failures with it, so the taxonomy cannot drift between resources. A test
-	 * records the same thing with `GitHubFixtures.failure`, and a consumer that
-	 * fetched a response itself classifies it the same way.
-	 *
-	 * `reason` is `body.message`, else `HTTP <status>`, with an HTML page or an
-	 * overlong message replaced; `validation` comes from `body.errors`.
-	 *
-	 * Header names are matched in any case. `nowMillis` is passed in rather
-	 * than read from the wall clock so the function stays pure and total: it
-	 * turns an absolute rate-limit reset (an epoch second) into a delay, so it
-	 * must be the real current time, usually `Clock.currentTimeMillis` (the
-	 * `TestClock` under test). A zero would make the delay decades.
-	 */
-	static fromResponse(
-		operation: string,
-		response: {
-			readonly status: number;
-			readonly headers?: Readonly<Record<string, string>> | undefined;
-			readonly body?: unknown;
-		},
-		nowMillis: number,
-	): GitHubError {
-		const body = asRecord(response.body);
-		const message = typeof body?.message === "string" ? body.message : `HTTP ${response.status}`;
-		return fromFacts(operation, factsFrom(response.status, lowercaseKeys(response.headers), message, body), nowMillis);
-	}
-
-	/**
-	 * A predicate over one or more kinds, for `Effect.catchIf`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { GitHubError } from "@effected/github";
-	 * import { Effect } from "effect";
-	 *
-	 * declare const read: Effect.Effect<string, GitHubError>;
-	 *
-	 * const orDefault = read.pipe(
-	 *   Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed("")),
-	 * );
-	 * ```
-	 */
-	static hasKind(...kinds: ReadonlyArray<(typeof GitHubErrorKind.literals)[number]>): (error: GitHubError) => boolean {
-		const set = new Set<string>(kinds);
-		return (error) => set.has(error.kind);
-	}
-
-	/**
-	 * Whether the failure means the credential itself is bad: no token, or one
-	 * that is invalid, expired or revoked.
-	 *
-	 * @remarks
-	 * `kind: "unauthorized"` covers two different answers on purpose, since a
-	 * caller usually recovers from both the same way. GitHub's **401** means
-	 * the request carried no usable credential; its **403** means the token is
-	 * fine but may not do this (a missing scope, a fine-grained token without
-	 * the permission, an App installation without access). This reads `status`
-	 * to tell them apart, and answers `true` for a 401 only. A 403 that is a
-	 * rate limit is `kind: "rateLimited"` and answers `false`.
-	 *
-	 * A client built with no token at all (`GitHubClient.layerFromToken` with
-	 * `token` unset) sends unauthenticated requests: a route that needs a
-	 * credential answers 401, which this reports, but a private repository
-	 * answers 404, `kind: "notFound"`, since GitHub does not confirm it exists.
-	 * To learn that no token is configured before any request, read the
-	 * layer's own failure: `GitHubClient.layerFromConfig` fails with core's
-	 * `ConfigError` (`_tag: "ConfigError"`) when `GITHUB_TOKEN`, or the name
-	 * it was given, is unset.
-	 *
-	 * @example
-	 * ```ts
-	 * import { GitHubClient, GitHubError } from "@effected/github";
-	 * import { Effect } from "effect";
-	 *
-	 * declare const read: Effect.Effect<string, GitHubError, GitHubClient>;
-	 *
-	 * const outcome = read.pipe(
-	 *   Effect.catchIf(GitHubError.isBadCredentials, () => Effect.succeed("the token is missing or invalid")),
-	 *   Effect.catchIf(GitHubError.hasKind("unauthorized"), () => Effect.succeed("the token may not do this")),
-	 *   Effect.provide(GitHubClient.layerFromConfig()),
-	 *   Effect.catchTag("ConfigError", () => Effect.succeed("no GITHUB_TOKEN is configured")),
-	 * );
-	 * ```
-	 */
-	static isBadCredentials(error: GitHubError): boolean {
-		return error.status === 401;
-	}
-
-	/**
-	 * A predicate over GitHub's validation codes, for `Effect.catchIf`.
-	 *
-	 * @remarks
-	 * Matches when any entry in {@link GitHubError}'s `validation` carries one of
-	 * the codes. Use it for the distinctions {@link GitHubErrorKind} deliberately
-	 * does not draw, such as a `missing_field` against an `invalid`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { GitHubError } from "@effected/github";
-	 * import { Effect } from "effect";
-	 *
-	 * declare const create: Effect.Effect<void, GitHubError>;
-	 *
-	 * const tolerant = create.pipe(
-	 *   Effect.catchIf(GitHubError.hasValidationCode("missing"), () => Effect.void),
-	 * );
-	 * ```
-	 */
-	static hasValidationCode(
-		...codes: ReadonlyArray<(typeof GitHubValidationCode.literals)[number]>
-	): (error: GitHubError) => boolean {
-		const set = new Set<string>(codes);
-		return (error) => error.validation?.some((entry) => entry.code !== undefined && set.has(entry.code)) ?? false;
-	}
 }
+
+/**
+ * The requested thing is not there.
+ *
+ * @public
+ */
+export const notFound = (operation: string, subject: string): GitHubError => {
+	return new GitHubError({ kind: "notFound", operation, reason: `${subject} not found`, status: 404 });
+};
+
+/**
+ * The thing you asked to create is already there.
+ *
+ * @public
+ */
+export const alreadyExists = (operation: string, subject: string): GitHubError => {
+	return new GitHubError({
+		kind: "alreadyExists",
+		operation,
+		reason: `${subject} already exists`,
+		status: 422,
+	});
+};
+
+/**
+ * GitHub understood the request and refused it.
+ *
+ * @public
+ */
+export const rejected = (operation: string, status: number, reason: string): GitHubError => {
+	return new GitHubError({ kind: "rejected", operation, reason, status });
+};
+
+/**
+ * A check in this package refused the call. Carries no status, because GitHub refused nothing.
+ *
+ * @public
+ */
+export const refused = (operation: string, reason: string): GitHubError => {
+	return new GitHubError({ kind: "refused", operation, reason });
+};
+
+/**
+ * An answer arrived that could not be read or trusted. Carries no status.
+ *
+ * @public
+ */
+export const decodeFailed = (operation: string, reason: string, cause?: unknown): GitHubError => {
+	return new GitHubError({
+		kind: "decode",
+		operation,
+		reason,
+		...(cause !== undefined ? { cause } : {}),
+	});
+};
+
+/**
+ * Classify a raw HTTP response: a status, its headers and its JSON body.
+ *
+ * @remarks
+ * The single classification step for the whole package: the live client
+ * classifies every failed response through here, every resource method's
+ * failures with it, so the taxonomy cannot drift between resources. A test
+ * records the same thing with `GitHubFixtures.failure`, and a consumer that
+ * fetched a response itself classifies it the same way.
+ *
+ * `reason` is `body.message`, else `HTTP <status>`, with an HTML page or an
+ * overlong message replaced; `validation` comes from `body.errors`.
+ *
+ * Header names are matched in any case. `nowMillis` is passed in rather
+ * than read from the wall clock so the function stays pure and total: it
+ * turns an absolute rate-limit reset (an epoch second) into a delay, so it
+ * must be the real current time, usually `Clock.currentTimeMillis` (the
+ * `TestClock` under test). A zero would make the delay decades.
+ *
+ * @public
+ */
+export const fromResponse = (
+	operation: string,
+	response: {
+		readonly status: number;
+		readonly headers?: Readonly<Record<string, string>> | undefined;
+		readonly body?: unknown;
+	},
+	nowMillis: number,
+): GitHubError => {
+	const body = asRecord(response.body);
+	const message = typeof body?.message === "string" ? body.message : `HTTP ${response.status}`;
+	return fromFacts(operation, factsFrom(response.status, lowercaseKeys(response.headers), message, body), nowMillis);
+};
+
+/**
+ * A predicate over one or more kinds, for `Effect.catchIf`.
+ *
+ * @example
+ * ```ts
+ * import { GitHubError } from "@effected/github";
+ * import { Effect } from "effect";
+ *
+ * declare const read: Effect.Effect<string, GitHubError.GitHubError>;
+ *
+ * const orDefault = read.pipe(
+ *   Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed("")),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const hasKind = (...kinds: ReadonlyArray<(typeof Kind.literals)[number]>): ((error: GitHubError) => boolean) => {
+	const set = new Set<string>(kinds);
+	return (error) => set.has(error.kind);
+};
+
+/**
+ * Whether the failure means the credential itself is bad: no token, or one
+ * that is invalid, expired or revoked.
+ *
+ * @remarks
+ * `kind: "unauthorized"` covers two different answers on purpose, since a
+ * caller usually recovers from both the same way. GitHub's **401** means
+ * the request carried no usable credential; its **403** means the token is
+ * fine but may not do this (a missing scope, a fine-grained token without
+ * the permission, an App installation without access). This reads `status`
+ * to tell them apart, and answers `true` for a 401 only. A 403 that is a
+ * rate limit is `kind: "rateLimited"` and answers `false`.
+ *
+ * A client built with no token at all (`GitHubClient.layerFromToken` with
+ * `token` unset) sends unauthenticated requests: a route that needs a
+ * credential answers 401, which this reports, but a private repository
+ * answers 404, `kind: "notFound"`, since GitHub does not confirm it exists.
+ * To learn that no token is configured before any request, read the
+ * layer's own failure: `GitHubClient.layerFromConfig` fails with core's
+ * `ConfigError` (`_tag: "ConfigError"`) when `GITHUB_TOKEN`, or the name
+ * it was given, is unset.
+ *
+ * @example
+ * ```ts
+ * import { GitHubClient, GitHubError } from "@effected/github";
+ * import { Effect } from "effect";
+ *
+ * declare const read: Effect.Effect<string, GitHubError.GitHubError, GitHubClient>;
+ *
+ * const outcome = read.pipe(
+ *   Effect.catchIf(GitHubError.isBadCredentials, () => Effect.succeed("the token is missing or invalid")),
+ *   Effect.catchIf(GitHubError.hasKind("unauthorized"), () => Effect.succeed("the token may not do this")),
+ *   Effect.provide(GitHubClient.layerFromConfig()),
+ *   Effect.catchTag("ConfigError", () => Effect.succeed("no GITHUB_TOKEN is configured")),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const isBadCredentials = (error: GitHubError): boolean => {
+	return error.status === 401;
+};
+
+/**
+ * A predicate over GitHub's validation codes, for `Effect.catchIf`.
+ *
+ * @remarks
+ * Matches when any entry in {@link GitHubError.GitHubError}'s `validation` carries one of
+ * the codes. Use it for the distinctions {@link GitHubError.Kind} deliberately
+ * does not draw, such as a `missing_field` against an `invalid`.
+ *
+ * @example
+ * ```ts
+ * import { GitHubError } from "@effected/github";
+ * import { Effect } from "effect";
+ *
+ * declare const create: Effect.Effect<void, GitHubError.GitHubError>;
+ *
+ * const tolerant = create.pipe(
+ *   Effect.catchIf(GitHubError.hasValidationCode("missing"), () => Effect.void),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const hasValidationCode = (
+	...codes: ReadonlyArray<(typeof ValidationCode.literals)[number]>
+): ((error: GitHubError) => boolean) => {
+	const set = new Set<string>(codes);
+	return (error) => error.validation?.some((entry) => entry.code !== undefined && set.has(entry.code)) ?? false;
+};
 
 /** What classification needs out of a failed response. */
 interface Throwable {
 	readonly status: number | undefined;
 	readonly headers: Readonly<Record<string, unknown>> | undefined;
 	readonly reason: string;
-	readonly validation: ReadonlyArray<GitHubValidationEntry>;
+	readonly validation: ReadonlyArray<ValidationEntry>;
 }
 
 /**
@@ -389,10 +417,10 @@ const MAX_REASON_LENGTH = 500;
  * (`"errors": ["Reference already exists"]`). A string entry is read as its
  * `message`, so the already-exists check still sees it.
  */
-const readValidation = (data: Record<string, unknown> | undefined): ReadonlyArray<GitHubValidationEntry> => {
+const readValidation = (data: Record<string, unknown> | undefined): ReadonlyArray<ValidationEntry> => {
 	const errors = data?.errors;
 	if (!Array.isArray(errors)) return [];
-	const entries: Array<GitHubValidationEntry> = [];
+	const entries: Array<ValidationEntry> = [];
 	for (const raw of errors) {
 		const record = typeof raw === "string" ? { message: raw } : asRecord(raw);
 		if (record === undefined) continue;
@@ -402,7 +430,7 @@ const readValidation = (data: Record<string, unknown> | undefined): ReadonlyArra
 		const message = stringField(record, "message");
 		if (resource === undefined && field === undefined && code === undefined && message === undefined) continue;
 		entries.push(
-			GitHubValidationEntry.make({
+			ValidationEntry.make({
 				...(resource !== undefined ? { resource } : {}),
 				...(field !== undefined ? { field } : {}),
 				...(code !== undefined ? { code } : {}),
@@ -421,7 +449,7 @@ const ALREADY_EXISTS = "already exists";
 /** GitHub's documented validation-error code for a duplicate resource. */
 const ALREADY_EXISTS_CODE = "already_exists";
 
-const classify = (facts: Throwable, tooOften: boolean): (typeof GitHubErrorKind.literals)[number] => {
+const classify = (facts: Throwable, tooOften: boolean): (typeof Kind.literals)[number] => {
 	const { status } = facts;
 	if (status === undefined) return "transport";
 	if (status === 404) return "notFound";

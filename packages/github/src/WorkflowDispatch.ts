@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
@@ -184,7 +184,7 @@ export interface WorkflowDispatchShape {
 		workflow: string,
 		ref: string,
 		inputs?: Record<string, string>,
-	) => Effect.Effect<void, GitHubError, Repo>;
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Fire a `workflow_dispatch` event and report the run it created.
 	 *
@@ -217,9 +217,9 @@ export interface WorkflowDispatchShape {
 		workflow: string,
 		ref: string,
 		inputs?: Record<string, string>,
-	) => Effect.Effect<Option.Option<DispatchedRun>, GitHubError, Repo>;
+	) => Effect.Effect<Option.Option<DispatchedRun>, GitHubError.GitHubError, Repo>;
 	/** Read one workflow run's status. */
-	readonly runStatus: (runId: number) => Effect.Effect<WorkflowRunStatus, GitHubError, Repo>;
+	readonly runStatus: (runId: number) => Effect.Effect<WorkflowRunStatus, GitHubError.GitHubError, Repo>;
 	/**
 	 * Cancel a workflow run.
 	 *
@@ -230,7 +230,7 @@ export interface WorkflowDispatchShape {
 	 * than a failure: the run is not running either way. Any other failure,
 	 * such as a 404 for an unknown run, is a `GitHubError`.
 	 */
-	readonly cancelRun: (runId: number) => Effect.Effect<"cancelled" | "alreadyCompleted", GitHubError, Repo>;
+	readonly cancelRun: (runId: number) => Effect.Effect<"cancelled" | "alreadyCompleted", GitHubError.GitHubError, Repo>;
 	/**
 	 * Re-run a workflow run: every job of it, as a new attempt under the same
 	 * run id.
@@ -269,7 +269,10 @@ export interface WorkflowDispatchShape {
 	 * When that read itself fails, its `GitHubError` is the failure: the
 	 * refusal is not reported as `"refused"` on evidence that was never read.
 	 */
-	readonly rerun: (runId: number, options?: RerunOptions) => Effect.Effect<"rerun" | "refused", GitHubError, Repo>;
+	readonly rerun: (
+		runId: number,
+		options?: RerunOptions,
+	) => Effect.Effect<"rerun" | "refused", GitHubError.GitHubError, Repo>;
 	/**
 	 * Every workflow defined in the repository.
 	 *
@@ -284,7 +287,7 @@ export interface WorkflowDispatchShape {
 	 * An empty array is the honest answer for a repository with no workflows,
 	 * not an error.
 	 */
-	readonly list: Effect.Effect<ReadonlyArray<WorkflowInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<WorkflowInfo>, GitHubError.GitHubError, Repo>;
 	/**
 	 * Dispatch, find the run it created, and wait for it to finish.
 	 *
@@ -313,7 +316,7 @@ export interface WorkflowDispatchShape {
 		workflow: string,
 		ref: string,
 		options?: DispatchAndWaitOptions,
-	) => Effect.Effect<WorkflowRunStatus, GitHubError | RunTimeoutError, Repo>;
+	) => Effect.Effect<WorkflowRunStatus, GitHubError.GitHubError | RunTimeoutError, Repo>;
 }
 
 /**
@@ -411,7 +414,7 @@ const isFinished = (found: Option.Option<WorkflowRunStatus>): found is Option.So
 	Option.isSome(found) && found.value.isDone;
 
 /** The statuses GitHub refuses a re-run with; a 403 among them only when it is not a rate limit. */
-const isRerunRefusal = (error: GitHubError): boolean =>
+const isRerunRefusal = (error: GitHubError.GitHubError): boolean =>
 	!error.retryable && (error.status === 403 || error.status === 409 || error.status === 422);
 
 /** GitHub's `workflow-dispatch-response`; the id is `number | bigint` in the generated types. */
@@ -489,7 +492,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			),
 			Effect.catchTag("SchemaError", (error) =>
 				Effect.fail(
-					GitHubError.decode("WorkflowDispatch.dispatchWithRun", "GitHub returned unexpected run details", error),
+					GitHubError.decodeFailed("WorkflowDispatch.dispatchWithRun", "GitHub returned unexpected run details", error),
 				),
 			),
 		);
@@ -595,7 +598,9 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			const dispatchedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
 			const dispatched = yield* dispatchWithRun(workflow, ref, options?.inputs);
 
-			const findRun: Effect.Effect<Option.Option<WorkflowRunStatus>, GitHubError, Repo> = Option.isSome(dispatched)
+			const findRun: Effect.Effect<Option.Option<WorkflowRunStatus>, GitHubError.GitHubError, Repo> = Option.isSome(
+				dispatched,
+			)
 				? // GitHub named the run: poll exactly it, so a concurrent dispatch of the
 					// same workflow on the same ref cannot be mistaken for it.
 					Effect.map(runStatus(dispatched.value.runId), Option.some)

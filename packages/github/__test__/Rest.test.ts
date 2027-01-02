@@ -1,40 +1,40 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { PageOptions } from "../src/PageOptions.js";
+import * as PageOptions from "../src/PageOptions.js";
 
 describe("PageOptions", () => {
 	it("accepts a page size inside GitHub's range", () => {
-		assert.strictEqual(PageOptions.make({ perPage: 1 }).perPage, 1);
-		assert.strictEqual(PageOptions.make({ perPage: 100 }).perPage, 100);
+		assert.strictEqual(PageOptions.PageOptions.make({ perPage: 1 }).perPage, 1);
+		assert.strictEqual(PageOptions.PageOptions.make({ perPage: 100 }).perPage, 100);
 	});
 
 	it("refuses a page size above GitHub's ceiling", () => {
 		// GitHub silently caps at 100, so a caller asking for 250 already has
 		// arithmetic that is wrong. Failing here is cheaper than in production.
-		assert.throws(() => PageOptions.make({ perPage: 250 }));
+		assert.throws(() => PageOptions.PageOptions.make({ perPage: 250 }));
 	});
 
 	it("refuses a zero or negative page size", () => {
-		assert.throws(() => PageOptions.make({ perPage: 0 }));
-		assert.throws(() => PageOptions.make({ perPage: -1 }));
+		assert.throws(() => PageOptions.PageOptions.make({ perPage: 0 }));
+		assert.throws(() => PageOptions.PageOptions.make({ perPage: -1 }));
 	});
 
 	it("refuses a fractional page size", () => {
-		assert.throws(() => PageOptions.make({ perPage: 2.5 }));
+		assert.throws(() => PageOptions.PageOptions.make({ perPage: 2.5 }));
 	});
 
 	it("refuses a zero page budget", () => {
-		assert.throws(() => PageOptions.make({ maxPages: 0 }));
+		assert.throws(() => PageOptions.PageOptions.make({ maxPages: 0 }));
 	});
 
 	it("takes what a first-page conflict means, and only the two answers", () => {
-		assert.strictEqual(PageOptions.make({ firstPageConflict: "empty" }).firstPageConflict, "empty");
-		assert.strictEqual(PageOptions.make({ firstPageConflict: "fail" }).firstPageConflict, "fail");
-		assert.throws(() => PageOptions.make({ firstPageConflict: "none" as never }));
+		assert.strictEqual(PageOptions.PageOptions.make({ firstPageConflict: "empty" }).firstPageConflict, "empty");
+		assert.strictEqual(PageOptions.PageOptions.make({ firstPageConflict: "fail" }).firstPageConflict, "fail");
+		assert.throws(() => PageOptions.PageOptions.make({ firstPageConflict: "none" as never }));
 	});
 
 	it("allows every field to be absent", () => {
-		const options = PageOptions.make({});
+		const options = PageOptions.PageOptions.make({});
 		assert.strictEqual(options.firstPageConflict, undefined);
 		assert.strictEqual(options.perPage, undefined);
 		assert.strictEqual(options.maxPages, undefined);
@@ -42,7 +42,7 @@ describe("PageOptions", () => {
 
 	it.effect("surfaces an out-of-range page size as a SchemaError when decoded", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(Schema.decodeUnknownEffect(PageOptions)({ perPage: 101 }));
+			const error = yield* Effect.flip(Schema.decodeUnknownEffect(PageOptions.PageOptions)({ perPage: 101 }));
 			assert.strictEqual(error._tag, "SchemaError");
 		}),
 	);

@@ -3,8 +3,8 @@ import { assertSame } from "@effected/testing";
 import { Effect } from "effect";
 import type { CheckRunRef, CheckRunShape, GuardedCheckRunUpdate } from "../src/CheckRun.js";
 import { CheckRun, CheckRunAction, CheckRunOutput } from "../src/CheckRun.js";
-import type { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
+import type * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";
 
 declare const checks: CheckRunShape;
@@ -43,16 +43,25 @@ const uncountedActions = (actions: ReadonlyArray<CheckRunAction>) =>
 
 describe("CheckRun call shapes", () => {
 	it("takes at most three actions", () => {
-		assertSame<ReturnType<typeof threeActions>, Effect.Effect<CheckRunRef, GitHubError, Repo>>();
-		assertSame<ReturnType<typeof conditionalActions>, Effect.Effect<CheckRunRef, GitHubError, Repo>>();
+		assertSame<ReturnType<typeof threeActions>, Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>>();
+		assertSame<ReturnType<typeof conditionalActions>, Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>>();
 		assert.isFunction(fourActions);
 		assert.isFunction(uncountedActions);
 	});
 
 	it("types each new member's answer", () => {
-		assertSame<ReturnType<typeof createQueuedWithOutput>, Effect.Effect<CheckRunRef, GitHubError, Repo>>();
-		assertSame<ReturnType<typeof findAll>, Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>>();
-		assertSame<ReturnType<typeof inProgressIfOpen>, Effect.Effect<GuardedCheckRunUpdate, GitHubError, Repo>>();
+		assertSame<
+			ReturnType<typeof createQueuedWithOutput>,
+			Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>
+		>();
+		assertSame<
+			ReturnType<typeof findAll>,
+			Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError.GitHubError, Repo.Repo>
+		>();
+		assertSame<
+			ReturnType<typeof inProgressIfOpen>,
+			Effect.Effect<GuardedCheckRunUpdate, GitHubError.GitHubError, Repo.Repo>
+		>();
 		assert.isFunction(createQueuedWithOutput);
 	});
 

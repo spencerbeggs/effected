@@ -44,7 +44,7 @@ export const wireRefusal = (request: Pick<EndpointRequest, "method" | "body">): 
 	return wire._tag === "Refused" ? wire.reason : undefined;
 };
 
-/** What a GraphQL call's body is built from: a `GraphQLDocument`'s text and its encoder. */
+/** What a GraphQL call's body is built from: a `GraphQL.Document`'s text and its encoder. */
 interface EncodableDocument<V> {
 	readonly document: string;
 	readonly encodeVariables: (variables: V) => Result.Result<Record<string, unknown>, Schema.SchemaError>;

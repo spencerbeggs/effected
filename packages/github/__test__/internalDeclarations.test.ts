@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient, RateLimitSnapshot } from "../src/GitHubClient.js";
 import { CommitFile, FileStatus, GitHubCommit } from "../src/GitHubCommit.js";
-import { GitHubError, GitHubErrorKind, GitHubValidationCode, GitHubValidationEntry } from "../src/GitHubError.js";
-import { GitHubGraphQLError, GraphQLDocument, GraphQLErrorEntry } from "../src/GraphQL.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as GraphQL from "../src/GraphQL.js";
 import * as commitFile from "../src/internal/commitFile.js";
 import * as githubError from "../src/internal/githubError.js";
 import * as graphqlError from "../src/internal/graphqlError.js";
@@ -18,24 +18,24 @@ import { harness } from "./harness.js";
  */
 describe("the classes the internals build", () => {
 	it("are published as they are, one declaration each", () => {
-		assert.strictEqual(GitHubError, githubError.GitHubError);
-		assert.strictEqual(GitHubErrorKind, githubError.GitHubErrorKind);
-		assert.strictEqual(GitHubValidationCode, githubError.GitHubValidationCode);
-		assert.strictEqual(GitHubValidationEntry, githubError.GitHubValidationEntry);
-		assert.strictEqual(GitHubGraphQLError, graphqlError.GitHubGraphQLError);
-		assert.strictEqual(GraphQLErrorEntry, graphqlError.GraphQLErrorEntry);
+		assert.strictEqual(GitHubError.GitHubError, githubError.GitHubError);
+		assert.strictEqual(GitHubError.Kind, githubError.Kind);
+		assert.strictEqual(GitHubError.ValidationCode, githubError.ValidationCode);
+		assert.strictEqual(GitHubError.ValidationEntry, githubError.ValidationEntry);
+		assert.strictEqual(GraphQL.GitHubGraphQLError, graphqlError.GitHubGraphQLError);
+		assert.strictEqual(GraphQL.ErrorEntry, graphqlError.ErrorEntry);
 		assert.strictEqual(RateLimitSnapshot, rateLimitSnapshot.RateLimitSnapshot);
 		assert.strictEqual(CommitFile, commitFile.CommitFile);
 		assert.strictEqual(FileStatus, commitFile.FileStatus);
 	});
 
 	it("keep their identifiers and tags", () => {
-		assert.strictEqual(GitHubError.identifier, "GitHubError");
+		assert.strictEqual(GitHubError.GitHubError.identifier, "GitHubError");
 		assert.strictEqual(GitHubError.notFound("op", "x")._tag, "GitHubError");
-		assert.strictEqual(GitHubValidationEntry.identifier, "GitHubValidationEntry");
-		assert.strictEqual(GitHubGraphQLError.identifier, "GitHubGraphQLError");
-		assert.strictEqual(GitHubGraphQLError.refused("op", "x")._tag, "GitHubGraphQLError");
-		assert.strictEqual(GraphQLErrorEntry.identifier, "GraphQLErrorEntry");
+		assert.strictEqual(GitHubError.ValidationEntry.identifier, "GitHubValidationEntry");
+		assert.strictEqual(GraphQL.GitHubGraphQLError.identifier, "GitHubGraphQLError");
+		assert.strictEqual(GraphQL.refused("op", "x")._tag, "GitHubGraphQLError");
+		assert.strictEqual(GraphQL.ErrorEntry.identifier, "GraphQLErrorEntry");
 		assert.strictEqual(RateLimitSnapshot.identifier, "RateLimitSnapshot");
 		assert.strictEqual(CommitFile.identifier, "CommitFile");
 	});
@@ -48,15 +48,15 @@ describe("the classes the internals build", () => {
 			const error = yield* Effect.flatMap(GitHubClient, (client) =>
 				Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" })),
 			).pipe(Effect.provide(base));
-			assert.strictEqual(error.constructor, GitHubError);
-			assert.strictEqual(error.validation?.[0]?.constructor, GitHubValidationEntry);
+			assert.strictEqual(error.constructor, GitHubError.GitHubError);
+			assert.strictEqual(error.validation?.[0]?.constructor, GitHubError.ValidationEntry);
 		}),
 	);
 
 	it.effect("the transport fails a GraphQL call with the published GitHubGraphQLError", () =>
 		Effect.gen(function* () {
 			const { base } = harness([{ status: 200, body: { errors: [{ message: "no", type: "NOT_FOUND" }] } }]);
-			const document = GraphQLDocument.make({
+			const document = GraphQL.makeDocument({
 				name: "viewer",
 				document: "{ viewer { login } }",
 				response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
@@ -64,8 +64,8 @@ describe("the classes the internals build", () => {
 			const error = yield* Effect.flatMap(GitHubClient, (client) => Effect.flip(client.graphql(document, {}))).pipe(
 				Effect.provide(base),
 			);
-			assert.strictEqual(error.constructor, GitHubGraphQLError);
-			assert.strictEqual(error.errors[0]?.constructor, GraphQLErrorEntry);
+			assert.strictEqual(error.constructor, GraphQL.GitHubGraphQLError);
+			assert.strictEqual(error.errors[0]?.constructor, GraphQL.ErrorEntry);
 		}),
 	);
 

@@ -5,8 +5,8 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layers from "effect/Layer";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as GraphQL from "../src/GraphQL.js";
 
 // A double sends nothing, so an input JSON cannot hold passes it unless it
 // runs the live client's own check. Each case runs on the live client too, and
@@ -15,7 +15,7 @@ import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 const Anything = Schema.Unknown;
 const ISSUES = "POST /repos/{owner}/{repo}/issues";
 const COORDS = { owner: "acme", repo: "widget" } as const;
-const ByOwner = GraphQLDocument.make({
+const ByOwner = GraphQL.makeDocument({
 	name: "byOwner",
 	document: "query byOwner($owner: String!) { viewer { login } }",
 	variables: Schema.Record(Schema.String, Schema.Unknown),
@@ -98,13 +98,13 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 								: github.requestDecoded(ISSUES, params, Anything);
 						const real = live();
 						const expected = failureOf(yield* run(real, call), `live ${member} ${what}`);
-						assert.instanceOf(expected, GitHubError);
+						assert.instanceOf(expected, GitHubError.GitHubError);
 						assert.strictEqual(real.reached(), 0);
 						for (const make of [stubbed, fixture]) {
 							const double = make();
 							const label = `${double.name} ${member} ${what}`;
 							const error = failureOf(yield* run(double, call), label);
-							assert.instanceOf(error, GitHubError, label);
+							assert.instanceOf(error, GitHubError.GitHubError, label);
 							assert.deepStrictEqual(
 								[error.kind, error.operation, error.reason, error.status],
 								["refused", ISSUES, expected.reason, undefined],
@@ -123,12 +123,12 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 			for (const [what, owner] of UNSERIALIZABLE) {
 				const call = (github: GitHubClient["Service"]) => github.graphql(ByOwner, { owner });
 				const expected = failureOf(yield* run(live(), call), `live ${what}`);
-				assert.instanceOf(expected, GitHubGraphQLError);
+				assert.instanceOf(expected, GraphQL.GitHubGraphQLError);
 				for (const make of [stubbed, fixture]) {
 					const double = make();
 					const label = `${double.name} graphql ${what}`;
 					const error = failureOf(yield* run(double, call), label);
-					assert.instanceOf(error, GitHubGraphQLError, label);
+					assert.instanceOf(error, GraphQL.GitHubGraphQLError, label);
 					assert.deepStrictEqual(
 						[error.kind, error.operation, error.reason],
 						["refused", "byOwner", expected.reason],
@@ -147,13 +147,13 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 				["FETCH /repos/{owner}/{repo}", COORDS],
 			] as const) {
 				const call = (github: GitHubClient["Service"]) => github.requestDecoded(route, params, Anything);
-				const expected = failureOf(yield* run(live(), call), `live ${route}`) as GitHubError;
+				const expected = failureOf(yield* run(live(), call), `live ${route}`) as GitHubError.GitHubError;
 				assert.strictEqual(expected.kind, "refused");
 				for (const make of [stubbed, fixture]) {
 					const double = make();
 					const label = `${double.name} ${route}`;
 					const error = failureOf(yield* run(double, call), label);
-					assert.instanceOf(error, GitHubError, label);
+					assert.instanceOf(error, GitHubError.GitHubError, label);
 					assert.deepStrictEqual([error.kind, error.reason], ["refused", expected.reason], label);
 					assert.strictEqual(double.reached(), 0, label);
 				}

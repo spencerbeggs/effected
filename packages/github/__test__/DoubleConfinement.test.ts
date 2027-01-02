@@ -3,7 +3,7 @@ import type { Layer } from "effect";
 import { Effect, Schema, Stream } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 
 // The shipped doubles refuse what the live client refuses. A double sends
 // nothing, so without these checks a consumer's suite on one passed calls that
@@ -18,7 +18,9 @@ const PULLS = "GET /repos/{owner}/{repo}/pulls";
 const rawMembers = (
 	route: string,
 	params: Record<string, unknown>,
-): ReadonlyArray<readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>]> => [
+): ReadonlyArray<
+	readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>]
+> => [
 	["request", (client) => client.request(route as "GET /repos/{owner}/{repo}", params as never)],
 	["requestDecoded", (client) => client.requestDecoded(route, params, Anything)],
 	["paginate", (client) => client.paginate(route as typeof PULLS, params as never)],
@@ -64,13 +66,13 @@ const doubles: ReadonlyArray<Double> = [
 /** Run `call` on a fresh `double`; assert it failed `refused`, unreached. */
 const assertRefused = (
 	double: Double,
-	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>,
+	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
 	label: string,
 ) =>
 	Effect.gen(function* () {
 		const { layer, reached } = double.make();
 		const error = yield* Effect.flip(Effect.flatMap(GitHubClient, call)).pipe(Effect.provide(layer));
-		assert.instanceOf(error, GitHubError, label);
+		assert.instanceOf(error, GitHubError.GitHubError, label);
 		assert.strictEqual(error.kind, "refused", label);
 		assert.isUndefined(error.status, label);
 		assert.strictEqual(reached(), 0, `${label}: the double's handler must not be reached`);
@@ -80,7 +82,7 @@ const assertRefused = (
 /** Run `call` on a fresh `double`; assert it succeeded and reached the double. */
 const assertServed = (
 	double: Double,
-	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>,
+	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
 	label: string,
 ) =>
 	Effect.gen(function* () {

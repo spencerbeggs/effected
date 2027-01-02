@@ -1,3 +1,9 @@
+/**
+ * How far a paginated read goes, and the two usual answers.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 
 /**
@@ -37,18 +43,22 @@ export class PageOptions extends Schema.Class<PageOptions>("PageOptions")({
 	 * `GitHubCommit.changedFiles` do not: there a 409 always fails.
 	 */
 	firstPageConflict: Schema.optionalKey(Schema.Literals(["empty", "fail"])),
-}) {
-	/** Reads every page, 100 at a time — GitHub's maximum page size. */
-	static readonly all: PageOptions = PageOptions.make({ perPage: 100 });
+}) {}
 
-	/**
-	 * Reads at most one page of `perPage` items.
-	 *
-	 * @remarks
-	 * The shape a "is there any?" or "give me the newest few" read wants, where
-	 * walking every page is waste.
-	 */
-	static first(perPage: number): PageOptions {
-		return PageOptions.make({ perPage, maxPages: 1 });
-	}
-}
+/**
+ * Reads every page, 100 at a time — GitHub's maximum page size.
+ *
+ * @public
+ */
+export const all: PageOptions = PageOptions.make({ perPage: 100 });
+
+/**
+ * Reads at most one page of `perPage` items.
+ *
+ * @remarks
+ * The shape a "is there any?" or "give me the newest few" read wants, where
+ * walking every page is waste.
+ *
+ * @public
+ */
+export const first = (perPage: number): PageOptions => PageOptions.make({ perPage, maxPages: 1 });

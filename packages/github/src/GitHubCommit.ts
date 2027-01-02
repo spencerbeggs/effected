@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { CommitFile, filesOf } from "./internal/commitFile.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
@@ -90,9 +90,11 @@ export interface ListCommitsOptions {
  */
 export interface GitHubCommitShape {
 	/** Read one commit by sha or ref. */
-	readonly get: (ref: string) => Effect.Effect<CommitSummary, GitHubError, Repo>;
+	readonly get: (ref: string) => Effect.Effect<CommitSummary, GitHubError.GitHubError, Repo>;
 	/** List commits reachable from `ref` (the default branch when omitted), newest first, optionally limited to those touching `path`. */
-	readonly list: (options?: ListCommitsOptions) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError, Repo>;
+	readonly list: (
+		options?: ListCommitsOptions,
+	) => Effect.Effect<ReadonlyArray<CommitSummary>, GitHubError.GitHubError, Repo>;
 	/**
 	 * Compare two refs.
 	 *
@@ -108,12 +110,12 @@ export interface GitHubCommitShape {
 	 * does not, as {@link GitHubCommitShape.changedFiles} and
 	 * `PullRequest.listFiles` do for the second.
 	 */
-	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError, Repo>;
+	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError.GitHubError, Repo>;
 	/** The files one commit touched, paginated by file. */
 	readonly changedFiles: (
 		ref: string,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<CommitFile>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -220,7 +222,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			basehead: `${base}...${head}`,
 		});
 		if (!isComparisonStatus(comparison.status)) {
-			return yield* GitHubError.decode(
+			return yield* GitHubError.decodeFailed(
 				"GitHubCommit.compare",
 				`GitHub answered an unknown comparison status: ${JSON.stringify(comparison.status)}`,
 			);

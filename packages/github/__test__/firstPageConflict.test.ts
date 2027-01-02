@@ -3,9 +3,9 @@ import { Effect, Layer, Stream } from "effect";
 import { Attestation } from "../src/Attestation.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import { GitHubCommit } from "../src/GitHubCommit.js";
-import type { GitHubError } from "../src/GitHubError.js";
-import { PageOptions } from "../src/PageOptions.js";
-import { Repo } from "../src/Repo.js";
+import type * as GitHubError from "../src/GitHubError.js";
+import * as PageOptions from "../src/PageOptions.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { REPO, harness } from "./harness.js";
@@ -21,12 +21,12 @@ const COMMITS = "GET /repos/{owner}/{repo}/commits";
 const PARAMS = { owner: REPO.owner, repo: REPO.repo, subject_digest: "sha256:abc" };
 const CONFLICT = { status: 409, body: { message: "Conflict" } };
 
-const FAIL = PageOptions.make({ firstPageConflict: "fail" });
-const EMPTY = PageOptions.make({ firstPageConflict: "empty" });
+const FAIL = PageOptions.PageOptions.make({ firstPageConflict: "fail" });
+const EMPTY = PageOptions.PageOptions.make({ firstPageConflict: "empty" });
 
 const recorded = GitHubFixtures.failure(CONFLICT);
 
-const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | Repo>]> = [
+const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | Repo.Repo>]> = [
 	["the live client", () => harness([CONFLICT]).base],
 	[
 		"the fixture client",
@@ -38,11 +38,11 @@ const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | 
 	],
 ];
 
-const reads = (route: typeof ATTESTATIONS | typeof COMMITS, options?: PageOptions) =>
+const reads = (route: typeof ATTESTATIONS | typeof COMMITS, options?: PageOptions.PageOptions) =>
 	[
 		Effect.flatMap(GitHubClient, (client) => client.paginate(route, PARAMS, options)),
 		Effect.flatMap(GitHubClient, (client) => Stream.runCollect(client.paginateStream(route, PARAMS, options))),
-	] as ReadonlyArray<Effect.Effect<ReadonlyArray<unknown>, GitHubError, GitHubClient>>;
+	] as ReadonlyArray<Effect.Effect<ReadonlyArray<unknown>, GitHubError.GitHubError, GitHubClient>>;
 
 for (const [name, base] of clients) {
 	describe(`a 409 on the first page, over ${name}`, () => {
@@ -58,7 +58,7 @@ for (const [name, base] of clients) {
 
 		it.effect("is an empty GitHubCommit.list, unless its page says fail", () =>
 			Effect.gen(function* () {
-				const list = (page?: PageOptions) =>
+				const list = (page?: PageOptions.PageOptions) =>
 					Effect.flatMap(GitHubCommit, (commits) => commits.list({ page })).pipe(
 						Effect.provide(GitHubCommit.layer.pipe(Layer.provideMerge(base()))),
 					);

@@ -6,14 +6,14 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientOptions, GitHubClientShape } from "../GitHubClient.js";
-import type { GraphQLDocument } from "../GraphQL.js";
+import type * as GraphQL from "../GraphQL.js";
 import type { PageOptions } from "../PageOptions.js";
 import type * as Rest from "../Rest.js";
 import { RetryPolicy } from "../RetryPolicy.js";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./apiVersion.js";
 import { withDownload } from "./downloads.js";
-import { GitHubError } from "./githubError.js";
-import { GitHubGraphQLError } from "./graphqlError.js";
+import * as GitHubError from "./githubError.js";
+import * as GraphQLError from "./graphqlError.js";
 import { paginate } from "./paginate.js";
 import { Attr } from "./telemetry.js";
 import { makeTransport } from "./transport.js";
@@ -89,10 +89,10 @@ export const makeClientShape = (
 
 		const decodeWith =
 			<A, I>(route: string, schema: Schema.Codec<A, I>) =>
-			(data: unknown): Effect.Effect<A, GitHubError> =>
+			(data: unknown): Effect.Effect<A, GitHubError.GitHubError> =>
 				Schema.decodeUnknownEffect(schema)(data).pipe(
 					Effect.catchTag("SchemaError", (error) =>
-						Effect.fail(GitHubError.decode(route, "response did not match its schema", error)),
+						Effect.fail(GitHubError.decodeFailed(route, "response did not match its schema", error)),
 					),
 				);
 
@@ -121,7 +121,7 @@ export const makeClientShape = (
 			route: R,
 			params: Rest.Params<R>,
 			options?: PageOptions,
-		): Stream.Stream<Rest.Item<R>, GitHubError> =>
+		): Stream.Stream<Rest.Item<R>, GitHubError.GitHubError> =>
 			paginate<Rest.Item<R>>(
 				() =>
 					transport.pageSource<Rest.Item<R>>(
@@ -147,18 +147,18 @@ export const makeClientShape = (
 		}, SpanSeal.seal);
 
 		const graphql = Effect.fn("effected.github.GitHubClient.graphql")(function* <A, V extends Record<string, unknown>>(
-			document: GraphQLDocument<A, V>,
+			document: GraphQL.Document<A, V>,
 			variables: V,
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.graphqlDocument]: document.name });
 			const body = graphqlBody(document, variables);
-			if (Result.isFailure(body)) return yield* GitHubGraphQLError.refused(document.name, body.failure);
+			if (Result.isFailure(body)) return yield* GraphQLError.refused(document.name, body.failure);
 			const raw = yield* transport.graphql(document.name, body.success, document.headers);
 			return yield* document.decode(raw).pipe(
 				// Normalized at the boundary: a SchemaError never escapes into
 				// application logic.
 				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GitHubGraphQLError.decode(document.name, "response did not match its schema", error)),
+					Effect.fail(GraphQLError.decodeFailed(document.name, "response did not match its schema", error)),
 				),
 			);
 		}, SpanSeal.seal);

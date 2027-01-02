@@ -3,7 +3,7 @@ import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GraphQLDocument } from "../src/GraphQL.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { routeMethod } from "../src/internal/metrics.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
@@ -125,7 +125,7 @@ describe("GitHubClient outbound HTTP metrics", () => {
 	it.effect("counts a GraphQL call as a POST, its errors-in-body answer as 2xx", () =>
 		isolated(
 			Effect.gen(function* () {
-				const Viewer = GraphQLDocument.make({
+				const Viewer = GraphQL.makeDocument({
 					name: "viewerLogin",
 					document: "query { viewer { login } }",
 					response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),

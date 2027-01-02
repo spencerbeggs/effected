@@ -3,7 +3,7 @@ import { Clock, Duration, Effect, Exit, Fiber, Layer, Redacted, Result, Schema }
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PollOptions } from "../src/WorkflowDispatch.js";
 import { RunTimeoutError, WorkflowDispatch } from "../src/WorkflowDispatch.js";

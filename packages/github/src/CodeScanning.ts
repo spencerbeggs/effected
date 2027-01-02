@@ -137,7 +137,7 @@ const _everySetupKeyIsListed: UnlistedSetupKey extends never ? true : never = tr
 void _everySetupKeyIsListed;
 
 /**
- * Every member resolves {@link Repo} on each run rather than once at layer
+ * Every member resolves {@link Repo.Repo} on each run rather than once at layer
  * construction, for the reason `GitBranch` states: capturing the coordinate
  * would make a scoped `Repo.provide` silently do nothing.
  */

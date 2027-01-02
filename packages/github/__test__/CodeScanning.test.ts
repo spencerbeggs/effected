@@ -3,10 +3,10 @@ import { Effect } from "effect";
 import { CodeScanning } from "../src/CodeScanning.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, CodeScanning | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, CodeScanning | GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
@@ -14,7 +14,7 @@ const run = <A, E>(
 		const value = yield* effect.pipe(
 			Effect.provide(CodeScanning.layer),
 			Effect.provide(GitHubClient.layerFixture({ request: fixtures, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
 	});
@@ -86,13 +86,13 @@ describe("CodeScanning", () => {
 				yield* cs.languages;
 				// The whole reason the coordinate is not captured at layer
 				// construction: this must reach a DIFFERENT repository.
-				yield* cs.languages.pipe(Repo.provide(RepoRef.make({ owner: "other", repo: "thing" })));
+				yield* cs.languages.pipe(Repo.provide(Repo.RepoRef.make({ owner: "other", repo: "thing" })));
 			}).pipe(
 				Effect.provide(CodeScanning.layer),
 				Effect.provide(
 					GitHubClient.layerFixture({ request: { "GET /repos/{owner}/{repo}/languages": {} }, requested }),
 				),
-				Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+				Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 			);
 
 			assert.deepStrictEqual(

@@ -8,7 +8,7 @@ import * as Request from "effect/Request";
 import * as RequestResolver from "effect/RequestResolver";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubGraphQLError, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "./GraphQL.js";
+import * as GraphQL from "./GraphQL.js";
 import { GRAPHQL_CONCURRENCY } from "./internal/graphqlConcurrency.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -121,7 +121,7 @@ export interface ChangelogInfoShape {
 	 */
 	readonly commit: (
 		sha: string,
-	) => Effect.Effect<Option.Option<CommitChangelogInfo>, GitHubGraphQLError | InvalidChangelogRefError, Repo>;
+	) => Effect.Effect<Option.Option<CommitChangelogInfo>, GraphQL.GitHubGraphQLError | InvalidChangelogRefError, Repo>;
 	/**
 	 * What to credit for a pull request of the surrounding `Repo`.
 	 *
@@ -131,7 +131,11 @@ export interface ChangelogInfoShape {
 	 */
 	readonly pullRequest: (
 		number: number,
-	) => Effect.Effect<Option.Option<PullRequestChangelogInfo>, GitHubGraphQLError | InvalidChangelogRefError, Repo>;
+	) => Effect.Effect<
+		Option.Option<PullRequestChangelogInfo>,
+		GraphQL.GitHubGraphQLError | InvalidChangelogRefError,
+		Repo
+	>;
 }
 
 /**
@@ -204,14 +208,14 @@ const BATCH_SIZE = 50;
 const REPO_ALIAS = "repo__0";
 const SHA = /^[0-9a-f]{4,64}$/i;
 
-interface CommitLookup extends Request.Request<Option.Option<CommitChangelogInfo>, GitHubGraphQLError> {
+interface CommitLookup extends Request.Request<Option.Option<CommitChangelogInfo>, GraphQL.GitHubGraphQLError> {
 	readonly _tag: "CommitLookup";
 	readonly owner: string;
 	readonly repo: string;
 	readonly sha: string;
 }
 
-interface PullLookup extends Request.Request<Option.Option<PullRequestChangelogInfo>, GitHubGraphQLError> {
+interface PullLookup extends Request.Request<Option.Option<PullRequestChangelogInfo>, GraphQL.GitHubGraphQLError> {
 	readonly _tag: "PullLookup";
 	readonly owner: string;
 	readonly repo: string;
@@ -326,14 +330,14 @@ const queryFor = (owner: string, repo: string, lookups: ReadonlyArray<Lookup>): 
 const BatchResponse = Schema.Struct({ [REPO_ALIAS]: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)) });
 
 const documentFor = (owner: string, repo: string, lookups: ReadonlyArray<Lookup>) =>
-	GraphQLDocument.make({
+	GraphQL.makeDocument({
 		name: "changelogInfo",
 		document: queryFor(owner, repo, lookups),
 		response: BatchResponse,
 	});
 
 /** A commit's pull requests page by page: asked for only when the batch's first page did not hold them all. */
-const AssociatedPullsDocument = GraphQLDocument.make({
+const AssociatedPullsDocument = GraphQL.makeDocument({
 	name: "changelogInfoPulls",
 	document: `query ($owner: String!, $repo: String!, $sha: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
@@ -359,7 +363,7 @@ const AssociatedPullsDocument = GraphQLDocument.make({
 			object: Schema.Struct({
 				associatedPullRequests: Schema.Struct({
 					nodes: Schema.Array(Schema.NullOr(AssociatedPull)),
-					pageInfo: GraphQLPageInfo,
+					pageInfo: GraphQL.PageInfo,
 				}),
 			}),
 		}),
@@ -374,7 +378,10 @@ const decodePull = Schema.decodeUnknownEffect(Schema.NullOr(PullNode));
  * reported; `undefined` when any entry is something else, such as the
  * repository itself being missing.
  */
-const missingPulls = (error: GitHubGraphQLError, lookups: ReadonlyArray<Lookup>): ReadonlySet<string> | undefined => {
+const missingPulls = (
+	error: GraphQL.GitHubGraphQLError,
+	lookups: ReadonlyArray<Lookup>,
+): ReadonlySet<string> | undefined => {
 	if (error.kind !== "notFound" || error.errors.length === 0) return undefined;
 	const pulls = new Set(lookups.filter((lookup) => lookup._tag === "PullLookup").map(aliasOf));
 	const missing = new Set<string>();
@@ -448,7 +455,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 		owner: string,
 		repo: string,
 		lookups: ReadonlyArray<Lookup>,
-	): Effect.Effect<ReadonlyMap<string, unknown>, GitHubGraphQLError> =>
+	): Effect.Effect<ReadonlyMap<string, unknown>, GraphQL.GitHubGraphQLError> =>
 		lookups.length === 0
 			? Effect.succeed(new Map())
 			: client.graphql(documentFor(owner, repo, lookups), {}).pipe(
@@ -471,12 +478,12 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 	const commitAnswer = (
 		{ owner, repo, sha }: CommitLookup,
 		answer: CommitAnswer,
-	): Effect.Effect<Option.Option<CommitChangelogInfo>, GitHubGraphQLError> => {
+	): Effect.Effect<Option.Option<CommitChangelogInfo>, GraphQL.GitHubGraphQLError> => {
 		if (answer === null || !isCommit(answer)) return Effect.succeed(Option.none());
 		const first = answer.associatedPullRequests;
 		if (first?.pageInfo.hasNextPage !== true) return Effect.succeed(commitInfo(sha, answer, first?.nodes ?? []));
 		return Effect.map(
-			paginateConnection(
+			GraphQL.paginateConnection(
 				client,
 				AssociatedPullsDocument,
 				{ owner, repo, sha },
@@ -507,14 +514,14 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 						const raw = found.get(alias) ?? null;
 						const info: Effect.Effect<
 							Option.Option<CommitChangelogInfo> | Option.Option<PullRequestChangelogInfo>,
-							GitHubGraphQLError | Schema.SchemaError
+							GraphQL.GitHubGraphQLError | Schema.SchemaError
 						> =
 							lookup._tag === "CommitLookup"
 								? Effect.flatMap(decodeCommit(raw), (answer) => commitAnswer(lookup, answer))
 								: Effect.map(decodePull(raw), (answer) => pullInfo(lookup.number, answer));
 						return info.pipe(
 							Effect.catchTag("SchemaError", (error) =>
-								Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
+								Effect.fail(GraphQL.decodeFailed("changelogInfo", "response did not match its schema", error)),
 							),
 							Effect.exit,
 							Effect.flatMap((exit) =>

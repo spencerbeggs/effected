@@ -3,49 +3,52 @@ import { assertSame } from "@effected/testing";
 import { Effect, Schema } from "effect";
 import type { GitHubClientShape, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubGraphQLError, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "../src/GraphQL.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { harness } from "./harness.js";
 
-const Commits = GraphQLDocument.make({
+const Commits = GraphQL.makeDocument({
 	name: "commitsSince",
 	document: "query ($login: String!, $since: DateTime!) { user(login: $login) { id } }",
 	variables: Schema.Struct({ login: Schema.String, since: Schema.DateFromString }),
 	response: Schema.Struct({ user: Schema.Struct({ createdAt: Schema.DateFromString }) }),
 });
 
-const Viewer = GraphQLDocument.make({
+const Viewer = GraphQL.makeDocument({
 	name: "viewer",
 	document: "query { viewer { login } }",
 	response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
 });
 
-const Labels = GraphQLDocument.make({
+const Labels = GraphQL.makeDocument({
 	name: "labels",
 	document: "query ($owner: String!, $first: Int!, $after: String) { x }",
 	variables: Schema.Struct({ owner: Schema.String, first: Schema.Int, after: Schema.NullOr(Schema.String) }),
-	response: Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: GraphQLPageInfo }),
+	response: Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: GraphQL.PageInfo }),
 });
 
-const NoCursor = GraphQLDocument.make({
+const NoCursor = GraphQL.makeDocument({
 	name: "noCursor",
 	document: "query ($owner: String!, $first: Int!, $after: String) { x }",
 	variables: Schema.Struct({ owner: Schema.String }),
-	response: Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: GraphQLPageInfo }),
+	response: Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: GraphQL.PageInfo }),
 });
 
 const SINCE = new Date("2026-12-01T10:00:00.000Z");
 
 declare const client: GitHubClientShape;
 
-describe("GraphQLDocument.make types both sides in one call", () => {
+describe("GraphQL.makeDocument types both sides in one call", () => {
 	it("infers the answer from response and the variables from variables", () => {
 		assertSame<
 			typeof Commits,
-			GraphQLDocument<{ readonly user: { readonly createdAt: Date } }, { readonly login: string; readonly since: Date }>
+			GraphQL.Document<
+				{ readonly user: { readonly createdAt: Date } },
+				{ readonly login: string; readonly since: Date }
+			>
 		>();
 		assertSame<
 			typeof Viewer,
-			GraphQLDocument<{ readonly viewer: { readonly login: string } }, Record<string, never>>
+			GraphQL.Document<{ readonly viewer: { readonly login: string } }, Record<string, never>>
 		>();
 	});
 
@@ -61,11 +64,11 @@ describe("GraphQLDocument.make types both sides in one call", () => {
 			() => client.graphql(Viewer, {}),
 			// @ts-expect-error a document without variables takes none
 			() => client.graphql(Viewer, { login: "octocat" }),
-			() => paginateConnection(client, Labels, { owner: "acme" }, (page) => page),
+			() => GraphQL.paginateConnection(client, Labels, { owner: "acme" }, (page) => page),
 			// @ts-expect-error a connection's own variables are checked too
-			() => paginateConnection(client, Labels, { owner: 1 }, (page) => page),
+			() => GraphQL.paginateConnection(client, Labels, { owner: 1 }, (page) => page),
 			// @ts-expect-error a walk sends first and after, so its document declares both
-			() => paginateConnection(client, NoCursor, { owner: "acme" }, (page) => page),
+			() => GraphQL.paginateConnection(client, NoCursor, { owner: "acme" }, (page) => page),
 		];
 		assert.lengthOf(calls, 9);
 	});
@@ -74,8 +77,8 @@ describe("GraphQLDocument.make types both sides in one call", () => {
 		interface Answer {
 			readonly nodes: ReadonlyArray<string>;
 		}
-		const narrow = null as unknown as GraphQLDocument<Answer, { readonly owner: string }>;
-		const wide = null as unknown as GraphQLDocument<Answer, { readonly owner: string; readonly after: string }>;
+		const narrow = null as unknown as GraphQL.Document<Answer, { readonly owner: string }>;
+		const wide = null as unknown as GraphQL.Document<Answer, { readonly owner: string; readonly after: string }>;
 		// @ts-expect-error the document needs a variable its caller would not send
 		const missing: typeof narrow = wide;
 		// @ts-expect-error the caller would send a variable the document does not declare
@@ -121,7 +124,7 @@ describe("a document's variables are encoded by its schema", () => {
 				[Viewer, { login: SECRET }, '["login"]'],
 			] as const) {
 				const call = Effect.flatMap(GitHubClient, (github) =>
-					github.graphql(document as unknown as GraphQLDocument<unknown, Record<string, unknown>>, variables),
+					github.graphql(document as unknown as GraphQL.Document<unknown, Record<string, unknown>>, variables),
 				);
 				const { script, base } = harness([{ status: 200, body: { data: {} } }]);
 				const requested: Array<RecordedCall> = [];
@@ -139,7 +142,7 @@ describe("a document's variables are encoded by its schema", () => {
 				};
 				for (const [name, layer] of Object.entries(clients)) {
 					const error = yield* Effect.flip(call).pipe(Effect.provide(layer));
-					assert.instanceOf(error, GitHubGraphQLError, name);
+					assert.instanceOf(error, GraphQL.GitHubGraphQLError, name);
 					assert.deepStrictEqual([error.kind, error.operation, error.errors], ["refused", document.name, []], name);
 					assert.isFalse(error.retryable, name);
 					assert.include(error.reason, where, name);
@@ -156,18 +159,18 @@ describe("a document's variables are encoded by its schema", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: { data: {} } }]);
 			const error = yield* Effect.flatMap(GitHubClient, (github) =>
-				Effect.flip(paginateConnection(github, Labels, { owner: 1 as unknown as string }, (page) => page)),
+				Effect.flip(GraphQL.paginateConnection(github, Labels, { owner: 1 as unknown as string }, (page) => page)),
 			).pipe(Effect.provide(base));
 			assert.deepStrictEqual([error.kind, error.operation, script.count()], ["refused", "labels", 0]);
 		}),
 	);
 });
 
-describe("GraphQLDocument.make headers", () => {
+describe("GraphQL.makeDocument headers", () => {
 	it("refuses a header the client owns, in a RangeError that names both", () => {
 		assert.throws(
 			() =>
-				GraphQLDocument.make({
+				GraphQL.makeDocument({
 					name: "clobber",
 					document: "query { viewer { login } }",
 					variables: Schema.Struct({}),

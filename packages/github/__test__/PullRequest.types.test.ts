@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertNotSame, assertSame } from "@effected/testing";
 import { Effect } from "effect";
-import type { GitHubError } from "../src/GitHubError.js";
-import { GitHubGraphQLError } from "../src/GraphQL.js";
+import type * as GitHubError from "../src/GitHubError.js";
+import * as GraphQL from "../src/GraphQL.js";
 import type { PullRequestShape } from "../src/PullRequest.js";
 import { PullRequest } from "../src/PullRequest.js";
 
@@ -32,31 +32,31 @@ const upsert = () => pulls.upsert({ title: "t", head: "h", base: "b" });
 
 describe("PullRequest mergeCommits overloads", () => {
 	it("leave GitHubGraphQLError out of the error channel unless mergeCommits can be true", () => {
-		assertSame<ErrorOf<ReturnType<typeof get>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof getFalse>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof list>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof associated>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof update>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof upsert>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof getTrue>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof getFlag>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof getForwarded>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof listFalse>>, GitHubError>();
-		assertSame<ErrorOf<ReturnType<typeof listTrue>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof listFlag>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof listForwarded>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof associatedTrue>>, GitHubError | GitHubGraphQLError>();
-		assertSame<ErrorOf<ReturnType<typeof updateTrue>>, GitHubError | GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof get>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof getFalse>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof list>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof associated>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof update>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof upsert>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof getTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof getFlag>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof getForwarded>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listFalse>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof listTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listFlag>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof listForwarded>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof associatedTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof updateTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		// A call without the option cannot fail with GitHubGraphQLError.
-		assertNotSame<ErrorOf<ReturnType<typeof get>>, GitHubError | GitHubGraphQLError>();
+		assertNotSame<ErrorOf<ReturnType<typeof get>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		assert.isFunction(get);
 	});
 
 	it("hold through a makeTest double, whose stub cannot fail the narrow call with a GraphQL error", () => {
 		const double = PullRequest.makeTest({ get: () => Effect.never });
 		const viaDouble = () => double.get(1);
-		assertSame<ErrorOf<ReturnType<typeof viaDouble>>, GitHubError>();
-		const refused = new GitHubGraphQLError({ kind: "notFound", operation: "Q", reason: "r", errors: [] });
+		assertSame<ErrorOf<ReturnType<typeof viaDouble>>, GitHubError.GitHubError>();
+		const refused = new GraphQL.GitHubGraphQLError({ kind: "notFound", operation: "Q", reason: "r", errors: [] });
 		PullRequest.makeTest({
 			// @ts-expect-error a stub that fails with GitHubGraphQLError breaks the no-option overload
 			get: (_number: number) => Effect.fail(refused),

@@ -5,8 +5,8 @@ import { AppInfo, AuthenticatedApp } from "../src/AuthenticatedApp.js";
 import { CodeScanning } from "../src/CodeScanning.js";
 import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
 import type { GitHubClient } from "../src/GitHubClient.js";
-import type { GitHubError } from "../src/GitHubError.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import type * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import { RepositorySecurity } from "../src/RepositorySecurity.js";
 import { RepositoryVariable } from "../src/RepositoryVariable.js";
 import { Ruleset } from "../src/Ruleset.js";
@@ -21,9 +21,9 @@ interface ReadCase {
 	/** `<Service>.<member>`, which is also the end of the span's name. */
 	readonly name: string;
 	/** The member, taken off the live service and not run. */
-	readonly held: Effect.Effect<Effect.Effect<unknown, GitHubError, Repo>, never, GitHubClient>;
+	readonly held: Effect.Effect<Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>, never, GitHubClient>;
 	/** The same member of a double with no overrides. */
-	readonly unstubbed: () => Effect.Effect<unknown, GitHubError, Repo>;
+	readonly unstubbed: () => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>;
 	readonly path: string;
 	/** Whether the member reads its repository from `Repo`. */
 	readonly perRepo: boolean;
@@ -160,7 +160,7 @@ describe("a read that takes no argument", () => {
 			yield* Effect.gen(function* () {
 				const read = yield* held;
 				yield* read;
-				yield* read.pipe(Repo.provide(RepoRef.make({ owner: "other", repo: "thing" })));
+				yield* read.pipe(Repo.provide(Repo.RepoRef.make({ owner: "other", repo: "thing" })));
 			}).pipe(Effect.provide(base));
 			assert.deepStrictEqual(
 				script.calls.map((call) => new URL(call.url).pathname.split("/").slice(2, 4)),

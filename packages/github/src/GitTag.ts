@@ -8,7 +8,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { PageOptions } from "./PageOptions.js";
@@ -105,13 +105,13 @@ export interface GitTagShape {
 	 * Every member that takes a tag fails `refused`, with nothing sent, for an
 	 * empty tag name.
 	 */
-	readonly create: (tag: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly create: (tag: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Point `tag` at `sha`, creating it if needed. */
-	readonly upsert: (tag: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly upsert: (tag: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Delete the tag ref. */
-	readonly delete: (tag: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (tag: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Every tag, in GitHub's order. `prefix` filters client-side. */
-	readonly list: (options?: ListTagsOptions) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError, Repo>;
+	readonly list: (options?: ListTagsOptions) => Effect.Effect<ReadonlyArray<TagRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The commit a tag points at, dereferencing annotated tags.
 	 *
@@ -119,7 +119,7 @@ export interface GitTagShape {
 	 * Fails `refused` past five levels of nesting rather than looping, and when
 	 * the tag points at a tree or a blob.
 	 */
-	readonly resolve: (tag: string) => Effect.Effect<string, GitHubError, Repo>;
+	readonly resolve: (tag: string) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/**
 	 * The newest version-shaped tag.
 	 *
@@ -138,7 +138,9 @@ export interface GitTagShape {
 	 * package's tag prefix (see {@link LatestSemverOptions}) so the comparison
 	 * runs within one version line, or order by tagged-commit date instead.
 	 */
-	readonly latestSemver: (options?: LatestSemverOptions) => Effect.Effect<Option.Option<SemverTag>, GitHubError, Repo>;
+	readonly latestSemver: (
+		options?: LatestSemverOptions,
+	) => Effect.Effect<Option.Option<SemverTag>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -189,7 +191,7 @@ const dies = unstubbed("GitTag.makeTest");
 
 const shortTag = (tag: string): string => tag.replace(/^refs\/tags\//, "").replace(/^tags\//, "");
 
-const refuseEmpty = (operation: string, tag: string): Effect.Effect<string, GitHubError> => {
+const refuseEmpty = (operation: string, tag: string): Effect.Effect<string, GitHubError.GitHubError> => {
 	const short = shortTag(tag).trim();
 	return short === "" ? Effect.fail(GitHubError.refused(operation, "a tag name is required")) : Effect.succeed(short);
 };

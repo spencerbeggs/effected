@@ -8,8 +8,8 @@ import { GitHubContent } from "../src/GitHubContent.js";
 import { GitHubRepository } from "../src/GitHubRepository.js";
 import { GitTag, versionFromTag } from "../src/GitTag.js";
 import { Attr } from "../src/internal/telemetry.js";
-import { PageOptions } from "../src/PageOptions.js";
-import type { Repo } from "../src/Repo.js";
+import * as PageOptions from "../src/PageOptions.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { harness } from "./harness.js";
@@ -26,7 +26,7 @@ const drive = <I, S, A, E>(
 	replies: ReadonlyArray<Reply>,
 	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
-	use: (resource: S) => Effect.Effect<A, E, Repo>,
+	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
@@ -501,7 +501,7 @@ describe("GitHubCommit", () => {
 				},
 			});
 			const { value, script } = yield* drive([page(["a", "b"]), page(["c"])], GitHubCommit, GitHubCommit, (commits) =>
-				commits.changedFiles("c1", { page: PageOptions.make({ perPage: 2 }) }),
+				commits.changedFiles("c1", { page: PageOptions.PageOptions.make({ perPage: 2 }) }),
 			);
 			assert.deepStrictEqual(
 				value.map((file) => file.path),
@@ -525,7 +525,7 @@ describe("GitHubCommit", () => {
 				[page(["a", "b"]), page(["c", "d"])],
 				GitHubCommit,
 				GitHubCommit,
-				(commits) => commits.changedFiles("c1", { page: PageOptions.make({ perPage: 2, maxPages: 1 }) }),
+				(commits) => commits.changedFiles("c1", { page: PageOptions.PageOptions.make({ perPage: 2, maxPages: 1 }) }),
 			);
 			assert.lengthOf(value, 2);
 			assert.strictEqual(script.count(), 1);

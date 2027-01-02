@@ -3,8 +3,8 @@ import { assertSame } from "@effected/testing";
 import type { Effect, Stream } from "effect";
 import { Schema } from "effect";
 import type { GitHubClientShape } from "../src/GitHubClient.js";
-import type { GitHubGraphQLError } from "../src/GraphQL.js";
-import { GraphQLDocument, GraphQLPageInfo, paginateConnection, paginateConnectionStream } from "../src/GraphQL.js";
+import type { Document, GitHubGraphQLError } from "../src/GraphQL.js";
+import { PageInfo, makeDocument, paginateConnection, paginateConnectionStream } from "../src/GraphQL.js";
 
 declare const client: GitHubClientShape;
 
@@ -12,7 +12,7 @@ interface Answer {
 	readonly viewer: string;
 }
 const Answer = Schema.Struct({ viewer: Schema.String });
-const Page = Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: GraphQLPageInfo });
+const Page = Schema.Struct({ nodes: Schema.Array(Schema.String), pageInfo: PageInfo });
 const same = (page: typeof Page.Type) => page;
 
 describe("a document made without variables takes none", () => {
@@ -20,13 +20,13 @@ describe("a document made without variables takes none", () => {
 
 	it("whatever the annotation or the type arguments claim", () => {
 		// @ts-expect-error the annotation names a variable the call does not declare
-		const annotated: GraphQLDocument<Answer, { readonly owner: string }> = GraphQLDocument.make(options);
+		const annotated: Document<Answer, { readonly owner: string }> = makeDocument(options);
 		// @ts-expect-error the type argument names a variable the call does not declare
-		const stated = GraphQLDocument.make<Answer, Answer, { readonly owner: string }>(options);
+		const stated = makeDocument<Answer, Answer, { readonly owner: string }>(options);
 		// @ts-expect-error an open record is a claim too
-		const open: GraphQLDocument<Answer, Record<string, unknown>> = GraphQLDocument.make(options);
+		const open: Document<Answer, Record<string, unknown>> = makeDocument(options);
 		// @ts-expect-error leaving it undefined declares nothing
-		const absent: GraphQLDocument<Answer, { readonly owner: string }> = GraphQLDocument.make({
+		const absent: Document<Answer, { readonly owner: string }> = makeDocument({
 			...options,
 			variables: undefined,
 		});
@@ -34,8 +34,8 @@ describe("a document made without variables takes none", () => {
 	});
 
 	it("and an annotation that agrees compiles", () => {
-		const none: GraphQLDocument<Answer, Record<string, never>> = GraphQLDocument.make(options);
-		const one: GraphQLDocument<Answer, { readonly owner: string }> = GraphQLDocument.make({
+		const none: Document<Answer, Record<string, never>> = makeDocument(options);
+		const one: Document<Answer, { readonly owner: string }> = makeDocument({
 			...options,
 			variables: Schema.Struct({ owner: Schema.String }),
 		});
@@ -43,7 +43,7 @@ describe("a document made without variables takes none", () => {
 	});
 });
 
-const Issues = GraphQLDocument.make({
+const Issues = makeDocument({
 	name: "issues",
 	document: "query { x }",
 	variables: Schema.Struct({
@@ -124,7 +124,7 @@ describe("a walk still rejects what its document does not take", () => {
 	});
 
 	it("a document whose cursor cannot be what the walk sends", () => {
-		const NoNull = GraphQLDocument.make({
+		const NoNull = makeDocument({
 			name: "noNull",
 			document: "query { x }",
 			variables: Schema.Struct({ owner: Schema.String, first: Schema.Int, after: Schema.String }),

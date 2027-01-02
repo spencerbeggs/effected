@@ -1,15 +1,31 @@
+/**
+ * Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with.
+ *
+ * @packageDocumentation
+ */
+
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
-import { GitHubGraphQLError } from "./internal/graphqlError.js";
+import type { GitHubGraphQLError } from "./internal/graphqlError.js";
+import { decodeFailed } from "./internal/graphqlError.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import type { PageOptions } from "./PageOptions.js";
 
-export { GitHubGraphQLError, GraphQLErrorEntry } from "./internal/graphqlError.js";
+export { ErrorEntry, GitHubGraphQLError, decodeFailed, errorFromThrowable, refused } from "./internal/graphqlError.js";
+
+/** `new Document(...)`, for `makeDocument`: the constructor is closed, so the class hands it out. */
+let newDocument: <A, V extends Record<string, unknown>>(
+	name: string,
+	document: string,
+	decode: (raw: unknown) => Effect.Effect<A, Schema.SchemaError>,
+	encodeVariables: (variables: V) => Result.Result<Record<string, unknown>, Schema.SchemaError>,
+	headers: Readonly<Record<string, string>>,
+) => Document<A, V>;
 
 /**
  * A named GraphQL document, its variables, and how to read its answer.
@@ -20,15 +36,15 @@ export { GitHubGraphQLError, GraphQLErrorEntry } from "./internal/graphqlError.j
  * the query declares, and another decodes its answer.
  *
  * This package owns the documents its resource services need; a consumer with a
- * domain of its own (GitHub Projects, say) builds its own `GraphQLDocument` and
+ * domain of its own (GitHub Projects, say) builds its own `Document` and
  * gets the same typing and the same error taxonomy.
  *
  * @example
  * ```ts
- * import { GitHubClient, GraphQLDocument } from "@effected/github";
+ * import { GitHubClient, GraphQL } from "@effected/github";
  * import { Effect, Schema } from "effect";
  *
- * const OwnerLogin = GraphQLDocument.make({
+ * const OwnerLogin = GraphQL.makeDocument({
  *   name: "ownerLogin",
  *   document: `query ($owner: String!) { repositoryOwner(login: $owner) { login } }`,
  *   variables: Schema.Struct({ owner: Schema.String }),
@@ -44,7 +60,12 @@ export { GitHubGraphQLError, GraphQLErrorEntry } from "./internal/graphqlError.j
  *
  * @public
  */
-export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
+export class Document<A, in out V extends Record<string, unknown>> {
+	static {
+		newDocument = (name, document, decode, encodeVariables, headers) =>
+			new Document(name, document, decode, encodeVariables, headers);
+	}
+
 	// `in out V`: a document takes exactly the variables it declares. Without the annotation one that declares fewer
 	// would pass for one that declares more, and its schema would drop the rest in silence.
 	private constructor(
@@ -63,84 +84,88 @@ export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
 		 * Extra request headers the document is sent with, keys lowercased.
 		 *
 		 * @remarks
-		 * Empty unless {@link GraphQLDocument.make} was given `headers`. A
+		 * Empty unless {@link GraphQL.makeDocument} was given `headers`. A
 		 * document owns its headers because what they unlock, a preview media
 		 * type in `accept` for instance, is a property of the fields it selects.
 		 */
 		readonly headers: Readonly<Record<string, string>>,
 	) {}
+}
 
+/**
+ * Build a document that declares no variables. Call it with `{}`.
+ *
+ * @remarks
+ * What it answers is inferred from `response`. Nothing but a `variables`
+ * schema can make a document take a variable: an annotation or a type
+ * argument that claims one does not compile.
+ *
+ * @public
+ */
+export function makeDocument<A, I>(options: {
+	readonly name: string;
+	readonly document: string;
+	readonly variables?: undefined;
+	readonly response: Schema.Codec<A, I>;
+	/** Extra request headers, under the rules of the overload that takes `variables`. */
+	readonly headers?: Readonly<Record<string, string>> | undefined;
+}): Document<A, Record<string, never>>;
+/**
+ * Build a document from its text and the schemas of its two sides.
+ *
+ * @remarks
+ * Both types are inferred: what a call takes from `variables`, and what it
+ * answers from `response`.
+ *
+ * @public
+ */
+export function makeDocument<A, I, V extends Record<string, unknown>>(options: {
+	readonly name: string;
+	readonly document: string;
 	/**
-	 * Build a document that declares no variables. Call it with `{}`.
+	 * Encodes the variables of each call.
 	 *
 	 * @remarks
-	 * What it answers is inferred from `response`. Nothing but a `variables`
-	 * schema can make a document take a variable: an annotation or a type
-	 * argument that claims one does not compile.
+	 * Declare every variable the document does: a key the schema does not
+	 * declare is not sent, and a value it refuses fails the call with kind
+	 * `"refused"` before any request. A variable that holds keys of its own
+	 * choosing, such as a mutation's open `input`, is a
+	 * `Schema.Record(Schema.String, Schema.Unknown)`.
 	 */
-	static make<A, I>(options: {
-		readonly name: string;
-		readonly document: string;
-		readonly variables?: undefined;
-		readonly response: Schema.Codec<A, I>;
-		/** Extra request headers, under the rules of the overload that takes `variables`. */
-		readonly headers?: Readonly<Record<string, string>> | undefined;
-	}): GraphQLDocument<A, Record<string, never>>;
+	readonly variables: Schema.Codec<V, Record<string, unknown>>;
+	readonly response: Schema.Codec<A, I>;
 	/**
-	 * Build a document from its text and the schemas of its two sides.
+	 * Extra request headers, sent with every call of this document.
 	 *
 	 * @remarks
-	 * Both types are inferred: what a call takes from `variables`, and what it
-	 * answers from `response`.
+	 * For what GitHub negotiates through a header, such as a preview media
+	 * type in `accept`. Names are matched in any case and sent lowercased.
+	 * `authorization`, `content-type`, `content-length` and `host` are
+	 * refused with a `RangeError` when the document is built: the client
+	 * owns the credential and the JSON body, and a document that could
+	 * replace either would send the token, or the query, somewhere other
+	 * than intended. The refusal is a wiring bug raised where it was
+	 * written, as `RepositoryPatch.makeUnsafe` raises one.
 	 */
-	static make<A, I, V extends Record<string, unknown>>(options: {
-		readonly name: string;
-		readonly document: string;
-		/**
-		 * Encodes the variables of each call.
-		 *
-		 * @remarks
-		 * Declare every variable the document does: a key the schema does not
-		 * declare is not sent, and a value it refuses fails the call with kind
-		 * `"refused"` before any request. A variable that holds keys of its own
-		 * choosing, such as a mutation's open `input`, is a
-		 * `Schema.Record(Schema.String, Schema.Unknown)`.
-		 */
-		readonly variables: Schema.Codec<V, Record<string, unknown>>;
-		readonly response: Schema.Codec<A, I>;
-		/**
-		 * Extra request headers, sent with every call of this document.
-		 *
-		 * @remarks
-		 * For what GitHub negotiates through a header, such as a preview media
-		 * type in `accept`. Names are matched in any case and sent lowercased.
-		 * `authorization`, `content-type`, `content-length` and `host` are
-		 * refused with a `RangeError` when the document is built: the client
-		 * owns the credential and the JSON body, and a document that could
-		 * replace either would send the token, or the query, somewhere other
-		 * than intended. The refusal is a wiring bug raised where it was
-		 * written, as `RepositoryPatch.makeUnsafe` raises one.
-		 */
-		readonly headers?: Readonly<Record<string, string>> | undefined;
-	}): GraphQLDocument<A, V>;
-	static make<A, I, V extends Record<string, unknown>>(options: {
-		readonly name: string;
-		readonly document: string;
-		readonly variables?: Schema.Codec<V, Record<string, unknown>> | undefined;
-		readonly response: Schema.Codec<A, I>;
-		readonly headers?: Readonly<Record<string, string>> | undefined;
-	}): GraphQLDocument<A, V> {
-		const headers = documentHeaders(options.name, options.headers);
-		const decode = Schema.decodeUnknownEffect(options.response);
-		const encode = Schema.encodeUnknownResult(options.variables ?? NoVariables);
-		return new GraphQLDocument<A, V>(
-			options.name,
-			options.document,
-			(raw) => decode(raw),
-			(variables) => encode(variables),
-			headers,
-		);
-	}
+	readonly headers?: Readonly<Record<string, string>> | undefined;
+}): Document<A, V>;
+export function makeDocument<A, I, V extends Record<string, unknown>>(options: {
+	readonly name: string;
+	readonly document: string;
+	readonly variables?: Schema.Codec<V, Record<string, unknown>> | undefined;
+	readonly response: Schema.Codec<A, I>;
+	readonly headers?: Readonly<Record<string, string>> | undefined;
+}): Document<A, V> {
+	const headers = documentHeaders(options.name, options.headers);
+	const decode = Schema.decodeUnknownEffect(options.response);
+	const encode = Schema.encodeUnknownResult(options.variables ?? NoVariables);
+	return newDocument(
+		options.name,
+		options.document,
+		(raw) => decode(raw),
+		(variables) => encode(variables),
+		headers,
+	);
 }
 
 /** The variables of a document that declares none. It refuses a key, where an empty struct would let any through. */
@@ -184,7 +209,7 @@ const documentHeaders = (
  *
  * @public
  */
-export const GraphQLPageInfo = Schema.Struct({
+export const PageInfo = Schema.Struct({
 	hasNextPage: Schema.Boolean,
 	endCursor: Schema.NullOr(Schema.String),
 });
@@ -194,7 +219,7 @@ export const GraphQLPageInfo = Schema.Struct({
  *
  * @public
  */
-export interface GraphQLConnection<N> {
+export interface Connection<N> {
 	readonly nodes: ReadonlyArray<N>;
 	readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
 }
@@ -205,7 +230,7 @@ export interface GraphQLConnection<N> {
  *
  * @public
  */
-export interface GraphQLConnectionVariables {
+export interface ConnectionVariables {
 	readonly first: number;
 	readonly after: string | null;
 }
@@ -215,7 +240,7 @@ export interface GraphQLConnectionVariables {
  *
  * @remarks
  * The cursor walk feeds the package's one pagination engine, the one every
- * REST list read runs through, so {@link PageOptions} means the same thing:
+ * REST list read runs through, so {@link PageOptions.PageOptions} means the same thing:
  * `perPage` is the connection's `first` (default 100, GitHub's ceiling) and
  * `maxPages` stops issuing requests rather than trimming afterwards.
  *
@@ -236,10 +261,10 @@ export interface GraphQLConnectionVariables {
  *
  * @example
  * ```ts
- * import { GitHubClient, GraphQLDocument, GraphQLPageInfo, paginateConnection } from "@effected/github";
+ * import { GitHubClient, GraphQL } from "@effected/github";
  * import { Effect, Schema } from "effect";
  *
- * const Labels = GraphQLDocument.make({
+ * const Labels = GraphQL.makeDocument({
  *   name: "repositoryLabels",
  *   document: `query ($owner: String!, $repo: String!, $first: Int!, $after: String) {
  *     repository(owner: $owner, name: $repo) {
@@ -254,27 +279,27 @@ export interface GraphQLConnectionVariables {
  *   }),
  *   response: Schema.Struct({
  *     repository: Schema.Struct({
- *       labels: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })), pageInfo: GraphQLPageInfo }),
+ *       labels: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })), pageInfo: GraphQL.PageInfo }),
  *     }),
  *   }),
  * });
  *
  * const names = Effect.gen(function* () {
  *   const client = yield* GitHubClient;
- *   const labels = yield* paginateConnection(client, Labels, { owner: "effect-ts", repo: "effect" }, (data) => data.repository.labels);
+ *   const labels = yield* GraphQL.paginateConnection(client, Labels, { owner: "effect-ts", repo: "effect" }, (data) => data.repository.labels);
  *   return labels.map((label) => label.name);
  * });
  * ```
  *
  * @public
  */
-export const paginateConnectionStream = <A, V extends Record<string, unknown> & GraphQLConnectionVariables, N>(
+export const paginateConnectionStream = <A, V extends Record<string, unknown> & ConnectionVariables, N>(
 	client: Pick<GitHubClientShape, "graphql">,
-	document: GraphQLDocument<A, V> & {
-		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & GraphQLConnectionVariables) => unknown;
+	document: Document<A, V> & {
+		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & ConnectionVariables) => unknown;
 	},
 	variables: Omit<V, "first" | "after">,
-	connection: (data: A) => GraphQLConnection<N>,
+	connection: (data: A) => Connection<N>,
 	options?: PageOptions,
 ): Stream.Stream<N, GitHubGraphQLError> => {
 	const first = options?.perPage ?? CONNECTION_PAGE_SIZE;
@@ -293,7 +318,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
 					const { hasNextPage, endCursor } = page.pageInfo;
 					if (hasNextPage && (endCursor === null || askedFor.has(endCursor))) {
 						return Effect.fail(
-							GitHubGraphQLError.decode(
+							decodeFailed(
 								document.name,
 								endCursor === null
 									? "a page reported hasNextPage with no endCursor"
@@ -315,18 +340,18 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
  * Collect every node of a GraphQL connection.
  *
  * @remarks
- * {@link paginateConnectionStream} run to completion; read it for the
+ * {@link GraphQL.paginateConnectionStream} run to completion; read it for the
  * variables, the paging and the failures.
  *
  * @public
  */
-export const paginateConnection = <A, V extends Record<string, unknown> & GraphQLConnectionVariables, N>(
+export const paginateConnection = <A, V extends Record<string, unknown> & ConnectionVariables, N>(
 	client: Pick<GitHubClientShape, "graphql">,
-	document: GraphQLDocument<A, V> & {
-		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & GraphQLConnectionVariables) => unknown;
+	document: Document<A, V> & {
+		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & ConnectionVariables) => unknown;
 	},
 	variables: Omit<V, "first" | "after">,
-	connection: (data: A) => GraphQLConnection<N>,
+	connection: (data: A) => Connection<N>,
 	options?: PageOptions,
 ): Effect.Effect<ReadonlyArray<N>, GitHubGraphQLError> =>
 	Stream.runCollect(paginateConnectionStream(client, document, variables, connection, options));

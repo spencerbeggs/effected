@@ -5,14 +5,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
-import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
-const CreateLinkedBranch = GraphQLDocument.make({
+const CreateLinkedBranch = GraphQL.makeDocument({
 	name: "createLinkedBranch",
 	document: `mutation ($issueId: ID!, $name: String!, $oid: GitObjectID!, $repositoryId: ID!) {
   createLinkedBranch(input: { issueId: $issueId, name: $name, oid: $oid, repositoryId: $repositoryId }) {
@@ -69,7 +68,7 @@ export interface GitBranchShape {
 	 * Every member but `createLinked` fails `refused`, with nothing sent, for an
 	 * empty branch name.
 	 */
-	readonly create: (name: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly create: (name: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Point `name` at `sha`, creating it if needed.
 	 *
@@ -92,17 +91,17 @@ export interface GitBranchShape {
 	 * and upsert **once**, straight to the finished sha, so the ref never rests
 	 * on the bare target head.
 	 */
-	readonly upsert: (name: string, sha: string) => Effect.Effect<BranchOutcome, GitHubError, Repo>;
+	readonly upsert: (name: string, sha: string) => Effect.Effect<BranchOutcome, GitHubError.GitHubError, Repo>;
 	/** Is the branch there? A 404 is `false`, not an error. */
-	readonly exists: (name: string) => Effect.Effect<boolean, GitHubError, Repo>;
+	readonly exists: (name: string) => Effect.Effect<boolean, GitHubError.GitHubError, Repo>;
 	/** The commit the branch points at. Fails `notFound` when it does not exist. */
-	readonly sha: (name: string) => Effect.Effect<string, GitHubError, Repo>;
+	readonly sha: (name: string) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/** As {@link GitBranchShape.sha}, with absence as `Option.none`. */
-	readonly shaOption: (name: string) => Effect.Effect<Option.Option<string>, GitHubError, Repo>;
+	readonly shaOption: (name: string) => Effect.Effect<Option.Option<string>, GitHubError.GitHubError, Repo>;
 	/** Force the branch to `sha`. Fails `notFound` when it does not exist. */
-	readonly reset: (name: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly reset: (name: string, sha: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Delete the branch. */
-	readonly delete: (name: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (name: string) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/**
 	 * Create a branch **linked to an issue**, as the GitHub UI's "create a branch"
 	 * button does.
@@ -114,7 +113,7 @@ export interface GitBranchShape {
 	 * issue and closes it when the branch's pull request merges; a branch created
 	 * with {@link GitBranchShape.create} does neither.
 	 */
-	readonly createLinked: (input: CreateLinkedBranchOptions) => Effect.Effect<void, GitHubGraphQLError, Repo>;
+	readonly createLinked: (input: CreateLinkedBranchOptions) => Effect.Effect<void, GraphQL.GitHubGraphQLError, Repo>;
 }
 
 /**
@@ -187,7 +186,7 @@ const dies = unstubbed("GitBranch.makeTest");
  */
 const shortName = (name: string): string => name.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
 
-const refuseEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError> => {
+const refuseEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError.GitHubError> => {
 	const short = shortName(name).trim();
 	return short === ""
 		? Effect.fail(GitHubError.refused(operation, "a branch name is required"))
@@ -195,7 +194,7 @@ const refuseEmpty = (operation: string, name: string): Effect.Effect<string, Git
 };
 
 /**
- * Every method resolves {@link Repo} per call rather than once at layer
+ * Every method resolves {@link Repo.Repo} per call rather than once at layer
  * construction.
  *
  * @remarks

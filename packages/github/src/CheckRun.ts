@@ -12,7 +12,7 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -494,8 +494,8 @@ export interface CheckRunShape {
 		name: string,
 		headSha: string,
 		options?: CreateCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
-	readonly get: (id: number) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
+	readonly get: (id: number) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Update an in-flight run: its output, its status, its details URL, or any
 	 * combination. Answers the run as GitHub reports it after the PATCH.
@@ -528,7 +528,7 @@ export interface CheckRunShape {
 		id: number,
 		output?: CheckRunOutput,
 		options?: UpdateCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * {@link CheckRunShape.update}, skipped when the run has already
 	 * completed.
@@ -565,7 +565,7 @@ export interface CheckRunShape {
 		id: number,
 		output?: CheckRunOutput,
 		options?: UpdateCheckRunOptions,
-	) => Effect.Effect<GuardedCheckRunUpdate, GitHubError, Repo>;
+	) => Effect.Effect<GuardedCheckRunUpdate, GitHubError.GitHubError, Repo>;
 	/**
 	 * The check runs on a commit, newest per name unless `options.filter` is
 	 * `"all"`.
@@ -578,7 +578,7 @@ export interface CheckRunShape {
 	readonly list: (
 		ref: string,
 		options?: ListCheckRunsOptions,
-	) => Effect.Effect<ReadonlyArray<CheckRunRef>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The newest run on `headSha` named `name` whose external id is
 	 * `externalId`; none when there is no such run.
@@ -600,7 +600,7 @@ export interface CheckRunShape {
 		headSha: string,
 		name: string,
 		externalId: string,
-	) => Effect.Effect<Option.Option<CheckRunRef>, GitHubError, Repo>;
+	) => Effect.Effect<Option.Option<CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * The newest run on `headSha` for each of `externalIds`, keyed by external
 	 * id; an id no run carries has no entry.
@@ -621,7 +621,7 @@ export interface CheckRunShape {
 	readonly findAllByExternalId: (
 		headSha: string,
 		externalIds: ReadonlyArray<string>,
-	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError.GitHubError, Repo>;
 	/**
 	 * Finish a run, stamping `completed_at` from `Clock`. Answers the finished
 	 * run as GitHub reports it after the PATCH.
@@ -651,7 +651,7 @@ export interface CheckRunShape {
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output?: CheckRunOutput,
 		options?: CompleteCheckRunOptions,
-	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+	) => Effect.Effect<CheckRunRef, GitHubError.GitHubError, Repo>;
 	/**
 	 * Run `use` inside a check run, concluding it however `use` exits.
 	 *
@@ -716,7 +716,7 @@ export interface CheckRunShape {
 		name: string,
 		headSha: string,
 		use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
-	) => Effect.Effect<A, E | GitHubError, R | Repo>;
+	) => Effect.Effect<A, E | GitHubError.GitHubError, R | Repo>;
 }
 
 /**
@@ -835,7 +835,7 @@ type SettleCheckRun = (
 	conclusion: (typeof CheckConclusion.literals)[number],
 	output?: CheckRunOutput,
 	options?: CompleteCheckRunOptions,
-) => Effect.Effect<void, GitHubError, Repo>;
+) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
 /**
  * Conclude a bracketed run: the verdict `use` recorded, or the exit's default.
@@ -865,7 +865,7 @@ const concludeFor = <A, E>(
 	exit: Exit.Exit<A, E>,
 	recorded: RecordedConclusion | undefined,
 	settle: SettleCheckRun,
-): Effect.Effect<void, GitHubError, Repo> => {
+): Effect.Effect<void, GitHubError.GitHubError, Repo> => {
 	const settled = recorded ?? defaultConclusion(name, exit);
 	const write = settle(id, settled.conclusion, settled.output, settled.options);
 	if (Exit.isSuccess(exit)) return write;
@@ -985,7 +985,7 @@ const nested = (value: unknown, project: (record: Record<string, unknown>) => un
  * GitHub adding one fails the read loudly instead of passing an unknown
  * string to a caller's exhaustive switch.
  */
-const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, GitHubError> =>
+const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, GitHubError.GitHubError> =>
 	// A run that is not an object (a `null` list item, say) goes to the decoder
 	// as it is, so it fails typed rather than throwing while `id` is read.
 	decodeRef(
@@ -1025,7 +1025,7 @@ const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, 
 				},
 	).pipe(
 		Effect.catchTag("SchemaError", (error) =>
-			Effect.fail(GitHubError.decode(operation, "GitHub returned an unexpected check run", error)),
+			Effect.fail(GitHubError.decodeFailed(operation, "GitHub returned an unexpected check run", error)),
 		),
 	);
 
@@ -1041,7 +1041,9 @@ const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, 
  * (250ms, 500ms, 1s) run on `Clock`, so `TestClock` drives them, and a
  * genuinely wrong id still fails with its original 404, 1.75s later.
  */
-const retryStaleNotFound = <A, R>(self: Effect.Effect<A, GitHubError, R>): Effect.Effect<A, GitHubError, R> =>
+const retryStaleNotFound = <A, R>(
+	self: Effect.Effect<A, GitHubError.GitHubError, R>,
+): Effect.Effect<A, GitHubError.GitHubError, R> =>
 	Effect.retry(self, {
 		schedule: Schedule.exponential(Duration.millis(250)),
 		times: 3,
@@ -1093,7 +1095,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 	 * read.
 	 */
 	const completeWith = Effect.fn("effected.github.CheckRun.complete")(function* <A>(
-		read: (raw: RawCheckRun) => Effect.Effect<A, GitHubError>,
+		read: (raw: RawCheckRun) => Effect.Effect<A, GitHubError.GitHubError>,
 		id: number,
 		conclusion: (typeof CheckConclusion.literals)[number],
 		output: CheckRunOutput | undefined,

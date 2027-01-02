@@ -2,12 +2,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import { RepositoryVariable } from "../src/RepositoryVariable.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositoryVariable | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, RepositoryVariable | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -16,7 +16,7 @@ const run = <A, E>(
 		const value = yield* effect.pipe(
 			Effect.provide(RepositoryVariable.layer),
 			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.map((c) => c.route) };
 	});

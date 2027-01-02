@@ -3,11 +3,11 @@ import { Effect, Exit, Layer } from "effect";
 import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { defectMessage, harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, DeploymentEnvironment | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, DeploymentEnvironment | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -16,7 +16,7 @@ const run = <A, E>(
 		const value = yield* effect.pipe(
 			Effect.provide(DeploymentEnvironment.layer),
 			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
 	});

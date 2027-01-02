@@ -5,7 +5,7 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { GitHubApp, GitHubAppError } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GraphQLDocument } from "../src/GraphQL.js";
+import * as GraphQL from "../src/GraphQL.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 
@@ -24,7 +24,7 @@ const AT_ONCE = RetryPolicy.make({
 	maxServerAdvisedDelay: Duration.zero,
 });
 
-const Viewer = GraphQLDocument.make({
+const Viewer = GraphQL.makeDocument({
 	name: "viewer",
 	document: "query { viewer { login } }",
 	response: Schema.Unknown,

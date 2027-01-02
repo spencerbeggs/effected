@@ -7,7 +7,7 @@ import { CryptoError, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
@@ -253,7 +253,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 					yield* TestClock.adjust(Duration.minutes(9));
 					failing = true;
 					const error = yield* Effect.flip(client.request("GET /app/hook/deliveries", {}));
-					assert.instanceOf(error, GitHubError);
+					assert.instanceOf(error, GitHubError.GitHubError);
 					assert.strictEqual(error.kind, "unauthorized");
 					assert.strictEqual(error.operation, "GitHubApp.appClientLayer");
 					const cause = error.cause as { _tag?: string; kind?: string } | undefined;

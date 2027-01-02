@@ -26,14 +26,12 @@
 | `AuthenticatedApp` | Class | The app-level REST surface: the app's own record, its webhook delivery log and redelivery, and uninstalling. | app jwt surface: read the app, webhook deliveries, redeliver, uninstall an installation |
 | `AuthenticatedAppShape` | Interface | The app-level REST surface: the app's own record, its webhook deliveries and removing an installation. | |
 | `AutoMergeRequest` | Class | Auto-merge, as enabled on a pull request. | a pull request's enabled auto-merge, merge method and when it was enabled |
-| `BareLineReference` | Interface | The closing reference a bare line carries, per `parseBareLineReference`. | |
 | `BotIdentity` | Class | Who a bot commits as. | committer name and email for a bot commit, dco signoff trailer, github-actions bot identity |
 | `BotUser` | Class | An app's bot user: the account its installation tokens act as. | a github app bot user's id and login, matched against event actor ids |
 | `BotUserRequest` | Interface | What `GitHubAppShape.botUser` looks up. | |
 | `BranchOutcome` | TypeAlias | What `GitBranchShape.upsert` did. | |
 | `BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
 | `BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
-| `CLOSING_KEYWORDS` | Variable | The nine closing keywords GitHub documents, lowercased. | the nine github closing keywords, close/fix/resolve conjugations |
 | `CachedToken` | Interface | An installation token from `GitHubApp.cachedToken`, and where it came from. | |
 | `CachedTokenRequest` | Interface | What to fetch a cached installation token for. | |
 | `ChangelogInfo` | Class | The commit and pull request facts a changelog line credits, batched into one GraphQL query. | changelog line credit for a commit or pull request, batched graphql, replaces get-github-info |
@@ -46,8 +44,6 @@
 | `CheckRunRef` | Class | A check run as GitHub reports it. | a check run as github reports it: status, conclusion, head sha, urls, timestamps, output |
 | `CheckRunShape` | Interface | Create, update and conclude GitHub check runs on a commit, including a bracket that always concludes the run. | |
 | `CheckRunStatus` | Variable | The phase of its lifecycle a check run is in, as GitHub reports it. | queued `in_progress` completed waiting requested pending, a check run's reported lifecycle phase |
-| `ClosingKeyword` | TypeAlias | One of the nine documented closing keywords, in canonical lowercase form. | |
-| `ClosingList` | Interface | The issues a closing-list line names, per `parseClosingList`. | |
 | `CodeScanning` | Class | Configure CodeQL default setup and read the languages GitHub detects in a repository. | configure codeql default setup, detect repository languages for codeql, enable codeql scanning |
 | `CodeScanningSetup` | Interface | A CodeQL default-setup configuration. | |
 | `CodeScanningShape` | Interface | CodeQL default setup, and the language detection that gates it. | |
@@ -105,10 +101,21 @@
 | `GitHubCommitShape` | Interface | Read commits, list them, compare two refs and list the files a commit touched. | |
 | `GitHubContent` | Class | Read a text file out of a repository at a ref, with absence as an `Option` when you want it. | read a text file's contents out of a repository at a ref |
 | `GitHubContentShape` | Interface | Read a text file out of a repository at a ref. | |
-| `GitHubError` | Class | Every REST failure this package produces, from every resource. | rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response, tell a bad or missing token 401 apart from a 403 without permission |
-| `GitHubErrorKind` | Variable | Why a GitHub call failed, as a value you can branch on. | notFound alreadyExists rejected refused unauthorized rateLimited transport decode, structural routing for a github rest failure |
+| `GitHubError` | Namespace | The one error every REST call fails with, the values it is read by, and the functions that build it and match on it. | rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response, tell a bad or missing token 401 apart from a 403 without permission |
+| `GitHubError.GitHubError` | Class | Every REST failure this package produces, from every resource. | match on a failed github rest call by kind, status and validation entries, catchTag GitHubError, is it worth retrying |
+| `GitHubError.Kind` | Variable | Why a GitHub call failed, as a value you can branch on. | notFound alreadyExists rejected refused unauthorized rateLimited transport decode, structural routing for a github rest failure |
+| `GitHubError.ValidationCode` | Variable | The validation codes GitHub documents for a 422's `errors[].code`. | missing missing_field invalid already_exists unprocessable custom, github 422 validation error codes |
+| `GitHubError.ValidationEntry` | Class | One entry from a failed response's `data.errors` array, as GitHub sent it. | one entry from a failed rest response's errors array, resource field code and message |
+| `GitHubError.alreadyExists` | Function | The thing you asked to create is already there. | build an already exists github failure, stub a 422 duplicate in a test |
+| `GitHubError.decodeFailed` | Function | An answer arrived that could not be read or trusted. Carries no status. | build a github failure for an answer outside the expected shape |
+| `GitHubError.fromResponse` | Function | Classify a raw HTTP response: a status, its headers and its JSON body. | classify a raw http response, status headers and json body, into a github error |
+| `GitHubError.hasKind` | Function | A predicate over one or more kinds, for `Effect.catchIf`. | recover from one kind of github failure with catchIf, a 404 into none |
+| `GitHubError.hasValidationCode` | Function | A predicate over GitHub's validation codes, for `Effect.catchIf`. | recover from a 422 by its validation code with catchIf, missing or missing_field |
+| `GitHubError.isBadCredentials` | Function | Whether the failure means the credential itself is bad: no token, or one that is invalid, expired or revoked. | tell a bad, expired or missing token 401 apart from a 403 without permission |
+| `GitHubError.notFound` | Function | The requested thing is not there. | build a not found github failure, stub a 404 in a test |
+| `GitHubError.refused` | Function | A check in this package refused the call. Carries no status, because GitHub refused nothing. | build a github failure for a call a local check refused before sending |
+| `GitHubError.rejected` | Function | GitHub understood the request and refused it. | build a github failure for a request github refused, validation or policy |
 | `GitHubFixtures` | Class + Interface | Builders for `GitHubFixtures` entries. | recorded github responses for a fixture client, record a raw failure status headers body |
-| `GitHubGraphQLError` | Class | A GraphQL call failed. | classify a failed github graphql call, errors array in a 200 response |
 | `GitHubIssue` | Class | Read, list, close and comment on issues, and resolve the issues a pull request closes. | get list close and comment on an issue, post a marked comment, look up a label by name |
 | `GitHubIssueShape` | Interface | Read, list, close and comment on issues, and resolve the issues a pull request closes. | |
 | `GitHubRelease` | Class | Create, read, list and update GitHub releases, and upload and list their assets. | create update and list releases, upload a release asset, get a release by tag |
@@ -123,26 +130,49 @@
 | `GitHubUserAuthShape` | Interface | The operations of `GitHubUserAuth`. | |
 | `GitHubUserAuthTemporaryError` | Class | The call did not get an answer GitHub meant: try it again later. | oauth network, timeout, 5xx or malformed reply, retry later, keep tokens |
 | `GitHubUserTokens` | Variable + TypeAlias | What a code exchange answers, discriminated by `expiry`: `expiring` carries a refresh token and both expiry instants, `non-expiring` carries neither. | decode or persist a user's oauth tokens, expiring or non-expiring union |
-| `GitHubValidationCode` | Variable | The validation codes GitHub documents for a 422's `errors[].code`. | missing missing_field invalid already_exists unprocessable custom, github 422 validation error codes |
-| `GitHubValidationEntry` | Class | One entry from a failed response's `data.errors` array, as GitHub sent it. | one entry from a failed rest response's errors array, resource field code and message |
 | `GitTag` | Class | Create, move, resolve, list and delete tag refs through GitHub's Git Database API, and find the newest version-shaped tag. | create reset resolve and delete a tag ref, find newest semver-shaped tag |
 | `GitTagShape` | Interface | Tag refs in GitHub's Git Database API. | |
-| `GraphQLConnection` | Interface | One page of a GraphQL connection: its nodes and its cursor. | |
-| `GraphQLConnectionVariables` | Interface | The paging variables a connection document declares, as `$first: Int!, $after: String`, and passes to the connection field. | |
-| `GraphQLDocument` | Class | A named GraphQL document, its variables, and how to read its answer. | a named graphql query or mutation, its variables and response codec, typed graphql call, send extra request headers such as a preview media type |
-| `GraphQLErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
-| `GraphQLPageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
+| `GraphQL` | Namespace | Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. | github graphql from a typed document, page a connection by cursor, and classify a failed graphql call |
+| `GraphQL.Connection` | Interface | One page of a GraphQL connection: its nodes and its cursor. | |
+| `GraphQL.ConnectionVariables` | Interface | The paging variables a connection document declares, as `$first: Int!, $after: String`, and passes to the connection field. | |
+| `GraphQL.Document` | Class | A named GraphQL document, its variables, and how to read its answer. | a named graphql query or mutation, its variables and response codec, typed graphql call |
+| `GraphQL.ErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
+| `GraphQL.GitHubGraphQLError` | Class | A GraphQL call failed. | classify a failed github graphql call, errors array in a 200 response |
+| `GraphQL.PageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
+| `GraphQL.decodeFailed` | Function | An answer arrived that could not be read or trusted, such as one outside the document's schema. | build a graphql failure for an answer outside the document's schema |
+| `GraphQL.errorFromThrowable` | Function | Classify a failed GraphQL call, read structurally. | classify a graphql answer you fetched yourself, or any thrown graphql failure, into a typed error |
+| `GraphQL.makeDocument` | Function | Build a document that declares no variables. Call it with `{}`. | build a typed graphql document from its text, a variables schema and a response schema, send extra request headers such as a preview media type |
+| `GraphQL.paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
+| `GraphQL.paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
+| `GraphQL.refused` | Function | A check in this package refused the call, and the document was not sent. Never retried. | build a graphql failure for a call a local check refused before sending |
 | `GuardedCheckRunUpdate` | Interface | What `CheckRunShape.updateIfOpen` did: whether it wrote, and the run as GitHub reported it. | |
-| `HarvestedReferenceList` | Interface | A reference list harvested out of running text by `harvestReferenceLists`, with the offsets a prose harvest needs. | |
 | `Installation` | Class | One installation of the app. | one installation of a github app, installation id and account |
 | `InstallationToken` | Class | An installation access token and what GitHub said about it. | a minted app installation token, expiry and permissions, re-mint before it expires |
 | `InstallationTokenStore` | Class | Where `GitHubApp.cachedToken` keeps installation tokens between request scopes. | cache installation tokens across requests or worker isolates, kv-backed token store seam |
 | `InstallationTokenStoreShape` | Interface | The operations of an `InstallationTokenStore`. | |
 | `InvalidChangelogRefError` | Class | A changelog lookup was handed a commit sha or pull request number it cannot send. | changelog lookup refused a non-hex sha or non-positive pull request number |
-| `InvalidRepoRefError` | Class | A repository slug was not `owner/repo`. | a repository slug was not owner/repo, malformed repo ref parse failure |
 | `IssueInfo` | Class | An issue, projected to what callers read. | an issue's number title state labels and node id, projected for callers |
-| `IssueKeywordFamily` | TypeAlias | The four keyword families: the twelve keywords collapsed to their stems. | |
-| `IssueReference` | Interface | One closing reference found in prose by `harvestIssueReferences`. | |
+| `IssueReferences` | Namespace | GitHub's issue-reference grammar: `fixes #12` and its kin, read out of text by pure functions. | read closes/fixes/refs #12 issue references out of commit messages and pr bodies, with no api call |
+| `IssueReferences.BareLineReference` | Interface | The closing reference a bare line carries, per `IssueReferences.parseBareLine`. | |
+| `IssueReferences.ClosingKeyword` | TypeAlias | One of the nine documented closing keywords, in canonical lowercase form. | |
+| `IssueReferences.ClosingList` | Interface | The issues a closing-list line names, per `IssueReferences.parseClosingList`. | |
+| `IssueReferences.HarvestedReferenceList` | Interface | A reference list harvested out of running text by `IssueReferences.harvestLists`, with the offsets a prose harvest needs. | |
+| `IssueReferences.IssueReference` | Interface | One closing reference found in prose by `IssueReferences.harvest`. | |
+| `IssueReferences.KeywordFamily` | TypeAlias | The four keyword families: the twelve keywords collapsed to their stems. | |
+| `IssueReferences.ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
+| `IssueReferences.ReferenceList` | Interface | The issues a reference-list line names, per `IssueReferences.parseReferenceList`. | |
+| `IssueReferences.closingKeywords` | Variable | The nine closing keywords GitHub documents, lowercased. | the nine github closing keywords, close/fix/resolve conjugations |
+| `IssueReferences.collectReferenceLists` | Function | Every reference list a text carries, line by line, whether a line is a whole-line list or has lists inline in prose. | extract every closing or reference list from commit or PR body text |
+| `IssueReferences.harvest` | Function | Every inline closing reference in `text`, in document order. | find closes/fixes/resolves #12 style references in commit message or pr body prose |
+| `IssueReferences.harvestLists` | Function | Every reference list found inline in `text`, in document order. | find several issue lists inline in running text, e.g. closes #123, fixes #456 |
+| `IssueReferences.keywordFamily` | Function | The family a keyword belongs to. | collapse close/closes/closed and similar conjugations to one stem |
+| `IssueReferences.parseBareLine` | Function | The reference a whole line carries, or `Option.none()`. | parse a whole trailer line as one issue reference, e.g. Closes: #12 |
+| `IssueReferences.parseBareLines` | Function | Every bare-line reference a whole text carries, one per line. | parse every bare trailer line in a text into issue references |
+| `IssueReferences.parseClosingList` | Function | The closing-only view of `IssueReferences.parseReferenceList`: the list a whole line carries under one of the nine closing keywords, or `Option.none()`. | parse a whole line naming several issues under a closing keyword |
+| `IssueReferences.parseClosingLists` | Function | Every closing list a whole text carries, one whole-line list per line. | parse every closing-list line in a text |
+| `IssueReferences.parseReferenceList` | Function | The issue list a whole line carries under either keyword set, or `Option.none()`. | parse a whole line naming several issues under a closing or ref keyword |
+| `IssueReferences.parseReferenceLists` | Function | Every reference list a whole text carries, one whole-line list per line. | parse every reference-list line in a text |
+| `IssueReferences.referenceKeywords` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `LabelInfo` | Class | A label a repository defines. | a repository label's name, color and description |
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
@@ -153,8 +183,9 @@
 | `ListPullRequestsOptions` | Interface | Options for `PullRequestShape.list`. | |
 | `ListReleasesOptions` | Interface | Options for `GitHubReleaseShape.list`. | |
 | `ListTagsOptions` | Interface | Options for `GitTagShape.list`. | |
-| `MergeMethod` | Variable + TypeAlias | How a pull request is merged, in the kit's lowercase spelling. | merge squash rebase, how a pull request is merged |
-| `MergeMethodFromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
+| `MergeMethod` | Namespace | How a pull request is merged, in the kit's spelling and read from GitHub's. | merge squash rebase, how a pull request is merged |
+| `MergeMethod.FromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod.MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
+| `MergeMethod.MergeMethod` | Variable + TypeAlias | How a pull request is merged, in the kit's lowercase spelling. | the merge squash rebase literal schema, validate a configured merge method |
 | `MergePullRequestOptions` | Interface | Options for `PullRequestShape.merge`. | |
 | `MergeQueueEntry` | Class | A pull request's place in its base branch's merge queue. | a pull request's merge queue entry, state position and enqueued time |
 | `MergeQueueEntryState` | Variable | GitHub's `MergeQueueEntryState`: where a queued pull request stands. | github's merge queue entry state enum, queued awaiting checks mergeable unmergeable locked |
@@ -164,7 +195,10 @@
 | `NonFastForwardRule` | Class | `non_fast_forward`: force pushes to a matching ref are refused. | branch ruleset non fast forward rule, force pushes refused |
 | `OtherBranchRule` | Class | A rule type this package does not model, kept as GitHub sent it. | a branch rule type not modelled, kept with its raw parameters instead of failing the decode |
 | `OwnerType` | TypeAlias | Whether an account is a user or an organization. | |
-| `PageOptions` | Class | How far a paginated read should go. | how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure |
+| `PageOptions` | Namespace | How far a paginated read goes, and the two usual answers. | how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure |
+| `PageOptions.PageOptions` | Class | How far a paginated read should go. | set perPage, maxPages and firstPageConflict for a paginated github read |
+| `PageOptions.all` | Variable | Reads every page, 100 at a time — GitHub's maximum page size. | read every page, 100 items at a time |
+| `PageOptions.first` | Function | Reads at most one page of `perPage` items. | read one page only, is there any, the newest few |
 | `PermissionGap` | Class | A permission the token does not have enough of. | a permission a token is missing or holds too weak a level of |
 | `PermissionLevel` | Variable + TypeAlias | How much access a permission grants. | read write admin, how much access a permission grants |
 | `PermissionResult` | Class | What comparing a token's permissions against a requirement found. | what comparing a token's permissions against a requirement found, missing and extra permissions |
@@ -180,19 +214,25 @@
 | `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |
 | `PullRequestWithMergeState` | Interface | One open pull request and where it stands, as `PullRequestShape.listMergeStates` answers. | |
-| `REFERENCE_KEYWORDS` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
 | `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `GitHubFixtures.failure`. | a raw github error response recorded in a fixture, classified at call time |
 | `ReadTreeOptions` | Interface | Options for `GitCommitShape.readTree`. | |
 | `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `GitHubFixtures.requested`. | |
-| `ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
-| `ReferenceList` | Interface | The issues a reference-list line names, per `parseReferenceList`. | |
 | `ReleaseAsset` | Class | A file attached to a release. | a file attached to a release, its download url and size |
 | `ReleaseAssetInput` | Interface | The file `GitHubReleaseShape.uploadAsset` attaches. | |
 | `ReleaseInfo` | Class | A release, projected to the fields callers read. | a release's tag name body draft/prerelease flags and upload url |
 | `ReleasePatch` | Interface | The fields `GitHubReleaseShape.update` may change. An absent field is left alone. | |
-| `Repo` | Class | The repository the surrounding program acts on. | which repository the surrounding program acts on, provide a repo coordinate |
-| `RepoRef` | Class | Which repository an operation acts on. | parse an owner/repo slug into owner and repo, the pure repository coordinate value, build one from owner and repo with of |
+| `Repo` | Namespace | The repository a program acts on: its coordinate, and the service every resource method reads it from. | which repository the surrounding program acts on, provide a repo coordinate |
+| `Repo.InvalidRepoRefError` | Class | A repository slug was not `owner/repo`. | a repository slug was not owner/repo, malformed repo ref parse failure |
+| `Repo.Repo` | Class | The repository the surrounding program acts on. | the service every github resource method reads its owner and repo from |
+| `Repo.RepoRef` | Class | Which repository an operation acts on. | the pure repository coordinate value, owner and repo with a derived slug |
+| `Repo.layer` | Function | The repository, as a value you already have. | provide a repository coordinate you already have |
+| `Repo.layerFromConfig` | Function | The repository from configuration, `GITHUB_REPOSITORY` by default. | read the repository from GITHUB_REPOSITORY or another config name |
+| `Repo.layerFromSlug` | Function | The repository, from an `"owner/repo"` slug. | provide the repository from an owner/repo slug |
+| `Repo.makeRef` | Function | Build a coordinate from its two parts. | build a repository coordinate from owner and repo, positionally |
+| `Repo.parse` | Function | Parse `"owner/repo"`, failing with a typed `Repo.InvalidRepoRefError`. | parse an owner/repo slug from stored data or a webhook, failing with a typed error |
+| `Repo.parseResult` | Function | Parse `"owner/repo"`, synchronously. | parse an owner/repo slug synchronously |
+| `Repo.provide` | Function | Run `effect` against a different repository. | run one effect against a different repository, act on several repositories |
 | `ReportedCheckConclusion` | Variable | How a check run finished, as GitHub reports it: every `CheckConclusion` plus `"stale"`. | how a check run finished as github reports it, including stale |
 | `ReportedCheckRunOutput` | Class | The rendered output a check run reports: its title and summary, and how many annotations it carries. | a check run's reported output title summary and annotation count |
 | `RepositoryPatch` | Namespace | The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. | repository settings patch for updateSettings, apply only what the user configured under exactOptionalPropertyTypes |
@@ -219,14 +259,15 @@
 | `RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
 | `RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
 | `RerunOptions` | Interface | What `WorkflowDispatchShape.rerun` may be told about the run. | |
-| `RestData` | TypeAlias | The `data` payload `Route` returns. | |
-| `RestExtras` | Interface | Transport knobs any route accepts, narrowed to the two this package allows. | |
-| `RestItem` | TypeAlias | One element of a paginating route's collection. | |
-| `RestPaginatingRoute` | TypeAlias | The subset of routes that paginate. | |
-| `RestPaginatingRouteNamespaces` | Interface | Every REST route that paginates, mapped to the key of its response envelope that holds the page's items, or `null` when the response body is the array itself. | |
-| `RestParams` | TypeAlias | The parameters `Route` accepts — path, query and body parameters from GitHub's OpenAPI description, plus the extras below. | |
-| `RestResponse` | TypeAlias | The full response `Route` returns, including `status`, `headers` and `data`. | |
-| `RestRoute` | TypeAlias | Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for example `"GET /repos/{owner}/{repo}"`. | |
+| `Rest` | Namespace | The types a REST route literal carries: its parameters, its response and the payload it answers. | |
+| `Rest.Data` | TypeAlias | The `data` payload `Route` returns. | |
+| `Rest.Item` | TypeAlias | One element of a paginating route's collection. | |
+| `Rest.PaginatingRoute` | TypeAlias | The subset of routes that paginate. | |
+| `Rest.PaginatingRouteNamespaces` | Interface | Every REST route that paginates, mapped to the key of its response envelope that holds the page's items, or `null` when the response body is the array itself. | |
+| `Rest.Params` | TypeAlias | The parameters `Route` accepts — path, query and body parameters from GitHub's OpenAPI description, plus the extras below. | |
+| `Rest.RequestExtras` | Interface | Transport knobs any route accepts, narrowed to the two this package allows. | |
+| `Rest.Response` | TypeAlias | The full response `Route` returns, including `status`, `headers` and `data`. | |
+| `Rest.Route` | TypeAlias | Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for example `"GET /repos/{owner}/{repo}"`. | |
 | `RetryPolicy` | Class | How the client retries a failed request. | how the client retries a failed request: backoff, jitter, retry-after delay |
 | `RetryableFailure` | Interface | The shape `RetryPolicy` needs from a failure to decide anything. | |
 | `ReviewDecision` | Variable | GitHub's `PullRequestReviewDecision`: what the required reviews say. | github's pull request review decision enum, approved changes requested review required |
@@ -267,17 +308,5 @@
 | `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
 | `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status conclusion run attempt and triggering actor, whether a dispatched run has finished |
-| `collectReferenceLists` | Function | Every reference list a text carries, line by line, whether a line is a whole-line list or has lists inline in prose. | extract every closing or reference list from commit or PR body text |
-| `harvestIssueReferences` | Function | Every inline closing reference in `text`, in document order. | find closes/fixes/resolves #12 style references in commit message or pr body prose |
-| `harvestReferenceLists` | Function | Every reference list found inline in `text`, in document order. | find several issue lists inline in running text, e.g. closes #123, fixes #456 |
-| `keywordFamily` | Function | The family a keyword belongs to. | collapse close/closes/closed and similar conjugations to one stem |
-| `paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
-| `paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
-| `parseBareLineReference` | Function | The reference a whole line carries, or `Option.none()`. | parse a whole trailer line as one issue reference, e.g. Closes: #12 |
-| `parseBareLines` | Function | Every bare-line reference a whole text carries, one per line. | parse every bare trailer line in a text into issue references |
-| `parseClosingList` | Function | The closing-only view of `parseReferenceList`: the list a whole line carries under one of the nine closing keywords, or `Option.none()`. | parse a whole line naming several issues under a closing keyword |
-| `parseClosingLists` | Function | Every closing list a whole text carries, one whole-line list per line. | parse every closing-list line in a text |
-| `parseReferenceList` | Function | The issue list a whole line carries under either keyword set, or `Option.none()`. | parse a whole line naming several issues under a closing or ref keyword |
-| `parseReferenceLists` | Function | Every reference list a whole text carries, one whole-line list per line. | parse every reference-list line in a text |
 | `transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
 | `versionFromTag` | Variable | The default `VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |

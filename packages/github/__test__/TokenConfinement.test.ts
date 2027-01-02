@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Schema, Stream } from "effect";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
@@ -32,9 +32,9 @@ const COORDS = { owner: "acme", repo: "widget" } as const;
 
 /** Assert `error` is the refusal: `refused`, no status, nothing on the wire. */
 const assertRefused = (error: unknown, script: ScriptedFetch, label: string): void => {
-	assert.instanceOf(error, GitHubError, label);
-	assert.strictEqual((error as GitHubError).kind, "refused", label);
-	assert.isUndefined((error as GitHubError).status, label);
+	assert.instanceOf(error, GitHubError.GitHubError, label);
+	assert.strictEqual((error as GitHubError.GitHubError).kind, "refused", label);
+	assert.isUndefined((error as GitHubError.GitHubError).status, label);
 	assert.strictEqual(script.count(), 0, `${label}: nothing may reach the wire`);
 };
 
@@ -42,7 +42,9 @@ const assertRefused = (error: unknown, script: ScriptedFetch, label: string): vo
 const rawMembers = (
 	route: string,
 	params: Record<string, unknown>,
-): ReadonlyArray<readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError>]> => [
+): ReadonlyArray<
+	readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>]
+> => [
 	["request", (client) => client.request(route as "GET /repos/{owner}/{repo}", params as never)],
 	["requestDecoded", (client) => client.requestDecoded(route, params, Anything)],
 	["paginate", (client) => client.paginate(route as "GET /repos/{owner}/{repo}/pulls", params as never)],
@@ -202,7 +204,7 @@ describe("pagination keeps the token on the configured base", () => {
 					(client, script) =>
 						Effect.gen(function* () {
 							const error = yield* Effect.flip(walk(client));
-							assert.instanceOf(error, GitHubError, member);
+							assert.instanceOf(error, GitHubError.GitHubError, member);
 							assert.strictEqual(error.kind, "refused", member);
 							assert.include(error.reason, "https://attacker.example", member);
 							// The first page went to GitHub; the hostile one went nowhere.

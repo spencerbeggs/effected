@@ -3,18 +3,19 @@ import { Effect, Layer, Redacted } from "effect";
 import { GitBranch } from "../src/GitBranch.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubContent } from "../src/GitHubContent.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitTag } from "../src/GitTag.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO } from "./harness.js";
 
 const content = Effect.flatMap(GitHubContent, (contents) => contents.getFile("docs"));
-const branch = (use: (branches: (typeof GitBranch)["Service"]) => Effect.Effect<unknown, GitHubError, Repo>) =>
-	Effect.flatMap(GitBranch, use);
-const tag = (use: (tags: (typeof GitTag)["Service"]) => Effect.Effect<unknown, GitHubError, Repo>) =>
+const branch = (
+	use: (branches: (typeof GitBranch)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
+) => Effect.flatMap(GitBranch, use);
+const tag = (use: (tags: (typeof GitTag)["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>) =>
 	Effect.flatMap(GitTag, use);
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -27,7 +28,7 @@ const REFUSALS: ReadonlyArray<
 		reason: string,
 		replies: ReadonlyArray<Reply>,
 		sent: number,
-		run: Effect.Effect<unknown, GitHubError, GitBranch | GitHubContent | GitTag | Repo>,
+		run: Effect.Effect<unknown, GitHubError.GitHubError, GitBranch | GitHubContent | GitTag | Repo.Repo>,
 	]
 > = [
 	["GitHubContent.getFile", "docs is a directory", [ok([])], 1, content],

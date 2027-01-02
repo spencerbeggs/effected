@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import type { RetryableFailure } from "../src/RetryPolicy.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 
@@ -84,7 +84,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 	 * above, purely.
 	 */
 	const policy = RetryPolicy.make({ ...RetryPolicy.default, maxRetries: 3 });
-	const rateLimited = new GitHubError({
+	const rateLimited = new GitHubError.GitHubError({
 		kind: "rateLimited",
 		operation: "probe",
 		reason: "slow down",
@@ -98,7 +98,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 				Effect.flip(
 					Ref.update(attempts, (n) => n + 1).pipe(
 						Effect.andThen(Effect.fail(rateLimited)),
-						Effect.retry(policy.schedule<GitHubError>()),
+						Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 					),
 				),
 			);
@@ -116,7 +116,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const error = yield* Effect.flip(
 				Ref.update(attempts, (n) => n + 1).pipe(
 					Effect.andThen(Effect.fail(GitHubError.notFound("probe", "thing"))),
-					Effect.retry(policy.schedule<GitHubError>()),
+					Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 				),
 			);
 			assert.strictEqual(error.kind, "notFound");
@@ -127,7 +127,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 	it.effect("stops immediately when the advised delay exceeds the ceiling", () =>
 		Effect.gen(function* () {
 			const attempts = yield* Ref.make(0);
-			const tooLong = new GitHubError({
+			const tooLong = new GitHubError.GitHubError({
 				kind: "rateLimited",
 				operation: "probe",
 				reason: "come back later",
@@ -136,7 +136,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const error = yield* Effect.flip(
 				Ref.update(attempts, (n) => n + 1).pipe(
 					Effect.andThen(Effect.fail(tooLong)),
-					Effect.retry(policy.schedule<GitHubError>()),
+					Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 				),
 			);
 			assert.strictEqual(error.retryAfterMillis, 45 * 60 * 1000);
@@ -151,7 +151,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 				Effect.flip(
 					Ref.update(attempts, (n) => n + 1).pipe(
 						Effect.andThen(Effect.fail(rateLimited)),
-						Effect.retry(policy.schedule<GitHubError>()),
+						Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 					),
 				),
 			);
@@ -169,7 +169,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 			const attempts = yield* Ref.make(0);
 			const value = yield* Ref.update(attempts, (n) => n + 1).pipe(
 				Effect.andThen(Effect.succeed("ok")),
-				Effect.retry(policy.schedule<GitHubError>()),
+				Effect.retry(policy.schedule<GitHubError.GitHubError>()),
 			);
 			assert.strictEqual(value, "ok");
 			assert.strictEqual(yield* Ref.get(attempts), 1);

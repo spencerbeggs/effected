@@ -37,7 +37,7 @@ export class StorageRecordInput extends Schema.Class<StorageRecordInput>("Storag
  *
  * @remarks
  * The endpoint is org-scoped rather than repository-scoped, but the
- * organization is resolved from {@link Repo}'s `owner` per call like every
+ * organization is resolved from {@link Repo.Repo}'s `owner` per call like every
  * other resource. `Repo.provide` covers the cross-org case, exactly as it
  * covers the cross-repository one.
  *

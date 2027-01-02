@@ -14,8 +14,8 @@ import type { RetryPolicy, RetryableFailure } from "../RetryPolicy.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
 import { DEFAULT_ACCEPT, asRecord, endpoint } from "./endpoint.js";
-import { GitHubError } from "./githubError.js";
-import { GitHubGraphQLError } from "./graphqlError.js";
+import * as GitHubError from "./githubError.js";
+import * as GraphQLError from "./graphqlError.js";
 import { readRateLimitHeaders } from "./headers.js";
 import type { GitHubTransportError, WireResponse } from "./http.js";
 import { getOnce, sendOver } from "./http.js";
@@ -70,7 +70,7 @@ export interface Transport {
 		operation: string,
 		route: string,
 		params: Record<string, unknown>,
-	) => Effect.Effect<OctokitResponse<A>, GitHubError>;
+	) => Effect.Effect<OctokitResponse<A>, GitHubError.GitHubError>;
 	/**
 	 * `request` against `baseUrl` instead of the configured base, confined to
 	 * `baseUrl`'s origin. For the release-asset upload channel only, whose host
@@ -81,7 +81,7 @@ export interface Transport {
 		route: string,
 		params: Record<string, unknown>,
 		baseUrl: string,
-	) => Effect.Effect<OctokitResponse<A>, GitHubError>;
+	) => Effect.Effect<OctokitResponse<A>, GitHubError.GitHubError>;
 	/**
 	 * The body a route redirects to: the route is asked with the token, and the address it answers without it.
 	 *
@@ -94,7 +94,7 @@ export interface Transport {
 		route: string,
 		params: Record<string, unknown>,
 		limit: ByteSize.ByteSize,
-	) => Effect.Effect<Uint8Array, GitHubError | ResponseBody.HttpBodyTooLargeError>;
+	) => Effect.Effect<Uint8Array, GitHubError.GitHubError | ResponseBody.HttpBodyTooLargeError>;
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
@@ -112,14 +112,14 @@ export interface Transport {
 	 *
 	 * @remarks
 	 * `headers` are the document's own, already checked by
-	 * `GraphQLDocument.make` to name neither the credential nor the body's
+	 * `GraphQL.makeDocument` to name neither the credential nor the body's
 	 * content type; the transport sets `authorization` after them regardless.
 	 */
 	readonly graphql: (
 		operation: string,
 		body: Record<string, unknown>,
 		headers: Readonly<Record<string, string>>,
-	) => Effect.Effect<unknown, GitHubGraphQLError>;
+	) => Effect.Effect<unknown, GraphQLError.GitHubGraphQLError>;
 	/** The most recent rate-limit headers seen, if any. */
 	readonly rateLimit: Effect.Effect<Option.Option<RateLimitSnapshot>>;
 }
@@ -282,13 +282,13 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		/** A REST failure as a `GitHubError`: an answer through the shared classifier, the rest by kind. */
 		const restError =
 			(operation: string) =>
-			(failure: Failure): Effect.Effect<never, GitHubError> => {
+			(failure: Failure): Effect.Effect<never, GitHubError.GitHubError> => {
 				switch (failure._tag) {
 					case "Refused":
 						return Effect.fail(refusedRequest(operation, failure.reason));
 					case "Transport":
 						return Effect.fail(
-							new GitHubError({
+							new GitHubError.GitHubError({
 								kind: "transport",
 								operation,
 								reason: failure.failure.message,
@@ -377,18 +377,18 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			operation: string,
 			request: EndpointRequest,
 			hops: number,
-		): Effect.Effect<string, Failure | GitHubError> =>
+		): Effect.Effect<string, Failure | GitHubError.GitHubError> =>
 			get(request.url, headersOf(request), {
 				limitOf: (status) => (status >= 400 ? ERROR_BODY_LIMIT : undefined),
 				ambientHeaders: true,
 			}).pipe(
 				Effect.mapError((failure): Failure => ({ _tag: "Transport", failure })),
-				Effect.flatMap((response): Effect.Effect<string, Failure | GitHubError> => {
+				Effect.flatMap((response): Effect.Effect<string, Failure | GitHubError.GitHubError> => {
 					// The answer of whatever host the client went to is not GitHub's, so nothing of it is read.
 					if (response.followed || response.status < 300) return Effect.fail(refusedRequest(operation, FOLLOWED));
 					return Effect.andThen(
 						record(response.headers),
-						Effect.suspend((): Effect.Effect<string, Failure | GitHubError> => {
+						Effect.suspend((): Effect.Effect<string, Failure | GitHubError.GitHubError> => {
 							if (response.status >= 400) {
 								return Effect.fail({ _tag: "Answer", answer: readAnswer("GET", response).answer });
 							}
@@ -400,7 +400,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							}
 							const address = storageAddress(location);
 							return address === undefined
-								? Effect.fail(GitHubError.decode(operation, "the redirect to storage names no https address"))
+								? Effect.fail(GitHubError.decodeFailed(operation, "the redirect to storage names no https address"))
 								: Effect.succeed(address);
 						}),
 					);
@@ -412,7 +412,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			route: string,
 			params: Record<string, unknown>,
 			limit: ByteSize.ByteSize,
-		): Effect.Effect<Uint8Array, GitHubError | ResponseBody.HttpBodyTooLargeError> =>
+		): Effect.Effect<Uint8Array, GitHubError.GitHubError | ResponseBody.HttpBodyTooLargeError> =>
 			Effect.suspend(() => {
 				const reason = rawRequestRefusal(expand, route, params, apiOrigin);
 				if (reason !== undefined) return Effect.fail(refusedRequest(operation, reason));
@@ -468,7 +468,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			const method = routeMethod(route);
 			let url: string | undefined = first.url;
 			const read = new Set<string>();
-			const page = (target: string): Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError> => {
+			const page = (target: string): Effect.Effect<Option.Option<ReadonlyArray<A>>, GitHubError.GitHubError> => {
 				const origin = originOf(target);
 				if (origin !== apiOrigin) {
 					return Effect.fail(
@@ -494,7 +494,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 						// Read as an empty page, it would say that there is nothing, which GitHub did not.
 						Array.isArray(data)
 							? Effect.succeed(Option.some(data as ReadonlyArray<A>))
-							: Effect.fail(GitHubError.decode(operation, "the page is not a list")),
+							: Effect.fail(GitHubError.decodeFailed(operation, "the page is not a list")),
 					),
 					Effect.catch((failure) => {
 						if (failure._tag === "GitHubError") return Effect.fail(failure);
@@ -516,7 +516,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					if (url === undefined || url === "") return Effect.succeed(Option.none<ReadonlyArray<A>>());
 					// Followed again it would loop, and ending here would answer a cut list as a whole one.
 					if (read.has(url)) {
-						return Effect.fail(GitHubError.decode(operation, "the next page is one the walk has already read"));
+						return Effect.fail(GitHubError.decodeFailed(operation, "the next page is one the walk has already read"));
 					}
 					return withRetry(operation, method, page(url));
 				}),
@@ -544,9 +544,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					Effect.flatMap((answer) => readGraphQLAnswer(answer)),
 					Effect.catch((failure) =>
 						failure._tag === "Refused"
-							? Effect.fail(GitHubGraphQLError.refused(operation, failure.reason))
+							? Effect.fail(GraphQLError.refused(operation, failure.reason))
 							: Effect.flatMap(Clock.currentTimeMillis, (now) =>
-									Effect.fail(GitHubGraphQLError.fromThrowable(operation, graphqlThrowable(failure), now)),
+									Effect.fail(GraphQLError.errorFromThrowable(operation, graphqlThrowable(failure), now)),
 								),
 					),
 				),
@@ -631,7 +631,7 @@ const readGraphQLAnswer = (answer: Answer): Effect.Effect<unknown, Failure> => {
 };
 
 /**
- * What `GitHubGraphQLError.fromThrowable` reads off a failed GraphQL call:
+ * What `GraphQL.errorFromThrowable` reads off a failed GraphQL call:
  * its `status` (absent for a 200 with `errors` and for a transport failure),
  * its `errors`, its response headers and a message.
  *
@@ -693,5 +693,5 @@ const storageAddress = (location: string | undefined): string | undefined => {
 };
 
 /** Retryable, and without a `status`, which would read as GitHub's own answer. */
-const storageFailure = (operation: string, reason: string, cause?: GitHubTransportError): GitHubError =>
-	new GitHubError({ kind: "transport", operation, reason, ...(cause === undefined ? {} : { cause }) });
+const storageFailure = (operation: string, reason: string, cause?: GitHubTransportError): GitHubError.GitHubError =>
+	new GitHubError.GitHubError({ kind: "transport", operation, reason, ...(cause === undefined ? {} : { cause }) });

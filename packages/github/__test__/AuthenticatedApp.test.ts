@@ -4,7 +4,7 @@ import { Effect, Layer, Redacted, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { AppInfo, AuthenticatedApp, DeliveryAttempt } from "../src/AuthenticatedApp.js";
 import { GitHubApp } from "../src/GitHubApp.js";
-import { PageOptions } from "../src/PageOptions.js";
+import * as PageOptions from "../src/PageOptions.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
@@ -148,7 +148,8 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp.deliveries", (it) =>
 					},
 					{ status: 200, body: [wireDelivery({ id: 1 })] },
 				],
-				(app) => Stream.runCollect(app.deliveries({ status: "failure", page: PageOptions.make({ perPage: 1 }) })),
+				(app) =>
+					Stream.runCollect(app.deliveries({ status: "failure", page: PageOptions.PageOptions.make({ perPage: 1 }) })),
 			);
 			assert.deepStrictEqual(
 				value.map((delivery) => delivery.id),

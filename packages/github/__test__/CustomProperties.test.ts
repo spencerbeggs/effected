@@ -1,14 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitHubRepository } from "../src/GitHubRepository.js";
-import type { Repo } from "../src/Repo.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo>,
+	use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);

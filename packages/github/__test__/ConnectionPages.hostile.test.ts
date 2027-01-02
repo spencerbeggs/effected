@@ -9,7 +9,7 @@ import { Effect, Option } from "effect";
 import { ChangelogInfo } from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubIssue } from "../src/GitHubIssue.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";
 
 const PER_PAGE = 20;

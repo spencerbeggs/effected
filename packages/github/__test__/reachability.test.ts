@@ -385,47 +385,6 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual(importers, ["index.ts"]);
 	});
 
-	it("the entrypoint exports every name of the issue reference grammar", async () => {
-		const values = [
-			"CLOSING_KEYWORDS",
-			"REFERENCE_KEYWORDS",
-			"collectReferenceLists",
-			"harvestIssueReferences",
-			"harvestReferenceLists",
-			"keywordFamily",
-			"parseBareLineReference",
-			"parseBareLines",
-			"parseClosingList",
-			"parseClosingLists",
-			"parseReferenceList",
-			"parseReferenceLists",
-		];
-		const types = [
-			"BareLineReference",
-			"ClosingKeyword",
-			"ClosingList",
-			"HarvestedReferenceList",
-			"IssueKeywordFamily",
-			"IssueReference",
-			"ReferenceKeyword",
-			"ReferenceList",
-		];
-		const entry: Record<string, unknown> = await import("../src/index.js");
-		assert.deepStrictEqual(
-			values.filter((name) => entry[name] === undefined),
-			[],
-			"value(s) the entrypoint does not export",
-		);
-		// A type leaves nothing to look up at run time, so the export clause is read instead.
-		const [, clause = ""] =
-			/export \{([^}]*)\} from "\.\/IssueReferences\.js"/.exec(readFileSync(resolve(SRC, "index.ts"), "utf8")) ?? [];
-		const named = clause.split(",").map((name) => name.trim());
-		assert.sameMembers(
-			named.filter((name) => name !== ""),
-			[...values, ...types.map((name) => `type ${name}`)],
-		);
-	});
-
 	it("the package declares itself side-effect free", () => {
 		// The other half of the mechanism: without this a bundler must assume
 		// evaluating an unreferenced module matters, and keeps it.

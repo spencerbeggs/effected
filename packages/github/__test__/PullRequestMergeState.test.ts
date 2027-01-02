@@ -1,14 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
-import { PageOptions } from "../src/PageOptions.js";
+import * as PageOptions from "../src/PageOptions.js";
 import { PullRequest, PullRequestMergeState } from "../src/PullRequest.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo>,
+	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
@@ -21,7 +21,7 @@ const drive = <A, E>(
 
 const driveFailure = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo>,
+	use: (pulls: PullRequest["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { base } = harness(replies);

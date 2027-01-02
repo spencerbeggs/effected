@@ -3,8 +3,8 @@ import { Duration, Effect, Fiber, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { ChangelogInfo } from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubGraphQLError } from "../src/GraphQL.js";
-import { Repo } from "../src/Repo.js";
+import * as GraphQL from "../src/GraphQL.js";
+import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";
 
 const pull = (number: number) => ({
@@ -43,7 +43,7 @@ const lookUp = (shas: ReadonlyArray<string>, options: { readonly broken?: string
 					yield* Effect.sleep(Duration.seconds(1));
 					reads.now -= 1;
 					if (sha === options.broken) {
-						return yield* new GitHubGraphQLError({
+						return yield* new GraphQL.GitHubGraphQLError({
 							kind: "transport",
 							operation: document.name,
 							reason: "502",

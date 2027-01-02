@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { GitHubError } from "../src/GitHubError.js";
-import type { GitHubGraphQLError } from "../src/GraphQL.js";
+import type * as GitHubError from "../src/GitHubError.js";
+import type * as GraphQL from "../src/GraphQL.js";
 import type { PullRequestShape } from "../src/PullRequest.js";
 import { PullRequest, PullRequestHeadRepo, PullRequestInfo } from "../src/PullRequest.js";
-import type { Repo } from "../src/Repo.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
@@ -19,7 +19,7 @@ import { harness } from "./harness.js";
 
 const drive = <A>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequestShape) => Effect.Effect<A, GitHubError | GitHubGraphQLError, Repo>,
+	use: (pulls: PullRequestShape) => Effect.Effect<A, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);

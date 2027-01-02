@@ -43,7 +43,7 @@ import type {
 } from "../src/index.js";
 
 declare const pulls: PullRequestShape;
-declare const method: MergeMethod;
+declare const method: MergeMethod.MergeMethod;
 
 // Compile-time checks: a caller can name what it passes.
 const narrow = (patch: PullRequestPatch) => pulls.update(1, patch);
@@ -64,8 +64,8 @@ describe("the option types a caller can name", () => {
 		assertSame<Parameters<GitCommitShape["createCommit"]>[0], CreateCommitOptions>();
 		assertSame<Parameters<GitCommitShape["commitFiles"]>[0], CommitFilesOptions>();
 		assertSame<Parameters<GitHubReleaseShape["create"]>[0], CreateReleaseOptions>();
-		assertSame<MergeMethod, "merge" | "squash" | "rebase">();
-		assertSame<Parameters<PullRequestShape["setAutoMerge"]>[1], MergeMethod | "off">();
+		assertSame<MergeMethod.MergeMethod, "merge" | "squash" | "rebase">();
+		assertSame<Parameters<PullRequestShape["setAutoMerge"]>[1], MergeMethod.MergeMethod | "off">();
 		assert.isFunction(autoMerge);
 	});
 
@@ -94,20 +94,20 @@ describe("the option types a caller can name", () => {
 
 	it("keep the two error channels of get and list apart", () => {
 		type GraphQLFailure = Effect.Error<ReturnType<PullRequestShape["mergeState"]>>;
-		assertSame<Effect.Error<ReturnType<typeof getNarrow>>, GitHubError>();
-		assertSame<Effect.Error<ReturnType<typeof getWide>>, GitHubError | GraphQLFailure>();
-		assertSame<Effect.Error<ReturnType<typeof listNarrow>>, GitHubError>();
-		assertSame<Effect.Error<ReturnType<typeof listWide>>, GitHubError | GraphQLFailure>();
+		assertSame<Effect.Error<ReturnType<typeof getNarrow>>, GitHubError.GitHubError>();
+		assertSame<Effect.Error<ReturnType<typeof getWide>>, GitHubError.GitHubError | GraphQLFailure>();
+		assertSame<Effect.Error<ReturnType<typeof listNarrow>>, GitHubError.GitHubError>();
+		assertSame<Effect.Error<ReturnType<typeof listWide>>, GitHubError.GitHubError | GraphQLFailure>();
 		assert.isFunction(listWide);
 	});
 
 	it("keep update's two error channels apart", () => {
-		assertSame<Effect.Error<ReturnType<typeof narrow>>, GitHubError>();
+		assertSame<Effect.Error<ReturnType<typeof narrow>>, GitHubError.GitHubError>();
 		assertSame<
 			Effect.Error<ReturnType<typeof wide>>,
-			GitHubError | Effect.Error<ReturnType<PullRequestShape["mergeState"]>>
+			GitHubError.GitHubError | Effect.Error<ReturnType<PullRequestShape["mergeState"]>>
 		>();
-		assertSame<Effect.Services<ReturnType<typeof narrow>>, Repo>();
+		assertSame<Effect.Services<ReturnType<typeof narrow>>, Repo.Repo>();
 		assert.isFunction(wide);
 	});
 });

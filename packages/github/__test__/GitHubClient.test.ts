@@ -16,11 +16,11 @@ import { TestClock } from "effect/testing";
 import type { GitHubAppOptions } from "../src/GitHubApp.js";
 import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures, RateLimitSnapshot } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
-import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
-import { PageOptions } from "../src/PageOptions.js";
-import { Repo } from "../src/Repo.js";
+import * as GraphQL from "../src/GraphQL.js";
+import * as PageOptions from "../src/PageOptions.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { HangMode, Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";
@@ -319,7 +319,7 @@ describe("GitHubClient.paginate", () => {
 					const pulls = yield* client.paginate(
 						"GET /repos/{owner}/{repo}/pulls",
 						{ owner: "o", repo: "r" },
-						PageOptions.make({ maxPages: 2 }),
+						PageOptions.PageOptions.make({ maxPages: 2 }),
 					);
 					assert.lengthOf(pulls, 4);
 					assert.strictEqual(script.count(), 2, "the third page must never be requested");
@@ -333,7 +333,7 @@ describe("GitHubClient.paginate", () => {
 				yield* client.paginate(
 					"GET /repos/{owner}/{repo}/pulls",
 					{ owner: "o", repo: "r" },
-					PageOptions.make({ perPage: 25 }),
+					PageOptions.PageOptions.make({ perPage: 25 }),
 				);
 				assert.strictEqual(script.queryOf(0).get("per_page"), "25");
 			}),
@@ -449,7 +449,7 @@ describe("GitHubClient.requestDecoded", () => {
 });
 
 describe("GitHubClient.graphql", () => {
-	const Viewer = GraphQLDocument.make({
+	const Viewer = GraphQL.makeDocument({
 		name: "viewerLogin",
 		document: "query { viewer { login } }",
 		response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
@@ -499,7 +499,7 @@ describe("GitHubClient.graphql", () => {
 });
 
 describe("GitHubClient.graphql variable confinement", () => {
-	const ByOwner = GraphQLDocument.make({
+	const ByOwner = GraphQL.makeDocument({
 		name: "byOwner",
 		document: "query ($owner: String!) { repositoryOwner(login: $owner) { login } }",
 		variables: Schema.Record(Schema.String, Schema.Unknown),
@@ -607,7 +607,7 @@ describe("GitHubClient.graphql variable confinement", () => {
 				const settled = fiber.pollUnsafe();
 				if (settled === undefined) return assert.fail("the refusal is waiting to be retried");
 				const error = yield* settled;
-				assert.instanceOf(error, GitHubGraphQLError);
+				assert.instanceOf(error, GraphQL.GitHubGraphQLError);
 				assert.deepStrictEqual([error.kind, error.operation, error.retryable], ["refused", "byOwner", false]);
 				assert.notProperty(error, "status");
 				assert.deepStrictEqual(error.errors, []);
@@ -763,7 +763,7 @@ describe("GitHubClient.layerFixture", () => {
 					client.paginate(
 						"GET /repos/{owner}/{repo}/pulls",
 						{ owner: "o", repo: "r" },
-						PageOptions.make({ perPage: 100, maxPages: 2 }),
+						PageOptions.PageOptions.make({ perPage: 100, maxPages: 2 }),
 					),
 				),
 				layer,
@@ -859,7 +859,7 @@ describe("GitHubClient.layerFixture", () => {
 			// route. Nothing asserted it, so the recorder's claim to cover "every
 			// call" rested on three of four surfaces.
 			const requested: Array<RecordedCall> = [];
-			const doc = GraphQLDocument.make({
+			const doc = GraphQL.makeDocument({
 				name: "ProbeDocument",
 				document: "query ProbeDocument($login:String!){ user(login:$login){ id } }",
 				variables: Schema.Struct({ login: Schema.String }),
@@ -917,7 +917,7 @@ describe("GitHubClient.layerFixture", () => {
 					}),
 				),
 			);
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "notFound");
 		}),
 	);
@@ -932,7 +932,7 @@ describe("GitHubClient.layerFixture", () => {
 					GitHubClient.layerFixture({ unstubbed: "fail" }),
 				),
 			);
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "notFound");
 		}),
 	);
@@ -979,7 +979,7 @@ describe("GitHubFixtures.failure", () => {
 					Effect.provide(Layer.mergeAll(GitHubRelease.layer.pipe(Layer.provide(fixture)), Repo.layerFromSlug("o/r"))),
 				),
 			);
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "alreadyExists");
 			assert.strictEqual(error.status, 422);
 		}),
@@ -1245,7 +1245,7 @@ describe("GitHubClient api-version", () => {
 
 describe("interrupting a call aborts its fetch", () => {
 	const ROUTE_PARAMS = { owner: "acme", repo: "widget" } as const;
-	const Viewer = GraphQLDocument.make({
+	const Viewer = GraphQL.makeDocument({
 		name: "viewerLogin",
 		document: "query { viewer { login } }",
 		response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),

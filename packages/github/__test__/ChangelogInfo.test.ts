@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { ChangelogInfo, CommitChangelogInfo, PullRequestChangelogInfo } from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -169,7 +169,7 @@ const ok = (data: unknown): Reply => ({ status: 200, body: { data } });
 /** The live service over the scripted transport, for `REPO`. */
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	body: (info: ChangelogInfo["Service"]) => Effect.Effect<A, E, Repo>,
+	body: (info: ChangelogInfo["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);

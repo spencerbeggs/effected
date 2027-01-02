@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
@@ -77,7 +77,7 @@ export interface ListAttestationsForSubjectOptions {
  */
 export interface AttestationShape {
 	/** Store a signed bundle against the repository. Fails `decode` when GitHub's answer names no id. */
-	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError, Repo>;
+	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError.GitHubError, Repo>;
 	/**
 	 * Everything attested about a subject digest.
 	 *
@@ -97,7 +97,7 @@ export interface AttestationShape {
 	readonly listForSubject: (
 		sha256: string,
 		options?: ListAttestationsForSubjectOptions,
-	) => Effect.Effect<ReadonlyArray<AttestationListEntry>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<AttestationListEntry>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -179,7 +179,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 			);
 		const found = yield* Schema.decodeUnknownEffect(ListedAttestations)(raw).pipe(
 			Effect.catchTag("SchemaError", (error) =>
-				Effect.fail(GitHubError.decode(LIST, "response did not match its schema", error)),
+				Effect.fail(GitHubError.decodeFailed(LIST, "response did not match its schema", error)),
 			),
 		);
 		const entries: Array<AttestationListEntry> = [];
@@ -187,7 +187,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
 			// Left out, it would tell a verifier that fewer attestations exist than GitHub listed.
 			if (url === undefined) {
-				return yield* GitHubError.decode(
+				return yield* GitHubError.decodeFailed(
 					"Attestation.listForSubject",
 					`listed attestation ${index + 1} of ${found.length} has no bundle_url and no id`,
 				);

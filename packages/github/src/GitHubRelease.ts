@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -122,15 +122,17 @@ export interface ReleaseAssetInput {
  */
 export interface GitHubReleaseShape {
 	/** Create a release for `tag`. Unset fields are left to GitHub's defaults. */
-	readonly create: (input: CreateReleaseOptions) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly create: (input: CreateReleaseOptions) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
 	/** Read the release for `tag`. Fails `notFound` when there is none. */
-	readonly getByTag: (tag: string) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly getByTag: (tag: string) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
 	/** As {@link GitHubReleaseShape.getByTag}, with absence as `Option.none`. */
-	readonly getByTagOption: (tag: string) => Effect.Effect<Option.Option<ReleaseInfo>, GitHubError, Repo>;
+	readonly getByTagOption: (tag: string) => Effect.Effect<Option.Option<ReleaseInfo>, GitHubError.GitHubError, Repo>;
 	/** List releases, paginated. */
-	readonly list: (options?: ListReleasesOptions) => Effect.Effect<ReadonlyArray<ReleaseInfo>, GitHubError, Repo>;
+	readonly list: (
+		options?: ListReleasesOptions,
+	) => Effect.Effect<ReadonlyArray<ReleaseInfo>, GitHubError.GitHubError, Repo>;
 	/** Patch a release by id; only the fields given are sent. */
-	readonly update: (id: number, patch: ReleasePatch) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly update: (id: number, patch: ReleasePatch) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
 	/**
 	 * Attach a file to a release.
 	 *
@@ -173,12 +175,12 @@ export interface GitHubReleaseShape {
 	readonly uploadAsset: (
 		release: ReleaseInfo,
 		asset: ReleaseAssetInput,
-	) => Effect.Effect<ReleaseAsset, GitHubError, Repo>;
+	) => Effect.Effect<ReleaseAsset, GitHubError.GitHubError, Repo>;
 	/** List a release's assets, paginated. */
 	readonly listAssets: (
 		id: number,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<ReleaseAsset>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<ReleaseAsset>, GitHubError.GitHubError, Repo>;
 }
 
 /**

@@ -3,7 +3,7 @@ import { Effect, Exit, Layer } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubRepository, transformSecurityAndAnalysis } from "../src/GitHubRepository.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
 
@@ -12,7 +12,7 @@ import { defectMessage, harness } from "./harness.js";
  * it hits AND the parameters it sends.
  */
 const run = <A, E>(
-	effect: Effect.Effect<A, E, GitHubRepository | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, GitHubRepository | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown> = {},
 	graphql: Record<string, unknown> = {},
 	apiVersion?: string,
@@ -29,7 +29,7 @@ const run = <A, E>(
 					...(apiVersion !== undefined ? { apiVersion } : {}),
 				}),
 			),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.filter((c) => c.kind !== "graphql").map((c) => c.route) };
 	});
@@ -47,7 +47,7 @@ const body = (call: RecordedCall | undefined): Record<string, unknown> | undefin
 const REPO = { node_id: "R_node123", default_branch: "main" };
 const UPDATE_REPOSITORY = { UpdateRepository: { updateRepository: { repository: { id: "R_node123" } } } };
 
-const ACME = RepoRef.make({ owner: "acme", repo: "widget" });
+const ACME = Repo.RepoRef.make({ owner: "acme", repo: "widget" });
 
 describe("GitHubRepository.makeTest", () => {
 	it.effect("a value member dies when read, not when the double is built", () =>
@@ -655,7 +655,7 @@ const withKey = (
 };
 
 /** The real client over scripted HTTP: the wire as octokit actually builds it. */
-const wire = <A, E>(use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo>) =>
+const wire = <A, E>(use: (repository: GitHubRepository["Service"]) => Effect.Effect<A, E, Repo.Repo>) =>
 	Effect.gen(function* () {
 		const { script, base } = harness([{ status: 200, body: REPO }]);
 		const exit = yield* Effect.exit(

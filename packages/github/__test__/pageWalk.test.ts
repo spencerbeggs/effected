@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { PageOptions } from "../src/PageOptions.js";
+import * as PageOptions from "../src/PageOptions.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
@@ -86,7 +86,7 @@ describe("the Link-header walk", () => {
 				);
 				// A bound that is reached first asks for nothing more, so nothing is wrong yet.
 				const bounded = yield* withClient(replies, (client) =>
-					client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS, PageOptions.make({ maxPages: 2 })),
+					client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS, PageOptions.PageOptions.make({ maxPages: 2 })),
 				);
 				assert.strictEqual(bounded.length, 2);
 			}
@@ -177,7 +177,7 @@ describe("the Link-header walk", () => {
 						client.paginateStream(
 							"GET /repos/{owner}/{repo}/compare/{basehead}",
 							{ ...COORDS, basehead: "a...b" },
-							PageOptions.make({ perPage: 2 }),
+							PageOptions.PageOptions.make({ perPage: 2 }),
 						),
 					);
 					assert.deepStrictEqual(

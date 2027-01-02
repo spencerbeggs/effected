@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
-import { PageOptions } from "../src/PageOptions.js";
-import { Repo } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as PageOptions from "../src/PageOptions.js";
+import * as Repo from "../src/Repo.js";
 import type { BranchRule } from "../src/Ruleset.js";
 import { BranchRulesSummary, Ruleset } from "../src/Ruleset.js";
 import type { Reply } from "./fixtures.js";
@@ -53,7 +53,7 @@ const LIVE_RULES = [
 	},
 ];
 
-const drive = (replies: ReadonlyArray<Reply>, branch = "main", page?: PageOptions) =>
+const drive = (replies: ReadonlyArray<Reply>, branch = "main", page?: PageOptions.PageOptions) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
@@ -204,7 +204,7 @@ describe("Ruleset.branchRules", () => {
 					{ status: 200, body: [{ type: "required_signatures" }] },
 				],
 				"main",
-				PageOptions.make({ perPage: 1 }),
+				PageOptions.PageOptions.make({ perPage: 1 }),
 			);
 
 			assert.deepStrictEqual(tags(value), ["DeletionRule", "RequiredSignaturesRule"]);

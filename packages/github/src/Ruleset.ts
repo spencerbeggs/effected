@@ -5,10 +5,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
-import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
+import * as MergeMethod from "./MergeMethod.js";
 import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
@@ -127,15 +127,15 @@ export class RequiredLinearHistoryRule extends Schema.TaggedClass<RequiredLinear
  * @remarks
  * Every setting is optional because GitHub's description makes the rule's
  * `parameters` optional. The merge method is the kit's lowercase
- * {@link MergeMethod}; the grouping strategy keeps GitHub's capitals.
+ * {@link MergeMethod.(MergeMethod:type)}; the grouping strategy keeps GitHub's capitals.
  *
  * @public
  */
 export class MergeQueueRule extends Schema.TaggedClass<MergeQueueRule>()("MergeQueueRule", {
 	type: Schema.Literal("merge_queue"),
 	origin: RuleOrigin,
-	/** How the queue merges each group, decoded from GitHub's capitals into the kit's lowercase {@link MergeMethod}. */
-	mergeMethod: Schema.optionalKey(MergeMethod),
+	/** How the queue merges each group, decoded from GitHub's capitals into the kit's lowercase {@link MergeMethod.(MergeMethod:type)}. */
+	mergeMethod: Schema.optionalKey(MergeMethod.MergeMethod),
 	/** `ALLGREEN`: every entry's merge commit must pass; `HEADGREEN`: only the group's head. */
 	groupingStrategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	/** Minutes a required check may take before it counts as failed. */
@@ -197,7 +197,7 @@ export class PullRequestRule extends Schema.TaggedClass<PullRequestRule>()("Pull
 	/** Every review thread must be resolved before the pull request can merge. */
 	requiredReviewThreadResolution: Schema.Boolean,
 	/** The merge methods allowed, when the rule restricts them. */
-	allowedMergeMethods: Schema.optionalKey(Schema.Array(MergeMethod)),
+	allowedMergeMethods: Schema.optionalKey(Schema.Array(MergeMethod.MergeMethod)),
 }) {}
 
 /**
@@ -406,11 +406,11 @@ export interface RulesetShape {
 	 * caller's configuration therefore creates a second one rather than renaming
 	 * the first; removing the orphan is the caller's cleanup pass.
 	 */
-	readonly upsert: (payload: RulesetPayload) => Effect.Effect<void, GitHubError, Repo>;
+	readonly upsert: (payload: RulesetPayload) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** Every ruleset the repository sees, its own and the organization's. */
-	readonly list: Effect.Effect<ReadonlyArray<RulesetInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<RulesetInfo>, GitHubError.GitHubError, Repo>;
 	/** Remove one ruleset by id. */
-	readonly delete: (rulesetId: number) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (rulesetId: number) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * A team's numeric id, for a bypass actor.
@@ -420,7 +420,7 @@ export interface RulesetShape {
 	 * repository. A team in a *different* organization is not reachable here and
 	 * should not be: `Repo` would be lying about the scope.
 	 */
-	readonly teamId: (slug: string) => Effect.Effect<number, GitHubError, Repo>;
+	readonly teamId: (slug: string) => Effect.Effect<number, GitHubError.GitHubError, Repo>;
 	/**
 	 * An organization role's numeric id, for a bypass actor.
 	 *
@@ -436,7 +436,7 @@ export interface RulesetShape {
 	 * one to another. To show which names there are, read the list yourself:
 	 * `GET /orgs/{org}/organization-roles`, with `GitHubClient.requestDecoded`.
 	 */
-	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError, Repo>;
+	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Every rule in force on a branch, from every active ruleset that applies.
@@ -466,11 +466,11 @@ export interface RulesetShape {
 	 *
 	 * @example
 	 * ```ts
-	 * import { BranchRulesSummary, GitHubClient, GitHubError, Repo, RepoRef, Ruleset } from "@effected/github";
+	 * import { BranchRulesSummary, GitHubClient, GitHubError, Repo, Ruleset } from "@effected/github";
 	 * import { Effect, Option } from "effect";
 	 *
 	 * // From a GitHubClient to a summary, or none when the rules could not be read.
-	 * const summaryOf = (ref: RepoRef, branch: string) =>
+	 * const summaryOf = (ref: Repo.RepoRef, branch: string) =>
 	 *   Effect.gen(function* () {
 	 *     const rulesets = yield* Ruleset;
 	 *     const rules = yield* rulesets.branchRules(branch);
@@ -481,7 +481,7 @@ export interface RulesetShape {
 	 *     Effect.provide(Ruleset.layer),
 	 *   );
 	 *
-	 * const program = summaryOf(RepoRef.of("effect-ts", "effect"), "main").pipe(
+	 * const program = summaryOf(Repo.makeRef("effect-ts", "effect"), "main").pipe(
 	 *   Effect.provide(GitHubClient.layerFromConfig()),
 	 * );
 	 * ```
@@ -489,7 +489,7 @@ export interface RulesetShape {
 	readonly branchRules: (
 		branch: string,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<BranchRule>, GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<BranchRule>, GitHubError.GitHubError, Repo>;
 }
 
 /** The organization-roles response, which the generated route types do not describe. */
@@ -583,7 +583,7 @@ const WireBranchRule = Schema.Struct({
 const UpdateParameters = Schema.Struct({ update_allows_fetch_and_merge: Schema.Boolean });
 
 const MergeQueueParameters = Schema.Struct({
-	merge_method: Schema.optionalKey(MergeMethodFromGitHub),
+	merge_method: Schema.optionalKey(MergeMethod.FromGitHub),
 	grouping_strategy: Schema.optionalKey(Schema.Literals(["ALLGREEN", "HEADGREEN"])),
 	check_response_timeout_minutes: Schema.optionalKey(Schema.Int),
 	max_entries_to_build: Schema.optionalKey(Schema.Int),
@@ -602,7 +602,7 @@ const PullRequestParameters = Schema.Struct({
 	require_code_owner_review: Schema.Boolean,
 	require_last_push_approval: Schema.Boolean,
 	required_review_thread_resolution: Schema.Boolean,
-	allowed_merge_methods: Schema.optionalKey(Schema.Array(MergeMethod)),
+	allowed_merge_methods: Schema.optionalKey(Schema.Array(MergeMethod.MergeMethod)),
 });
 
 const RequiredStatusChecksParameters = Schema.Struct({
@@ -624,20 +624,22 @@ const decodeWire = Schema.decodeUnknownEffect(WireBranchRule);
 const parametersOf = <A, I>(
 	schema: Schema.Codec<A, I>,
 	rule: typeof WireBranchRule.Type,
-): Effect.Effect<A | undefined, GitHubError> =>
+): Effect.Effect<A | undefined, GitHubError.GitHubError> =>
 	rule.parameters === undefined
 		? Effect.succeed(undefined)
 		: Schema.decodeUnknownEffect(schema)(rule.parameters).pipe(
 				Effect.mapError((error) =>
-					GitHubError.decode(BRANCH_RULES, `GitHub returned unexpected ${rule.type} rule parameters`, error),
+					GitHubError.decodeFailed(BRANCH_RULES, `GitHub returned unexpected ${rule.type} rule parameters`, error),
 				),
 			);
 
 /** The one conversion from GitHub's wire entry to a {@link BranchRule}. */
-const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError> =>
+const projectRule = (raw: unknown): Effect.Effect<BranchRule, GitHubError.GitHubError> =>
 	Effect.gen(function* () {
 		const rule = yield* decodeWire(raw).pipe(
-			Effect.mapError((error) => GitHubError.decode(BRANCH_RULES, "GitHub returned an unexpected branch rule", error)),
+			Effect.mapError((error) =>
+				GitHubError.decodeFailed(BRANCH_RULES, "GitHub returned an unexpected branch rule", error),
+			),
 		);
 		const origin = RuleOrigin.make({
 			...(rule.ruleset_id !== undefined ? { rulesetId: rule.ruleset_id } : {}),

@@ -6,8 +6,8 @@ import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { TestArtifactServer } from "../src/TestArtifactServer.js";
 import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
@@ -65,7 +65,7 @@ describe("TestArtifactServer", () => {
 			});
 			assert.instanceOf(yield* Effect.flip(download(server, 1)), ArtifactGoneError);
 			const limited = yield* Effect.flip(download(server, 2));
-			assert.instanceOf(limited, GitHubError);
+			assert.instanceOf(limited, GitHubError.GitHubError);
 			assert.deepStrictEqual([limited.kind, limited.status, limited.retryAfterMillis], ["rateLimited", 429, 7000]);
 			assert.include(limited.reason, "slow down");
 			assert.deepStrictEqual(
@@ -141,10 +141,10 @@ describe("TestArtifactServer", () => {
 		Effect.gen(function* () {
 			const server = TestArtifactServer.make({ artifacts: { 77: [{ bytes: ZIP }] } });
 			const missing = yield* Effect.flip(download(server, 78));
-			assert.instanceOf(missing, GitHubError);
+			assert.instanceOf(missing, GitHubError.GitHubError);
 			assert.strictEqual(missing.kind, "notFound");
 			const anonymous = yield* Effect.flip(download(server, 77, 1024, { token: Redacted.make("") }));
-			assert.instanceOf(anonymous, GitHubError);
+			assert.instanceOf(anonymous, GitHubError.GitHubError);
 			assert.strictEqual(anonymous.kind, "unauthorized");
 			// Neither used up the answer.
 			assert.deepStrictEqual(yield* download(server), ZIP);
@@ -157,7 +157,7 @@ describe("TestArtifactServer", () => {
 			const server = TestArtifactServer.make({ baseUrl, artifacts: { 77: [{ bytes: ZIP }] } });
 			assert.deepStrictEqual(yield* download(server, 77, 1024, { baseUrl }), ZIP);
 			const elsewhere = yield* Effect.flip(download(server));
-			assert.instanceOf(elsewhere, GitHubError);
+			assert.instanceOf(elsewhere, GitHubError.GitHubError);
 			assert.strictEqual(elsewhere.kind, "notFound");
 			const status = (url: string) =>
 				Effect.map(HttpClient.get(url), (response) => response.status).pipe(Effect.provide(server.layer));

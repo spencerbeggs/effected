@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { Attestation } from "../src/Attestation.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { webBaseUrlFor } from "../src/internal/uploads.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
@@ -69,7 +69,7 @@ describe("Attestation's web addresses", () => {
 				const exit = yield* Effect.exit(list).pipe(Effect.provide(layer));
 				if (Exit.isSuccess(exit)) return assert.fail(`answered ${exit.value.length} of ${attestations.length}`);
 				const error = Cause.squash(exit.cause);
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual(
 					[error.kind, error.operation, error.reason, error.status],
 					[
@@ -188,7 +188,7 @@ describe("Attestation.listForSubject over several pages", () => {
 				const exit = yield* Effect.exit(list).pipe(Effect.provide(layer));
 				if (Exit.isSuccess(exit)) return assert.fail(`${status}: answered ${exit.value.length}`);
 				const error = Cause.squash(exit.cause);
-				assert.instanceOf(error, GitHubError);
+				assert.instanceOf(error, GitHubError.GitHubError);
 				assert.deepStrictEqual([error.status, error.kind], [status, kind]);
 			}
 		}),

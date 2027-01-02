@@ -4,7 +4,7 @@ import { Clock, DateTime, Duration, Effect, Fiber, Layer, Redacted, Result } fro
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { WorkflowDispatch } from "../src/WorkflowDispatch.js";
 import { CryptoLive } from "./crypto.js";

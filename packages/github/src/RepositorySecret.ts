@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { encryptSecret } from "./internal/crypto.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -50,22 +50,27 @@ export interface RepositorySecretShape {
 		name: string,
 		value: Redacted.Redacted<string>,
 		scope?: SecretScope,
-	) => Effect.Effect<void, GitHubError, Repo>;
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** The names of the repository's secrets in the given store. */
-	readonly list: (scope?: SecretScope) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError, Repo>;
+	readonly list: (scope?: SecretScope) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError.GitHubError, Repo>;
 	/** Remove one repository secret from the given store. */
-	readonly delete: (name: string, scope?: SecretScope) => Effect.Effect<void, GitHubError, Repo>;
+	readonly delete: (name: string, scope?: SecretScope) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 
 	/** Encrypt and write one environment secret. */
 	readonly setForEnvironment: (
 		environment: string,
 		name: string,
 		value: Redacted.Redacted<string>,
-	) => Effect.Effect<void, GitHubError, Repo>;
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 	/** The names of one environment's secrets. */
-	readonly listForEnvironment: (environment: string) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError, Repo>;
+	readonly listForEnvironment: (
+		environment: string,
+	) => Effect.Effect<ReadonlyArray<SecretInfo>, GitHubError.GitHubError, Repo>;
 	/** Remove one environment secret. */
-	readonly deleteForEnvironment: (environment: string, name: string) => Effect.Effect<void, GitHubError, Repo>;
+	readonly deleteForEnvironment: (
+		environment: string,
+		name: string,
+	) => Effect.Effect<void, GitHubError.GitHubError, Repo>;
 }
 
 const ROUTES = {
@@ -167,12 +172,16 @@ const dies = unstubbed("RepositorySecret.makeTest");
  * typed rather than thrown — so this maps it onto the same `GitHubError` a
  * caller already handles, naming the route it came from.
  */
-const seal = (route: string, publicKey: string, value: Redacted.Redacted<string>): Effect.Effect<string, GitHubError> =>
+const seal = (
+	route: string,
+	publicKey: string,
+	value: Redacted.Redacted<string>,
+): Effect.Effect<string, GitHubError.GitHubError> =>
 	Result.match(encryptSecret(publicKey, Redacted.value(value)), {
 		onSuccess: (sealed) => Effect.succeed(sealed),
 		onFailure: () =>
 			Effect.fail(
-				GitHubError.decode(
+				GitHubError.decodeFailed(
 					route,
 					"the secrets public key was not a valid base64 X25519 public key (32 bytes, not low-order)",
 				),

@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
+import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -48,12 +48,12 @@ export interface GitHubContentShape {
 	 * (`-`/`_`) input is rejected rather than guessed at. The bytes decode as
 	 * UTF-8, keeping a leading BOM as content.
 	 */
-	readonly getFile: (path: string, options?: GetFileOptions) => Effect.Effect<string, GitHubError, Repo>;
+	readonly getFile: (path: string, options?: GetFileOptions) => Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/** As {@link GitHubContentShape.getFile}, with absence as `Option.none`. */
 	readonly getFileOption: (
 		path: string,
 		options?: GetFileOptions,
-	) => Effect.Effect<Option.Option<string>, GitHubError, Repo>;
+	) => Effect.Effect<Option.Option<string>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -144,7 +144,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 		const bytes = Base64.decode(content.content.replace(/\s/g, ""));
 		if (Result.isFailure(bytes)) {
 			return yield* Effect.fail(
-				GitHubError.decode("GitHubContent.getFile", `${path} did not come back as valid base64`, bytes.failure),
+				GitHubError.decodeFailed("GitHubContent.getFile", `${path} did not come back as valid base64`, bytes.failure),
 			);
 		}
 		return utf8.decode(bytes.success);

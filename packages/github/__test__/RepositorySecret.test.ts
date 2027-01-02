@@ -3,7 +3,7 @@ import { Effect, Redacted } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import type { SecretScope } from "../src/RepositorySecret.js";
 import { RepositorySecret } from "../src/RepositorySecret.js";
 
@@ -11,7 +11,7 @@ import { RepositorySecret } from "../src/RepositorySecret.js";
 const PUBLIC_KEY = { key: Base64.encode(new Uint8Array(32).fill(7)), key_id: "key-123" };
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecret | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, RepositorySecret | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -20,7 +20,7 @@ const run = <A, E>(
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecret.layer),
 			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.map((c) => c.route) };
 	});

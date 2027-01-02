@@ -5,7 +5,7 @@ import { GitBranch } from "../src/GitBranch.js";
 import { GitHubIssue } from "../src/GitHubIssue.js";
 import { GitHubRepository } from "../src/GitHubRepository.js";
 import { PullRequest } from "../src/PullRequest.js";
-import type { Repo } from "../src/Repo.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { graphqlBodies } from "./graphqlBodies.js";
 import { harness } from "./harness.js";
@@ -44,7 +44,7 @@ const linkedPage = (page: object) => ok({ repository: { pullRequest: { linked: {
 const timeline = (page: object) => ok({ repository: { issue: { timelineItems: { nodes: [], ...page } } } });
 const pulls = (page: object) => ok({ repository: { object: { associatedPullRequests: { nodes: [], ...page } } } });
 
-type Services = ChangelogInfo | GitBranch | GitHubIssue | GitHubRepository | PullRequest | Repo;
+type Services = ChangelogInfo | GitBranch | GitHubIssue | GitHubRepository | PullRequest | Repo.Repo;
 
 const services = Layer.mergeAll(
 	ChangelogInfo.layer,

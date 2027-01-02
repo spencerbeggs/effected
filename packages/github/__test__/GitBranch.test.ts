@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { GitBranch } from "../src/GitBranch.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
@@ -12,7 +12,10 @@ const alreadyExists: Reply = {
 	body: { message: "Reference already exists", errors: [{ message: "Reference already exists" }] },
 };
 
-const run = <A, E>(replies: ReadonlyArray<Reply>, use: (branch: GitBranch["Service"]) => Effect.Effect<A, E, Repo>) =>
+const run = <A, E>(
+	replies: ReadonlyArray<Reply>,
+	use: (branch: GitBranch["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(Effect.flatMap(GitBranch, use), GitBranch.layer.pipe(Layer.provideMerge(base)));
@@ -238,7 +241,7 @@ describe("Repo", () => {
 	it.effect("Repo.provide redirects a program at another repository", () =>
 		Effect.gen(function* () {
 			const { script, base } = harness([ref("abc")]);
-			const other = RepoRef.make({ owner: "other", repo: "thing" });
+			const other = Repo.RepoRef.make({ owner: "other", repo: "thing" });
 			yield* Effect.provide(
 				Effect.flatMap(GitBranch, (branch) => branch.sha("main")).pipe(Repo.provide(other)),
 				GitBranch.layer.pipe(Layer.provideMerge(base)),

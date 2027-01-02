@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { CreatedCommit, FileContent, GitCommit, TreeTruncatedError } from "../src/GitCommit.js";
-import { GitHubError } from "../src/GitHubError.js";
-import { Repo } from "../src/Repo.js";
+import * as GitHubError from "../src/GitHubError.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 
@@ -15,7 +15,10 @@ const commitReply = (htmlUrl: string): Reply => ({
 	body: { sha: SHA, html_url: htmlUrl, tree: { sha: "t" }, parents: [] },
 });
 
-const run = <A, E>(replies: ReadonlyArray<Reply>, use: (commits: GitCommit["Service"]) => Effect.Effect<A, E, Repo>) =>
+const run = <A, E>(
+	replies: ReadonlyArray<Reply>,
+	use: (commits: GitCommit["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(Effect.flatMap(GitCommit, use), GitCommit.layer.pipe(Layer.provideMerge(base)));
@@ -69,12 +72,12 @@ describe("GitCommit commit URLs", () => {
 		Effect.gen(function* () {
 			const bare: Reply = { status: 201, body: { sha: SHA } };
 			const direct = yield* Effect.flip(run([bare], (c) => c.createCommit(input)).pipe(Effect.map((r) => r.value)));
-			assert.instanceOf(direct, GitHubError);
+			assert.instanceOf(direct, GitHubError.GitHubError);
 			assert.deepStrictEqual([direct.kind, direct.operation], ["decode", "GitCommit.createCommit"]);
 			assert.include(direct.reason, `the commit ${SHA} was created`);
 			const replies = commitFilesReplies(URL_DOTCOM).map((r, i) => (i === 3 ? bare : r));
 			const files = yield* run(replies, (c) => Effect.flip(c.commitFiles({ branch: "b", message: "m", changes })));
-			assert.instanceOf(files.value, GitHubError);
+			assert.instanceOf(files.value, GitHubError.GitHubError);
 			assert.deepStrictEqual([files.value.kind, files.value.operation], ["decode", "GitCommit.commitFiles"]);
 			assert.include(files.value.reason, `the commit ${SHA} was created`);
 			// The commit exists and the ref was already moved onto it before the check.
@@ -152,7 +155,7 @@ describe("GitCommit.readTree", () => {
 			assert.instanceOf(cut, TreeTruncatedError);
 			assert.strictEqual(cut.tree, SHA);
 			const silent = yield* Effect.flip(run([tree()], (c) => c.readTree(SHA)));
-			assert.instanceOf(silent, GitHubError);
+			assert.instanceOf(silent, GitHubError.GitHubError);
 			assert.strictEqual(silent.kind, "decode");
 		}),
 	);

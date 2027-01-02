@@ -10,13 +10,16 @@ import {
 	CheckRunRef,
 	ReportedCheckRunOutput,
 } from "../src/CheckRun.js";
-import { PageOptions } from "../src/PageOptions.js";
-import type { Repo } from "../src/Repo.js";
+import * as PageOptions from "../src/PageOptions.js";
+import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";
 
-const drive = <A, E>(replies: ReadonlyArray<Reply>, use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo>) =>
+const drive = <A, E>(
+	replies: ReadonlyArray<Reply>,
+	use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(Effect.flatMap(CheckRun, use), CheckRun.layer.pipe(Layer.provideMerge(base)));
@@ -266,7 +269,7 @@ describe("CheckRun PATCH after a fresh create", () => {
 	/** Runs `use` on a fork and walks `TestClock` past the whole retry budget. */
 	const driveTimed = <A, E>(
 		replies: ReadonlyArray<Reply>,
-		use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo>,
+		use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 	) =>
 		Effect.gen(function* () {
 			const fiber = yield* Effect.forkChild(Effect.exit(drive(replies, use)));
@@ -377,7 +380,7 @@ describe("CheckRun.list", () => {
 					},
 					{ status: 200, body: { total_count: 2, check_runs: [wireRun({ id: 2 })] } },
 				],
-				(check) => check.list("abc", { page: PageOptions.make({ perPage: 1, maxPages: 1 }) }),
+				(check) => check.list("abc", { page: PageOptions.PageOptions.make({ perPage: 1, maxPages: 1 }) }),
 			);
 			assert.lengthOf(value, 1);
 			assert.lengthOf(script.calls, 1);
@@ -637,7 +640,7 @@ describe("CheckRun actions", () => {
 		(
 			check: CheckRun["Service"],
 			options?: { readonly actions: CheckRunActions },
-		) => Effect.Effect<unknown, unknown, Repo>
+		) => Effect.Effect<unknown, unknown, Repo.Repo>
 	> = {
 		create: (check, options) => check.create("lint", "abc", options),
 		update: (check, options) => check.update(4, undefined, options),

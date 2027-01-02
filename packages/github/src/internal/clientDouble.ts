@@ -3,11 +3,11 @@ import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "../GitHubClient.js";
-import type { GraphQLDocument } from "../GraphQL.js";
+import type * as GraphQL from "../GraphQL.js";
 import type { PageOptions } from "../PageOptions.js";
 import type * as Rest from "../Rest.js";
 import { rawRequestRefusal, refusedRequest } from "./confinement.js";
-import { GitHubGraphQLError } from "./graphqlError.js";
+import * as GraphQLError from "./graphqlError.js";
 import { expandOnDotcom } from "./transport.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
 import { graphqlBody, wireRefusal } from "./wireBody.js";
@@ -67,12 +67,12 @@ export const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 				? Stream.fail(refusedRequest(route, reason))
 				: shape.paginateStream(route, params, options);
 		}),
-	graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) =>
+	graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) =>
 		Effect.suspend(() => {
 			const body = graphqlBody(document, variables);
 			const reason = Result.isFailure(body) ? body.failure : wireRefusal({ method: "POST", body: body.success });
 			return reason !== undefined
-				? Effect.fail(GitHubGraphQLError.refused(document.name, reason))
+				? Effect.fail(GraphQLError.refused(document.name, reason))
 				: shape.graphql(document, variables);
 		}),
 });

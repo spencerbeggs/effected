@@ -8,9 +8,8 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { GitHubError } from "./GitHubError.js";
-import type { GraphQLDocument } from "./GraphQL.js";
-import { GitHubGraphQLError } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
 import { DEFAULT_API_VERSION } from "./internal/apiVersion.js";
 import { confineDouble } from "./internal/clientDouble.js";
 import { makeClientShape, perPageOf } from "./internal/clientShape.js";
@@ -66,7 +65,7 @@ export interface GitHubClientShape {
 	readonly request: <R extends Rest.Route>(
 		route: R,
 		params: Rest.Params<R>,
-	) => Effect.Effect<Rest.Data<R>, GitHubError>;
+	) => Effect.Effect<Rest.Data<R>, GitHubError.GitHubError>;
 
 	/**
 	 * A route GitHub does not describe in its OpenAPI schema, or one whose live
@@ -91,10 +90,10 @@ export interface GitHubClientShape {
 		route: string,
 		params: Record<string, unknown> & Rest.RequestExtras & { readonly baseUrl?: never },
 		schema: Schema.Codec<A, I>,
-	) => Effect.Effect<A, GitHubError>;
+	) => Effect.Effect<A, GitHubError.GitHubError>;
 
 	/**
-	 * Collect every page of a paginating route, honoring {@link PageOptions}.
+	 * Collect every page of a paginating route, honoring {@link PageOptions.PageOptions}.
 	 *
 	 * @remarks
 	 * Handing this a non-paginating route is a compile error.
@@ -117,7 +116,7 @@ export interface GitHubClientShape {
 		route: R,
 		params: Rest.Params<R>,
 		options?: PageOptions,
-	) => Effect.Effect<ReadonlyArray<Rest.Item<R>>, GitHubError>;
+	) => Effect.Effect<ReadonlyArray<Rest.Item<R>>, GitHubError.GitHubError>;
 
 	/**
 	 * The same traversal as a `Stream`, for when the caller decides where to stop.
@@ -137,7 +136,7 @@ export interface GitHubClientShape {
 		route: R,
 		params: Rest.Params<R>,
 		options?: PageOptions,
-	) => Stream.Stream<Rest.Item<R>, GitHubError>;
+	) => Stream.Stream<Rest.Item<R>, GitHubError.GitHubError>;
 
 	/**
 	 * Run a GraphQL document: encode its variables, send it, and decode its answer.
@@ -147,9 +146,9 @@ export interface GitHubClientShape {
 	 * hold, fails with kind `"refused"` and nothing is sent.
 	 */
 	readonly graphql: <A, V extends Record<string, unknown>>(
-		document: GraphQLDocument<A, V>,
+		document: GraphQL.Document<A, V>,
 		variables: V,
-	) => Effect.Effect<A, GitHubGraphQLError>;
+	) => Effect.Effect<A, GraphQL.GitHubGraphQLError>;
 
 	/**
 	 * What GitHub's rate-limit headers said on the most recent response.
@@ -294,7 +293,7 @@ export class GitHubFixtures {
 	 *
 	 * Under `paginate`, a 409 is an empty list and no failure, as it is on the
 	 * live client's first page, unless the read passes
-	 * `firstPageConflict: "fail"` in its {@link PageOptions}.
+	 * `firstPageConflict: "fail"` in its {@link PageOptions.PageOptions}.
 	 *
 	 * @example
 	 * ```ts
@@ -349,10 +348,12 @@ export interface GitHubFixtures {
 	 * A {@link RawFailure} is GitHub's answer to the first page. As in the live
 	 * client, a 409 there is therefore an empty list and no failure (GitHub's
 	 * answer to a commit listing on an empty repository), unless the read passes
-	 * `firstPageConflict: "fail"` in its {@link PageOptions}. A recorded
+	 * `firstPageConflict: "fail"` in its {@link PageOptions.PageOptions}. A recorded
 	 * `GitHubError` fails the read whatever its status.
 	 */
-	readonly paginate?: Readonly<Record<string, ReadonlyArray<unknown> | GitHubError | RawFailure>> | undefined;
+	readonly paginate?:
+		| Readonly<Record<string, ReadonlyArray<unknown> | GitHubError.GitHubError | RawFailure>>
+		| undefined;
 	/** Keyed by document name; the value is the raw payload to decode. */
 	readonly graphql?: Readonly<Record<string, unknown>> | undefined;
 	/**
@@ -532,7 +533,7 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * root, fails `kind: "refused"` with no status. So does a body JSON cannot
 	 * hold, such as a `bigint` or a value that holds itself, and a method that is
 	 * not an HTTP method; `graphql` refuses such variables with a
-	 * {@link GitHubGraphQLError} of the same kind. A double has no
+	 * {@link GraphQL.GitHubGraphQLError} of the same kind. A double has no
 	 * configured base, so an absolute-URL route must name `api.github.com`.
 	 *
 	 * For recorded responses that page for real, use
@@ -588,7 +589,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 		route: R,
 		_params: Rest.Params<R>,
 		options?: PageOptions,
-	): Stream.Stream<Rest.Item<R>, GitHubError> => {
+	): Stream.Stream<Rest.Item<R>, GitHubError.GitHubError> => {
 		// Record BEFORE the existence and error branches, matching every other
 		// surface. Recording afterwards meant a stubbed-error or unstubbed
 		// paginated read never appeared in `requested`, so a suite could not tell
@@ -598,11 +599,11 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 		requested?.push({ kind: "paginate", route, params: _params as Record<string, unknown>, perPage });
 
 		const recorded = fixtures.paginate?.[route];
-		if (recorded instanceof GitHubError) return Stream.fail(recorded);
+		if (recorded instanceof GitHubError.GitHubError) return Stream.fail(recorded);
 		if (isRawFailure(recorded)) {
 			// A recorded failure stands for the walk's first page, so the live rule for one applies.
 			return recorded.status === 409 && options?.firstPageConflict !== "fail"
-				? (Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError>)
+				? (Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError.GitHubError>)
 				: Stream.fromEffect(failWith(route, recorded));
 		}
 		const items = recorded;
@@ -611,7 +612,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 				case "fail":
 					return Stream.fail(GitHubError.notFound("GitHubClient.paginate", `fixture for ${route}`));
 				case "empty":
-					return Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError>;
+					return Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError.GitHubError>;
 				default:
 					return Stream.die(new Error(`GitHubClient.paginate: no fixture for ${route}`));
 			}
@@ -620,11 +621,11 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 	};
 
 	// A raw failure is classified per call, against the current Clock.
-	const failWith = (route: string, failure: RawFailure): Effect.Effect<never, GitHubError> =>
+	const failWith = (route: string, failure: RawFailure): Effect.Effect<never, GitHubError.GitHubError> =>
 		Effect.flatMap(Clock.currentTimeMillis, (now) => Effect.fail(GitHubError.fromResponse(route, failure, now)));
 
 	// A missing fixture is wiring, not a domain condition — see `unstubbed`.
-	const missing = <A>(method: string, route: string): Effect.Effect<A, GitHubError> => {
+	const missing = <A>(method: string, route: string): Effect.Effect<A, GitHubError.GitHubError> => {
 		switch (fixtures.unstubbed ?? "die") {
 			case "fail":
 				return Effect.fail(GitHubError.notFound(method, `fixture for ${route}`));
@@ -643,23 +644,23 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 			// A recorded GitHubError IS the response: this is how a suite stubs a
 			// 404 deliberately, rather than relying on a route's absence.
 			if (isRawFailure(data)) return failWith(route, data);
-			return data instanceof GitHubError ? Effect.fail(data) : Effect.succeed(data as Rest.Data<R>);
+			return data instanceof GitHubError.GitHubError ? Effect.fail(data) : Effect.succeed(data as Rest.Data<R>);
 		},
 		requestDecoded: <A, I>(route: string, params: Record<string, unknown>, schema: Schema.Codec<A, I>) => {
 			requested?.push({ kind: "requestDecoded", route, params });
 			const data = fixtures.request?.[route];
 			if (data === undefined) return missing<A>("GitHubClient.requestDecoded", route);
-			if (data instanceof GitHubError) return Effect.fail(data);
+			if (data instanceof GitHubError.GitHubError) return Effect.fail(data);
 			if (isRawFailure(data)) return failWith(route, data);
 			return Schema.decodeUnknownEffect(schema)(data).pipe(
 				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GitHubError.decode(route, "fixture did not match its schema", error)),
+					Effect.fail(GitHubError.decodeFailed(route, "fixture did not match its schema", error)),
 				),
 			);
 		},
 		paginate: (route, params, options) => Stream.runCollect(paginateStream(route, params, options)),
 		paginateStream,
-		graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) => {
+		graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) => {
 			requested?.push({ kind: "graphql", route: document.name, params: variables });
 			const raw = fixtures.graphql?.[document.name];
 			return raw === undefined
@@ -668,7 +669,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 						.decode(raw)
 						.pipe(
 							Effect.catchTag("SchemaError", (error) =>
-								Effect.fail(GitHubGraphQLError.decode(document.name, "fixture did not match its schema", error)),
+								Effect.fail(GraphQL.decodeFailed(document.name, "fixture did not match its schema", error)),
 							),
 						);
 		},

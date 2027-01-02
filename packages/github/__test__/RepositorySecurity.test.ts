@@ -2,11 +2,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { RecordedCall } from "../src/index.js";
 import { GitHubClient, GitHubError } from "../src/index.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { RepositorySecurity } from "../src/RepositorySecurity.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecurity | GitHubClient | Repo>,
+	effect: Effect.Effect<A, E, RepositorySecurity | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
@@ -14,7 +14,7 @@ const run = <A, E>(
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecurity.layer),
 			Effect.provide(GitHubClient.layerFixture({ request, requested })),
-			Effect.provide(Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }))),
+			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
 	});
@@ -83,7 +83,7 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 					// A mis-scoped token is not "disabled". A blanket catch here would
 					// report a permissions problem as a feature being off, and the sync
 					// that follows would try to turn it "on" forever.
-					"GET /repos/{owner}/{repo}/vulnerability-alerts": new GitHubError({
+					"GET /repos/{owner}/{repo}/vulnerability-alerts": new GitHubError.GitHubError({
 						kind: "unauthorized",
 						operation: "test",
 						reason: "the token lacks the required scope",
@@ -97,7 +97,7 @@ describe("RepositorySecurity.vulnerabilityAlerts", () => {
 			// "unauthorized" appears in the fixture too — so it would pass even if
 			// the error surfaced with a different kind, which is the whole subject
 			// of this test.
-			assert.instanceOf(error, GitHubError);
+			assert.instanceOf(error, GitHubError.GitHubError);
 			assert.strictEqual(error.kind, "unauthorized");
 		}),
 	);

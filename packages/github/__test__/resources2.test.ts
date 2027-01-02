@@ -5,14 +5,14 @@ import { Attestation } from "../src/Attestation.js";
 import { Annotation, CheckRun, CheckRunOutput } from "../src/CheckRun.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitHubIssue } from "../src/GitHubIssue.js";
 import { GitHubRelease, ReleaseInfo } from "../src/GitHubRelease.js";
-import type { GraphQLDocument } from "../src/GraphQL.js";
-import { PageOptions } from "../src/PageOptions.js";
+import type * as GraphQL from "../src/GraphQL.js";
+import * as PageOptions from "../src/PageOptions.js";
 import { PullRequest, PullRequestInfo } from "../src/PullRequest.js";
 import { CommentMarker, PullRequestComment } from "../src/PullRequestComment.js";
-import { Repo } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import { WorkflowDispatch } from "../src/WorkflowDispatch.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
@@ -22,7 +22,7 @@ const drive = <I, S, A, E>(
 	replies: ReadonlyArray<Reply>,
 	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
-	use: (resource: S) => Effect.Effect<A, E, Repo>,
+	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 	options: { readonly apiVersion?: string } = {},
 ) =>
 	Effect.gen(function* () {
@@ -641,7 +641,7 @@ describe("PullRequest", () => {
 				GitHubClient,
 				Effect.map(GitHubClient, (fixture) => ({
 					...fixture,
-					graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) => {
+					graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) => {
 						const ids: ReadonlyArray<string> = Array.isArray(variables.ids) ? variables.ids.map(String) : [];
 						batches.push(ids);
 						// Yield while "in flight" so a concurrent caller's other batches
@@ -972,7 +972,7 @@ describe("GitHubIssue REST", () => {
 	it.effect("list pins the api-version and forwards its page options", () =>
 		Effect.gen(function* () {
 			const { value, script } = yield* drive([{ status: 200, body: [issue] }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.list({ state: "open", labels: ["release", "bug"], page: PageOptions.make({ perPage: 5 }) }),
+				issues.list({ state: "open", labels: ["release", "bug"], page: PageOptions.PageOptions.make({ perPage: 5 }) }),
 			);
 			assert.strictEqual(value.length, 1);
 			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], PINNED);
@@ -1225,7 +1225,7 @@ describe("GitHubRelease", () => {
 	it.effect("listAssets forwards the caller's page budget", () =>
 		Effect.gen(function* () {
 			const { script } = yield* drive([{ status: 200, body: [] }], GitHubRelease, GitHubRelease, (releases) =>
-				releases.listAssets(5, { page: PageOptions.make({ perPage: 7 }) }),
+				releases.listAssets(5, { page: PageOptions.PageOptions.make({ perPage: 7 }) }),
 			);
 			assert.strictEqual(script.queryOf(0).get("per_page"), "7");
 		}),
@@ -1410,7 +1410,7 @@ const viaFixtures = <I, S, A, E>(
 	fixtures: Omit<Parameters<typeof GitHubClient.layerFixture>[0], "requested">,
 	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
-	use: (resource: S) => Effect.Effect<A, E, Repo>,
+	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const requested: Array<RecordedCall> = [];
@@ -1638,7 +1638,7 @@ describe("CheckRun create and update options", () => {
 						["decode", "CheckRun.findByExternalId"],
 					],
 				);
-				for (const error of result.success.value) assert.instanceOf(error, GitHubError);
+				for (const error of result.success.value) assert.instanceOf(error, GitHubError.GitHubError);
 			}
 		}),
 	);
@@ -1812,7 +1812,7 @@ describe("WorkflowDispatch.rerun", () => {
 	const rerun = (
 		request: Record<string, unknown>,
 		options?: { readonly fromAttempt?: number },
-	): Effect.Effect<{ value: "rerun" | "refused"; requested: Array<RecordedCall> }, GitHubError> =>
+	): Effect.Effect<{ value: "rerun" | "refused"; requested: Array<RecordedCall> }, GitHubError.GitHubError> =>
 		viaFixtures({ request }, WorkflowDispatch, WorkflowDispatch, (w) => w.rerun(42, options)).pipe(
 			// The harness parses a constant slug; that it parses is not under test.
 			Effect.catchTag("InvalidRepoRefError", Effect.die),

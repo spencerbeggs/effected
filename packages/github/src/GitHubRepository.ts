@@ -5,9 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import { GitHubError } from "./GitHubError.js";
-import type { GitHubGraphQLError } from "./GraphQL.js";
-import { GraphQLDocument } from "./GraphQL.js";
+import * as GitHubError from "./GitHubError.js";
+import * as GraphQL from "./GraphQL.js";
 import { GRAPHQL_ONLY_SETTINGS } from "./internal/graphqlOnlySettings.js";
 import { REMOVED_BY_PINNED_VERSION, REPOSITORY_REST_SETTING_KEYS } from "./internal/repositoryRestSettingKeys.js";
 import { reservedSettingKey } from "./internal/requestOptions.js";
@@ -185,7 +184,7 @@ const UpdateRepositoryResponse = Schema.Struct({
  * Named `UpdateRepository`; {@link GitHubClient.layerFixture} keys its GraphQL
  * fixtures by that name.
  */
-const UpdateRepository = GraphQLDocument.make({
+const UpdateRepository = GraphQL.makeDocument({
 	name: "UpdateRepository",
 	document: `mutation UpdateRepository($input: UpdateRepositoryInput!) {
 	updateRepository(input: $input) {
@@ -354,18 +353,18 @@ const decodeCustomPropertyValues = Schema.decodeUnknownEffect(WireCustomProperty
  */
 export interface GitHubRepositoryShape {
 	/** The full, faithfully typed repository payload. */
-	readonly settings: Effect.Effect<RepositorySettings, GitHubError, Repo>;
+	readonly settings: Effect.Effect<RepositorySettings, GitHubError.GitHubError, Repo>;
 	/** Apply a settings patch and return what GitHub then reports. */
 	readonly updateSettings: (
 		patch: RepositoryPatch.RepositoryPatch,
-	) => Effect.Effect<RepositorySettings, GitHubError, Repo>;
+	) => Effect.Effect<RepositorySettings, GitHubError.GitHubError, Repo>;
 	/**
 	 * The default branch's name.
 	 *
 	 * @remarks
 	 * Reads the repository payload and returns `default_branch`.
 	 */
-	readonly defaultBranch: Effect.Effect<string, GitHubError, Repo>;
+	readonly defaultBranch: Effect.Effect<string, GitHubError.GitHubError, Repo>;
 	/**
 	 * The repository's GraphQL node id.
 	 *
@@ -373,7 +372,7 @@ export interface GitHubRepositoryShape {
 	 * Needed as `repositoryId` by the `createLinkedBranch` and `createPullRequest`
 	 * mutations.
 	 */
-	readonly nodeId: Effect.Effect<string, GitHubError, Repo>;
+	readonly nodeId: Effect.Effect<string, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Whether the repository's owner is a user or an organization.
@@ -389,7 +388,7 @@ export interface GitHubRepositoryShape {
 	 * Shaping the API around the route instead of the question would hand every
 	 * caller a login to thread for no reason.
 	 */
-	readonly ownerType: Effect.Effect<OwnerType, GitHubError, Repo>;
+	readonly ownerType: Effect.Effect<OwnerType, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Who can see the repository: `"public"`, `"private"` or `"internal"`.
@@ -416,7 +415,7 @@ export interface GitHubRepositoryShape {
 	 * Recover "not public" with
 	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized", "decode"), …)`.
 	 */
-	readonly visibility: Effect.Effect<RepositoryVisibility, GitHubError, Repo>;
+	readonly visibility: Effect.Effect<RepositoryVisibility, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Apply a settings map that may span REST and GraphQL.
@@ -450,7 +449,7 @@ export interface GitHubRepositoryShape {
 	readonly applySettings: (
 		settings: Record<string, unknown>,
 		options?: ApplySettingsOptions,
-	) => Effect.Effect<AppliedSettings, GitHubError | GitHubGraphQLError, Repo>;
+	) => Effect.Effect<AppliedSettings, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo>;
 
 	/**
 	 * The repository's topics, as GitHub stores them.
@@ -460,7 +459,7 @@ export interface GitHubRepositoryShape {
 	 * one object, so there is nothing to paginate. GitHub stores every topic
 	 * lowercased, so this is the value to compare a desired set against.
 	 */
-	readonly topics: Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+	readonly topics: Effect.Effect<ReadonlyArray<string>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Replace the repository's whole topic set, and return the set GitHub stored.
@@ -474,7 +473,9 @@ export interface GitHubRepositoryShape {
 	 * on the next read, which answers `effect`. Record the returned array, which
 	 * is GitHub's own answer to the write, as the applied state.
 	 */
-	readonly setTopics: (names: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitHubError, Repo>;
+	readonly setTopics: (
+		names: ReadonlyArray<string>,
+	) => Effect.Effect<ReadonlyArray<string>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * Every custom property value set on the repository.
@@ -493,7 +494,7 @@ export interface GitHubRepositoryShape {
 	 * `Effect.catchIf(GitHubError.hasKind("notFound", "unauthorized"), …)`. An
 	 * answer outside GitHub's described shape fails `kind: "decode"`.
 	 */
-	readonly customProperties: Effect.Effect<ReadonlyArray<CustomPropertyValue>, GitHubError, Repo>;
+	readonly customProperties: Effect.Effect<ReadonlyArray<CustomPropertyValue>, GitHubError.GitHubError, Repo>;
 
 	/**
 	 * One custom property's value, by property name.
@@ -504,7 +505,9 @@ export interface GitHubRepositoryShape {
 	 * (with `value: null`) when GitHub lists the property with no value set.
 	 * It fails exactly as `customProperties` does.
 	 */
-	readonly customProperty: (name: string) => Effect.Effect<Option.Option<CustomPropertyValue>, GitHubError, Repo>;
+	readonly customProperty: (
+		name: string,
+	) => Effect.Effect<Option.Option<CustomPropertyValue>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -586,7 +589,11 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
 		const wire = yield* decodeVisibility(raw).pipe(
 			Effect.mapError((error) =>
-				GitHubError.decode("GitHubRepository.visibility", "GitHub returned no usable repository visibility", error),
+				GitHubError.decodeFailed(
+					"GitHubRepository.visibility",
+					"GitHub returned no usable repository visibility",
+					error,
+				),
 			),
 		);
 		return "visibility" in wire ? wire.visibility : "private";
@@ -605,7 +612,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const raw: unknown = yield* client.request("GET /repos/{owner}/{repo}/properties/values", { owner, repo });
 		const values = yield* decodeCustomPropertyValues(raw).pipe(
 			Effect.mapError((error) =>
-				GitHubError.decode(
+				GitHubError.decodeFailed(
 					"GitHubRepository.customProperties",
 					"GitHub returned unexpected custom property values",
 					error,

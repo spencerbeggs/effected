@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
-import { GitHubError } from "../src/GitHubError.js";
+import * as GitHubError from "../src/GitHubError.js";
 import { GitHubRepository, RepositoryVisibility } from "../src/GitHubRepository.js";
-import { Repo, RepoRef } from "../src/Repo.js";
+import * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";
 
@@ -124,7 +124,7 @@ describe("GitHubRepository.visibility", () => {
 
 	it.effect("the makeTest double dies on an unstubbed read and answers a stub", () =>
 		Effect.gen(function* () {
-			const acme = Repo.layer(RepoRef.make({ owner: "acme", repo: "widget" }));
+			const acme = Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }));
 			const exit = yield* Effect.exit(Effect.provide(GitHubRepository.makeTest().visibility, acme));
 			assert.match(defectMessage(exit) ?? "", /visibility was read but not stubbed/);
 			const stubbed = GitHubRepository.makeTest({ visibility: Effect.succeed("internal") });
