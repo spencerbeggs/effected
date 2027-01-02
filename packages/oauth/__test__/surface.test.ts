@@ -128,18 +128,10 @@ describe("a key that another installed copy of the package looks for", () => {
 	}
 
 	const marksOf = (target: object) => Object.getOwnPropertySymbols(target).map((symbol) => Symbol.keyFor(symbol));
-	const untouched = Effect.die(new Error("the store was used"));
-	const store: TokenStore.Shape = {
-		read: untouched,
-		write: () => untouched,
-		clear: untouched,
-		withLock: () => untouched,
-		protection: untouched,
-	};
 	for (const [what, marked, key] of [
 		["identity", identify({}, { issuer: "a", clientId: "b" }), "@effected/oauth/identity/1"],
 		["callback issuer", expectIssuer({}, "a", true), "@effected/oauth/callback-issuer/1"],
-		["preflight", withPreflight(store, Effect.void), "@effected/oauth/preflight/1"],
+		["preflight", withPreflight(TokenStore.makeTest(), Effect.void), "@effected/oauth/preflight/1"],
 	] as const) {
 		it(`the mark of the ${what}`, () => assert.deepStrictEqual(marksOf(marked), [key]));
 	}

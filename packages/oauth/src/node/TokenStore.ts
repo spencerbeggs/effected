@@ -679,10 +679,12 @@ const unread = (member: string): Effect.Effect<never> =>
  * names the member.
  *
  * @remarks
- * `withLock` runs its effect unless it is stubbed, because `Session` reads,
- * refreshes and writes inside it. It keeps nobody out: for two callers at once
- * use {@link TokenStore.layerMemory}, which has a real lock. That one is also
- * the better double wherever the store only has to work.
+ * `withLock` runs its effect unless it is stubbed: **a recorded exception to the
+ * die-on-unstubbed rule.** `Session` reads, refreshes and writes inside it, so a
+ * test of a failing `write` would otherwise have to restate it each time. It
+ * keeps nobody out: for two callers at once use {@link TokenStore.layerMemory},
+ * which has a real lock. That one is also the better double wherever the store
+ * only has to work.
  *
  * It is for no issuer and no client id, so `Session.make` takes it with any
  * client.

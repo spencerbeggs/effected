@@ -108,10 +108,17 @@ export interface Options<E> {
 	 * the session stores the new tokens that `refresh` answers, and whatever
 	 * fails or stops between the client's answer and the wrapper's own loses
 	 * them. A wrapper that answers the set it was given, as a fallback, has no
-	 * new ones: the refresh stays pending, as after one that got no answer. Such a
-	 * fallback answers the set it was given and never an earlier one: the session
-	 * takes any other set for a new one, and would store and send a refresh token
-	 * that is already spent.
+	 * new ones: the refresh stays pending, as after one that got no answer, and
+	 * the next call that needs one fails as `in_doubt`, unless `resendWithin`
+	 * allows one more try. That holds offline too, where the failure itself would
+	 * have left the sign-in as it was. Such a fallback answers the set it was
+	 * given and never an earlier one: the session takes any other set for a new
+	 * one, and would store and send a refresh token that is already spent.
+	 *
+	 * The type of `exchange` here also names `E` as a service it needs, which is
+	 * how `E` is read. A function that is passed `options.client.exchange` itself
+	 * then seems to need that service: call it there instead, or annotate it as
+	 * `OAuthClient.OAuthClient<E>["exchange"]`.
 	 *
 	 * The client and the store are the program's own and are trusted: a getter
 	 * or proxy of theirs that throws is a defect here.
@@ -119,7 +126,8 @@ export interface Options<E> {
 	readonly client: OAuthClient.OAuthClient<NoInfer<E> | OAuthClient.OAuthRequestFailedError> & {
 		// A `validate` may fail with the client's own class too. A session fails with it in any case, so `E` leaves it out.
 		// The one place `E` is read from. A wrapper, or a client of another copy of this package, brings a `refresh` of its
-		// own, whose failures would go into `E`, such as the other copy's `OAuthSaveFailedError`. A session never fails with one.
+		// own, whose failures would go into `E`, such as the other copy's `OAuthSaveFailedError`. The session's type leaves
+		// them out. At run time the session passes one on.
 		// `E` stands for what the exchange needs as well, which is always `never`. Without that, a client that fails as
 		// `OAuthRequestFailedError` alone has this class read as its `E`, and its session is not assignable to `Session`.
 		readonly exchange: (

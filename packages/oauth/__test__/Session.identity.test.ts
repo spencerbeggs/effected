@@ -149,14 +149,8 @@ describe("Session.make over a client with no issuer to check a callback against"
 			Effect.gen(function* () {
 				for (const endpoints of [ENDPOINTS, undefined]) {
 					const client = yield* clientFor({ ...PLAIN, issuer: PRIVATE }, endpoints);
-					const untouched = Effect.die(new Error("the store was used"));
-					const store: TokenStore.Shape = {
-						read: untouched,
-						write: () => untouched,
-						clear: untouched,
-						withLock: () => untouched,
-						protection: untouched,
-					};
+					// Every member dies when it is run, `withLock` too, which would run its effect unstubbed.
+					const store = TokenStore.makeTest({ withLock: () => Effect.die(new Error("the store was used")) });
 					// The control: the client itself and a copy of it make a session over the same store.
 					assert.isUndefined(defectOf(yield* makeWith(client, store)));
 					assert.isUndefined(defectOf(yield* makeWith({ ...client }, store)));
