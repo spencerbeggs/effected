@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2027-01-02T17:37:21Z
+  at: 2027-01-02T17:40:23Z
 x-okfit-integrity:
   generated:
-    body: 1ac05fa6317501e8
+    body: f8856ab20a7d681b
 ---
 
 # `@effected/oauth`
@@ -234,7 +234,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and 1 with nothing on stderr on Linux, are read as no item. Everything else is a keychain that cannot be reached.
 
-On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, an unlocked login keychain, `Browser.open` and a real issuer, each step in a new process.[^owner] `protection` was `keychain` and the sign-in was stored. A second process read it in 226 ms. Two processes that called `refused` at once both got the same new token. The next process saw a sign-out. macOS showed no prompt at any point, so with that keychain `security` read in one process what it had stored in another without asking. That there was one refresh for both was inferred from equal expiry times, and not read from the issuer. A locked keychain, ssh, a sandbox, Linux, Windows and being offline with a real issuer were not tried this way.
+On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, an unlocked login keychain, `Browser.open` and a real issuer, each step in a new process.[^owner] `protection` was `keychain` and the sign-in was stored. A second process read it in 226 ms. Two processes that called `replaceToken`, then named `refused`, at once both got the same new token. The next process saw a sign-out. macOS showed no prompt at any point, so with that keychain `security` read in one process what it had stored in another without asking. That there was one refresh for both was inferred from equal expiry times, and not read from the issuer. A locked keychain, ssh, a sandbox, Linux, Windows and being offline with a real issuer were not tried this way.
 
 **The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike. `layerMemory` has one of its own: a wait for it ends as `busy` after the same 90 seconds, but it has no age, and nothing takes it from its holder. What the first three points below say is of the file layers alone. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
 
@@ -249,7 +249,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 
 A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. The store and the client themselves are trusted: they come from the program, whose code runs in the same process, so a getter or proxy of theirs that throws is a defect, and `mark.ts` does not guard against one. `layerMemory` and a caller's own store carry none and take any client.
 
-`accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
+`accessToken` and `replaceToken` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
 The stored record is in one of these states. **Good** means that the access token has not ended by the clock and is not the one a caller reported as refused. Such a token is answered in every state, without the lock.
 
@@ -329,7 +329,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 
 ## Observability
 
-`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code`, `effected.oauth.Browser.open` and `effected.oauth.TokenStore.read`, `.write`, `.clear`, `.withLock` and `.protection`, and `effected.oauth.Session.signIn`, `.accessToken`, `.refused` and `.signOut`, carry no attribute. The package has no metric of its own. `commands` counts the keychain programs, and the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
+`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code`, `effected.oauth.Browser.open` and `effected.oauth.TokenStore.read`, `.write`, `.clear`, `.withLock` and `.protection`, and `effected.oauth.Session.signIn`, `.accessToken`, `.refused` and `.signOut`, carry no attribute. `.refused` is the span of `replaceToken`. The package has no metric of its own. `commands` counts the keychain programs, and the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner

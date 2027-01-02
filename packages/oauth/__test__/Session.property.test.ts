@@ -231,7 +231,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 				const overBefore = new Set(over);
 				const revokedBefore = new Set(program.revoked);
 				const exit = yield* Effect.exit(
-					refused === undefined ? session.accessToken : session.refused(Redacted.make(refused)),
+					refused === undefined ? session.accessToken : session.replaceToken(Redacted.make(refused)),
 				);
 				if (Exit.isFailure(exit)) {
 					const [reason] = exit.cause.reasons;

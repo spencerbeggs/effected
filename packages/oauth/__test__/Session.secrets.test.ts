@@ -39,7 +39,7 @@ const wholeLife = Effect.gen(function* () {
 	yield* step(session.accessToken);
 	yield* anHourLater;
 	yield* step(session.accessToken);
-	yield* step(session.refused(Redacted.make("test-access-token-2")));
+	yield* step(session.replaceToken(Redacted.make("test-access-token-2")));
 	yield* anHourLater;
 	yield* world.server.next("offline");
 	yield* step(session.accessToken);
@@ -105,9 +105,15 @@ describe("a whole life of a session", () => {
 			}
 			for (const text of shown) assertHidden(text, secrets, "an end");
 
-			for (const name of ["signIn", "accessToken", "refused", "signOut"]) {
+			// Whole names, since the span of `replaceToken` is called `refused`.
+			for (const name of [
+				"effected.oauth.Session.signIn",
+				"effected.oauth.Session.accessToken",
+				"effected.oauth.Session.refused",
+				"effected.oauth.Session.signOut",
+			]) {
 				assert.isTrue(
-					spans.some((span) => span.name === `effected.oauth.Session.${name}`),
+					spans.some((span) => span.name === name),
 					name,
 				);
 			}

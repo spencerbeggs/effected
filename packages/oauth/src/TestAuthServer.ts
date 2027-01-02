@@ -73,7 +73,7 @@ export interface TestAuthServerOptions {
 	 * @remarks
 	 * Two grants may get the same text. The server keeps no access token, and
 	 * knows a sign-in by its refresh tokens alone, so revoking such a token
-	 * changes nothing here, like any other access token. `Session.refused`
+	 * changes nothing here, like any other access token. `Session.replaceToken`
 	 * takes two equal tokens for one: called with that text again, it refreshes
 	 * again.
 	 *

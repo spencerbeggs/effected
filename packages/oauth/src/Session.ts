@@ -324,7 +324,7 @@ export class Session<E = never> {
 	 * @remarks
 	 * A token that is good by the clock is answered with no request and no lock,
 	 * also while a refresh of it is pending. Only the API can say that it was
-	 * refused: see `refused`.
+	 * refused: see `replaceToken`.
 	 *
 	 * When the tokens were refreshed and could not be stored, it fails as
 	 * `TokenStoreError` although they are good, because the sign-in is lost if
@@ -351,7 +351,7 @@ export class Session<E = never> {
 	 * token is good. Call it once for a refused request, and give up when the
 	 * new token is refused too.
 	 */
-	readonly refused: (
+	readonly replaceToken: (
 		token: Redacted.Redacted<string>,
 	) => Effect.Effect<Redacted.Redacted<string>, SignInRequiredError | OAuthRequestFailedError | TokenStoreError | E>;
 
@@ -381,10 +381,10 @@ export class Session<E = never> {
 	 */
 	readonly signOut: Effect.Effect<void, OAuthRequestFailedError | TokenStoreError>;
 
-	private constructor(steps: Pick<Session<E>, "signIn" | "accessToken" | "refused" | "signOut">) {
+	private constructor(steps: Pick<Session<E>, "signIn" | "accessToken" | "replaceToken" | "signOut">) {
 		this.signIn = steps.signIn;
 		this.accessToken = steps.accessToken;
-		this.refused = steps.refused;
+		this.replaceToken = steps.replaceToken;
 		this.signOut = steps.signOut;
 	}
 
@@ -682,7 +682,8 @@ export class Session<E = never> {
 			return new Session<E>({
 				signIn,
 				accessToken: answer().pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.Session.accessToken")),
-				refused: Effect.fn("effected.oauth.Session.refused")(
+				// The span keeps its name, which dashboards ask for.
+				replaceToken: Effect.fn("effected.oauth.Session.refused")(
 					(token: Redacted.Redacted<string>) => answer(token),
 					SpanSeal.seal,
 				),

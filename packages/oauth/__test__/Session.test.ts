@@ -85,7 +85,7 @@ describe("accessToken", () => {
 		Effect.gen(function* () {
 			const session = yield* makeSession();
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");
-			assert.strictEqual(yield* outcome(session.refused(Redacted.make("any"))), "SignInRequiredError none");
+			assert.strictEqual(yield* outcome(session.replaceToken(Redacted.make("any"))), "SignInRequiredError none");
 			assert.strictEqual(state.locks, 0);
 			assert.deepStrictEqual(yield* sent, []);
 		}),
@@ -284,7 +284,7 @@ describe("a record left by a program that crashed", () => {
 			yield* world.store.write(interruptedRecord(tokens, 0));
 			const session = yield* world.makeSession();
 			assert.strictEqual(yield* outcome(session.accessToken), access(1));
-			assert.strictEqual(yield* outcome(session.refused(tokens.accessToken)), "SignInRequiredError in_doubt");
+			assert.strictEqual(yield* outcome(session.replaceToken(tokens.accessToken)), "SignInRequiredError in_doubt");
 			assert.deepStrictEqual(yield* world.sent, []);
 		}),
 	);
@@ -528,7 +528,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 			yield* world.store.write({ tokens: TokenSet.make({ accessToken, refreshToken: first }) });
 			const session = yield* world.makeSession();
 			stopped(world, 25, world.store.clear);
-			assert.strictEqual(yield* outcome(session.refused(accessToken)), "SignInRequiredError none");
+			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "SignInRequiredError none");
 			assert.isUndefined(yield* world.stored);
 			assert.deepStrictEqual(yield* world.sent, []);
 		}),
@@ -1004,7 +1004,7 @@ describe("two callers", () => {
 			const sessions = [yield* world.makeSession(), yield* world.makeSession()];
 			const fiber = yield* Effect.forkChild(
 				Effect.all(
-					sessions.map((session) => outcome(session.refused(accessToken))),
+					sessions.map((session) => outcome(session.replaceToken(accessToken))),
 					{ concurrency: "unbounded" },
 				),
 			);
@@ -1036,12 +1036,12 @@ describe("two callers", () => {
 	);
 });
 
-describe("refused", () => {
+describe("replaceToken", () => {
 	inWorld("refreshes a token that the clock calls good", {}, (world) =>
 		Effect.gen(function* () {
 			const { accessToken } = yield* signedIn(world);
 			const session = yield* world.makeSession();
-			assert.strictEqual(yield* outcome(session.refused(accessToken)), access(2));
+			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), access(2));
 			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
 		}),
 	);
@@ -1050,7 +1050,7 @@ describe("refused", () => {
 		Effect.gen(function* () {
 			yield* signedIn(world);
 			const session = yield* world.makeSession();
-			assert.strictEqual(yield* outcome(session.refused(Redacted.make("an-older-one"))), access(1));
+			assert.strictEqual(yield* outcome(session.replaceToken(Redacted.make("an-older-one"))), access(1));
 			assert.strictEqual(world.state.locks, 0);
 			assert.deepStrictEqual(yield* world.sent, []);
 		}),
@@ -1061,7 +1061,7 @@ describe("refused", () => {
 			yield* signedIn(world);
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			assert.strictEqual(yield* outcome(session.refused(Redacted.make("an-older-one"))), access(2));
+			assert.strictEqual(yield* outcome(session.replaceToken(Redacted.make("an-older-one"))), access(2));
 		}),
 	);
 
@@ -1070,7 +1070,7 @@ describe("refused", () => {
 			const accessToken = Redacted.make("only");
 			yield* world.store.write({ tokens: TokenSet.make({ accessToken }) });
 			const session = yield* world.makeSession();
-			assert.strictEqual(yield* outcome(session.refused(accessToken)), "SignInRequiredError expired");
+			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "SignInRequiredError expired");
 			assert.isUndefined(yield* world.stored);
 		}),
 	);
@@ -1080,9 +1080,9 @@ describe("refused", () => {
 			const { accessToken } = yield* signedIn(world);
 			const session = yield* world.makeSession();
 			yield* world.server.next("drop_answer");
-			assert.strictEqual(yield* outcome(session.refused(accessToken)), "refresh no_answer");
+			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "refresh no_answer");
 			assert.strictEqual(yield* outcome(session.accessToken), access(1));
-			assert.strictEqual(yield* outcome(session.refused(accessToken)), "SignInRequiredError in_doubt");
+			assert.strictEqual(yield* outcome(session.replaceToken(accessToken)), "SignInRequiredError in_doubt");
 			yield* anHourLater;
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
 			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
@@ -1490,7 +1490,7 @@ describe("signOut", () => {
 			Effect.gen(function* () {
 				const session = yield* uncleared(world);
 				for (const _ of [1, 2]) assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError io");
-				assert.strictEqual(yield* outcome(session.refused(Redacted.make("any"))), "TokenStoreError io");
+				assert.strictEqual(yield* outcome(session.replaceToken(Redacted.make("any"))), "TokenStoreError io");
 				world.state.fails.clear = false;
 				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");
 				assert.isUndefined(yield* world.stored);

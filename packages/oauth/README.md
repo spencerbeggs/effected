@@ -138,7 +138,7 @@ const whoami = Command.make("whoami", {}, () =>
     const token = yield* session.accessToken;
     const first = yield* profile(token);
     // The clock cannot know that a token was revoked. Ask for another one, once.
-    const response = first.status === 401 ? yield* profile(yield* session.refused(token)) : first;
+    const response = first.status === 401 ? yield* profile(yield* session.replaceToken(token)) : first;
     yield* Console.log(yield* (yield* HttpClientResponse.filterStatusOk(response)).text);
   }).pipe(
     Effect.catchTag("SignInRequiredError", ({ message }) => Effect.fail(new Error(`${message} (run "example login")`))),
@@ -212,7 +212,7 @@ Retry your own API's requests as you like, with a client of their own.
 
 ## When it fails
 
-`session.accessToken` and `session.refused` fail with `SignInRequiredError`, `OAuthRequestFailedError`, `TokenStoreError`, or the error of your `validate`. Route on `reason`:
+`session.accessToken` and `session.replaceToken` fail with `SignInRequiredError`, `OAuthRequestFailedError`, `TokenStoreError`, or the error of your `validate`. Route on `reason`:
 
 | Error and `reason` | What to do |
 | --- | --- |
