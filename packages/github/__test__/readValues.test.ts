@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit } from "effect";
-import { AppInfo, AuthenticatedApp } from "../src/AuthenticatedApp.js";
+import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
 import * as CodeScanning from "../src/CodeScanning.js";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import type { GitHubClient } from "../src/GitHubClient.js";
@@ -36,12 +36,14 @@ const app = { id: 1, slug: "octoapp", name: "Octo", node_id: "N", html_url: "htt
 const cases: ReadonlyArray<ReadCase> = [
 	{
 		name: "AuthenticatedApp.get",
-		held: Effect.map(AuthenticatedApp, (service) => service.get).pipe(Effect.provide(AuthenticatedApp.layer)),
+		held: Effect.map(AuthenticatedApp.AuthenticatedApp, (service) => service.get).pipe(
+			Effect.provide(AuthenticatedApp.layer),
+		),
 		unstubbed: () => AuthenticatedApp.makeTest().get,
 		path: "/app",
 		perRepo: false,
 		body: app,
-		answer: AppInfo.make({ id: 1, slug: "octoapp", name: "Octo", nodeId: "N", htmlUrl: app.html_url }),
+		answer: AuthenticatedApp.AppInfo.make({ id: 1, slug: "octoapp", name: "Octo", nodeId: "N", htmlUrl: app.html_url }),
 	},
 	{
 		name: "CodeScanning.languages",

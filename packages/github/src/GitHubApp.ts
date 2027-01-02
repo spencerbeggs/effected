@@ -641,7 +641,7 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 		);
 
 	/**
-	 * An installation token, reused from an {@link InstallationTokenStore}
+	 * An installation token, reused from an {@link InstallationTokenStore.InstallationTokenStore}
 	 * while it has `margin` (five minutes by default) left to live.
 	 *
 	 * @remarks
@@ -832,7 +832,7 @@ export interface GitHubAppShape {
 	/** Every installation of the app. */
 	readonly installations: (credentials: AppCredentials) => Effect.Effect<ReadonlyArray<Installation>, GitHubAppError>;
 	/**
-	 * An installation token, reused from the {@link InstallationTokenStore}
+	 * An installation token, reused from the {@link InstallationTokenStore.InstallationTokenStore}
 	 * while it has `margin` left to live; {@link GitHubApp.cachedToken} is this
 	 * member on the provided service.
 	 *
@@ -851,7 +851,7 @@ export interface GitHubAppShape {
 /** The cached-token margin when a request names none. */
 const DEFAULT_CACHE_MARGIN = Duration.minutes(5);
 
-/** `InstallationToken` as the JSON string an {@link InstallationTokenStore} holds for a token that is not narrowed. */
+/** `InstallationToken` as the JSON string an {@link InstallationTokenStore.InstallationTokenStore} holds for a token that is not narrowed. */
 const StoredToken = Schema.fromJsonString(InstallationToken);
 
 /** The same for a narrowed token, with the scope that was asked for. Neither shape decodes as the other. */

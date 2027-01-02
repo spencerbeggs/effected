@@ -6,7 +6,7 @@ import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
-import { WorkflowDispatch } from "../src/WorkflowDispatch.js";
+import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import { CryptoLive } from "./crypto.js";
 import { REPO } from "./harness.js";
 
@@ -65,7 +65,7 @@ const lastCheckAfterAMint = (readStatus: number, failedMints = 1) =>
 		).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, github)));
 		const settled = yield* Effect.provide(
 			Effect.gen(function* () {
-				const workflows = yield* WorkflowDispatch;
+				const workflows = yield* WorkflowDispatch.WorkflowDispatch;
 				const tenSeconds = Duration.seconds(10);
 				const fiber = yield* Effect.forkChild(
 					Effect.result(

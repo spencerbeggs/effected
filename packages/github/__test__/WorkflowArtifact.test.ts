@@ -11,7 +11,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
-import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
+import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient } from "./fixtures.js";
 import { REPO, defectMessage } from "./harness.js";
@@ -88,7 +88,7 @@ const run = (
 	options: Partial<GitHubClientOptions> = {},
 	wrap: (client: HttpClient.HttpClient) => HttpClient.HttpClient = (client) => client,
 ) =>
-	Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(77, { maxBytes })).pipe(
+	Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) => artifacts.download(77, { maxBytes })).pipe(
 		Effect.provide(
 			WorkflowArtifact.layer.pipe(
 				Layer.provide(
@@ -158,7 +158,7 @@ describe("WorkflowArtifact.download", () => {
 	it.effect("tells an expired artifact from a missing one and from a refusal", () =>
 		Effect.gen(function* () {
 			const gone = yield* Effect.flip(run(network([status(410)]).fetch));
-			assert.instanceOf(gone, ArtifactGoneError);
+			assert.instanceOf(gone, WorkflowArtifact.ArtifactGoneError);
 			assert.strictEqual(gone.artifactId, 77);
 			for (const [code, kind] of [
 				[404, "notFound"],
@@ -270,7 +270,7 @@ describe("WorkflowArtifact.download", () => {
 					status: 429,
 					headers,
 				});
-			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), ArtifactGoneError);
+			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), WorkflowArtifact.ArtifactGoneError);
 			for (const answer of [empty(403), empty(429), broken]) {
 				const error = yield* Effect.flip(run(network([answer]).fetch));
 				assert.instanceOf(error, GitHubError.GitHubError);
@@ -438,7 +438,9 @@ describe("WorkflowArtifact.download and the storage address", () => {
 describe("WorkflowArtifact doubles", () => {
 	it.effect("an unstubbed member dies naming itself, and a stub answers", () =>
 		Effect.gen(function* () {
-			const download = Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(1, { maxBytes: 1 }));
+			const download = Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
+				artifacts.download(1, { maxBytes: 1 }),
+			);
 			const dead = yield* Effect.exit(download.pipe(Effect.provide(WorkflowArtifact.layerTest())));
 			assert.include(defectMessage(dead) ?? "", "download");
 			const stubbed = WorkflowArtifact.layerTest({ download: () => Effect.succeed(ZIP) });
@@ -448,7 +450,9 @@ describe("WorkflowArtifact doubles", () => {
 
 	it.effect("the live service over a client double dies and names the double to use", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(1, { maxBytes: 1 })).pipe(
+			const exit = yield* Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
+				artifacts.download(1, { maxBytes: 1 }),
+			).pipe(
 				Effect.provide(WorkflowArtifact.layer.pipe(Layer.provide(GitHubClient.layerTest()))),
 				Effect.provide(Repo.layer(REPO)),
 				Effect.exit,
@@ -477,7 +481,7 @@ layer(CryptoLive, { buildPerTest: true })("WorkflowArtifact.download under GitHu
 				{ appId: "Iv1.download", privateKey: Redacted.make(privateKey), installationId: 42 },
 				{ retry: RetryPolicy.none },
 			).pipe(Layer.provide(fetchClient(fetch)));
-			const archive = yield* Effect.flatMap(WorkflowArtifact, (artifacts) =>
+			const archive = yield* Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) =>
 				artifacts.download(77, { maxBytes: 1024 }),
 			).pipe(Effect.provide(WorkflowArtifact.layer.pipe(Layer.provide(client))), Effect.provide(Repo.layer(REPO)));
 			assert.deepStrictEqual(archive, ZIP);

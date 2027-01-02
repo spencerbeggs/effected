@@ -8,11 +8,11 @@ import * as Ref from "effect/Ref";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
- * The operations of an {@link InstallationTokenStore}.
+ * The operations of an {@link InstallationTokenStore.InstallationTokenStore}.
  *
  * @public
  */
-export interface InstallationTokenStoreShape {
+export interface Shape {
 	/** The encoded installation token stored under `key`, if one is held and unexpired. */
 	readonly get: (key: string) => Effect.Effect<Option.Option<string>>;
 	/** Hold `encoded` under `key` for `ttl`. */
@@ -52,48 +52,58 @@ export interface InstallationTokenStoreShape {
  *
  * @public
  */
-export class InstallationTokenStore extends Context.Service<InstallationTokenStore, InstallationTokenStoreShape>()(
+export class InstallationTokenStore extends Context.Service<InstallationTokenStore, Shape>()(
 	"@effected/github/InstallationTokenStore",
-) {
-	/** An in-process store over a `Ref`, expiring entries against `Clock`. */
-	static readonly layerMemory: Layer.Layer<InstallationTokenStore> = Layer.effect(
-		this,
-		Effect.map(
-			Ref.make(new Map<string, { readonly encoded: string; readonly expiresAtMillis: number }>()),
-			(entries): InstallationTokenStoreShape => ({
-				get: (key) =>
-					Effect.gen(function* () {
-						const now = yield* Clock.currentTimeMillis;
-						const entry = (yield* Ref.get(entries)).get(key);
-						return entry !== undefined && now < entry.expiresAtMillis ? Option.some(entry.encoded) : Option.none();
-					}),
-				set: (key, encoded, ttl) =>
-					Effect.gen(function* () {
-						const now = yield* Clock.currentTimeMillis;
-						const expiresAtMillis = now + Duration.toMillis(ttl);
-						// Every scope has an entry, so the expired ones are dropped here: nothing else would remove them.
-						yield* Ref.update(entries, (map) =>
-							new Map([...map].filter(([, entry]) => now < entry.expiresAtMillis)).set(key, {
-								encoded,
-								expiresAtMillis,
-							}),
-						);
-					}),
-			}),
-		),
-	);
+) {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<InstallationTokenStoreShape> = {}): InstallationTokenStoreShape => ({
-		get: overrides.get ?? (() => dies("get")),
-		set: overrides.set ?? (() => dies("set")),
-	});
+/**
+ * An in-process store over a `Ref`, expiring entries against `Clock`.
+ *
+ * @public
+ */
+export const layerMemory: Layer.Layer<InstallationTokenStore> = Layer.effect(
+	InstallationTokenStore,
+	Effect.map(
+		Ref.make(new Map<string, { readonly encoded: string; readonly expiresAtMillis: number }>()),
+		(entries): Shape => ({
+			get: (key) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const entry = (yield* Ref.get(entries)).get(key);
+					return entry !== undefined && now < entry.expiresAtMillis ? Option.some(entry.encoded) : Option.none();
+				}),
+			set: (key, encoded, ttl) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const expiresAtMillis = now + Duration.toMillis(ttl);
+					// Every scope has an entry, so the expired ones are dropped here: nothing else would remove them.
+					yield* Ref.update(entries, (map) =>
+						new Map([...map].filter(([, entry]) => now < entry.expiresAtMillis)).set(key, {
+							encoded,
+							expiresAtMillis,
+						}),
+					);
+				}),
+		}),
+	),
+);
 
-	/** {@link InstallationTokenStore.makeTest} behind a `Layer`. */
-	static readonly layerTest = (
-		overrides: Partial<InstallationTokenStoreShape> = {},
-	): Layer.Layer<InstallationTokenStore> =>
-		Layer.succeed(InstallationTokenStore, InstallationTokenStore.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? (() => dies("get")),
+	set: overrides.set ?? (() => dies("set")),
+});
+
+/**
+ * {@link InstallationTokenStore.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<InstallationTokenStore> =>
+	Layer.succeed(InstallationTokenStore, makeTest(overrides));
 
 const dies = unstubbed("InstallationTokenStore.makeTest");

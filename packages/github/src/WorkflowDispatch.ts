@@ -31,7 +31,7 @@ export class RunTimeoutError extends Schema.TaggedError<RunTimeoutError>()("RunT
 	workflow: Schema.String,
 	/** The ref it was dispatched on. */
 	ref: Schema.String,
-	/** The `timeout` of {@link PollOptions}, or its default. */
+	/** The `timeout` of {@link WorkflowDispatch.PollOptions}, or its default. */
 	timeout: Schema.DurationFromMillis,
 }) {
 	override get message(): string {
@@ -75,10 +75,10 @@ export class WorkflowRunStatus extends Schema.Class<WorkflowRunStatus>("Workflow
  * The run a `workflow_dispatch` created, as GitHub reports it when asked.
  *
  * @remarks
- * Returned by {@link WorkflowDispatchShape.dispatchWithRun}. `runId` is usable
- * directly with {@link WorkflowDispatchShape.runStatus},
- * {@link WorkflowDispatchShape.cancelRun} and
- * {@link WorkflowDispatchShape.rerun}.
+ * Returned by {@link WorkflowDispatch.Shape.dispatchWithRun}. `runId` is usable
+ * directly with {@link WorkflowDispatch.Shape.runStatus},
+ * {@link WorkflowDispatch.Shape.cancelRun} and
+ * {@link WorkflowDispatch.Shape.rerun}.
  *
  * @public
  */
@@ -141,7 +141,7 @@ const DEFAULT_TIMEOUT = Duration.minutes(5);
 const LAST_CHECK_LIMIT = Duration.seconds(10);
 
 /**
- * What {@link WorkflowDispatchShape.rerun} may be told about the run.
+ * What {@link WorkflowDispatch.Shape.rerun} may be told about the run.
  *
  * @public
  */
@@ -152,13 +152,13 @@ export interface RerunOptions {
 	 * @remarks
 	 * Read only when GitHub refuses the re-run. Given, the refusal counts as a
 	 * re-run exactly when the run is then on a later attempt. Omitted, the
-	 * looser rule in {@link WorkflowDispatchShape.rerun}'s remarks applies.
+	 * looser rule in {@link WorkflowDispatch.Shape.rerun}'s remarks applies.
 	 */
 	readonly fromAttempt?: number | undefined;
 }
 
 /**
- * Options for {@link WorkflowDispatchShape.dispatchAndWait}.
+ * Options for {@link WorkflowDispatch.Shape.dispatchAndWait}.
  *
  * @public
  */
@@ -175,10 +175,10 @@ export interface DispatchAndWaitOptions {
  *
  * @public
  */
-export interface WorkflowDispatchShape {
+export interface Shape {
 	/**
 	 * Fire a `workflow_dispatch` event and discard GitHub's answer; use
-	 * {@link WorkflowDispatchShape.dispatchWithRun} when the run id is needed.
+	 * {@link WorkflowDispatch.Shape.dispatchWithRun} when the run id is needed.
 	 */
 	readonly dispatch: (
 		workflow: string,
@@ -189,10 +189,10 @@ export interface WorkflowDispatchShape {
 	 * Fire a `workflow_dispatch` event and report the run it created.
 	 *
 	 * @remarks
-	 * Sends the same request as {@link WorkflowDispatchShape.dispatch}. Under
+	 * Sends the same request as {@link WorkflowDispatch.Shape.dispatch}. Under
 	 * the api-version the client pins by default, GitHub answers every dispatch
 	 * with 200 and the run's id and URLs, which arrive as `Option.some` of a
-	 * {@link DispatchedRun}; a 200 body that does not have that shape fails with
+	 * {@link WorkflowDispatch.DispatchedRun}; a 200 body that does not have that shape fails with
 	 * a `decode` `GitHubError`.
 	 *
 	 * A 204 with no body is `Option.none()`. That is what an older api-version
@@ -249,7 +249,7 @@ export interface WorkflowDispatchShape {
 	 * can land while its reply is lost, and the request that follows, whether
 	 * the client's own retry or the caller's, is then refused because the run
 	 * is already running again. So on a refusal this reads the run once
-	 * ({@link WorkflowDispatchShape.runStatus}) and answers by what it finds:
+	 * ({@link WorkflowDispatch.Shape.runStatus}) and answers by what it finds:
 	 *
 	 * - With `options.fromAttempt`: `"rerun"` when the run's `runAttempt` is
 	 *   greater than `fromAttempt`, otherwise `"refused"`. The run's status is
@@ -296,14 +296,14 @@ export interface WorkflowDispatchShape {
 	 * each `poll.interval`, and a last time when `poll.timeout` runs out. If that
 	 * last check does not find it finished, gets no answer within ten seconds, or
 	 * fails in a way a retry might have cured, the wait fails with
-	 * {@link RunTimeoutError}. The timeout counts the time requests and their
+	 * {@link WorkflowDispatch.RunTimeoutError}. The timeout counts the time requests and their
 	 * retries take, and a request still in progress when it runs out is aborted
 	 * for the last check. The run itself is not cancelled.
 	 *
 	 * A `poll.interval` or `poll.timeout` that is not longer than zero fails with
 	 * a `refused` `GitHubError`, and nothing is dispatched.
 	 *
-	 * The run is identified by {@link WorkflowDispatchShape.dispatchWithRun}:
+	 * The run is identified by {@link WorkflowDispatch.Shape.dispatchWithRun}:
 	 * when GitHub reports the run it created, exactly that run is polled, so
 	 * concurrent dispatches cannot be confused. When it does not (a 204 from an
 	 * older api-version), the run is found
@@ -334,7 +334,7 @@ export interface WorkflowDispatchShape {
  * import { Duration, Effect } from "effect";
  *
  * const release = Effect.gen(function* () {
- *   const workflows = yield* WorkflowDispatch;
+ *   const workflows = yield* WorkflowDispatch.WorkflowDispatch;
  *   const run = yield* workflows.dispatchAndWait("release.yml", "main", {
  *     inputs: { dryRun: "false" },
  *     poll: { interval: Duration.seconds(15), timeout: Duration.minutes(20) },
@@ -345,32 +345,42 @@ export interface WorkflowDispatchShape {
  *
  * @public
  */
-export class WorkflowDispatch extends Context.Service<WorkflowDispatch, WorkflowDispatchShape>()(
-	"@effected/github/WorkflowDispatch",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<WorkflowDispatch, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class WorkflowDispatch extends Context.Service<WorkflowDispatch, Shape>()("@effected/github/WorkflowDispatch") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<WorkflowDispatchShape> = {}): WorkflowDispatchShape => ({
-		dispatch: overrides.dispatch ?? (() => dies("dispatch")),
-		dispatchWithRun: overrides.dispatchWithRun ?? (() => dies("dispatchWithRun")),
-		runStatus: overrides.runStatus ?? (() => dies("runStatus")),
-		cancelRun: overrides.cancelRun ?? (() => dies("cancelRun")),
-		rerun: overrides.rerun ?? (() => dies("rerun")),
-		// A value member: the double holds the dying effect itself, which fails
-		// only the tests that run `list`, not every test that provides the double.
-		list: overrides.list ?? unread("list"),
-		dispatchAndWait: overrides.dispatchAndWait ?? (() => dies("dispatchAndWait")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<WorkflowDispatch, never, GitHubClient> = Layer.effect(
+	WorkflowDispatch,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link WorkflowDispatch.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<WorkflowDispatchShape> = {}): Layer.Layer<WorkflowDispatch> =>
-		Layer.succeed(WorkflowDispatch, WorkflowDispatch.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	dispatch: overrides.dispatch ?? (() => dies("dispatch")),
+	dispatchWithRun: overrides.dispatchWithRun ?? (() => dies("dispatchWithRun")),
+	runStatus: overrides.runStatus ?? (() => dies("runStatus")),
+	cancelRun: overrides.cancelRun ?? (() => dies("cancelRun")),
+	rerun: overrides.rerun ?? (() => dies("rerun")),
+	// A value member: the double holds the dying effect itself, which fails
+	// only the tests that run `list`, not every test that provides the double.
+	list: overrides.list ?? unread("list"),
+	dispatchAndWait: overrides.dispatchAndWait ?? (() => dies("dispatchAndWait")),
+});
+
+/**
+ * {@link WorkflowDispatch.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<WorkflowDispatch> =>
+	Layer.succeed(WorkflowDispatch, makeTest(overrides));
 
 const dies = unstubbed("WorkflowDispatch.makeTest");
 const unread = unstubbedRead("WorkflowDispatch.makeTest");
@@ -430,7 +440,7 @@ const decodeDispatchedRun = Schema.decodeUnknownEffect(DispatchedRun);
 /** The api-version that reports the run unasked and removed `return_run_details`. */
 const RUN_DETAILS_BY_DEFAULT = "2026-03-10";
 
-const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const dispatch = Effect.fn("effected.github.WorkflowDispatch.dispatch")(function* (
 		workflow: string,
 		ref: string,

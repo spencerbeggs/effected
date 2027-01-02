@@ -30,7 +30,7 @@ export class AttestationRecord extends Schema.Class<AttestationRecord>("Attestat
  *
  * @public
  */
-export class AttestationListEntry extends Schema.Class<AttestationListEntry>("AttestationListEntry")({
+export class ListEntry extends Schema.Class<ListEntry>("AttestationListEntry")({
 	/** Where the bundle lives, or the attestation's web page when the listing named no bundle address. */
 	url: Schema.String,
 	/** The in-toto predicate type, when the listing reported one. */
@@ -56,11 +56,11 @@ const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 const EVERY_PAGE = PageOptions.make({ perPage: 100, firstPageConflict: "fail" });
 
 /**
- * Options for {@link AttestationShape.listForSubject}.
+ * Options for {@link Attestation.Shape.listForSubject}.
  *
  * @public
  */
-export interface ListAttestationsForSubjectOptions {
+export interface ListForSubjectOptions {
 	/** Only attestations whose statement has this predicate type. Unset, every type. */
 	readonly predicateType?: string | undefined;
 }
@@ -75,7 +75,7 @@ export interface ListAttestationsForSubjectOptions {
  *
  * @public
  */
-export interface AttestationShape {
+export interface Shape {
 	/** Store a signed bundle against the repository. Fails `decode` when GitHub's answer names no id. */
 	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError.GitHubError, Repo>;
 	/**
@@ -96,8 +96,8 @@ export interface AttestationShape {
 	 */
 	readonly listForSubject: (
 		sha256: string,
-		options?: ListAttestationsForSubjectOptions,
-	) => Effect.Effect<ReadonlyArray<AttestationListEntry>, GitHubError.GitHubError, Repo>;
+		options?: ListForSubjectOptions,
+	) => Effect.Effect<ReadonlyArray<ListEntry>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -110,23 +110,35 @@ export interface AttestationShape {
  *
  * @public
  */
-export class Attestation extends Context.Service<Attestation, AttestationShape>()("@effected/github/Attestation") {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<Attestation, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class Attestation extends Context.Service<Attestation, Shape>()("@effected/github/Attestation") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<AttestationShape> = {}): AttestationShape => ({
-		upload: overrides.upload ?? (() => dies("upload")),
-		listForSubject: overrides.listForSubject ?? (() => dies("listForSubject")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<Attestation, never, GitHubClient> = Layer.effect(
+	Attestation,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link Attestation.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<AttestationShape> = {}): Layer.Layer<Attestation> =>
-		Layer.succeed(Attestation, Attestation.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	upload: overrides.upload ?? (() => dies("upload")),
+	listForSubject: overrides.listForSubject ?? (() => dies("listForSubject")),
+});
+
+/**
+ * {@link Attestation.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<Attestation> =>
+	Layer.succeed(Attestation, makeTest(overrides));
 
 const dies = unstubbed("Attestation.makeTest");
 
@@ -134,7 +146,7 @@ const dies = unstubbed("Attestation.makeTest");
 const pageOf = (client: GitHubClient["Service"], { slug }: RepoRef, id: number): string =>
 	`${webBaseUrlFor(uploadChannelOf(client)?.baseUrl)}/${slug}/attestations/${id}`;
 
-const make = (client: GitHubClient["Service"]): AttestationShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
 		const target = yield* Repo;
 		const { owner, repo } = target;
@@ -149,7 +161,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
-		options?: ListAttestationsForSubjectOptions,
+		options?: ListForSubjectOptions,
 	) {
 		const target = yield* Repo;
 		const { owner, repo } = target;
@@ -182,7 +194,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 				Effect.fail(GitHubError.decodeFailed(LIST, "response did not match its schema", error)),
 			),
 		);
-		const entries: Array<AttestationListEntry> = [];
+		const entries: Array<ListEntry> = [];
 		for (const [index, entry] of found.entries()) {
 			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
 			// Left out, it would tell a verifier that fewer attestations exist than GitHub listed.
@@ -193,7 +205,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 				);
 			}
 			entries.push(
-				AttestationListEntry.make({
+				ListEntry.make({
 					url,
 					...(entry.predicate_type !== undefined ? { predicateType: entry.predicate_type } : {}),
 				}),

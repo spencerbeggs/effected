@@ -56,7 +56,7 @@ export class AppInfo extends Schema.Class<AppInfo>("AppInfo")({
  * @public
  */
 export class DeliveryAttempt extends Schema.Class<DeliveryAttempt>("DeliveryAttempt")({
-	/** The delivery's id; pass it to {@link AuthenticatedAppShape.redeliver}. */
+	/** The delivery's id; pass it to {@link AuthenticatedApp.Shape.redeliver}. */
 	id: Schema.Int,
 	/**
 	 * The event's GUID (the `X-GitHub-Delivery` header). Shared by a delivery
@@ -87,7 +87,7 @@ export class DeliveryAttempt extends Schema.Class<DeliveryAttempt>("DeliveryAtte
 }) {}
 
 /**
- * Options for {@link AuthenticatedAppShape.deliveries}.
+ * Options for {@link AuthenticatedApp.Shape.deliveries}.
  *
  * @public
  */
@@ -112,7 +112,7 @@ export interface DeliveriesOptions {
  *
  * @public
  */
-export interface AuthenticatedAppShape {
+export interface Shape {
 	/** The app itself (`GET /app`). */
 	readonly get: Effect.Effect<AppInfo, GitHubError.GitHubError>;
 	/**
@@ -132,7 +132,7 @@ export interface AuthenticatedAppShape {
 	 * One delivery attempt (`GET /app/hook/deliveries/{delivery_id}`).
 	 *
 	 * @remarks
-	 * Projected onto the same {@link DeliveryAttempt} the listing answers; the
+	 * Projected onto the same {@link AuthenticatedApp.DeliveryAttempt} the listing answers; the
 	 * request and response payloads GitHub also returns are not kept. Read them
 	 * through the typed request surface when you need them.
 	 */
@@ -143,7 +143,7 @@ export interface AuthenticatedAppShape {
 	 *
 	 * @remarks
 	 * GitHub answers 202: the redelivery is queued, not done, and appears in
-	 * {@link AuthenticatedAppShape.deliveries} as a new attempt with the same
+	 * {@link AuthenticatedApp.Shape.deliveries} as a new attempt with the same
 	 * `guid` and `redelivery: true`.
 	 */
 	readonly redeliver: (deliveryId: number) => Effect.Effect<void, GitHubError.GitHubError>;
@@ -180,7 +180,7 @@ export interface AuthenticatedAppShape {
  *
  * // Redeliver every failed delivery from the last hour.
  * const sweep = Effect.gen(function* () {
- *   const app = yield* AuthenticatedApp;
+ *   const app = yield* AuthenticatedApp.AuthenticatedApp;
  *   const since = DateTime.subtract(yield* DateTime.now, { hours: 1 });
  *   yield* app.deliveries({ status: "failure" }).pipe(
  *     Stream.takeWhile((delivery) => DateTime.isGreaterThan(DateTime.makeUnsafe(delivery.deliveredAt), since)),
@@ -203,28 +203,38 @@ export interface AuthenticatedAppShape {
  *
  * @public
  */
-export class AuthenticatedApp extends Context.Service<AuthenticatedApp, AuthenticatedAppShape>()(
-	"@effected/github/AuthenticatedApp",
-) {
-	/** The live service, built over an App-JWT `GitHubClient`. */
-	static readonly layer: Layer.Layer<AuthenticatedApp, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class AuthenticatedApp extends Context.Service<AuthenticatedApp, Shape>()("@effected/github/AuthenticatedApp") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<AuthenticatedAppShape> = {}): AuthenticatedAppShape => ({
-		get: overrides.get ?? unread("get"),
-		deliveries: overrides.deliveries ?? (() => Stream.fromEffect(dies("deliveries"))),
-		delivery: overrides.delivery ?? (() => dies("delivery")),
-		redeliver: overrides.redeliver ?? (() => dies("redeliver")),
-		uninstall: overrides.uninstall ?? (() => dies("uninstall")),
-	});
+/**
+ * The live service, built over an App-JWT `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<AuthenticatedApp, never, GitHubClient> = Layer.effect(
+	AuthenticatedApp,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link AuthenticatedApp.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<AuthenticatedAppShape> = {}): Layer.Layer<AuthenticatedApp> =>
-		Layer.succeed(AuthenticatedApp, AuthenticatedApp.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	get: overrides.get ?? unread("get"),
+	deliveries: overrides.deliveries ?? (() => Stream.fromEffect(dies("deliveries"))),
+	delivery: overrides.delivery ?? (() => dies("delivery")),
+	redeliver: overrides.redeliver ?? (() => dies("redeliver")),
+	uninstall: overrides.uninstall ?? (() => dies("uninstall")),
+});
+
+/**
+ * {@link AuthenticatedApp.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<AuthenticatedApp> =>
+	Layer.succeed(AuthenticatedApp, makeTest(overrides));
 
 const dies = unstubbed("AuthenticatedApp.makeTest");
 const unread = unstubbedRead("AuthenticatedApp.makeTest");
@@ -277,7 +287,7 @@ const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<Delivery
 		),
 	);
 
-const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	get: Effect.gen(function* () {
 		const app = yield* client.request("GET /app", {});
 		if (app === null) {

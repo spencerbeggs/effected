@@ -56,7 +56,7 @@ export class CommentRecord extends Schema.Class<CommentRecord>("CommentRecord")(
  *
  * @public
  */
-export interface PullRequestCommentShape {
+export interface Shape {
 	/** Post a new comment. */
 	readonly create: (issueNumber: number, body: string) => Effect.Effect<CommentRecord, GitHubError, Repo>;
 	/**
@@ -97,48 +97,60 @@ export interface PullRequestCommentShape {
  *
  * @example
  * ```ts
- * import { CommentMarker, PullRequestComment } from "@effected/github";
+ * import { PullRequestComment } from "@effected/github";
  * import { Effect } from "effect";
  *
- * const marker = CommentMarker.make({ namespace: "my-action", key: "report" });
+ * const marker = PullRequestComment.CommentMarker.make({ namespace: "my-action", key: "report" });
  *
  * const report = (pullNumber: number, body: string) =>
  *   Effect.gen(function* () {
- *     const comments = yield* PullRequestComment;
+ *     const comments = yield* PullRequestComment.PullRequestComment;
  *     return yield* comments.upsert(pullNumber, marker, body); // edits the marked comment in place
  *   });
  * ```
  *
  * @public
  */
-export class PullRequestComment extends Context.Service<PullRequestComment, PullRequestCommentShape>()(
+export class PullRequestComment extends Context.Service<PullRequestComment, Shape>()(
 	"@effected/github/PullRequestComment",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<PullRequestComment, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+) {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<PullRequestCommentShape> = {}): PullRequestCommentShape => ({
-		create: overrides.create ?? (() => dies("create")),
-		upsert: overrides.upsert ?? (() => dies("upsert")),
-		find: overrides.find ?? (() => dies("find")),
-		delete: overrides.delete ?? (() => dies("delete")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<PullRequestComment, never, GitHubClient> = Layer.effect(
+	PullRequestComment,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link PullRequestComment.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<PullRequestCommentShape> = {}): Layer.Layer<PullRequestComment> =>
-		Layer.succeed(PullRequestComment, PullRequestComment.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	create: overrides.create ?? (() => dies("create")),
+	upsert: overrides.upsert ?? (() => dies("upsert")),
+	find: overrides.find ?? (() => dies("find")),
+	delete: overrides.delete ?? (() => dies("delete")),
+});
+
+/**
+ * {@link PullRequestComment.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<PullRequestComment> =>
+	Layer.succeed(PullRequestComment, makeTest(overrides));
 
 const dies = unstubbed("PullRequestComment.makeTest");
 
 const recordOf = (raw: { id: number | bigint; body?: string | null; html_url: string }): CommentRecord =>
 	CommentRecord.make({ id: numericId(raw.id), body: raw.body ?? "", url: raw.html_url });
 
-const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const create = Effect.fn("effected.github.PullRequestComment.create")(function* (issueNumber: number, body: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.issueNumber]: issueNumber });

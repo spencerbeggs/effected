@@ -3,8 +3,8 @@ import { Effect, Layer } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
-import { GitHubRelease } from "../src/GitHubRelease.js";
-import { PullRequest } from "../src/PullRequest.js";
+import * as GitHubRelease from "../src/GitHubRelease.js";
+import * as PullRequest from "../src/PullRequest.js";
 import * as Repo from "../src/Repo.js";
 import { REPO, harness } from "./harness.js";
 
@@ -44,13 +44,13 @@ describe("release and asset ids", () => {
 			string,
 			number,
 			(
-				releases: (typeof GitHubRelease)["Service"],
+				releases: (typeof GitHubRelease.GitHubRelease)["Service"],
 			) => Effect.Effect<number | undefined, GitHubError.GitHubError, Repo.Repo>,
 		]
 	>) {
 		it.effect(`${member} answers a number for a bigint id`, () =>
 			Effect.gen(function* () {
-				const id = yield* Effect.flatMap(GitHubRelease, run).pipe(
+				const id = yield* Effect.flatMap(GitHubRelease.GitHubRelease, run).pipe(
 					Effect.provide(GitHubRelease.layer.pipe(Layer.provideMerge(client))),
 					Effect.provide(Repo.layer(REPO)),
 				);
@@ -106,10 +106,10 @@ describe("a file status this package does not know", () => {
 		[
 			"PullRequest.listFiles",
 			(files: unknown) => files,
-			Effect.flatMap(PullRequest, (pulls) => pulls.listFiles(1)) as Effect.Effect<
+			Effect.flatMap(PullRequest.PullRequest, (pulls) => pulls.listFiles(1)) as Effect.Effect<
 				unknown,
 				GitHubError.GitHubError,
-				Repo.Repo | GitHubCommit.GitHubCommit | PullRequest
+				Repo.Repo | GitHubCommit.GitHubCommit | PullRequest.PullRequest
 			>,
 		],
 	] as const) {
@@ -118,7 +118,11 @@ describe("a file status this package does not know", () => {
 				for (const status of ["typechanged", "", null]) {
 					const { base } = harness([{ status: 200, body: body([file("added"), file(status)]) }]);
 					const error = yield* Effect.flip(
-						run as Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo | GitHubCommit.GitHubCommit | PullRequest>,
+						run as Effect.Effect<
+							unknown,
+							GitHubError.GitHubError,
+							Repo.Repo | GitHubCommit.GitHubCommit | PullRequest.PullRequest
+						>,
 					).pipe(Effect.provide(Layer.mergeAll(GitHubCommit.layer, PullRequest.layer).pipe(Layer.provideMerge(base))));
 					assert.strictEqual(error._tag, "GitHubError");
 					assert.strictEqual(error.kind, "decode");

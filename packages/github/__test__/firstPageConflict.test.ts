@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
-import { Attestation } from "../src/Attestation.js";
+import * as Attestation from "../src/Attestation.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
@@ -48,10 +48,9 @@ for (const [name, base] of clients) {
 	describe(`a 409 on the first page, over ${name}`, () => {
 		it.effect("fails Attestation.listForSubject", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flatMap(Attestation, (attestations) => attestations.listForSubject("abc")).pipe(
-					Effect.flip,
-					Effect.provide(Attestation.layer.pipe(Layer.provideMerge(base()))),
-				);
+				const error = yield* Effect.flatMap(Attestation.Attestation, (attestations) =>
+					attestations.listForSubject("abc"),
+				).pipe(Effect.flip, Effect.provide(Attestation.layer.pipe(Layer.provideMerge(base()))));
 				assert.deepStrictEqual([error.status, error.kind], [409, "rejected"]);
 			}),
 		);

@@ -8,7 +8,7 @@ import * as commitFile from "../src/internal/commitFile.js";
 import * as githubError from "../src/internal/githubError.js";
 import * as graphqlError from "../src/internal/graphqlError.js";
 import * as rateLimitSnapshot from "../src/internal/rateLimitSnapshot.js";
-import { PullRequest } from "../src/PullRequest.js";
+import * as PullRequest from "../src/PullRequest.js";
 import { harness } from "./harness.js";
 
 /**
@@ -95,7 +95,7 @@ describe("the classes the internals build", () => {
 			const layer = Layer.mergeAll(GitHubCommit.layer, PullRequest.layer).pipe(Layer.provideMerge(base));
 			const [committed, pulled] = yield* Effect.all([
 				Effect.flatMap(GitHubCommit.GitHubCommit, (commits) => commits.changedFiles("c1")),
-				Effect.flatMap(PullRequest, (pulls) => pulls.listFiles(7)),
+				Effect.flatMap(PullRequest.PullRequest, (pulls) => pulls.listFiles(7)),
 			]).pipe(Effect.provide(layer));
 			assert.strictEqual(committed[0]?.constructor, GitHubCommit.CommitFile);
 			assert.strictEqual(pulled[0]?.constructor, GitHubCommit.CommitFile);

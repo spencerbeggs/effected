@@ -17,7 +17,7 @@ import type { GitHubAppOptions } from "../src/GitHubApp.js";
 import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures, RateLimitSnapshot } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
-import { GitHubRelease } from "../src/GitHubRelease.js";
+import * as GitHubRelease from "../src/GitHubRelease.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as PageOptions from "../src/PageOptions.js";
 import * as Repo from "../src/Repo.js";
@@ -975,7 +975,7 @@ describe("GitHubFixtures.failure", () => {
 				},
 			});
 			const error = yield* Effect.flip(
-				Effect.flatMap(GitHubRelease, (releases) => releases.create({ tag: "v1.0.0" })).pipe(
+				Effect.flatMap(GitHubRelease.GitHubRelease, (releases) => releases.create({ tag: "v1.0.0" })).pipe(
 					Effect.provide(Layer.mergeAll(GitHubRelease.layer.pipe(Layer.provide(fixture)), Repo.layerFromSlug("o/r"))),
 				),
 			);

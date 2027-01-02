@@ -43,29 +43,15 @@ export {
 	ActionsOidcClaimsFromWire,
 	type ActionsOidcVerifyOptions,
 } from "./ActionsOidc.js";
-export { ArtifactMetadata, type ArtifactMetadataShape, StorageRecordInput } from "./ArtifactMetadata.js";
-export {
-	Attestation,
-	AttestationListEntry,
-	AttestationRecord,
-	type AttestationShape,
-	type ListAttestationsForSubjectOptions,
-} from "./Attestation.js";
-export {
-	AppInfo,
-	AuthenticatedApp,
-	type AuthenticatedAppShape,
-	type DeliveriesOptions,
-	DeliveryAttempt,
-} from "./AuthenticatedApp.js";
+/** Where published artifacts are stored, recorded at the organization level. */
+export * as ArtifactMetadata from "./ArtifactMetadata.js";
+/** Signed attestation bundles stored against a repository, and what is attested about a digest. */
+export * as Attestation from "./Attestation.js";
+/** The GitHub App itself, its webhook deliveries and removing an installation. */
+export * as AuthenticatedApp from "./AuthenticatedApp.js";
 export { BotIdentity } from "./BotIdentity.js";
-export {
-	ChangelogInfo,
-	type ChangelogInfoShape,
-	CommitChangelogInfo,
-	InvalidChangelogRefError,
-	PullRequestChangelogInfo,
-} from "./ChangelogInfo.js";
+/** The commit and pull request facts a changelog line credits. */
+export * as ChangelogInfo from "./ChangelogInfo.js";
 export {
 	Annotation,
 	AnnotationLevel,
@@ -124,80 +110,30 @@ export * as GitHubCommit from "./GitHubCommit.js";
 export * as GitHubContent from "./GitHubContent.js";
 /** The error every REST call fails with, the values it is read by, and the functions that build it and match on it. */
 export * as GitHubError from "./GitHubError.js";
-export {
-	CommentOnceResult,
-	GitHubIssue,
-	type GitHubIssueShape,
-	IssueInfo,
-	LabelInfo,
-	LinkedIssue,
-	type ListIssuesOptions,
-} from "./GitHubIssue.js";
-export {
-	type CreateReleaseOptions,
-	GitHubRelease,
-	type GitHubReleaseShape,
-	type ListReleasesOptions,
-	ReleaseAsset,
-	type ReleaseAssetInput,
-	ReleaseInfo,
-	type ReleasePatch,
-} from "./GitHubRelease.js";
+/** Issues, their labels and comments, and the issues a pull request closes. */
+export * as GitHubIssue from "./GitHubIssue.js";
+/** Releases and their assets. */
+export * as GitHubRelease from "./GitHubRelease.js";
 /** A repository's settings, topics, custom properties and visibility. */
 export * as GitHubRepository from "./GitHubRepository.js";
-export {
-	ExpiringUserTokens,
-	GitHubUserAuth,
-	type GitHubUserAuthError,
-	GitHubUserAuthFinalError,
-	GitHubUserAuthOperation,
-	type GitHubUserAuthOptions,
-	type GitHubUserAuthShape,
-	GitHubUserAuthTemporaryError,
-	GitHubUserTokens,
-	NonExpiringUserTokens,
-	type UserAuthExchangeRequest,
-	type UserAuthRefreshRequest,
-	type UserAuthRevokeRequest,
-} from "./GitHubUserAuth.js";
+/** The OAuth web flow an app uses to act as a user. */
+export * as GitHubUserAuth from "./GitHubUserAuth.js";
 /** Tag refs, and the newest version-shaped tag. */
 export * as GitTag from "./GitTag.js";
 /** Typed GraphQL documents, the cursor walk over a connection, and the error a GraphQL call fails with. */
 export * as GraphQL from "./GraphQL.js";
-export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
+/** Where installation tokens are kept between request scopes. */
+export * as InstallationTokenStore from "./InstallationTokenStore.js";
 /** GitHub's issue references (`fixes #12`), read out of text by pure functions. */
 export * as IssueReferences from "./IssueReferences.js";
 /** How a pull request is merged, in the kit's spelling and read from GitHub's. */
 export * as MergeMethod from "./MergeMethod.js";
 /** How far a paginated read goes. */
 export * as PageOptions from "./PageOptions.js";
-export {
-	AutoMergeRequest,
-	type CreatePullRequestOptions,
-	type GetPullRequestOptions,
-	type ListPullRequestsOptions,
-	type MergePullRequestOptions,
-	MergeQueueEntry,
-	MergeQueueEntryState,
-	MergeStateStatus,
-	PullRequest,
-	PullRequestHeadRepo,
-	PullRequestInfo,
-	PullRequestMergeState,
-	type PullRequestPatch,
-	type PullRequestShape,
-	type PullRequestWithMergeState,
-	ReviewDecision,
-	type UpdatePullRequestOptions,
-	type UpsertPullRequestOptions,
-	type UpsertedPullRequest,
-} from "./PullRequest.js";
-export {
-	CommentMarker,
-	CommentRecord,
-	PullRequestComment,
-	type PullRequestCommentShape,
-} from "./PullRequestComment.js";
+/** Pull requests, their merge state and auto-merge. */
+export * as PullRequest from "./PullRequest.js";
+/** Comments on a pull request or issue, including one kept current through a marker. */
+export * as PullRequestComment from "./PullRequestComment.js";
 /** The repository a program acts on, as a value and as a service. */
 export * as Repo from "./Repo.js";
 /** The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. */
@@ -227,20 +163,7 @@ export {
 	TokenPermissionError,
 	TokenPermissions,
 } from "./TokenPermissions.js";
-export {
-	ArtifactGoneError,
-	type DownloadArtifactOptions,
-	WorkflowArtifact,
-	type WorkflowArtifactShape,
-} from "./WorkflowArtifact.js";
-export {
-	type DispatchAndWaitOptions,
-	DispatchedRun,
-	type PollOptions,
-	type RerunOptions,
-	RunTimeoutError,
-	WorkflowDispatch,
-	type WorkflowDispatchShape,
-	type WorkflowInfo,
-	WorkflowRunStatus,
-} from "./WorkflowDispatch.js";
+/** The artifacts workflow runs uploaded, read from outside a run. */
+export * as WorkflowArtifact from "./WorkflowArtifact.js";
+/** Dispatching workflows and following the runs they start. */
+export * as WorkflowDispatch from "./WorkflowDispatch.js";

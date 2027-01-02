@@ -6,9 +6,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Effect, Option } from "effect";
-import { ChangelogInfo } from "../src/ChangelogInfo.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubIssue } from "../src/GitHubIssue.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
 import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";
 
@@ -42,7 +42,7 @@ const READS: ReadonlyArray<readonly [string, (count: number) => Effect.Effect<nu
 	[
 		"GitHubIssue.linkedIssues",
 		(count) =>
-			Effect.flatMap(GitHubIssue, (issues) => issues.linkedIssues(1)).pipe(
+			Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.linkedIssues(1)).pipe(
 				Effect.map((found) => found.filter((entry) => entry.userLinked).length),
 				Effect.provide(GitHubIssue.layer),
 				Effect.provide(
@@ -59,7 +59,7 @@ const READS: ReadonlyArray<readonly [string, (count: number) => Effect.Effect<nu
 	[
 		"GitHubIssue.isCrossReferencedBy",
 		(count) =>
-			Effect.flatMap(GitHubIssue, (issues) => issues.isCrossReferencedBy(1, count)).pipe(
+			Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.isCrossReferencedBy(1, count)).pipe(
 				Effect.map((found) => (found ? count : 0)),
 				Effect.provide(GitHubIssue.layer),
 				Effect.provide(
@@ -73,7 +73,7 @@ const READS: ReadonlyArray<readonly [string, (count: number) => Effect.Effect<nu
 	[
 		"ChangelogInfo.commit",
 		(count) =>
-			Effect.flatMap(ChangelogInfo, (info) => info.commit("abcd")).pipe(
+			Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.commit("abcd")).pipe(
 				// Every merge date is the same, so the first listed wins.
 				Effect.map((found) => (Option.isSome(Option.flatMap(found, (commit) => commit.pull)) ? count : 0)),
 				Effect.provide(ChangelogInfo.layer),

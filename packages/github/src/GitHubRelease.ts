@@ -18,7 +18,7 @@ import { Repo } from "./Repo.js";
  *
  * @public
  */
-export class ReleaseInfo extends Schema.Class<ReleaseInfo>("ReleaseInfo")({
+export class Info extends Schema.Class<Info>("ReleaseInfo")({
 	id: Schema.Int,
 	tag: Schema.String,
 	name: Schema.String,
@@ -31,7 +31,7 @@ export class ReleaseInfo extends Schema.Class<ReleaseInfo>("ReleaseInfo")({
 	 * The templated upload endpoint GitHub hands back for assets.
 	 *
 	 * @remarks
-	 * {@link GitHubReleaseShape.uploadAsset} never routes by this value: it is
+	 * {@link GitHubRelease.Shape.uploadAsset} never routes by this value: it is
 	 * response data. It only cross-checks that its origin is the upload host
 	 * derived from the client's configured base URL, and refuses the upload
 	 * when it is not.
@@ -44,7 +44,7 @@ export class ReleaseInfo extends Schema.Class<ReleaseInfo>("ReleaseInfo")({
  *
  * @public
  */
-export class ReleaseAsset extends Schema.Class<ReleaseAsset>("ReleaseAsset")({
+export class Asset extends Schema.Class<Asset>("ReleaseAsset")({
 	id: Schema.Int,
 	name: Schema.String,
 	/** The browser download URL. */
@@ -54,11 +54,11 @@ export class ReleaseAsset extends Schema.Class<ReleaseAsset>("ReleaseAsset")({
 }) {}
 
 /**
- * What {@link GitHubReleaseShape.create} publishes.
+ * What {@link GitHubRelease.Shape.create} publishes.
  *
  * @public
  */
-export interface CreateReleaseOptions {
+export interface CreateOptions {
 	/** The tag to release. GitHub creates one that does not exist, on the default branch. */
 	readonly tag: string;
 	/** The release's title. Unset, GitHub shows the tag. */
@@ -74,21 +74,21 @@ export interface CreateReleaseOptions {
 }
 
 /**
- * Options for {@link GitHubReleaseShape.list}.
+ * Options for {@link GitHubRelease.Shape.list}.
  *
  * @public
  */
-export interface ListReleasesOptions {
+export interface ListOptions {
 	/** How far to page. Unset, every page. */
 	readonly page?: PageOptions | undefined;
 }
 
 /**
- * The fields {@link GitHubReleaseShape.update} may change. An absent field is left alone.
+ * The fields {@link GitHubRelease.Shape.update} may change. An absent field is left alone.
  *
  * @public
  */
-export interface ReleasePatch {
+export interface Patch {
 	/** The new title. */
 	readonly name?: string | undefined;
 	/** The new release notes, in markdown. */
@@ -100,11 +100,11 @@ export interface ReleasePatch {
 }
 
 /**
- * The file {@link GitHubReleaseShape.uploadAsset} attaches.
+ * The file {@link GitHubRelease.Shape.uploadAsset} attaches.
  *
  * @public
  */
-export interface ReleaseAssetInput {
+export interface AssetInput {
 	/** The file's name on the release. */
 	readonly name: string;
 	/** The file's contents. */
@@ -120,19 +120,17 @@ export interface ReleaseAssetInput {
  *
  * @public
  */
-export interface GitHubReleaseShape {
+export interface Shape {
 	/** Create a release for `tag`. Unset fields are left to GitHub's defaults. */
-	readonly create: (input: CreateReleaseOptions) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
+	readonly create: (input: CreateOptions) => Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	/** Read the release for `tag`. Fails `notFound` when there is none. */
-	readonly getByTag: (tag: string) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
-	/** As {@link GitHubReleaseShape.getByTag}, with absence as `Option.none`. */
-	readonly getByTagOption: (tag: string) => Effect.Effect<Option.Option<ReleaseInfo>, GitHubError.GitHubError, Repo>;
+	readonly getByTag: (tag: string) => Effect.Effect<Info, GitHubError.GitHubError, Repo>;
+	/** As {@link GitHubRelease.Shape.getByTag}, with absence as `Option.none`. */
+	readonly getByTagOption: (tag: string) => Effect.Effect<Option.Option<Info>, GitHubError.GitHubError, Repo>;
 	/** List releases, paginated. */
-	readonly list: (
-		options?: ListReleasesOptions,
-	) => Effect.Effect<ReadonlyArray<ReleaseInfo>, GitHubError.GitHubError, Repo>;
+	readonly list: (options?: ListOptions) => Effect.Effect<ReadonlyArray<Info>, GitHubError.GitHubError, Repo>;
 	/** Patch a release by id; only the fields given are sent. */
-	readonly update: (id: number, patch: ReleasePatch) => Effect.Effect<ReleaseInfo, GitHubError.GitHubError, Repo>;
+	readonly update: (id: number, patch: Patch) => Effect.Effect<Info, GitHubError.GitHubError, Repo>;
 	/**
 	 * Attach a file to a release.
 	 *
@@ -172,15 +170,12 @@ export interface GitHubReleaseShape {
 	 * these checks, a GitHub Enterprise Server client's upload sent its token to
 	 * `uploads.github.com`.
 	 */
-	readonly uploadAsset: (
-		release: ReleaseInfo,
-		asset: ReleaseAssetInput,
-	) => Effect.Effect<ReleaseAsset, GitHubError.GitHubError, Repo>;
+	readonly uploadAsset: (release: Info, asset: AssetInput) => Effect.Effect<Asset, GitHubError.GitHubError, Repo>;
 	/** List a release's assets, paginated. */
 	readonly listAssets: (
 		id: number,
 		options?: { readonly page?: PageOptions | undefined },
-	) => Effect.Effect<ReadonlyArray<ReleaseAsset>, GitHubError.GitHubError, Repo>;
+	) => Effect.Effect<ReadonlyArray<Asset>, GitHubError.GitHubError, Repo>;
 }
 
 /**
@@ -197,7 +192,7 @@ export interface GitHubReleaseShape {
  * import { Effect } from "effect";
  *
  * const publish = Effect.gen(function* () {
- *   const releases = yield* GitHubRelease;
+ *   const releases = yield* GitHubRelease.GitHubRelease;
  *   const release = yield* releases.create({ tag: "v1.2.3", generateReleaseNotes: true });
  *   return release.url;
  * });
@@ -205,30 +200,40 @@ export interface GitHubReleaseShape {
  *
  * @public
  */
-export class GitHubRelease extends Context.Service<GitHubRelease, GitHubReleaseShape>()(
-	"@effected/github/GitHubRelease",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<GitHubRelease, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class GitHubRelease extends Context.Service<GitHubRelease, Shape>()("@effected/github/GitHubRelease") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubReleaseShape> = {}): GitHubReleaseShape => ({
-		create: overrides.create ?? (() => dies("create")),
-		getByTag: overrides.getByTag ?? (() => dies("getByTag")),
-		getByTagOption: overrides.getByTagOption ?? (() => dies("getByTagOption")),
-		list: overrides.list ?? (() => dies("list")),
-		update: overrides.update ?? (() => dies("update")),
-		uploadAsset: overrides.uploadAsset ?? (() => dies("uploadAsset")),
-		listAssets: overrides.listAssets ?? (() => dies("listAssets")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubRelease, never, GitHubClient> = Layer.effect(
+	GitHubRelease,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link GitHubRelease.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubReleaseShape> = {}): Layer.Layer<GitHubRelease> =>
-		Layer.succeed(GitHubRelease, GitHubRelease.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	create: overrides.create ?? (() => dies("create")),
+	getByTag: overrides.getByTag ?? (() => dies("getByTag")),
+	getByTagOption: overrides.getByTagOption ?? (() => dies("getByTagOption")),
+	list: overrides.list ?? (() => dies("list")),
+	update: overrides.update ?? (() => dies("update")),
+	uploadAsset: overrides.uploadAsset ?? (() => dies("uploadAsset")),
+	listAssets: overrides.listAssets ?? (() => dies("listAssets")),
+});
+
+/**
+ * {@link GitHubRelease.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubRelease> =>
+	Layer.succeed(GitHubRelease, makeTest(overrides));
 
 const dies = unstubbed("GitHubRelease.makeTest");
 
@@ -243,8 +248,8 @@ interface RawRelease {
 	readonly upload_url: string;
 }
 
-const project = (raw: RawRelease): ReleaseInfo =>
-	ReleaseInfo.make({
+const project = (raw: RawRelease): Info =>
+	Info.make({
 		id: numericId(raw.id),
 		tag: raw.tag_name,
 		// GitHub sends null for an unset name or body; the empty string is what
@@ -264,15 +269,10 @@ const AssetResponse = Schema.Struct({
 	size: Schema.Int,
 });
 
-const assetOf = (raw: {
-	id: number | bigint;
-	name: string;
-	browser_download_url: string;
-	size: number;
-}): ReleaseAsset =>
-	ReleaseAsset.make({ id: numericId(raw.id), name: raw.name, url: raw.browser_download_url, size: raw.size });
+const assetOf = (raw: { id: number | bigint; name: string; browser_download_url: string; size: number }): Asset =>
+	Asset.make({ id: numericId(raw.id), name: raw.name, url: raw.browser_download_url, size: raw.size });
 
-const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	const getByTag = Effect.fn("effected.github.GitHubRelease.getByTag")(function* (tag: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: tag });
@@ -283,7 +283,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	return {
 		getByTag,
 
-		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: CreateReleaseOptions) {
+		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: CreateOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: input.tag });
 			const created = yield* client.request("POST /repos/{owner}/{repo}/releases", {
@@ -302,18 +302,18 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 		getByTagOption: Effect.fn("effected.github.GitHubRelease.getByTagOption")(function* (tag: string) {
 			return yield* getByTag(tag).pipe(
 				Effect.map(Option.some),
-				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<ReleaseInfo>())),
+				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<Info>())),
 			);
 		}, SpanSeal.seal),
 
-		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: ListReleasesOptions) {
+		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: ListOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 			const raw = yield* client.paginate("GET /repos/{owner}/{repo}/releases", { owner, repo }, options?.page);
 			return raw.map(project);
 		}, SpanSeal.seal),
 
-		update: Effect.fn("effected.github.GitHubRelease.update")(function* (id: number, patch: ReleasePatch) {
+		update: Effect.fn("effected.github.GitHubRelease.update")(function* (id: number, patch: Patch) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.releaseId]: id });
 			const updated = yield* client.request("PATCH /repos/{owner}/{repo}/releases/{release_id}", {
@@ -328,10 +328,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			return project(updated);
 		}, SpanSeal.seal),
 
-		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (
-			release: ReleaseInfo,
-			asset: ReleaseAssetInput,
-		) {
+		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (release: Info, asset: AssetInput) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,

@@ -3,13 +3,12 @@ import { assertNotSame, assertSame } from "@effected/testing";
 import { Effect } from "effect";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
-import type { PullRequestShape } from "../src/PullRequest.js";
-import { PullRequest } from "../src/PullRequest.js";
+import * as PullRequest from "../src/PullRequest.js";
 
 /** The error channel of an effect-valued expression. */
 type ErrorOf<T> = T extends Effect.Effect<infer _A, infer E, infer _R> ? E : never;
 
-declare const pulls: PullRequestShape;
+declare const pulls: PullRequest.Shape;
 declare const flag: boolean;
 declare const forwarded: { readonly mergeCommits?: boolean | undefined } | undefined;
 
@@ -25,7 +24,10 @@ const listFlag = () => pulls.list({ state: "closed", mergeCommits: flag });
 const listForwarded = () => pulls.list(forwarded);
 const listTrue = () => pulls.list({ state: "closed", mergeCommits: true });
 const associated = () => pulls.listAssociatedWithCommit("abc");
+const associatedFalse = () => pulls.listAssociatedWithCommit("abc", { mergeCommits: false });
 const associatedTrue = () => pulls.listAssociatedWithCommit("abc", { mergeCommits: true });
+const associatedFlag = () => pulls.listAssociatedWithCommit("abc", { mergeCommits: flag });
+const associatedForwarded = () => pulls.listAssociatedWithCommit("abc", forwarded);
 const update = () => pulls.update(1, { title: "t" });
 const updateTrue = () => pulls.update(1, { title: "t" }, { mergeCommits: true });
 const upsert = () => pulls.upsert({ title: "t", head: "h", base: "b" });
@@ -41,6 +43,9 @@ describe("PullRequest mergeCommits overloads", () => {
 		assertSame<ErrorOf<ReturnType<typeof getTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof getFlag>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof getForwarded>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof associatedFalse>>, GitHubError.GitHubError>();
+		assertSame<ErrorOf<ReturnType<typeof associatedFlag>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
+		assertSame<ErrorOf<ReturnType<typeof associatedForwarded>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof listFalse>>, GitHubError.GitHubError>();
 		assertSame<ErrorOf<ReturnType<typeof listTrue>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();
 		assertSame<ErrorOf<ReturnType<typeof listFlag>>, GitHubError.GitHubError | GraphQL.GitHubGraphQLError>();

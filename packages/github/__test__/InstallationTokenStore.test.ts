@@ -19,8 +19,7 @@ import { TestClock } from "effect/testing";
 import type { CachedTokenRequest, TokenRequest } from "../src/GitHubApp.js";
 import { GitHubApp, GitHubAppError, InstallationToken } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import type { InstallationTokenStoreShape } from "../src/InstallationTokenStore.js";
-import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
+import * as InstallationTokenStore from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
@@ -62,7 +61,7 @@ const recordingStore = (seed: ReadonlyMap<string, string> = new Map(), slot: (ke
 	Effect.gen(function* () {
 		const entries = yield* Ref.make(new Map(seed));
 		const writes = yield* Ref.make<ReadonlyArray<{ key: string; encoded: string; ttl: Duration.Duration }>>([]);
-		const shape: InstallationTokenStoreShape = {
+		const shape: InstallationTokenStore.Shape = {
 			get: (key) => Effect.map(Ref.get(entries), (map) => Option.fromUndefinedOr(map.get(slot(key)))),
 			set: (key, encoded, ttl) =>
 				Effect.andThen(
@@ -70,7 +69,7 @@ const recordingStore = (seed: ReadonlyMap<string, string> = new Map(), slot: (ke
 					Ref.update(writes, (all) => [...all, { key, encoded, ttl }]),
 				),
 		};
-		return { entries, writes, layer: Layer.succeed(InstallationTokenStore, shape) };
+		return { entries, writes, layer: Layer.succeed(InstallationTokenStore.InstallationTokenStore, shape) };
 	});
 
 layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
@@ -213,7 +212,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken", (it) => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW_MILLIS);
 			const app = yield* countingApp();
-			const interrupting = Layer.succeed(InstallationTokenStore, {
+			const interrupting = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 				get: () => Effect.interrupt,
 				set: () => Effect.void,
 			});
@@ -385,8 +384,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 				const reads = yield* Ref.make(0);
 				// The first and the third read, a miss and a hit, change the request before they answer.
 				const changing = Layer.effect(
-					InstallationTokenStore,
-					Effect.map(Effect.service(InstallationTokenStore), (base) => ({
+					InstallationTokenStore.InstallationTokenStore,
+					Effect.map(Effect.service(InstallationTokenStore.InstallationTokenStore), (base) => ({
 						...base,
 						get: (key: string) =>
 							Effect.gen(function* () {
@@ -592,7 +591,7 @@ const coldStore = () =>
 	Effect.gen(function* () {
 		const gets = yield* Ref.make(0);
 		const sets = yield* Ref.make(0);
-		const layer = Layer.succeed(InstallationTokenStore, {
+		const layer = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 			get: () =>
 				Effect.as(
 					Ref.update(gets, (n) => n + 1),
@@ -919,7 +918,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 			// pending exactly when the leader would register its key and fork the mint.
 			const leaderRef = yield* Ref.make(Option.none<Fiber.Fiber<unknown, unknown>>());
 			const gets = yield* Ref.make(0);
-			const store = Layer.succeed(InstallationTokenStore, {
+			const store = Layer.succeed(InstallationTokenStore.InstallationTokenStore, {
 				get: () =>
 					Effect.gen(function* () {
 						const n = yield* Ref.updateAndGet(gets, (count) => count + 1);
@@ -1021,7 +1020,7 @@ layer(CryptoLive, { buildPerTest: true })("InstallationTokenStore.layerMemory", 
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const store = yield* InstallationTokenStore;
+					const store = yield* InstallationTokenStore.InstallationTokenStore;
 					yield* store.set("1", "encoded", Duration.minutes(1));
 					assert.deepStrictEqual(yield* store.get("1"), Option.some("encoded"));
 					assert.isTrue(Option.isNone(yield* store.get("2")), "one entry per key");
@@ -1038,7 +1037,7 @@ layer(CryptoLive, { buildPerTest: true })("InstallationTokenStore.layerMemory", 
 			yield* TestClock.setTime(NOW_MILLIS);
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const store = yield* InstallationTokenStore;
+					const store = yield* InstallationTokenStore.InstallationTokenStore;
 					yield* store.set("1:old", "expired", Duration.minutes(1));
 					yield* store.set("1:live", "live", Duration.minutes(10));
 					yield* TestClock.adjust(Duration.minutes(2));

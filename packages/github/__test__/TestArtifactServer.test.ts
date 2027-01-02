@@ -10,7 +10,7 @@ import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import { TestArtifactServer } from "../src/TestArtifactServer.js";
-import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
+import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { REPO } from "./harness.js";
 
 const TOKEN = "ghs_secret";
@@ -23,7 +23,7 @@ const download = (
 	maxBytes: ByteSize.Input = 1024,
 	options: Partial<GitHubClientOptions> = {},
 ) =>
-	Effect.flatMap(WorkflowArtifact, (artifacts) => artifacts.download(id, { maxBytes })).pipe(
+	Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) => artifacts.download(id, { maxBytes })).pipe(
 		Effect.provide(
 			WorkflowArtifact.layer.pipe(
 				Layer.provide(
@@ -63,7 +63,7 @@ describe("TestArtifactServer", () => {
 			const server = TestArtifactServer.make({
 				artifacts: { 1: [{ api: 410 }], 2: [{ api: 429, headers: { "Retry-After": "7" }, message: "slow down" }] },
 			});
-			assert.instanceOf(yield* Effect.flip(download(server, 1)), ArtifactGoneError);
+			assert.instanceOf(yield* Effect.flip(download(server, 1)), WorkflowArtifact.ArtifactGoneError);
 			const limited = yield* Effect.flip(download(server, 2));
 			assert.instanceOf(limited, GitHubError.GitHubError);
 			assert.deepStrictEqual([limited.kind, limited.status, limited.retryAfterMillis], ["rateLimited", 429, 7000]);

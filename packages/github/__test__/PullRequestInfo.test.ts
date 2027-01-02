@@ -2,8 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import type * as GitHubError from "../src/GitHubError.js";
 import type * as GraphQL from "../src/GraphQL.js";
-import type { PullRequestShape } from "../src/PullRequest.js";
-import { PullRequest, PullRequestHeadRepo, PullRequestInfo } from "../src/PullRequest.js";
+import * as PullRequest from "../src/PullRequest.js";
 import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
@@ -19,11 +18,14 @@ import { harness } from "./harness.js";
 
 const drive = <A>(
 	replies: ReadonlyArray<Reply>,
-	use: (pulls: PullRequestShape) => Effect.Effect<A, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo.Repo>,
+	use: (pulls: PullRequest.Shape) => Effect.Effect<A, GitHubError.GitHubError | GraphQL.GitHubGraphQLError, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
-		const value = yield* Effect.flatMap(PullRequest, use).pipe(Effect.provide(PullRequest.layer), Effect.provide(base));
+		const value = yield* Effect.flatMap(PullRequest.PullRequest, use).pipe(
+			Effect.provide(PullRequest.layer),
+			Effect.provide(base),
+		);
 		return { value, script };
 	});
 
@@ -57,7 +59,7 @@ describe("PullRequestInfo head repository, author and commit count", () => {
 			const { value, script } = yield* drive([{ status: 200, body: single(1) }], (pulls) => pulls.get(1));
 			assert.deepStrictEqual(
 				value.headRepo,
-				Option.some(PullRequestHeadRepo.make({ owner: "acme", name: "kit", fork: false })),
+				Option.some(PullRequest.HeadRepo.make({ owner: "acme", name: "kit", fork: false })),
 			);
 			assert.deepStrictEqual(value.author, Option.some("octocat"));
 			assert.strictEqual(value.commits, 1);
@@ -73,7 +75,7 @@ describe("PullRequestInfo head repository, author and commit count", () => {
 			);
 			assert.deepStrictEqual(
 				value.headRepo,
-				Option.some(PullRequestHeadRepo.make({ owner: "contributor", name: "kit", fork: true })),
+				Option.some(PullRequest.HeadRepo.make({ owner: "contributor", name: "kit", fork: true })),
 			);
 			assert.strictEqual(value.commits, 3);
 		}),
@@ -223,7 +225,7 @@ describe("PullRequestInfo head repository, author and commit count", () => {
 	);
 
 	it("a value built without the new fields still constructs, reading as none and absent", () => {
-		const info = PullRequestInfo.make({
+		const info = PullRequest.Info.make({
 			number: 1,
 			nodeId: "PR_1",
 			url: "https://github.com/acme/kit/pull/1",

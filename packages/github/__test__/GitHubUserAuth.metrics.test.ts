@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer, Metric, Redacted } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
+import * as GitHubUserAuth from "../src/GitHubUserAuth.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, scriptedFetch } from "./fixtures.js";
 
@@ -27,7 +27,9 @@ const layerOver = (fetch: typeof globalThis.fetch) =>
 		timeout: "3 seconds",
 	}).pipe(Layer.provide(fetchClient(fetch)));
 
-const refresh = Effect.flatMap(GitHubUserAuth, (auth) => auth.refresh({ refreshToken: Redacted.make("ghr_x") }));
+const refresh = Effect.flatMap(GitHubUserAuth.GitHubUserAuth, (auth) =>
+	auth.refresh({ refreshToken: Redacted.make("ghr_x") }),
+);
 
 const refreshWith = (replies: ReadonlyArray<Reply>) =>
 	Effect.exit(refresh.pipe(Effect.provide(layerOver(scriptedFetch(replies).fetch))));

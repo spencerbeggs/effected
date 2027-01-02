@@ -43,7 +43,7 @@ export class StorageRecordInput extends Schema.Class<StorageRecordInput>("Storag
  *
  * @public
  */
-export interface ArtifactMetadataShape {
+export interface Shape {
 	/** Record where a published artifact lives; returns the ids GitHub stored. */
 	readonly createStorageRecord: (input: StorageRecordInput) => Effect.Effect<ReadonlyArray<number>, GitHubError, Repo>;
 }
@@ -57,28 +57,38 @@ export interface ArtifactMetadataShape {
  *
  * @public
  */
-export class ArtifactMetadata extends Context.Service<ArtifactMetadata, ArtifactMetadataShape>()(
-	"@effected/github/ArtifactMetadata",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<ArtifactMetadata, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class ArtifactMetadata extends Context.Service<ArtifactMetadata, Shape>()("@effected/github/ArtifactMetadata") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<ArtifactMetadataShape> = {}): ArtifactMetadataShape => ({
-		createStorageRecord: overrides.createStorageRecord ?? (() => dies("createStorageRecord")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ArtifactMetadata, never, GitHubClient> = Layer.effect(
+	ArtifactMetadata,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link ArtifactMetadata.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<ArtifactMetadataShape> = {}): Layer.Layer<ArtifactMetadata> =>
-		Layer.succeed(ArtifactMetadata, ArtifactMetadata.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	createStorageRecord: overrides.createStorageRecord ?? (() => dies("createStorageRecord")),
+});
+
+/**
+ * {@link ArtifactMetadata.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<ArtifactMetadata> =>
+	Layer.succeed(ArtifactMetadata, makeTest(overrides));
 
 const dies = unstubbed("ArtifactMetadata.makeTest");
 
-const make = (client: GitHubClient["Service"]): ArtifactMetadataShape => ({
+const make = (client: GitHubClient["Service"]): Shape => ({
 	createStorageRecord: Effect.fn("effected.github.ArtifactMetadata.createStorageRecord")(function* (
 		input: StorageRecordInput,
 	) {

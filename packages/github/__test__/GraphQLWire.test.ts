@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { ChangelogInfo } from "../src/ChangelogInfo.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
 import * as GitBranch from "../src/GitBranch.js";
-import { GitHubIssue } from "../src/GitHubIssue.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
 import * as GitHubRepository from "../src/GitHubRepository.js";
-import { PullRequest } from "../src/PullRequest.js";
+import * as PullRequest from "../src/PullRequest.js";
 import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
 import { graphqlBodies } from "./graphqlBodies.js";
@@ -45,7 +45,12 @@ const timeline = (page: object) => ok({ repository: { issue: { timelineItems: { 
 const pulls = (page: object) => ok({ repository: { object: { associatedPullRequests: { nodes: [], ...page } } } });
 
 type Services =
-	ChangelogInfo | GitBranch.GitBranch | GitHubIssue | GitHubRepository.GitHubRepository | PullRequest | Repo.Repo;
+	| ChangelogInfo.ChangelogInfo
+	| GitBranch.GitBranch
+	| GitHubIssue.GitHubIssue
+	| GitHubRepository.GitHubRepository
+	| PullRequest.PullRequest
+	| Repo.Repo;
 
 const services = Layer.mergeAll(
 	ChangelogInfo.layer,
@@ -71,7 +76,7 @@ const CASES: {
 			pulls(more("b")),
 			pulls(last),
 		],
-		Effect.flatMap(ChangelogInfo, (info) => info.commit("abcd")),
+		Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.commit("abcd")),
 	],
 	"ChangelogInfo.pullRequest": [
 		[
@@ -81,7 +86,7 @@ const CASES: {
 				},
 			}),
 		],
-		Effect.flatMap(ChangelogInfo, (info) => info.pullRequest(7)),
+		Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.pullRequest(7)),
 	],
 	"GitBranch.createLinked": [
 		[ok({})],
@@ -101,11 +106,11 @@ const CASES: {
 			linkedPage(more("m")),
 			linkedPage(last),
 		],
-		Effect.flatMap(GitHubIssue, (issues) => issues.linkedIssues(7)),
+		Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.linkedIssues(7)),
 	],
 	"GitHubIssue.isCrossReferencedBy: two pages": [
 		[timeline(more("a")), timeline(last)],
-		Effect.flatMap(GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 120)),
+		Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 120)),
 	],
 	"GitHubRepository.applySettings: an open input": [
 		[{ status: 200, body: { node_id: "R_1" } }, ok({ updateRepository: { repository: { id: "R_1" } } })],
@@ -118,13 +123,13 @@ const CASES: {
 	],
 	"PullRequest.setAutoMerge: on": [
 		[{ status: 200, body: pull(3) }, ok({})],
-		Effect.flatMap(PullRequest, (service) =>
+		Effect.flatMap(PullRequest.PullRequest, (service) =>
 			Effect.flatMap(service.get(3), (found) => service.setAutoMerge(found, "squash")),
 		),
 	],
 	"PullRequest.setAutoMerge: off": [
 		[{ status: 200, body: pull(3) }, ok({})],
-		Effect.flatMap(PullRequest, (service) =>
+		Effect.flatMap(PullRequest.PullRequest, (service) =>
 			Effect.flatMap(service.get(3), (found) => service.setAutoMerge(found, "off")),
 		),
 	],
@@ -133,15 +138,15 @@ const CASES: {
 			{ status: 200, body: pull(4, { state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z" }) },
 			ok({ nodes: [{ mergeCommit: { oid: "merge-sha" } }] }),
 		],
-		Effect.flatMap(PullRequest, (service) => service.get(4, { mergeCommits: true })),
+		Effect.flatMap(PullRequest.PullRequest, (service) => service.get(4, { mergeCommits: true })),
 	],
 	"PullRequest.mergeState": [
 		[ok({ repository: { pullRequest: mergeState(42) } })],
-		Effect.flatMap(PullRequest, (service) => service.mergeState(42)),
+		Effect.flatMap(PullRequest.PullRequest, (service) => service.mergeState(42)),
 	],
 	"PullRequest.listMergeStates": [
 		[{ status: 200, body: [pull(1), pull(2)] }, ok({ nodes: [mergeState(1), mergeState(2)] })],
-		Effect.flatMap(PullRequest, (service) => service.listMergeStates({ head: "acme:feature" })),
+		Effect.flatMap(PullRequest.PullRequest, (service) => service.listMergeStates({ head: "acme:feature" })),
 	],
 };
 

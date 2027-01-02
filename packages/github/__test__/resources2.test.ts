@@ -1,19 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Fiber, Latch, Layer, Option, Result } from "effect";
 import { TestClock } from "effect/testing";
-import { Attestation } from "../src/Attestation.js";
+import * as Attestation from "../src/Attestation.js";
 import { Annotation, CheckRun, CheckRunOutput } from "../src/CheckRun.js";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
-import { GitHubIssue } from "../src/GitHubIssue.js";
-import { GitHubRelease, ReleaseInfo } from "../src/GitHubRelease.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
+import * as GitHubRelease from "../src/GitHubRelease.js";
 import type * as GraphQL from "../src/GraphQL.js";
 import * as PageOptions from "../src/PageOptions.js";
-import { PullRequest, PullRequestInfo } from "../src/PullRequest.js";
-import { CommentMarker, PullRequestComment } from "../src/PullRequestComment.js";
+import * as PullRequest from "../src/PullRequest.js";
+import * as PullRequestComment from "../src/PullRequestComment.js";
 import * as Repo from "../src/Repo.js";
-import { WorkflowDispatch } from "../src/WorkflowDispatch.js";
+import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
@@ -341,23 +341,29 @@ describe("CheckRun", () => {
 
 describe("CommentMarker", () => {
 	it("renders an HTML comment nobody sees", () => {
-		assert.strictEqual(CommentMarker.make({ namespace: "acme", key: "release" }).html, "<!-- acme:release -->");
+		assert.strictEqual(
+			PullRequestComment.CommentMarker.make({ namespace: "acme", key: "release" }).html,
+			"<!-- acme:release -->",
+		);
 	});
 
 	it("matches only its own marker", () => {
-		const marker = CommentMarker.make({ namespace: "acme", key: "release" });
+		const marker = PullRequestComment.CommentMarker.make({ namespace: "acme", key: "release" });
 		assert.isTrue(marker.matches("hello\n\n<!-- acme:release -->"));
 		assert.isFalse(marker.matches("hello\n\n<!-- acme:other -->"));
 	});
 
 	it("needs no client, no layer and no vendor name baked into the library", () => {
-		assert.strictEqual(CommentMarker.make({ namespace: "anyone", key: "k" }).html, "<!-- anyone:k -->");
+		assert.strictEqual(
+			PullRequestComment.CommentMarker.make({ namespace: "anyone", key: "k" }).html,
+			"<!-- anyone:k -->",
+		);
 	});
 });
 
 describe("PullRequestComment", () => {
 	const comment = (id: number, body: string) => ({ id, body, html_url: `https://x/${id}` });
-	const marker = CommentMarker.make({ namespace: "acme", key: "release" });
+	const marker = PullRequestComment.CommentMarker.make({ namespace: "acme", key: "release" });
 
 	it.effect("find PAGINATES, so a busy pull request does not lose the marker", () =>
 		Effect.gen(function* () {
@@ -371,7 +377,7 @@ describe("PullRequestComment", () => {
 					{ status: 200, body: [comment(3, `sticky\n\n${marker.html}`)] },
 				],
 				PullRequestComment,
-				PullRequestComment,
+				PullRequestComment.PullRequestComment,
 				(comments) => comments.find(5, marker),
 			);
 			// The version this replaces read one page of 100 and stopped.
@@ -388,7 +394,7 @@ describe("PullRequestComment", () => {
 					{ status: 201, body: comment(9, "x") },
 				],
 				PullRequestComment,
-				PullRequestComment,
+				PullRequestComment.PullRequestComment,
 				(comments) => comments.upsert(5, marker, "the body"),
 			);
 			assert.strictEqual(script.calls[1]?.method, "POST");
@@ -404,7 +410,7 @@ describe("PullRequestComment", () => {
 					{ status: 200, body: comment(9, "new") },
 				],
 				PullRequestComment,
-				PullRequestComment,
+				PullRequestComment.PullRequestComment,
 				(comments) => comments.upsert(5, marker, "the body"),
 			);
 			assert.strictEqual(script.calls[1]?.method, "PATCH");
@@ -434,7 +440,7 @@ describe("PullRequest", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: [pull(12, { merged_at: "2026-01-01T00:00:00Z", state: "closed" })] }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.listAssociatedWithCommit("abc123"),
 			);
 			assert.strictEqual(value[0]?.number, 12);
@@ -450,7 +456,7 @@ describe("PullRequest", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: pull(4, { body: "prior description" }) }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.get(4),
 			);
 			assert.strictEqual(value.body, "prior description");
@@ -459,7 +465,7 @@ describe("PullRequest", () => {
 			const { value: listed } = yield* drive(
 				[{ status: 200, body: [pull(4, { body: "prior description" })] }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.list(),
 			);
 			assert.strictEqual(listed[0]?.body, "prior description");
@@ -473,7 +479,7 @@ describe("PullRequest", () => {
 			const { value } = yield* drive(
 				[{ status: 200, body: pull(5, { body: null }) }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.get(5),
 			);
 			assert.isUndefined(value.body);
@@ -497,7 +503,7 @@ describe("PullRequest", () => {
 					nodes([["PR_7", "merge-sha-7"]]),
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.get(7, { mergeCommits: true }),
 			);
 			assert.strictEqual(value.mergeCommitSha, "merge-sha-7");
@@ -516,18 +522,20 @@ describe("PullRequest", () => {
 				{ status: 200, body: pull(7, { state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z" }) },
 				nodes([["PR_7", "merge-sha-7"]]),
 			];
-			const bare = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.get(7));
+			const bare = yield* drive(replies, PullRequest, PullRequest.PullRequest, (pulls) => pulls.get(7));
 			assert.isTrue(bare.value.merged);
 			assert.isUndefined(bare.value.mergeCommitSha);
 			assert.strictEqual(bare.script.count(), 1);
 			assert.isFalse(bare.script.calls.some((call) => call.path === "/graphql"));
 
-			const explicit = yield* drive(replies, PullRequest, PullRequest, (pulls) =>
+			const explicit = yield* drive(replies, PullRequest, PullRequest.PullRequest, (pulls) =>
 				pulls.get(7, { mergeCommits: false }),
 			);
 			assert.strictEqual(explicit.script.count(), 1);
 
-			const filled = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.get(7, { mergeCommits: true }));
+			const filled = yield* drive(replies, PullRequest, PullRequest.PullRequest, (pulls) =>
+				pulls.get(7, { mergeCommits: true }),
+			);
 			assert.strictEqual(filled.value.mergeCommitSha, "merge-sha-7");
 			assert.strictEqual(filled.script.count(), 2);
 			assert.strictEqual(filled.script.calls[1]?.path, "/graphql");
@@ -540,11 +548,13 @@ describe("PullRequest", () => {
 				{ status: 200, body: pull(7, { state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z" }) },
 				nodes([["PR_7", "merge-sha-7"]]),
 			];
-			const bare = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.update(7, { title: "t" }));
+			const bare = yield* drive(replies, PullRequest, PullRequest.PullRequest, (pulls) =>
+				pulls.update(7, { title: "t" }),
+			);
 			assert.isUndefined(bare.value.mergeCommitSha);
 			assert.strictEqual(bare.script.count(), 1);
 
-			const filled = yield* drive(replies, PullRequest, PullRequest, (pulls) =>
+			const filled = yield* drive(replies, PullRequest, PullRequest.PullRequest, (pulls) =>
 				pulls.update(7, { title: "t" }, { mergeCommits: true }),
 			);
 			assert.strictEqual(filled.value.mergeCommitSha, "merge-sha-7");
@@ -559,7 +569,7 @@ describe("PullRequest", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: pull(3, { merge_commit_sha: "test-merge-sha" }) }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.get(3, { mergeCommits: true }),
 			);
 			assert.isUndefined(value.mergeCommitSha);
@@ -573,7 +583,7 @@ describe("PullRequest", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: pull(8, { merged: true, merged_at: "2026-01-01T00:00:00Z", merge_commit_sha: "rest" }) }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.get(8),
 			);
 			assert.strictEqual(value.mergeCommitSha, "rest");
@@ -590,7 +600,7 @@ describe("PullRequest", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: [merged(1), pull(2), merged(3)] }],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.list({ state: "all" }),
 			);
 			assert.deepStrictEqual(
@@ -603,8 +613,11 @@ describe("PullRequest", () => {
 			);
 			assert.strictEqual(script.count(), 1);
 
-			const associated = yield* drive([{ status: 200, body: [merged(4)] }], PullRequest, PullRequest, (pulls) =>
-				pulls.listAssociatedWithCommit("abc123"),
+			const associated = yield* drive(
+				[{ status: 200, body: [merged(4)] }],
+				PullRequest,
+				PullRequest.PullRequest,
+				(pulls) => pulls.listAssociatedWithCommit("abc123"),
 			);
 			assert.isUndefined(associated.value[0]?.mergeCommitSha);
 			assert.strictEqual(associated.script.count(), 1);
@@ -619,7 +632,7 @@ describe("PullRequest", () => {
 					nodes([["PR_12", "sha-12"]]),
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.listAssociatedWithCommit("abc123", { mergeCommits: true }),
 			);
 			assert.strictEqual(value[0]?.mergeCommitSha, "sha-12");
@@ -659,7 +672,7 @@ describe("PullRequest", () => {
 				})),
 			).pipe(Layer.provide(GitHubClient.layerFixture({ paginate: { "GET /repos/{owner}/{repo}/pulls": raws } })));
 			const value = yield* Effect.provide(
-				Effect.flatMap(PullRequest, (pulls) => pulls.list({ state: "closed", mergeCommits: true })),
+				Effect.flatMap(PullRequest.PullRequest, (pulls) => pulls.list({ state: "closed", mergeCommits: true })),
 				Layer.mergeAll(PullRequest.layer.pipe(Layer.provide(client)), Repo.layer(REPO)),
 			);
 			assert.deepStrictEqual(
@@ -681,7 +694,7 @@ describe("PullRequest", () => {
 						{ status: 200, body: { data: { nodes: [] } } },
 					],
 					PullRequest,
-					PullRequest,
+					PullRequest.PullRequest,
 					(pulls) => pulls.get(7, { mergeCommits: true }),
 				),
 			);
@@ -707,7 +720,7 @@ describe("PullRequest", () => {
 					]),
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.list({ state: "all", mergeCommits: true }),
 			);
 			assert.deepStrictEqual(
@@ -732,7 +745,7 @@ describe("PullRequest", () => {
 						{ status: 200, body: { data: null, errors: [{ message: "boom", type: "INTERNAL" }] } },
 					],
 					PullRequest,
-					PullRequest,
+					PullRequest.PullRequest,
 					(pulls) => pulls.get(7, { mergeCommits: true }),
 				),
 			);
@@ -742,7 +755,7 @@ describe("PullRequest", () => {
 
 	it.effect("mergedAt is none for an open pull request", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([{ status: 200, body: pull(1) }], PullRequest, PullRequest, (pulls) =>
+			const { value } = yield* drive([{ status: 200, body: pull(1) }], PullRequest, PullRequest.PullRequest, (pulls) =>
 				pulls.get(1),
 			);
 			assert.isTrue(Option.isNone(value.mergedAt));
@@ -754,7 +767,7 @@ describe("PullRequest", () => {
 		Effect.gen(function* () {
 			// "Which commit did this branch from" is base.sha — routine, and it used
 			// to need a raw route.
-			const { value } = yield* drive([{ status: 200, body: pull(9) }], PullRequest, PullRequest, (pulls) =>
+			const { value } = yield* drive([{ status: 200, body: pull(9) }], PullRequest, PullRequest.PullRequest, (pulls) =>
 				pulls.get(9),
 			);
 			assert.strictEqual(value.head, "feature");
@@ -780,7 +793,7 @@ describe("PullRequest", () => {
 					},
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.listFiles(7),
 			);
 			assert.deepStrictEqual(
@@ -802,7 +815,7 @@ describe("PullRequest", () => {
 					{ status: 201, body: pull(3) },
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.upsert({ title: "t", head: "feature", base: "main" }),
 			);
 			assert.isTrue(value.created);
@@ -818,7 +831,7 @@ describe("PullRequest", () => {
 					{ status: 200, body: pull(3, { title: "t2" }) },
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.upsert({ title: "t2", head: "feature", base: "main" }),
 			);
 			assert.isFalse(value.created);
@@ -834,14 +847,14 @@ describe("PullRequest", () => {
 					{ status: 201, body: pull(3) },
 				],
 				PullRequest,
-				PullRequest,
+				PullRequest.PullRequest,
 				(pulls) => pulls.upsert({ title: "t", head: "feature", base: "main" }),
 			);
 			assert.strictEqual(script.queryOf(0).get("head"), "acme:feature");
 		}),
 	);
 
-	const info = PullRequestInfo.make({
+	const info = PullRequest.Info.make({
 		number: 3,
 		nodeId: "PR_3",
 		url: "https://x/3",
@@ -858,8 +871,11 @@ describe("PullRequest", () => {
 
 	it.effect("setAutoMerge is its own call, carrying the GraphQL merge method", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 200, body: { data: {} } }], PullRequest, PullRequest, (pulls) =>
-				pulls.setAutoMerge(info, "squash"),
+			const { script } = yield* drive(
+				[{ status: 200, body: { data: {} } }],
+				PullRequest,
+				PullRequest.PullRequest,
+				(pulls) => pulls.setAutoMerge(info, "squash"),
 			);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
 			assert.include(body.query, "enablePullRequestAutoMerge");
@@ -870,8 +886,11 @@ describe("PullRequest", () => {
 
 	it.effect("setAutoMerge off sends the disable mutation", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 200, body: { data: {} } }], PullRequest, PullRequest, (pulls) =>
-				pulls.setAutoMerge(info, "off"),
+			const { script } = yield* drive(
+				[{ status: 200, body: { data: {} } }],
+				PullRequest,
+				PullRequest.PullRequest,
+				(pulls) => pulls.setAutoMerge(info, "off"),
 			);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
 			assert.include(body.query, "disablePullRequestAutoMerge");
@@ -883,7 +902,7 @@ describe("PullRequest", () => {
 		Effect.gen(function* () {
 			// The previous surface fired auto-merge from an Effect.tap AFTER create,
 			// so an auto-merge failure surfaced as if the create had failed.
-			const { value } = yield* drive([{ status: 201, body: pull(4) }], PullRequest, PullRequest, (pulls) =>
+			const { value } = yield* drive([{ status: 201, body: pull(4) }], PullRequest, PullRequest.PullRequest, (pulls) =>
 				pulls.create({ title: "t", head: "feature", base: "main" }),
 			);
 			assert.strictEqual(value.number, 4);
@@ -915,7 +934,7 @@ describe("GitHubIssue REST", () => {
 			const { script } = yield* drive(
 				[{ status: 200, body: { ...issue, state: "closed" } }],
 				GitHubIssue,
-				GitHubIssue,
+				GitHubIssue.GitHubIssue,
 				(issues) => issues.close(169, "not_planned"),
 			);
 			const call = script.calls[0];
@@ -933,7 +952,7 @@ describe("GitHubIssue REST", () => {
 			const { script } = yield* drive(
 				[{ status: 200, body: { ...issue, state: "closed" } }],
 				GitHubIssue,
-				GitHubIssue,
+				GitHubIssue.GitHubIssue,
 				(issues) => issues.close(169),
 			);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}") as Record<string, unknown>;
@@ -946,8 +965,11 @@ describe("GitHubIssue REST", () => {
 
 	it.effect("get pins the api-version and normalizes the label union", () =>
 		Effect.gen(function* () {
-			const { value, script } = yield* drive([{ status: 200, body: issue }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.get(169),
+			const { value, script } = yield* drive(
+				[{ status: 200, body: issue }],
+				GitHubIssue,
+				GitHubIssue.GitHubIssue,
+				(issues) => issues.get(169),
 			);
 			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], PINNED);
 			assert.deepStrictEqual([...value.labels], ["release", "bug"]);
@@ -957,8 +979,11 @@ describe("GitHubIssue REST", () => {
 
 	it.effect("comment pins the api-version and returns the new comment id", () =>
 		Effect.gen(function* () {
-			const { value, script } = yield* drive([{ status: 201, body: { id: 77 } }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.comment(169, "done"),
+			const { value, script } = yield* drive(
+				[{ status: 201, body: { id: 77 } }],
+				GitHubIssue,
+				GitHubIssue.GitHubIssue,
+				(issues) => issues.comment(169, "done"),
 			);
 			assert.strictEqual(value, 77);
 			const call = script.calls[0];
@@ -971,8 +996,16 @@ describe("GitHubIssue REST", () => {
 
 	it.effect("list pins the api-version and forwards its page options", () =>
 		Effect.gen(function* () {
-			const { value, script } = yield* drive([{ status: 200, body: [issue] }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.list({ state: "open", labels: ["release", "bug"], page: PageOptions.PageOptions.make({ perPage: 5 }) }),
+			const { value, script } = yield* drive(
+				[{ status: 200, body: [issue] }],
+				GitHubIssue,
+				GitHubIssue.GitHubIssue,
+				(issues) =>
+					issues.list({
+						state: "open",
+						labels: ["release", "bug"],
+						page: PageOptions.PageOptions.make({ perPage: 5 }),
+					}),
 			);
 			assert.strictEqual(value.length, 1);
 			assert.strictEqual(script.calls[0]?.headers["x-github-api-version"], PINNED);
@@ -986,7 +1019,7 @@ describe("GitHubIssue REST", () => {
 });
 
 describe("GitHubIssue.commentOnce", () => {
-	const marker = CommentMarker.make({ namespace: "acme", key: "once" });
+	const marker = PullRequestComment.CommentMarker.make({ namespace: "acme", key: "once" });
 	const comment = (id: number, body: string) => ({ id, body, html_url: `https://x/${id}` });
 
 	it.effect("skips when the marker is already there — even on a later page", () =>
@@ -1001,7 +1034,7 @@ describe("GitHubIssue.commentOnce", () => {
 					{ status: 200, body: [comment(3, `already said\n\n${marker.html}`)] },
 				],
 				GitHubIssue,
-				GitHubIssue,
+				GitHubIssue.GitHubIssue,
 				(issues) => issues.commentOnce(5, marker, "the body"),
 			);
 			// Found on page TWO: a single-page read would have posted a duplicate.
@@ -1021,7 +1054,7 @@ describe("GitHubIssue.commentOnce", () => {
 					{ status: 201, body: comment(9, `the body\n\n${marker.html}`) },
 				],
 				GitHubIssue,
-				GitHubIssue,
+				GitHubIssue.GitHubIssue,
 				(issues) => issues.commentOnce(5, marker, "the body"),
 			);
 			assert.isTrue(value.wrote);
@@ -1045,7 +1078,7 @@ describe("GitHubIssue.commentOnce", () => {
 			const { base } = harness([{ status: 404, body: { message: "Not Found" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubIssue, (issues) => issues.commentOnce(5, marker, "the body")),
+					Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.commentOnce(5, marker, "the body")),
 					GitHubIssue.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -1090,7 +1123,7 @@ describe("GitHubIssue GraphQL documents", () => {
 					},
 				],
 				GitHubIssue,
-				GitHubIssue,
+				GitHubIssue.GitHubIssue,
 				(issues) => issues.linkedIssues(7),
 			);
 			// The field the whole owned document exists for.
@@ -1115,13 +1148,19 @@ describe("GitHubIssue GraphQL documents", () => {
 					},
 				},
 			});
-			const { value } = yield* drive([{ status: 200, body: body(42) }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.isCrossReferencedBy(1, 42),
+			const { value } = yield* drive(
+				[{ status: 200, body: body(42) }],
+				GitHubIssue,
+				GitHubIssue.GitHubIssue,
+				(issues) => issues.isCrossReferencedBy(1, 42),
 			);
 			assert.isTrue(value);
 
-			const { value: other } = yield* drive([{ status: 200, body: body(41) }], GitHubIssue, GitHubIssue, (issues) =>
-				issues.isCrossReferencedBy(1, 42),
+			const { value: other } = yield* drive(
+				[{ status: 200, body: body(41) }],
+				GitHubIssue,
+				GitHubIssue.GitHubIssue,
+				(issues) => issues.isCrossReferencedBy(1, 42),
 			);
 			assert.isFalse(other);
 		}),
@@ -1142,8 +1181,11 @@ describe("GitHubRelease", () => {
 
 	it.effect("coalesces GitHub's nulls for name and body", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([{ status: 200, body: release }], GitHubRelease, GitHubRelease, (releases) =>
-				releases.getByTag("v1.0.0"),
+			const { value } = yield* drive(
+				[{ status: 200, body: release }],
+				GitHubRelease,
+				GitHubRelease.GitHubRelease,
+				(releases) => releases.getByTag("v1.0.0"),
 			);
 			assert.strictEqual(value.name, "");
 			assert.strictEqual(value.body, "");
@@ -1155,7 +1197,7 @@ describe("GitHubRelease", () => {
 			const { value } = yield* drive(
 				[{ status: 404, body: { message: "Not Found" } }],
 				GitHubRelease,
-				GitHubRelease,
+				GitHubRelease.GitHubRelease,
 				(releases) => releases.getByTagOption("v9.9.9"),
 			);
 			assert.isTrue(Option.isNone(value));
@@ -1164,7 +1206,7 @@ describe("GitHubRelease", () => {
 
 	it.effect("uploadAsset goes to the uploads host with a content type", () =>
 		Effect.gen(function* () {
-			const info = ReleaseInfo.make({
+			const info = GitHubRelease.Info.make({
 				id: 5,
 				tag: "v1.0.0",
 				name: "",
@@ -1177,7 +1219,7 @@ describe("GitHubRelease", () => {
 			const { value, script } = yield* drive(
 				[{ status: 201, body: { id: 9, name: "app.zip", browser_download_url: "https://d/9", size: 12 } }],
 				GitHubRelease,
-				GitHubRelease,
+				GitHubRelease.GitHubRelease,
 				(releases) => releases.uploadAsset(info, { name: "app.zip", data: "bytes", contentType: "application/zip" }),
 			);
 			assert.strictEqual(value.id, 9);
@@ -1195,7 +1237,7 @@ describe("GitHubRelease", () => {
 
 	it.effect("uploadAsset carries an optional display label as a second query parameter", () =>
 		Effect.gen(function* () {
-			const info = ReleaseInfo.make({
+			const info = GitHubRelease.Info.make({
 				id: 5,
 				tag: "v1.0.0",
 				name: "",
@@ -1208,7 +1250,7 @@ describe("GitHubRelease", () => {
 			const { script } = yield* drive(
 				[{ status: 201, body: { id: 9, name: "app.zip", browser_download_url: "https://d/9", size: 12 } }],
 				GitHubRelease,
-				GitHubRelease,
+				GitHubRelease.GitHubRelease,
 				(releases) =>
 					releases.uploadAsset(info, {
 						name: "app.zip",
@@ -1224,8 +1266,11 @@ describe("GitHubRelease", () => {
 
 	it.effect("listAssets forwards the caller's page budget", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 200, body: [] }], GitHubRelease, GitHubRelease, (releases) =>
-				releases.listAssets(5, { page: PageOptions.PageOptions.make({ perPage: 7 }) }),
+			const { script } = yield* drive(
+				[{ status: 200, body: [] }],
+				GitHubRelease,
+				GitHubRelease.GitHubRelease,
+				(releases) => releases.listAssets(5, { page: PageOptions.PageOptions.make({ perPage: 7 }) }),
 			);
 			assert.strictEqual(script.queryOf(0).get("per_page"), "7");
 		}),
@@ -1259,7 +1304,7 @@ describe("WorkflowDispatch", () => {
 			]);
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(WorkflowDispatch, (workflows) =>
+					Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 						workflows.dispatchAndWait("ci.yml", "main", {
 							poll: { interval: Duration.seconds(1), timeout: Duration.seconds(30) },
 						}),
@@ -1281,7 +1326,7 @@ describe("WorkflowDispatch", () => {
 			const fiber = yield* Effect.forkChild(
 				Effect.flip(
 					Effect.provide(
-						Effect.flatMap(WorkflowDispatch, (workflows) =>
+						Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 							workflows.dispatchAndWait("ci.yml", "main", {
 								poll: { interval: Duration.seconds(1), timeout: Duration.seconds(3) },
 							}),
@@ -1317,7 +1362,7 @@ describe("WorkflowDispatch.list", () => {
 				]),
 			]);
 			const workflows = yield* Effect.provide(
-				Effect.flatMap(WorkflowDispatch, (w) => w.list),
+				Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (w) => w.list),
 				WorkflowDispatch.layer.pipe(Layer.provideMerge(base)),
 			);
 			assert.deepStrictEqual(
@@ -1338,7 +1383,7 @@ describe("WorkflowDispatch.list", () => {
 			// workflows" indistinguishable from "could not ask".
 			const { base } = harness([workflowsBody([])]);
 			const workflows = yield* Effect.provide(
-				Effect.flatMap(WorkflowDispatch, (w) => w.list),
+				Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (w) => w.list),
 				WorkflowDispatch.layer.pipe(Layer.provideMerge(base)),
 			);
 			assert.lengthOf(workflows, 0);
@@ -1352,7 +1397,7 @@ describe("Attestation", () => {
 			const { value } = yield* drive(
 				[{ status: 404, body: { message: "Not Found" } }],
 				Attestation,
-				Attestation,
+				Attestation.Attestation,
 				(attestations) => attestations.listForSubject("abc"),
 			);
 			assert.deepStrictEqual(value, []);
@@ -1365,7 +1410,7 @@ describe("Attestation", () => {
 			const { value } = yield* drive(
 				[{ status: 422, body: { message: "Validation Failed" } }],
 				Attestation,
-				Attestation,
+				Attestation.Attestation,
 				(attestations) => attestations.listForSubject("abc"),
 			);
 			assert.deepStrictEqual(value, []);
@@ -1377,7 +1422,7 @@ describe("Attestation", () => {
 			const { script } = yield* drive(
 				[{ status: 200, body: { attestations: [] } }],
 				Attestation,
-				Attestation,
+				Attestation.Attestation,
 				(attestations) => attestations.listForSubject("deadbeef"),
 			);
 			assert.include(script.calls[0]?.path ?? "", "sha256:deadbeef");
@@ -1396,7 +1441,7 @@ describe("Attestation", () => {
 					},
 				],
 				Attestation,
-				Attestation,
+				Attestation.Attestation,
 				(attestations) => attestations.listForSubject("sha256:abc"),
 			);
 			assert.strictEqual(value[0]?.url, "https://b/1");
@@ -1729,7 +1774,7 @@ describe("WorkflowDispatch.cancelRun", () => {
 			const { value, requested } = yield* viaFixtures(
 				{ request: { [ROUTE]: {} } },
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.cancelRun(42),
 			);
 			assert.strictEqual(value, "cancelled");
@@ -1749,7 +1794,7 @@ describe("WorkflowDispatch.cancelRun", () => {
 					},
 				},
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.cancelRun(42),
 			);
 			assert.strictEqual(value, "alreadyCompleted");
@@ -1766,7 +1811,7 @@ describe("WorkflowDispatch.cancelRun", () => {
 					viaFixtures(
 						{ request: { [ROUTE]: GitHubFixtures.failure({ status, body: { message: "nope" } }) } },
 						WorkflowDispatch,
-						WorkflowDispatch,
+						WorkflowDispatch.WorkflowDispatch,
 						(w) => w.cancelRun(42),
 					),
 				);
@@ -1813,7 +1858,7 @@ describe("WorkflowDispatch.rerun", () => {
 		request: Record<string, unknown>,
 		options?: { readonly fromAttempt?: number },
 	): Effect.Effect<{ value: "rerun" | "refused"; requested: Array<RecordedCall> }, GitHubError.GitHubError> =>
-		viaFixtures({ request }, WorkflowDispatch, WorkflowDispatch, (w) => w.rerun(42, options)).pipe(
+		viaFixtures({ request }, WorkflowDispatch, WorkflowDispatch.WorkflowDispatch, (w) => w.rerun(42, options)).pipe(
 			// The harness parses a constant slug; that it parses is not under test.
 			Effect.catchTag("InvalidRepoRefError", Effect.die),
 		);
@@ -1889,7 +1934,7 @@ describe("WorkflowDispatch.rerun", () => {
 				const requested: Array<RecordedCall> = [];
 				const error = yield* Effect.flip(
 					Effect.provide(
-						Effect.flatMap(WorkflowDispatch, (w) => w.rerun(42)),
+						Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (w) => w.rerun(42)),
 						Layer.mergeAll(
 							WorkflowDispatch.layer.pipe(
 								Layer.provide(
@@ -1970,7 +2015,7 @@ describe("WorkflowDispatch.runStatus", () => {
 					},
 				},
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.runStatus(42),
 			);
 			assert.strictEqual(value.runAttempt, 2);
@@ -1985,7 +2030,7 @@ describe("WorkflowDispatch.runStatus", () => {
 				const { value } = yield* viaFixtures(
 					{ request: { [RUN]: { id: 42, status: "queued", html_url: "https://x/42", ...extra } } },
 					WorkflowDispatch,
-					WorkflowDispatch,
+					WorkflowDispatch.WorkflowDispatch,
 					(w) => w.runStatus(42),
 				);
 				assert.strictEqual(value.id, 42);
@@ -2009,7 +2054,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			const { value, requested } = yield* viaFixtures(
 				{ request: { [ROUTE]: DETAILS } },
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main", { dryRun: "false" }),
 			);
 			assert.isTrue(Option.isSome(value));
@@ -2034,7 +2079,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: DETAILS }],
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main", { dryRun: "false" }),
 			);
 			assert.isTrue(Option.isSome(value));
@@ -2053,7 +2098,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: DETAILS }],
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main"),
 				{ apiVersion: "2022-11-28" },
 			);
@@ -2065,14 +2110,14 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { [ROUTE]: DETAILS }, apiVersion: "2026-03-10" },
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main"),
 			);
 			assert.notProperty(requested[0]?.params ?? {}, "return_run_details");
 			const older = yield* viaFixtures(
 				{ request: { [ROUTE]: DETAILS }, apiVersion: "2026-03-09" },
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main"),
 			);
 			assert.strictEqual(older.requested[0]?.params.return_run_details, true);
@@ -2083,8 +2128,11 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 		Effect.gen(function* () {
 			// What an older api-version answers: driven
 			// through the real client so octokit's own 204 handling is what is read.
-			const { value, script } = yield* drive([{ status: 204 }], WorkflowDispatch, WorkflowDispatch, (w) =>
-				w.dispatchWithRun("release.yml", "main"),
+			const { value, script } = yield* drive(
+				[{ status: 204 }],
+				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
+				(w) => w.dispatchWithRun("release.yml", "main"),
 			);
 			assert.isTrue(Option.isNone(value));
 			assert.strictEqual(script.count(), 1);
@@ -2096,7 +2144,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			const { value } = yield* viaFixtures(
 				{ request: { "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches": null } },
 				WorkflowDispatch,
-				WorkflowDispatch,
+				WorkflowDispatch.WorkflowDispatch,
 				(w) => w.dispatchWithRun("release.yml", "main"),
 			);
 			assert.isTrue(Option.isNone(value));
@@ -2109,7 +2157,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 				drive(
 					[{ status: 200, body: { workflow_run_id: "nine", run_url: DETAILS.run_url } }],
 					WorkflowDispatch,
-					WorkflowDispatch,
+					WorkflowDispatch.WorkflowDispatch,
 					(w) => w.dispatchWithRun("release.yml", "main"),
 				),
 			);
@@ -2129,7 +2177,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 					viaFixtures(
 						{ request: { [ROUTE]: GitHubFixtures.failure({ status, body: { message: "nope" } }) } },
 						WorkflowDispatch,
-						WorkflowDispatch,
+						WorkflowDispatch.WorkflowDispatch,
 						(w) => w.dispatchWithRun("release.yml", "main"),
 					),
 				);
@@ -2142,7 +2190,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 
 	it.effect("plain dispatch does not send return_run_details", () =>
 		Effect.gen(function* () {
-			const { script } = yield* drive([{ status: 204 }], WorkflowDispatch, WorkflowDispatch, (w) =>
+			const { script } = yield* drive([{ status: 204 }], WorkflowDispatch, WorkflowDispatch.WorkflowDispatch, (w) =>
 				w.dispatch("release.yml", "main", { dryRun: "false" }),
 			);
 			assert.deepStrictEqual(JSON.parse(script.calls[0]?.body ?? "null"), {
@@ -2190,7 +2238,7 @@ describe("WorkflowDispatch.dispatchAndWait run identity", () => {
 			]);
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(WorkflowDispatch, (workflows) =>
+					Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 						workflows.dispatchAndWait("ci.yml", "main", {
 							poll: { interval: Duration.seconds(1), timeout: Duration.seconds(30) },
 						}),
@@ -2235,7 +2283,7 @@ describe("WorkflowDispatch.dispatchAndWait run identity", () => {
 			]);
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(WorkflowDispatch, (workflows) =>
+					Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (workflows) =>
 						workflows.dispatchAndWait("ci.yml", "main", {
 							poll: { interval: Duration.seconds(1), timeout: Duration.seconds(30) },
 						}),

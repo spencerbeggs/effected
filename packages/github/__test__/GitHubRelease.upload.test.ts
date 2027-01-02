@@ -6,7 +6,7 @@ import { GitHubApp } from "../src/GitHubApp.js";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
-import { GitHubRelease, ReleaseInfo } from "../src/GitHubRelease.js";
+import * as GitHubRelease from "../src/GitHubRelease.js";
 import { uploadsBaseUrlFor } from "../src/internal/uploads.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
@@ -21,8 +21,8 @@ import { REPO } from "./harness.js";
 
 const ASSET = { id: 9, name: "app.zip", browser_download_url: "https://d/9", size: 12 };
 
-const releaseWith = (uploadUrl: string): ReleaseInfo =>
-	ReleaseInfo.make({
+const releaseWith = (uploadUrl: string): GitHubRelease.Info =>
+	GitHubRelease.Info.make({
 		id: 5,
 		tag: "v1.0.0",
 		name: "",
@@ -43,8 +43,8 @@ const clientLayer = (script: ScriptedFetch, options: Partial<GitHubClientOptions
 		...options,
 	}).pipe(Layer.provide(fetchClient(script.fetch)));
 
-const upload = <E, R>(release: ReleaseInfo, client: Layer.Layer<GitHubClient, E, R>) =>
-	Effect.flatMap(GitHubRelease, (releases) =>
+const upload = <E, R>(release: GitHubRelease.Info, client: Layer.Layer<GitHubClient, E, R>) =>
+	Effect.flatMap(GitHubRelease.GitHubRelease, (releases) =>
 		releases.uploadAsset(release, { name: "app.zip", data: "bytes", contentType: "application/zip" }),
 	).pipe(Effect.provide(GitHubRelease.layer.pipe(Layer.provideMerge(Layer.mergeAll(client, Repo.layer(REPO))))));
 
@@ -223,7 +223,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset under GitHu
 					// The first token expired at the epoch, where the TestClock starts,
 					// so the upload must rotate first.
 					yield* TestClock.adjust(Duration.seconds(1));
-					const releases = yield* GitHubRelease;
+					const releases = yield* GitHubRelease.GitHubRelease;
 					yield* releases.uploadAsset(releaseWith(DOTCOM_UPLOAD_URL), {
 						name: "app.zip",
 						data: "bytes",

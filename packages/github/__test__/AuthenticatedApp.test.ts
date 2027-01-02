@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { AppInfo, AuthenticatedApp, DeliveryAttempt } from "../src/AuthenticatedApp.js";
+import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
 import { GitHubApp } from "../src/GitHubApp.js";
 import * as PageOptions from "../src/PageOptions.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
@@ -11,11 +11,14 @@ import type { Reply } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";
 
-const drive = <A, E>(replies: ReadonlyArray<Reply>, use: (app: AuthenticatedApp["Service"]) => Effect.Effect<A, E>) =>
+const drive = <A, E>(
+	replies: ReadonlyArray<Reply>,
+	use: (app: AuthenticatedApp.AuthenticatedApp["Service"]) => Effect.Effect<A, E>,
+) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(AuthenticatedApp, use),
+			Effect.flatMap(AuthenticatedApp.AuthenticatedApp, use),
 			AuthenticatedApp.layer.pipe(Layer.provide(base)),
 		);
 		return { value, script };
@@ -66,7 +69,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp.get", (it) => {
 			);
 			assert.deepStrictEqual(
 				value,
-				AppInfo.make({
+				AuthenticatedApp.AppInfo.make({
 					id: 1,
 					slug: "octoapp",
 					name: "Octocat App",
@@ -96,7 +99,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp.deliveries", (it) =>
 			);
 			assert.deepStrictEqual(
 				value[0],
-				DeliveryAttempt.make({
+				AuthenticatedApp.DeliveryAttempt.make({
 					id: 12345678,
 					guid: "0b989ba4-242f-11e5-81e1-c7b6966d2516",
 					deliveredAt: "2019-06-03T00:57:16Z",
@@ -240,7 +243,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp over GitHubApp.appCl
 			});
 			const script = scriptedFetch([{ status: 202, body: {} }]);
 			yield* Effect.provide(
-				Effect.flatMap(AuthenticatedApp, (app) => app.redeliver(1)),
+				Effect.flatMap(AuthenticatedApp.AuthenticatedApp, (app) => app.redeliver(1)),
 				AuthenticatedApp.layer.pipe(
 					Layer.provide(
 						GitHubApp.appClientLayer(

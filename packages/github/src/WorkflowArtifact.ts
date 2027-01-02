@@ -32,11 +32,11 @@ export class ArtifactGoneError extends Schema.TaggedError<ArtifactGoneError>()("
 }
 
 /**
- * Options for {@link WorkflowArtifactShape.download}.
+ * Options for {@link WorkflowArtifact.Shape.download}.
  *
  * @public
  */
-export interface DownloadArtifactOptions {
+export interface Options {
 	/**
 	 * The most bytes the archive may hold: a count, a `bigint`, a core `ByteSize`
 	 * or a string such as `"50 MiB"`. The archive is held in memory, so choose
@@ -50,7 +50,7 @@ export interface DownloadArtifactOptions {
  *
  * @public
  */
-export interface WorkflowArtifactShape {
+export interface Shape {
 	/**
 	 * Download an artifact by id, as the bytes of its zip archive.
 	 *
@@ -72,7 +72,7 @@ export interface WorkflowArtifactShape {
 	 */
 	readonly download: (
 		artifactId: number,
-		options: DownloadArtifactOptions,
+		options: Options,
 	) => Effect.Effect<Uint8Array, GitHubError | ArtifactGoneError | ResponseBody.HttpBodyTooLargeError, Repo>;
 }
 
@@ -99,39 +99,46 @@ export interface WorkflowArtifactShape {
  *
  * const archive = (artifactId: number) =>
  *   Effect.gen(function* () {
- *     const artifacts = yield* WorkflowArtifact;
+ *     const artifacts = yield* WorkflowArtifact.WorkflowArtifact;
  *     return yield* artifacts.download(artifactId, { maxBytes: "20 MiB" });
  *   }).pipe(Effect.catchTag("ArtifactGoneError", () => Effect.succeed(undefined)));
  * ```
  *
  * @public
  */
-export class WorkflowArtifact extends Context.Service<WorkflowArtifact, WorkflowArtifactShape>()(
-	"@effected/github/WorkflowArtifact",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<WorkflowArtifact, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class WorkflowArtifact extends Context.Service<WorkflowArtifact, Shape>()("@effected/github/WorkflowArtifact") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<WorkflowArtifactShape> = {}): WorkflowArtifactShape => ({
-		download: overrides.download ?? (() => dies("download")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<WorkflowArtifact, never, GitHubClient> = Layer.effect(
+	WorkflowArtifact,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link WorkflowArtifact.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<WorkflowArtifactShape> = {}): Layer.Layer<WorkflowArtifact> =>
-		Layer.succeed(WorkflowArtifact, WorkflowArtifact.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	download: overrides.download ?? (() => dies("download")),
+});
+
+/**
+ * {@link WorkflowArtifact.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<WorkflowArtifact> =>
+	Layer.succeed(WorkflowArtifact, makeTest(overrides));
 
 const dies = unstubbed("WorkflowArtifact.makeTest");
 
-const make = (client: GitHubClient["Service"]): WorkflowArtifactShape => ({
-	download: Effect.fn("effected.github.WorkflowArtifact.download")(function* (
-		artifactId: number,
-		options: DownloadArtifactOptions,
-	) {
+const make = (client: GitHubClient["Service"]): Shape => ({
+	download: Effect.fn("effected.github.WorkflowArtifact.download")(function* (artifactId: number, options: Options) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.artifactId]: artifactId });
 		const limit = yield* Effect.sync(() => ByteSize.fromInputUnsafe(options.maxBytes));

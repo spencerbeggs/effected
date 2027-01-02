@@ -11,7 +11,7 @@ import type { TokenRequest } from "../src/GitHubApp.js";
 import { AppIdentity, BotUser, GitHubApp, GitHubAppError, Installation, InstallationToken } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
-import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
+import * as InstallationTokenStore from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";

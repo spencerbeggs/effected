@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
-import { ChangelogInfo } from "../src/ChangelogInfo.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as Repo from "../src/Repo.js";
@@ -54,7 +54,7 @@ const lookUp = (shas: ReadonlyArray<string>, options: { readonly broken?: string
 				});
 			},
 		});
-		const fiber = yield* Effect.flatMap(ChangelogInfo, (info) =>
+		const fiber = yield* Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) =>
 			Effect.forEach(shas, (sha) => Effect.result(info.commit(sha)), { concurrency: "unbounded" }),
 		).pipe(
 			Effect.provide(ChangelogInfo.layer.pipe(Layer.provide(client), Layer.merge(Repo.layer(REPO)))),

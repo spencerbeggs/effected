@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { ArtifactMetadata, StorageRecordInput } from "../src/ArtifactMetadata.js";
+import * as ArtifactMetadata from "../src/ArtifactMetadata.js";
 import * as GitBranch from "../src/GitBranch.js";
 import { TokenPermissions } from "../src/TokenPermissions.js";
 import { harness } from "./harness.js";
@@ -95,9 +95,9 @@ describe("ArtifactMetadata", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 201, body: { storage_records: [{ id: 11 }, { id: 12 }] } }]);
 			const ids = yield* Effect.provide(
-				Effect.flatMap(ArtifactMetadata, (metadata) =>
+				Effect.flatMap(ArtifactMetadata.ArtifactMetadata, (metadata) =>
 					metadata.createStorageRecord(
-						StorageRecordInput.make({
+						ArtifactMetadata.StorageRecordInput.make({
 							name: "libfoo-1.2.3",
 							digest: "sha256:abc",
 							registryUrl: "https://reg.example.com/",

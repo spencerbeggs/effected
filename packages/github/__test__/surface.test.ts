@@ -3,7 +3,12 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
-import { Effect, Schema, Tracer } from "effect";
+import type { Stream } from "effect";
+import { Duration, Effect, Schema, Tracer } from "effect";
+import * as ArtifactMetadata from "../src/ArtifactMetadata.js";
+import * as Attestation from "../src/Attestation.js";
+import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
 import * as CodeScanning from "../src/CodeScanning.js";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import * as GitBranch from "../src/GitBranch.js";
@@ -11,14 +16,20 @@ import * as GitCommit from "../src/GitCommit.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import * as GitHubContent from "../src/GitHubContent.js";
 import * as GitHubError from "../src/GitHubError.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
+import * as GitHubRelease from "../src/GitHubRelease.js";
 import * as GitHubRepository from "../src/GitHubRepository.js";
+import * as GitHubUserAuth from "../src/GitHubUserAuth.js";
 import * as GitTag from "../src/GitTag.js";
 import * as GraphQL from "../src/GraphQL.js";
+import * as InstallationTokenStore from "../src/InstallationTokenStore.js";
 import * as IssueReferences from "../src/IssueReferences.js";
 import * as Index from "../src/index.js";
 import type { PaginatingRouteNamespaces } from "../src/internal/paginatingRoutes.js";
 import * as MergeMethod from "../src/MergeMethod.js";
 import * as PageOptions from "../src/PageOptions.js";
+import * as PullRequest from "../src/PullRequest.js";
+import * as PullRequestComment from "../src/PullRequestComment.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import * as RepositorySecret from "../src/RepositorySecret.js";
@@ -26,10 +37,24 @@ import * as RepositorySecurity from "../src/RepositorySecurity.js";
 import * as RepositoryVariable from "../src/RepositoryVariable.js";
 import * as Rest from "../src/Rest.js";
 import * as Ruleset from "../src/Ruleset.js";
+import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
+import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 
 const keys = (module: object): ReadonlyArray<string> => Object.keys(module).sort();
 
 const modules = {
+	ArtifactMetadata,
+	Attestation,
+	AuthenticatedApp,
+	ChangelogInfo,
+	GitHubIssue,
+	GitHubRelease,
+	GitHubUserAuth,
+	InstallationTokenStore,
+	PullRequest,
+	PullRequestComment,
+	WorkflowArtifact,
+	WorkflowDispatch,
 	CodeScanning,
 	DeploymentEnvironment,
 	GitBranch,
@@ -320,6 +345,197 @@ describe("the module surfaces", () => {
 		assertSame<Rest.Item<"GET /user/repos">, Rest.Data<"GET /user/repos">[number]>();
 	});
 
+	it("ArtifactMetadata", () => {
+		assert.deepStrictEqual(keys(ArtifactMetadata), [
+			"ArtifactMetadata",
+			"StorageRecordInput",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<ReturnType<typeof ArtifactMetadata.makeTest>, ArtifactMetadata.Shape>();
+	});
+
+	it("Attestation", () => {
+		assert.deepStrictEqual(keys(Attestation), [
+			"Attestation",
+			"AttestationRecord",
+			"ListEntry",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof Attestation.ListForSubjectOptions, "predicateType">();
+		assertSame<ReturnType<typeof Attestation.makeTest>, Attestation.Shape>();
+	});
+
+	it("AuthenticatedApp", () => {
+		assert.deepStrictEqual(keys(AuthenticatedApp), [
+			"AppInfo",
+			"AuthenticatedApp",
+			"DeliveryAttempt",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof AuthenticatedApp.DeliveriesOptions, "status" | "page">();
+		assertSame<ReturnType<typeof AuthenticatedApp.makeTest>, AuthenticatedApp.Shape>();
+	});
+
+	it("ChangelogInfo", () => {
+		assert.deepStrictEqual(keys(ChangelogInfo), [
+			"ChangelogInfo",
+			"CommitChangelogInfo",
+			"InvalidChangelogRefError",
+			"PullRequestChangelogInfo",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<ReturnType<typeof ChangelogInfo.makeTest>, ChangelogInfo.Shape>();
+	});
+
+	it("GitHubIssue", () => {
+		assert.deepStrictEqual(keys(GitHubIssue), [
+			"CommentOnceResult",
+			"GitHubIssue",
+			"Info",
+			"Label",
+			"Linked",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof GitHubIssue.ListOptions, "state" | "labels" | "page">();
+		assertSame<ReturnType<typeof GitHubIssue.makeTest>, GitHubIssue.Shape>();
+	});
+
+	it("GitHubRelease", () => {
+		assert.deepStrictEqual(keys(GitHubRelease), ["Asset", "GitHubRelease", "Info", "layer", "layerTest", "makeTest"]);
+		assertSame<
+			keyof GitHubRelease.CreateOptions,
+			"tag" | "name" | "body" | "draft" | "prerelease" | "generateReleaseNotes"
+		>();
+		assertSame<keyof GitHubRelease.ListOptions, "page">();
+		assertSame<keyof GitHubRelease.Patch, "name" | "body" | "draft" | "prerelease">();
+		assertSame<keyof GitHubRelease.AssetInput, "name" | "data" | "contentType" | "label">();
+		assertSame<ReturnType<typeof GitHubRelease.makeTest>, GitHubRelease.Shape>();
+	});
+
+	it("GitHubUserAuth", () => {
+		assert.deepStrictEqual(keys(GitHubUserAuth), [
+			"ExpiringTokens",
+			"GitHubUserAuth",
+			"GitHubUserAuthFinalError",
+			"GitHubUserAuthTemporaryError",
+			"NonExpiringTokens",
+			"Operation",
+			"Tokens",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<GitHubUserAuth.Operation, "exchange" | "refresh" | "revokeGrant">();
+		assertSame<GitHubUserAuth.Tokens, GitHubUserAuth.ExpiringTokens | GitHubUserAuth.NonExpiringTokens>();
+		assertSame<
+			GitHubUserAuth.GitHubUserAuthError,
+			GitHubUserAuth.GitHubUserAuthFinalError | GitHubUserAuth.GitHubUserAuthTemporaryError
+		>();
+		assertSame<
+			keyof GitHubUserAuth.Options,
+			"clientId" | "clientSecret" | "tokenUrl" | "apiUrl" | "apiVersion" | "userAgent" | "timeout"
+		>();
+		assertSame<NonNullable<GitHubUserAuth.Options["timeout"]>, Duration.Input>();
+		assertSame<keyof GitHubUserAuth.ExchangeRequest, "code" | "codeVerifier" | "redirectUri">();
+		assertSame<keyof GitHubUserAuth.RefreshRequest, "refreshToken">();
+		assertSame<keyof GitHubUserAuth.RevokeRequest, "accessToken">();
+		assertSame<ReturnType<typeof GitHubUserAuth.makeTest>, GitHubUserAuth.Shape>();
+	});
+
+	it("InstallationTokenStore", () => {
+		assert.deepStrictEqual(keys(InstallationTokenStore), [
+			"InstallationTokenStore",
+			"layerMemory",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<ReturnType<typeof InstallationTokenStore.makeTest>, InstallationTokenStore.Shape>();
+	});
+
+	it("PullRequest", () => {
+		assert.deepStrictEqual(keys(PullRequest), [
+			"AutoMergeRequest",
+			"HeadRepo",
+			"Info",
+			"MergeQueueEntry",
+			"MergeQueueEntryState",
+			"MergeState",
+			"MergeStateStatus",
+			"PullRequest",
+			"ReviewDecision",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof PullRequest.CreateOptions, "title" | "head" | "base" | "body" | "draft">();
+		assertSame<keyof PullRequest.UpsertOptions, "title" | "head" | "base" | "body" | "draft">();
+		assertSame<keyof PullRequest.UpdateOptions, "mergeCommits">();
+		assertSame<keyof PullRequest.MergeOptions, "method" | "commitTitle" | "commitMessage">();
+		assertSame<keyof PullRequest.Patch, "title" | "body" | "state" | "base">();
+		assertSame<keyof PullRequest.GetOptions, "mergeCommits">();
+		assertSame<keyof PullRequest.ListOptions, "head" | "base" | "state" | "page" | "mergeCommits">();
+		assertSame<keyof PullRequest.ListAssociatedWithCommitOptions, "page" | "mergeCommits">();
+		assertSame<keyof PullRequest.ListMergeStatesOptions, "head" | "base" | "page">();
+		assertSame<keyof PullRequest.WithMergeState, "pullRequest" | "mergeState">();
+		assertSame<keyof PullRequest.Upserted, "pullRequest" | "created">();
+		assertSame<ReturnType<typeof PullRequest.makeTest>, PullRequest.Shape>();
+	});
+
+	it("PullRequestComment", () => {
+		assert.deepStrictEqual(keys(PullRequestComment), [
+			"CommentMarker",
+			"CommentRecord",
+			"PullRequestComment",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<ReturnType<typeof PullRequestComment.makeTest>, PullRequestComment.Shape>();
+	});
+
+	it("WorkflowArtifact", () => {
+		assert.deepStrictEqual(keys(WorkflowArtifact), [
+			"ArtifactGoneError",
+			"WorkflowArtifact",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof WorkflowArtifact.Options, "maxBytes">();
+		assertSame<ReturnType<typeof WorkflowArtifact.makeTest>, WorkflowArtifact.Shape>();
+	});
+
+	it("WorkflowDispatch", () => {
+		assert.deepStrictEqual(keys(WorkflowDispatch), [
+			"DispatchedRun",
+			"RunTimeoutError",
+			"WorkflowDispatch",
+			"WorkflowRunStatus",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<keyof WorkflowDispatch.DispatchAndWaitOptions, "inputs" | "poll">();
+		assertSame<ReturnType<typeof WorkflowDispatch.makeTest>, WorkflowDispatch.Shape>();
+	});
+
+	it("AuthenticatedApp.deliveries answers a stream of attempts", () => {
+		assertSame<
+			ReturnType<AuthenticatedApp.Shape["deliveries"]>,
+			Stream.Stream<AuthenticatedApp.DeliveryAttempt, GitHubError.GitHubError>
+		>();
+	});
+
 	it("no class kept a static that is now an export", () => {
 		const moved: ReadonlyArray<readonly [object, ReadonlyArray<string>]> = [
 			[
@@ -354,6 +570,18 @@ describe("the module surfaces", () => {
 			[RepositoryVariable.RepositoryVariable, ["layer", "layerTest", "makeTest"]],
 			[Ruleset.Ruleset, ["layer", "layerTest", "makeTest"]],
 			[Ruleset.BranchRulesSummary, ["fromRules"]],
+			[ArtifactMetadata.ArtifactMetadata, ["layer", "layerTest", "makeTest"]],
+			[Attestation.Attestation, ["layer", "layerTest", "makeTest"]],
+			[AuthenticatedApp.AuthenticatedApp, ["layer", "layerTest", "makeTest"]],
+			[ChangelogInfo.ChangelogInfo, ["layer", "layerTest", "makeTest"]],
+			[GitHubIssue.GitHubIssue, ["layer", "layerTest", "makeTest"]],
+			[GitHubRelease.GitHubRelease, ["layer", "layerTest", "makeTest"]],
+			[GitHubUserAuth.GitHubUserAuth, ["layer", "layerTest", "makeTest"]],
+			[PullRequest.PullRequest, ["layer", "layerTest", "makeTest"]],
+			[PullRequestComment.PullRequestComment, ["layer", "layerTest", "makeTest"]],
+			[WorkflowArtifact.WorkflowArtifact, ["layer", "layerTest", "makeTest"]],
+			[WorkflowDispatch.WorkflowDispatch, ["layer", "layerTest", "makeTest"]],
+			[InstallationTokenStore.InstallationTokenStore, ["layerMemory", "layerTest", "makeTest"]],
 		];
 		for (const [type, names] of moved) {
 			assert.deepStrictEqual(
@@ -417,6 +645,35 @@ describe("the strings that outlive a build", () => {
 			RequiredStatusChecksRule: Ruleset.RequiredStatusChecksRule,
 			RuleOrigin: Ruleset.RuleOrigin,
 			UpdateRule: Ruleset.UpdateRule,
+			AppInfo: AuthenticatedApp.AppInfo,
+			DeliveryAttempt: AuthenticatedApp.DeliveryAttempt,
+			AttestationRecord: Attestation.AttestationRecord,
+			AttestationListEntry: Attestation.ListEntry,
+			StorageRecordInput: ArtifactMetadata.StorageRecordInput,
+			InvalidChangelogRefError: ChangelogInfo.InvalidChangelogRefError,
+			CommitChangelogInfo: ChangelogInfo.CommitChangelogInfo,
+			PullRequestChangelogInfo: ChangelogInfo.PullRequestChangelogInfo,
+			ArtifactGoneError: WorkflowArtifact.ArtifactGoneError,
+			CommentOnceResult: GitHubIssue.CommentOnceResult,
+			IssueInfo: GitHubIssue.Info,
+			LabelInfo: GitHubIssue.Label,
+			LinkedIssue: GitHubIssue.Linked,
+			ReleaseInfo: GitHubRelease.Info,
+			ReleaseAsset: GitHubRelease.Asset,
+			ExpiringUserTokens: GitHubUserAuth.ExpiringTokens,
+			NonExpiringUserTokens: GitHubUserAuth.NonExpiringTokens,
+			GitHubUserAuthFinalError: GitHubUserAuth.GitHubUserAuthFinalError,
+			GitHubUserAuthTemporaryError: GitHubUserAuth.GitHubUserAuthTemporaryError,
+			PullRequestHeadRepo: PullRequest.HeadRepo,
+			PullRequestInfo: PullRequest.Info,
+			AutoMergeRequest: PullRequest.AutoMergeRequest,
+			MergeQueueEntry: PullRequest.MergeQueueEntry,
+			PullRequestMergeState: PullRequest.MergeState,
+			CommentMarker: PullRequestComment.CommentMarker,
+			CommentRecord: PullRequestComment.CommentRecord,
+			RunTimeoutError: WorkflowDispatch.RunTimeoutError,
+			WorkflowRunStatus: WorkflowDispatch.WorkflowRunStatus,
+			DispatchedRun: WorkflowDispatch.DispatchedRun,
 		};
 		for (const [name, type] of Object.entries(classes)) assert.strictEqual(type.identifier, name);
 	});
@@ -435,6 +692,18 @@ describe("the strings that outlive a build", () => {
 		assert.strictEqual(RepositorySecurity.RepositorySecurity.key, "@effected/github/RepositorySecurity");
 		assert.strictEqual(RepositoryVariable.RepositoryVariable.key, "@effected/github/RepositoryVariable");
 		assert.strictEqual(Ruleset.Ruleset.key, "@effected/github/Ruleset");
+		assert.strictEqual(ArtifactMetadata.ArtifactMetadata.key, "@effected/github/ArtifactMetadata");
+		assert.strictEqual(Attestation.Attestation.key, "@effected/github/Attestation");
+		assert.strictEqual(AuthenticatedApp.AuthenticatedApp.key, "@effected/github/AuthenticatedApp");
+		assert.strictEqual(ChangelogInfo.ChangelogInfo.key, "@effected/github/ChangelogInfo");
+		assert.strictEqual(GitHubIssue.GitHubIssue.key, "@effected/github/GitHubIssue");
+		assert.strictEqual(GitHubRelease.GitHubRelease.key, "@effected/github/GitHubRelease");
+		assert.strictEqual(GitHubUserAuth.GitHubUserAuth.key, "@effected/github/GitHubUserAuth");
+		assert.strictEqual(InstallationTokenStore.InstallationTokenStore.key, "@effected/github/InstallationTokenStore");
+		assert.strictEqual(PullRequest.PullRequest.key, "@effected/github/PullRequest");
+		assert.strictEqual(PullRequestComment.PullRequestComment.key, "@effected/github/PullRequestComment");
+		assert.strictEqual(WorkflowArtifact.WorkflowArtifact.key, "@effected/github/WorkflowArtifact");
+		assert.strictEqual(WorkflowDispatch.WorkflowDispatch.key, "@effected/github/WorkflowDispatch");
 	});
 
 	it("the errors keep their tags and messages", () => {
@@ -475,6 +744,39 @@ describe("the strings that outlive a build", () => {
 		for (const [tag, type] of Object.entries(ruleTags)) {
 			assert.strictEqual(type.fields._tag.schema.literal, tag);
 		}
+	});
+
+	it("the errors of the run, sign-in and changelog modules keep their tags and messages", () => {
+		const errors = [
+			new ChangelogInfo.InvalidChangelogRefError({ ref: "pull", input: "0" }),
+			new WorkflowArtifact.ArtifactGoneError({ artifactId: 7 }),
+			new WorkflowDispatch.RunTimeoutError({ workflow: "ci.yml", ref: "main", timeout: Duration.seconds(5) }),
+			new GitHubUserAuth.GitHubUserAuthFinalError({
+				operation: "refresh",
+				remedy: "reconnect",
+				code: "bad_refresh_token",
+				status: 200,
+			}),
+			new GitHubUserAuth.GitHubUserAuthTemporaryError({ operation: "exchange", kind: "timeout" }),
+		];
+		assert.deepStrictEqual(
+			errors.map((error) => [error._tag, error.message]),
+			[
+				["InvalidChangelogRefError", "not a positive pull request number: 0"],
+				["ArtifactGoneError", "artifact 7 has expired or was deleted"],
+				["RunTimeoutError", "workflow ci.yml was not seen to finish within 5s"],
+				[
+					"GitHubUserAuthFinalError",
+					"GitHub user auth refresh refused (bad_refresh_token, HTTP 200) — the user must authorize again",
+				],
+				["GitHubUserAuthTemporaryError", "GitHub user auth exchange failed temporarily: GitHub did not answer in time"],
+			],
+		);
+	});
+
+	it("the user token variants keep their discriminants", () => {
+		assert.strictEqual(GitHubUserAuth.ExpiringTokens.fields.expiry.schema.literal, "expiring");
+		assert.strictEqual(GitHubUserAuth.NonExpiringTokens.fields.expiry.schema.literal, "non-expiring");
 	});
 
 	it("a cut-off tree keeps its tag and message", () => {

@@ -82,7 +82,7 @@ export class CommitChangelogInfo extends Schema.Class<CommitChangelogInfo>("Comm
  * The shape `@changesets/get-github-info`'s `getInfoFromPullRequest` returns,
  * for a changeset that names its pull request (`pr: #42`) instead of leaving
  * it to the commit. Links are in the same format as
- * {@link CommitChangelogInfo}'s, from the URLs GitHub answered with.
+ * {@link ChangelogInfo.CommitChangelogInfo}'s, from the URLs GitHub answered with.
  *
  * @public
  */
@@ -107,7 +107,7 @@ export class PullRequestChangelogInfo extends Schema.Class<PullRequestChangelogI
  *
  * @public
  */
-export interface ChangelogInfoShape {
+export interface Shape {
 	/**
 	 * What to credit for a commit of the surrounding `Repo`.
 	 *
@@ -127,7 +127,7 @@ export interface ChangelogInfoShape {
 	 *
 	 * @remarks
 	 * `Option.none()` when the repository has no such pull request. Batched with
-	 * concurrent {@link ChangelogInfoShape.commit} lookups into the same query.
+	 * concurrent {@link ChangelogInfo.Shape.commit} lookups into the same query.
 	 */
 	readonly pullRequest: (
 		number: number,
@@ -167,7 +167,7 @@ export interface ChangelogInfoShape {
  *
  * const lines = (shas: ReadonlyArray<string>) =>
  *   Effect.gen(function* () {
- *     const info = yield* ChangelogInfo;
+ *     const info = yield* ChangelogInfo.ChangelogInfo;
  *     const found = yield* Effect.forEach(shas, info.commit, { concurrency: "unbounded" });
  *     return found.flatMap((entry) =>
  *       Option.match(entry, {
@@ -180,25 +180,35 @@ export interface ChangelogInfoShape {
  *
  * @public
  */
-export class ChangelogInfo extends Context.Service<ChangelogInfo, ChangelogInfoShape>()(
-	"@effected/github/ChangelogInfo",
-) {
-	/** The live service, built over a `GitHubClient`. */
-	static readonly layer: Layer.Layer<ChangelogInfo, never, GitHubClient> = Layer.effect(
-		this,
-		Effect.map(GitHubClient, (client) => make(client)),
-	);
+export class ChangelogInfo extends Context.Service<ChangelogInfo, Shape>()("@effected/github/ChangelogInfo") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<ChangelogInfoShape> = {}): ChangelogInfoShape => ({
-		commit: overrides.commit ?? (() => dies("commit")),
-		pullRequest: overrides.pullRequest ?? (() => dies("pullRequest")),
-	});
+/**
+ * The live service, built over a `GitHubClient`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ChangelogInfo, never, GitHubClient> = Layer.effect(
+	ChangelogInfo,
+	Effect.map(GitHubClient, (client) => make(client)),
+);
 
-	/** {@link ChangelogInfo.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<ChangelogInfoShape> = {}): Layer.Layer<ChangelogInfo> =>
-		Layer.succeed(ChangelogInfo, ChangelogInfo.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	commit: overrides.commit ?? (() => dies("commit")),
+	pullRequest: overrides.pullRequest ?? (() => dies("pullRequest")),
+});
+
+/**
+ * {@link ChangelogInfo.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<ChangelogInfo> =>
+	Layer.succeed(ChangelogInfo, makeTest(overrides));
 
 const dies = unstubbed("ChangelogInfo.makeTest");
 
@@ -445,7 +455,7 @@ const pullInfo = (number: number, answer: PullAnswer): Option.Option<PullRequest
 	);
 };
 
-const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
+const make = (client: GitHubClient["Service"]): Shape => {
 	/**
 	 * Every alias's answer, `null` for a missing one. A batch whose only errors
 	 * are missing pull requests is sent again without them, so each round drops

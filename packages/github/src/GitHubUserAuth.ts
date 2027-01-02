@@ -20,14 +20,14 @@ import { unstubbed } from "./internal/unstubbed.js";
  *
  * @public
  */
-export const GitHubUserAuthOperation = Schema.Literals(["exchange", "refresh", "revokeGrant"]);
+export const Operation = Schema.Literals(["exchange", "refresh", "revokeGrant"]);
 
 /**
- * The decoded type of {@link (GitHubUserAuthOperation:variable)}.
+ * The decoded type of {@link GitHubUserAuth.(Operation:variable)}.
  *
  * @public
  */
-export type GitHubUserAuthOperation = typeof GitHubUserAuthOperation.Type;
+export type Operation = typeof Operation.Type;
 
 /**
  * A user-to-server token pair that expires: what GitHub issues to a GitHub
@@ -39,13 +39,13 @@ export type GitHubUserAuthOperation = typeof GitHubUserAuthOperation.Type;
  * way `InstallationToken.expiresAt` is.
  *
  * Encodable, like `InstallationToken`: `Schema.encodeUnknownEffect` over
- * {@link (GitHubUserTokens:variable)} produces JSON with both tokens as plain
+ * {@link GitHubUserAuth.(Tokens:variable)} produces JSON with both tokens as plain
  * strings and both times as ISO instants, which is how a caller persists a
  * user's grant. Encrypting it at rest is the caller's job.
  *
  * @public
  */
-export class ExpiringUserTokens extends Schema.Class<ExpiringUserTokens>("ExpiringUserTokens")({
+export class ExpiringTokens extends Schema.Class<ExpiringTokens>("ExpiringUserTokens")({
 	/** The discriminant: these tokens expire, and the refresh token renews them. */
 	expiry: Schema.tag("expiring"),
 	/** The user access token. Decodes to `Redacted`, encodes back to the raw string. */
@@ -93,14 +93,14 @@ export class ExpiringUserTokens extends Schema.Class<ExpiringUserTokens>("Expiri
  *
  * @public
  */
-export class NonExpiringUserTokens extends Schema.Class<NonExpiringUserTokens>("NonExpiringUserTokens")({
+export class NonExpiringTokens extends Schema.Class<NonExpiringTokens>("NonExpiringUserTokens")({
 	/** The discriminant: this token does not expire and cannot be refreshed. */
 	expiry: Schema.tag("non-expiring"),
 	/** The user access token. Decodes to `Redacted`, encodes back to the raw string. */
 	accessToken: Schema.RedactedFromValue(Schema.String),
 	/** GitHub's `token_type`, `bearer` in practice. */
 	tokenType: Schema.String,
-	/** GitHub's `scope`, as sent; see `ExpiringUserTokens.scope`. */
+	/** GitHub's `scope`, as sent; see `GitHubUserAuth.ExpiringTokens.scope`. */
 	scope: Schema.String,
 }) {}
 
@@ -111,21 +111,21 @@ export class NonExpiringUserTokens extends Schema.Class<NonExpiringUserTokens>("
  * @remarks
  * **Construct the variant classes, never the union.** The union's inherited
  * `make` typechecks against both variants at once and reports a wrong field
- * as a two-branch error; {@link ExpiringUserTokens}`.make` and
- * {@link NonExpiringUserTokens}`.make` fill `expiry` themselves. The union is
+ * as a two-branch error; {@link GitHubUserAuth.ExpiringTokens}`.make` and
+ * {@link GitHubUserAuth.NonExpiringTokens}`.make` fill `expiry` themselves. The union is
  * a `Schema` so a stored grant decodes back into the right variant.
  *
  * @public
  */
-export const GitHubUserTokens = Schema.Union([ExpiringUserTokens, NonExpiringUserTokens]);
+export const Tokens = Schema.Union([ExpiringTokens, NonExpiringTokens]);
 
 /**
- * The decoded type of {@link (GitHubUserTokens:variable)}:
- * {@link ExpiringUserTokens} `|` {@link NonExpiringUserTokens}.
+ * The decoded type of {@link GitHubUserAuth.(Tokens:variable)}:
+ * {@link GitHubUserAuth.ExpiringTokens} `|` {@link GitHubUserAuth.NonExpiringTokens}.
  *
  * @public
  */
-export type GitHubUserTokens = typeof GitHubUserTokens.Type;
+export type Tokens = typeof Tokens.Type;
 
 /**
  * GitHub refused the call, and repeating it will not change the answer.
@@ -146,7 +146,7 @@ export type GitHubUserTokens = typeof GitHubUserTokens.Type;
  *   user does not help; an operator has to fix the app. A 401, 403 or 404
  *   with no `error` code lands here too — but never a 403 whose message
  *   names a rate limit (or GitHub's older "abuse detection" wording), which
- *   is a {@link GitHubUserAuthTemporaryError}.
+ *   is a {@link GitHubUserAuth.GitHubUserAuthTemporaryError}.
  *
  * **Never wipe a user's tokens on `GitHubUserAuthFinalError` alone.** The obvious
  * handler, `Effect.catchTag("GitHubUserAuthFinalError", () => forgetUser(id))`,
@@ -170,7 +170,7 @@ export class GitHubUserAuthFinalError extends Schema.TaggedError<GitHubUserAuthF
 	"GitHubUserAuthFinalError",
 	{
 		/** The operation GitHub refused. */
-		operation: GitHubUserAuthOperation,
+		operation: Operation,
 		/** What has to change before the call can succeed. */
 		remedy: Schema.Literals(["reconnect", "reconfigure"]),
 		/** GitHub's `error` code, or `http_<status>`. */
@@ -211,7 +211,7 @@ export class GitHubUserAuthFinalError extends Schema.TaggedError<GitHubUserAuthF
  * `"malformed"` with a 2xx `status` (GitHub answered, the reply was
  * rejected), or a `"network"` or `"timeout"` that ended after the request
  * reached GitHub. Retrying such a refresh with the same refresh token answers
- * `bad_refresh_token`, a {@link GitHubUserAuthFinalError} with
+ * `bad_refresh_token`, a {@link GitHubUserAuth.GitHubUserAuthFinalError} with
  * `remedy: "reconnect"`. That is the expected consequence, not a second
  * fault: the user authorizes again.
  *
@@ -226,7 +226,7 @@ export class GitHubUserAuthTemporaryError extends Schema.TaggedError<GitHubUserA
 	"GitHubUserAuthTemporaryError",
 	{
 		/** The operation that did not complete. */
-		operation: GitHubUserAuthOperation,
+		operation: Operation,
 		/** Why it did not complete. */
 		kind: Schema.Literals(["network", "timeout", "status", "malformed"]),
 		/** The HTTP status, when a response arrived. */
@@ -258,11 +258,11 @@ export class GitHubUserAuthTemporaryError extends Schema.TaggedError<GitHubUserA
 export type GitHubUserAuthError = GitHubUserAuthFinalError | GitHubUserAuthTemporaryError;
 
 /**
- * How a {@link GitHubUserAuth} layer is built.
+ * How a {@link GitHubUserAuth.GitHubUserAuth} layer is built.
  *
  * @public
  */
-export interface GitHubUserAuthOptions {
+export interface Options {
 	/** The app's OAuth client id (`Iv1.…` or `Iv23…` for a GitHub App). */
 	readonly clientId: string;
 	/** The app's OAuth client secret. */
@@ -300,7 +300,7 @@ export interface GitHubUserAuthOptions {
  *
  * @public
  */
-export interface UserAuthExchangeRequest {
+export interface ExchangeRequest {
 	/** The `code` query parameter GitHub redirected back with. */
 	readonly code: string;
 	/** The PKCE `code_verifier` whose S256 challenge the authorize URL carried. */
@@ -314,7 +314,7 @@ export interface UserAuthExchangeRequest {
  *
  * @public
  */
-export interface UserAuthRefreshRequest {
+export interface RefreshRequest {
 	/** The refresh token from the last exchange or refresh. */
 	readonly refreshToken: Redacted.Redacted<string>;
 }
@@ -324,27 +324,27 @@ export interface UserAuthRefreshRequest {
  *
  * @public
  */
-export interface UserAuthRevokeRequest {
+export interface RevokeRequest {
 	/** Any live access token from the grant. */
 	readonly accessToken: Redacted.Redacted<string>;
 }
 
 /**
- * The operations of {@link GitHubUserAuth}.
+ * The operations of {@link GitHubUserAuth.GitHubUserAuth}.
  *
  * @public
  */
-export interface GitHubUserAuthShape {
+export interface Shape {
 	/**
 	 * Trade an authorization code (and its PKCE verifier) for the user's
 	 * tokens.
 	 */
-	readonly exchange: (request: UserAuthExchangeRequest) => Effect.Effect<GitHubUserTokens, GitHubUserAuthError>;
+	readonly exchange: (request: ExchangeRequest) => Effect.Effect<Tokens, GitHubUserAuthError>;
 	/**
 	 * Renew an expiring grant. GitHub rotates the refresh token, so store the
 	 * answer's `refreshToken` in place of the one you sent.
 	 */
-	readonly refresh: (request: UserAuthRefreshRequest) => Effect.Effect<ExpiringUserTokens, GitHubUserAuthError>;
+	readonly refresh: (request: RefreshRequest) => Effect.Effect<ExpiringTokens, GitHubUserAuthError>;
 	/**
 	 * Revoke the user's whole grant to the app, every token it issued included:
 	 * `DELETE /applications/{client_id}/grant` with HTTP Basic client
@@ -355,7 +355,7 @@ export interface GitHubUserAuthShape {
 	 * `GitHubUserAuthFinalError` with `remedy: "reconnect"`; a caller that treats
 	 * revocation as idempotent recovers that case.
 	 */
-	readonly revokeGrant: (request: UserAuthRevokeRequest) => Effect.Effect<void, GitHubUserAuthError>;
+	readonly revokeGrant: (request: RevokeRequest) => Effect.Effect<void, GitHubUserAuthError>;
 }
 
 /**
@@ -371,8 +371,8 @@ export interface GitHubUserAuthShape {
  * users in links neither.
  *
  * Every failure is one of two errors, and the split is the point:
- * {@link GitHubUserAuthFinalError} when GitHub refused (read its `remedy` before
- * dropping anything), {@link GitHubUserAuthTemporaryError} when no real answer
+ * {@link GitHubUserAuth.GitHubUserAuthFinalError} when GitHub refused (read its `remedy` before
+ * dropping anything), {@link GitHubUserAuth.GitHubUserAuthTemporaryError} when no real answer
  * arrived. GitHub answers a refused code or refresh token with HTTP 200 and an
  * `error` body, which is read as the refusal it is.
  *
@@ -393,7 +393,7 @@ export interface GitHubUserAuthShape {
  *
  * const signIn = (code: string, codeVerifier: string) =>
  *   Effect.gen(function* () {
- *     const auth = yield* GitHubUserAuth;
+ *     const auth = yield* GitHubUserAuth.GitHubUserAuth;
  *     return yield* auth.exchange({ code, codeVerifier, redirectUri: "https://app.example/callback" });
  *   });
  *
@@ -402,49 +402,57 @@ export interface GitHubUserAuthShape {
  *
  * @public
  */
-export class GitHubUserAuth extends Context.Service<GitHubUserAuth, GitHubUserAuthShape>()(
-	"@effected/github/GitHubUserAuth",
-) {
-	/**
-	 * The live service over the application's `HttpClient`.
-	 *
-	 * @remarks
-	 * Parameterized, so **bind the result to a `const`** and reuse it: each
-	 * call mints a fresh layer, and layers are memoized by reference.
-	 *
-	 * The client is read once, when the layer builds. Provide a plain one, such as
-	 * `FetchHttpClient.layer`: no base URL, no credential of its own and no
-	 * retries, since the service classifies every status itself and a retried
-	 * refresh would spend the single-use refresh token twice. The service sends no
-	 * trace context to GitHub and follows redirects (dropping the credential on a
-	 * hop to another origin). A client that fails on a status
-	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as the
-	 * response it carried.
-	 *
-	 * Each call is one span, the service's own, with the response status. Core's
-	 * HTTP client span is not recorded: it would hold the client secret and the
-	 * tokens. With a client that does not follow redirects itself, each redirect
-	 * hop counts as an attempt in the HTTP metrics.
-	 *
-	 * Bad wiring — an empty client id, a URL that does not parse or is not
-	 * `http(s)`, an api-version that is not `YYYY-MM-DD`, a timeout that is not
-	 * finite and positive — dies while the layer builds, with a defect naming
-	 * the option.
-	 */
-	static readonly layer = (options: GitHubUserAuthOptions): Layer.Layer<GitHubUserAuth, never, HttpClient.HttpClient> =>
-		Layer.effect(GitHubUserAuth, makeUserAuth(options));
+export class GitHubUserAuth extends Context.Service<GitHubUserAuth, Shape>()("@effected/github/GitHubUserAuth") {}
 
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubUserAuthShape> = {}): GitHubUserAuthShape => ({
-		exchange: overrides.exchange ?? (() => dies("exchange")),
-		refresh: overrides.refresh ?? (() => dies("refresh")),
-		revokeGrant: overrides.revokeGrant ?? (() => dies("revokeGrant")),
-	});
+/**
+ * The live service over the application's `HttpClient`.
+ *
+ * @remarks
+ * Parameterized, so **bind the result to a `const`** and reuse it: each
+ * call mints a fresh layer, and layers are memoized by reference.
+ *
+ * The client is read once, when the layer builds. Provide a plain one, such as
+ * `FetchHttpClient.layer`: no base URL, no credential of its own and no
+ * retries, since the service classifies every status itself and a retried
+ * refresh would spend the single-use refresh token twice. The service sends no
+ * trace context to GitHub and follows redirects (dropping the credential on a
+ * hop to another origin). A client that fails on a status
+ * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as the
+ * response it carried.
+ *
+ * Each call is one span, the service's own, with the response status. Core's
+ * HTTP client span is not recorded: it would hold the client secret and the
+ * tokens. With a client that does not follow redirects itself, each redirect
+ * hop counts as an attempt in the HTTP metrics.
+ *
+ * Bad wiring — an empty client id, a URL that does not parse or is not
+ * `http(s)`, an api-version that is not `YYYY-MM-DD`, a timeout that is not
+ * finite and positive — dies while the layer builds, with a defect naming
+ * the option.
+ *
+ * @public
+ */
+export const layer = (options: Options): Layer.Layer<GitHubUserAuth, never, HttpClient.HttpClient> =>
+	Layer.effect(GitHubUserAuth, makeUserAuth(options));
 
-	/** {@link GitHubUserAuth.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubUserAuthShape> = {}): Layer.Layer<GitHubUserAuth> =>
-		Layer.succeed(GitHubUserAuth, GitHubUserAuth.makeTest(overrides));
-}
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	exchange: overrides.exchange ?? (() => dies("exchange")),
+	refresh: overrides.refresh ?? (() => dies("refresh")),
+	revokeGrant: overrides.revokeGrant ?? (() => dies("revokeGrant")),
+});
+
+/**
+ * {@link GitHubUserAuth.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubUserAuth> =>
+	Layer.succeed(GitHubUserAuth, makeTest(overrides));
 
 const dies = unstubbed("GitHubUserAuth.makeTest");
 
@@ -549,7 +557,7 @@ const isRateLimited403 = (status: number, message: Option.Option<typeof RestMess
 	status === 403 && Option.isSome(message) && RATE_LIMIT_MESSAGE.test(message.value.message);
 
 const final = (
-	operation: GitHubUserAuthOperation,
+	operation: Operation,
 	status: number,
 	code: string,
 	remedy: GitHubUserAuthFinalError["remedy"],
@@ -565,7 +573,7 @@ const final = (
 	});
 
 const temporary = (
-	operation: GitHubUserAuthOperation,
+	operation: Operation,
 	kind: GitHubUserAuthTemporaryError["kind"],
 	extra: { readonly status?: number; readonly cause?: GitHubTransportError } = {},
 ): GitHubUserAuthTemporaryError => new GitHubUserAuthTemporaryError({ operation, kind, ...extra });
@@ -581,7 +589,7 @@ const temporary = (
  * the app's request; only then is a success read as tokens.
  */
 const classifyTokenReply = (
-	operation: GitHubUserAuthOperation,
+	operation: Operation,
 	status: number,
 	text: string,
 	secrets: ReadonlyArray<string>,
@@ -607,7 +615,7 @@ const isPositiveInteger = (value: number | undefined): value is number =>
 	value !== undefined && Number.isInteger(value) && value > 0;
 
 /** The tokens a reply carries at `nowMillis`, or `undefined` when its expiring fields are partial or invalid. */
-const toTokens = (reply: TokenReply, nowMillis: number): GitHubUserTokens | undefined => {
+const toTokens = (reply: TokenReply, nowMillis: number): Tokens | undefined => {
 	const base = {
 		accessToken: Redacted.make(reply.access_token),
 		tokenType: reply.token_type ?? "bearer",
@@ -615,7 +623,7 @@ const toTokens = (reply: TokenReply, nowMillis: number): GitHubUserTokens | unde
 	};
 	const { expires_in, refresh_token, refresh_token_expires_in } = reply;
 	if (expires_in === undefined && refresh_token === undefined && refresh_token_expires_in === undefined) {
-		return NonExpiringUserTokens.make(base);
+		return NonExpiringTokens.make(base);
 	}
 	if (
 		!isPositiveInteger(expires_in) ||
@@ -625,7 +633,7 @@ const toTokens = (reply: TokenReply, nowMillis: number): GitHubUserTokens | unde
 	) {
 		return undefined;
 	}
-	return ExpiringUserTokens.make({
+	return ExpiringTokens.make({
 		...base,
 		expiresAt: DateTime.makeUnsafe(nowMillis + expires_in * 1000),
 		refreshToken: Redacted.make(refresh_token),
@@ -694,9 +702,7 @@ const trimTrailingSlashes = (value: string): string => {
 	return value.slice(0, end);
 };
 
-const makeUserAuth = (
-	options: GitHubUserAuthOptions,
-): Effect.Effect<GitHubUserAuthShape, never, HttpClient.HttpClient> =>
+const makeUserAuth = (options: Options): Effect.Effect<Shape, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		if (options.clientId.length === 0) return yield* wiring("the clientId option must not be empty");
 		const tokenUrl = yield* validUrl("tokenUrl", options.tokenUrl ?? DEFAULT_TOKEN_URL);
@@ -726,7 +732,7 @@ const makeUserAuth = (
 		// but its reason tag: that error holds the request, body and Basic
 		// credential included.
 		const send = (
-			operation: GitHubUserAuthOperation,
+			operation: Operation,
 			request: HttpClientRequest.HttpClientRequest,
 		): Effect.Effect<Reply, GitHubUserAuthTemporaryError> =>
 			Effect.gen(function* () {
@@ -760,7 +766,7 @@ const makeUserAuth = (
 			);
 
 		const postToken = (
-			operation: GitHubUserAuthOperation,
+			operation: Operation,
 			fields: Record<string, string>,
 			secrets: ReadonlyArray<string>,
 		): Effect.Effect<TokenReply, GitHubUserAuthError> =>
@@ -779,7 +785,7 @@ const makeUserAuth = (
 				}),
 			);
 
-		const exchange = Effect.fn("effected.github.GitHubUserAuth.exchange")(function* (request: UserAuthExchangeRequest) {
+		const exchange = Effect.fn("effected.github.GitHubUserAuth.exchange")(function* (request: ExchangeRequest) {
 			const secret = Redacted.value(clientSecret);
 			const secrets = [secret, request.code, ...(request.codeVerifier === undefined ? [] : [request.codeVerifier])];
 			const reply = yield* postToken(
@@ -798,7 +804,7 @@ const makeUserAuth = (
 			return tokens;
 		}, SpanSeal.seal);
 
-		const refresh = Effect.fn("effected.github.GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
+		const refresh = Effect.fn("effected.github.GitHubUserAuth.refresh")(function* (request: RefreshRequest) {
 			const secret = Redacted.value(clientSecret);
 			const refreshToken = Redacted.value(request.refreshToken);
 			const reply = yield* postToken(
@@ -820,9 +826,7 @@ const makeUserAuth = (
 			return tokens;
 		}, SpanSeal.seal);
 
-		const revokeGrant = Effect.fn("effected.github.GitHubUserAuth.revokeGrant")(function* (
-			request: UserAuthRevokeRequest,
-		) {
+		const revokeGrant = Effect.fn("effected.github.GitHubUserAuth.revokeGrant")(function* (request: RevokeRequest) {
 			const secret = Redacted.value(clientSecret);
 			const accessToken = Redacted.value(request.accessToken);
 			const basic = Base64.encode(`${clientId}:${secret}`);
@@ -842,5 +846,5 @@ const makeUserAuth = (
 			if (failure !== undefined) return yield* Effect.fail(failure);
 		}, SpanSeal.seal);
 
-		return { exchange, refresh, revokeGrant } satisfies GitHubUserAuthShape;
+		return { exchange, refresh, revokeGrant } satisfies Shape;
 	});

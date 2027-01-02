@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { ChangelogInfo } from "../src/ChangelogInfo.js";
-import { GitHubIssue } from "../src/GitHubIssue.js";
+import * as ChangelogInfo from "../src/ChangelogInfo.js";
+import * as GitHubIssue from "../src/GitHubIssue.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
@@ -29,7 +29,7 @@ const issue = (number: number) => ({
 	url: `https://x/${number}`,
 });
 const linked = (pullRequest: Record<string, unknown>) => ok({ repository: { pullRequest } });
-const linkedIssues = Effect.flatMap(GitHubIssue, (issues) => issues.linkedIssues(7));
+const linkedIssues = Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.linkedIssues(7));
 
 const referencedBy = (numbers: ReadonlyArray<number>, page: typeof last | ReturnType<typeof more>) =>
 	ok({
@@ -44,7 +44,7 @@ const referencedBy = (numbers: ReadonlyArray<number>, page: typeof last | Return
 			},
 		},
 	});
-const isCrossReferencedBy = Effect.flatMap(GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 120));
+const isCrossReferencedBy = Effect.flatMap(GitHubIssue.GitHubIssue, (issues) => issues.isCrossReferencedBy(1, 120));
 
 const pull = (number: number, mergedAt: string | null) => ({
 	number,
@@ -55,7 +55,7 @@ const pull = (number: number, mergedAt: string | null) => ({
 const commitAnswer = (associatedPullRequests: unknown) =>
 	ok({ repo__0: { commit__abcd: { commitUrl: "https://x/c", associatedPullRequests, author: null } } });
 const pullsPage = (associatedPullRequests: unknown) => ok({ repository: { object: { associatedPullRequests } } });
-const commit = Effect.flatMap(ChangelogInfo, (info) => info.commit("abcd"));
+const commit = Effect.flatMap(ChangelogInfo.ChangelogInfo, (info) => info.commit("abcd"));
 
 describe("a connection longer than one page is read to its end", () => {
 	it.effect("linkedIssues: every linked issue, and who linked the late ones", () =>
@@ -177,7 +177,11 @@ describe("a connection whose cursors break ends, and fails the decode", () => {
 					];
 					const driven = drive(
 						replies,
-						run as Effect.Effect<unknown, { readonly kind: string }, GitHubIssue | ChangelogInfo>,
+						run as Effect.Effect<
+							unknown,
+							{ readonly kind: string },
+							GitHubIssue.GitHubIssue | ChangelogInfo.ChangelogInfo
+						>,
 					);
 					const error = yield* Effect.flip(driven.run);
 					assert.strictEqual(error.kind, "decode");
