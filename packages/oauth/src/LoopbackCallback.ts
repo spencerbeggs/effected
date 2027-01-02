@@ -5,6 +5,7 @@ import type { SecureRandom } from "effect/crypto";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -59,6 +60,10 @@ export interface LoopbackCallbackOptions {
 	 * The issuer that the callback must come from, and whether it must name it:
 	 * the pair in what `OAuthClient.callbackIssuer` answers for a client. Left
 	 * out, no callback's issuer is checked.
+	 *
+	 * Take it out with `Option.getOrThrow` and not with `Option.getOrUndefined`.
+	 * A key that is there and holds `undefined`, or anything else than the pair,
+	 * is a defect.
 	 */
 	readonly issuer?: OAuthClient.CallbackIssuer;
 	/** Never set. It has the compiler refuse an `Option` spread in here, which would bring no `issuer`. */
@@ -138,6 +143,22 @@ const portTaken = (port: number): CallbackError =>
 		message: `${port === 0 ? "no port" : `port ${port}`} on 127.0.0.1 could be listened on`,
 	});
 
+const isPair = (value: unknown): value is OAuthClient.CallbackIssuer =>
+	Predicate.hasProperty(value, "issuer") &&
+	Predicate.isString(value.issuer) &&
+	Predicate.hasProperty(value, "issuerRequired") &&
+	Predicate.isBoolean(value.issuerRequired);
+
+/** Why `issuer` of a caller that the types did not stop is unusable. A wrong one would check less than was asked for. */
+const unusableIssuer = (issuer: unknown): Error => {
+	const why = Predicate.isNullish(issuer)
+		? "issuer is there and holds nothing: leave the key out where no issuer is to be checked"
+		: "issuer is not the pair of a string issuer and a boolean issuerRequired";
+	return new Error(
+		`LoopbackCallback.listen: ${why}. Option.getOrThrow(OAuthClient.callbackIssuer(client)) answers the pair.`,
+	);
+};
+
 /** Whether a callback that names these issuers comes from the expected one. */
 const isFrom = ({ issuer, issuerRequired }: OAuthClient.CallbackIssuer, named: ReadonlyArray<string>): boolean =>
 	named.length === 0 ? !issuerRequired : named.length === 1 && named[0] === issuer;
@@ -148,8 +169,9 @@ const answerer = (
 		path,
 		state,
 		page,
-		issuer: expected,
-	}: Pick<LoopbackCallbackOptions, "issuer"> & {
+		expected,
+	}: {
+		readonly expected: OAuthClient.CallbackIssuer | undefined;
 		readonly path: string;
 		readonly state: string;
 		readonly page: string;
@@ -183,10 +205,12 @@ const answerer = (
 };
 
 const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {}) {
-	const { port = 0, path = "/callback", timeout = "5 minutes", page = RECEIVED } = options;
+	const { port = 0, path = "/callback", timeout = "5 minutes", page = RECEIVED, issuer: expected } = options;
 	if (URL.parse(`http://127.0.0.1${path}`)?.pathname !== path) {
 		return yield* Effect.die(new Error("LoopbackCallback.listen: path is not a URL path with a leading slash"));
 	}
+	// By the key, since `Option.getOrUndefined` of a client with no issuer would otherwise switch the check off.
+	if ("issuer" in options && !isPair(expected)) return yield* Effect.die(unusableIssuer(expected));
 	const state = yield* Pkce.makeState;
 	const code = yield* Effect.acquireRelease(
 		Deferred.make<Redacted.Redacted<string>, CallbackError>(),
@@ -194,7 +218,7 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 		Deferred.interrupt,
 	);
 	// The span is around the server alone: its end would show `state` with the rest of the answer.
-	const bound = yield* serve(port, answerer({ ...options, path, state, page }, code)).pipe(
+	const bound = yield* serve(port, answerer({ expected, path, state, page }, code)).pipe(
 		Effect.mapError(() => portTaken(port)),
 		SpanSeal.seal,
 		Effect.withSpan("effected.oauth.LoopbackCallback.listen"),

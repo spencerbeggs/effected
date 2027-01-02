@@ -28,7 +28,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
   - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
   - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
 - **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts a new file with a key in the system keychain where there is one, and makes a plain one (mode 0600) elsewhere. Later writes keep the form of the file they find. `layerKeychain` refuses instead of falling back, and encrypts a plain file at the next write. `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
-- **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Pass `issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client))`: without `issuer` no callback's issuer is checked. `Session.signIn` does that itself. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
+- **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Pass `issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client))`: without the key no callback's issuer is checked, and with anything else in it, `undefined` from `Option.getOrUndefined` included, `listen` dies. `Session.signIn` does that itself. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";

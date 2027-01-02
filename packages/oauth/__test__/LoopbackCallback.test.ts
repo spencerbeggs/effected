@@ -287,6 +287,39 @@ describe("the issuer in a callback", () => {
 		}),
 	);
 
+	const PAIR: OAuthClient.CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
+	const noPair = "issuer is not the pair of a string issuer and a boolean issuerRequired";
+	const nothing = "issuer is there and holds nothing: leave the key out";
+	for (const [what, options, says] of [
+		["a text, with issuerRequired beside it", { issuer: ISSUER, issuerRequired: true }, noPair],
+		["an Option of the pair", { issuer: Option.some(PAIR) }, noPair],
+		["an Option of nothing", { issuer: Option.none() }, noPair],
+		["a pair without issuerRequired", { issuer: { issuer: ISSUER } }, noPair],
+		["a pair whose issuer is no text", { issuer: { issuer: undefined, issuerRequired: true } }, noPair],
+		["undefined, as Option.getOrUndefined answers", { issuer: undefined }, nothing],
+		["null", { issuer: null }, nothing],
+	] as const) {
+		it.live(`is a defect as ${what}`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(listen(options as never));
+				if (!Exit.isFailure(exit)) return assert.fail("it listened");
+				assert.isFalse(Exit.hasFails(exit));
+				const text = String(Cause.squash(exit.cause));
+				assert.include(text, `LoopbackCallback.listen: ${says}`);
+				assert.include(text, "Option.getOrThrow(OAuthClient.callbackIssuer(client))");
+				assert.notInclude(text, "example.com");
+			}),
+		);
+	}
+
+	it.live("is checked where the options inherit it", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen(Object.create({ issuer: PAIR }));
+			yield* ask(at(listener, [...CODE, ["state", listener.state]]));
+			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
+		}),
+	);
+
 	it.live("does not make a wrong state count, right or not", () =>
 		Effect.gen(function* () {
 			const listener = yield* listen({ issuer: { issuer: ISSUER, issuerRequired: true } });
