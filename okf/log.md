@@ -31,6 +31,7 @@
 * Updated actions-storage
 * Updated commands' workspaces edge inverts rather than dragging four packages integrated
 * Updated walker
+* Updated A declared-family key must be a name ajv can register, and its payload cannot carry an $id
 
 ## 2027-01-01
 

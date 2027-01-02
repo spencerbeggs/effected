@@ -94,7 +94,7 @@ export function make(options: {
 	readonly $id: string;
 	readonly name?: string;
 	readonly path: string;
-	readonly changes?: DriftPolicy.DriftTolerance;
+	readonly changes?: DriftPolicy.Tolerance;
 	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 }): SchemaTarget;
@@ -114,7 +114,7 @@ export function make(options: {
 	readonly name: string;
 	readonly path: string;
 	readonly version: SchemaVersioning.SchemaVersion | string;
-	readonly changes?: DriftPolicy.DriftTolerance;
+	readonly changes?: DriftPolicy.Tolerance;
 	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 }): SchemaTarget;
@@ -135,7 +135,7 @@ export function make(options: {
 	readonly name?: string;
 	readonly path: string;
 	readonly version?: SchemaVersioning.SchemaVersion | string;
-	readonly changes?: DriftPolicy.DriftTolerance;
+	readonly changes?: DriftPolicy.Tolerance;
 	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
 }): SchemaTarget {

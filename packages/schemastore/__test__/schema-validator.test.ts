@@ -12,7 +12,7 @@ const stubEngine = Layer.succeed(SchemaValidator.SchemaValidator, {
 		}
 		if ((options?.strict ?? true) && typeof document.unknownKeyword !== "undefined") {
 			return Effect.succeed([
-				SchemaValidator.ValidationFinding.make({
+				SchemaValidator.Finding.make({
 					path: "/unknownKeyword",
 					message: 'strict mode: unknown keyword: "unknownKeyword"',
 					keyword: "unknownKeyword",

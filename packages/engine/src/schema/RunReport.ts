@@ -123,7 +123,7 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	/** Every OTHER advertised version this schema's frozen check verified. */
 	frozen: Schema.Array(SchemaVersioning.SchemaVersion),
 	/** Every finding, blocking or not. */
-	findings: Schema.Array(SchemaPipeline.PipelineFinding),
+	findings: Schema.Array(SchemaPipeline.Finding),
 	/** Present when `change` is not `none`. The report always carries it whole; a summary caps what it shows. */
 	diff: Schema.optionalKey(DocumentLineDiff),
 	/**

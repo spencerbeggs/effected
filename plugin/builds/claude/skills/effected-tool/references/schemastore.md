@@ -42,7 +42,8 @@ whole config authoring surface from that copy, under flat names: `defineSchemast
 `ChangeRulesInput`, `AnnotationEdit` among them). Import a config's values from there, and they always match the
 tool. In `@effected/schemastore` each of those names is a module instead, which
 holds the type: `HostedSchema.github(...)` reads the same in both, and its type
-is `HostedSchema` here and `HostedSchema.HostedSchema` there. Application code that reads a `HostedSchema` at runtime imports it from
+is `HostedSchema` here and `HostedSchema.HostedSchema` there.
+`DriftPreset` here is `DriftPolicy.Preset` there. Application code that reads a `HostedSchema` at runtime imports it from
 `@effected/schemastore`, a regular dependency, kept on `catalog:effected` so it
 is the version the tool carries.
 

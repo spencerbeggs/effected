@@ -18,7 +18,7 @@
  * @packageDocumentation
  */
 
-export { CatalogLintFinding } from "@effected/schemastore/CatalogEntry";
+export { LintFinding as CatalogLintFinding } from "@effected/schemastore/CatalogEntry";
 export type { SchemaChange } from "@effected/schemastore/DocumentDiff";
 export {
 	type AnnotationEdit,
@@ -26,16 +26,16 @@ export {
 	type ChangeDecision,
 	ChangeRules,
 	type ChangeRulesInput,
-	type DriftOptions,
-	type DriftPreset,
-	type DriftTolerance,
-	type DriftVerdict,
 	type OnDrift,
+	type Options as DriftOptions,
+	type Preset as DriftPreset,
+	type Tolerance as DriftTolerance,
+	type Verdict as DriftVerdict,
 } from "@effected/schemastore/DriftPolicy";
 export {
 	CATALOG_BASE as SCHEMASTORE_CATALOG_BASE,
-	type CustomHostedSchemaInput,
-	type GitHubHostedSchemaInput,
+	type CustomInput as CustomHostedSchemaInput,
+	type GitHubInput as GitHubHostedSchemaInput,
 	ID_BASE as SCHEMASTORE_ID_BASE,
 	type VersionsInput as HostedSchemaVersionsInput,
 } from "@effected/schemastore/HostedSchema";

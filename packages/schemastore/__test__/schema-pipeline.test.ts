@@ -166,9 +166,7 @@ describe("SchemaPipeline", () => {
 				// A validator that rejects, standing in for a real engine finding.
 				const rejecting = SchemaValidator.layerTest({
 					validate: () =>
-						Effect.succeed([
-							SchemaValidator.ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" }),
-						]),
+						Effect.succeed([SchemaValidator.Finding.make({ path: "/type", message: "rejected", keyword: "type" })]),
 				});
 				const error = yield* Effect.provide(
 					Effect.gen(function* () {
@@ -201,8 +199,7 @@ describe("SchemaPipeline", () => {
 					memLayers(
 						{},
 						SchemaValidator.layerTest({
-							validate: () =>
-								Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "ignored" })]),
+							validate: () => Effect.succeed([SchemaValidator.Finding.make({ path: "", message: "ignored" })]),
 						}),
 					),
 				);
@@ -224,7 +221,7 @@ describe("SchemaPipeline", () => {
 					validate: (document) =>
 						Effect.succeed(
 							document.$id === "https://example.com/config.schema.json"
-								? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
+								? [SchemaValidator.Finding.make({ path: "", message: "boom" })]
 								: [],
 						),
 				});
@@ -357,11 +354,11 @@ describe("SchemaPipeline", () => {
 		);
 	});
 
-	describe("PipelineFinding", () => {
+	describe("SchemaPipeline.Finding", () => {
 		it.effect("label falls back to the gate when the finding names no check", () =>
 			Effect.gen(function* () {
 				const unnamed = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "no keyword" })]),
+					validate: () => Effect.succeed([SchemaValidator.Finding.make({ path: "", message: "no keyword" })]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, unnamed));
 				const finding = results[0]?.findings.find((f) => f.source === "validator");
@@ -373,9 +370,7 @@ describe("SchemaPipeline", () => {
 			Effect.gen(function* () {
 				const keyworded = SchemaValidator.layerTest({
 					validate: () =>
-						Effect.succeed([
-							SchemaValidator.ValidationFinding.make({ path: "/type", message: "bad", keyword: "type" }),
-						]),
+						Effect.succeed([SchemaValidator.Finding.make({ path: "/type", message: "bad", keyword: "type" })]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, keyworded));
 				const finding = results[0]?.findings.find((f) => f.source === "validator");
@@ -558,7 +553,7 @@ describe("SchemaPipeline", () => {
 		it.effect("a gate failure takes precedence over a contract change", () =>
 			Effect.gen(function* () {
 				const rejecting = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "rejected" })]),
+					validate: () => Effect.succeed([SchemaValidator.Finding.make({ path: "", message: "rejected" })]),
 				});
 				const layers = memLayers({ [PINNED_PATH]: emitted(Wider, PINNED_ID) }, rejecting);
 				const error = yield* Effect.flip(Effect.provide(SchemaPipeline.run([pinnedTarget]), layers));
@@ -573,7 +568,7 @@ describe("SchemaPipeline", () => {
 				const selective = SchemaValidator.layerTest({
 					validate: (document) =>
 						Effect.succeed(
-							document.$id === PINNED_ID ? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })] : [],
+							document.$id === PINNED_ID ? [SchemaValidator.Finding.make({ path: "", message: "boom" })] : [],
 						),
 				});
 				const { error, wroteClean } = yield* Effect.provide(
@@ -780,7 +775,7 @@ describe("SchemaPipeline", () => {
 		it.effect("marks a gate-failing target blocked instead of failing", () =>
 			Effect.gen(function* () {
 				const rejecting = SchemaValidator.layerTest({
-					validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "rejected" })]),
+					validate: () => Effect.succeed([SchemaValidator.Finding.make({ path: "", message: "rejected" })]),
 				});
 				const results = yield* Effect.provide(SchemaPipeline.check([target]), memLayers({}, rejecting));
 				assert.strictEqual(results.length, 1);
@@ -796,7 +791,7 @@ describe("SchemaPipeline", () => {
 					validate: (document) =>
 						Effect.succeed(
 							document.$id === "https://example.com/config.schema.json"
-								? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
+								? [SchemaValidator.Finding.make({ path: "", message: "boom" })]
 								: [],
 						),
 				});

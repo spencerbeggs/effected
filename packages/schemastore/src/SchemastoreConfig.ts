@@ -96,12 +96,12 @@ export interface SchemaEntryInput {
 	readonly appendVersion?: boolean;
 	/**
 	 * The rules this schema's changes are held to: a preset name or the rules
-	 * spelled out (see {@link DriftPolicy.DriftTolerance}), resolved over
+	 * spelled out (see {@link DriftPolicy.Tolerance}), resolved over
 	 * the config's own `drift`, so a field left out keeps the
 	 * config's. Forwarded to {@link SchemaTarget.(make:1)} as
 	 * `changes`.
 	 */
-	readonly drift?: DriftPolicy.DriftTolerance;
+	readonly drift?: DriftPolicy.Tolerance;
 	/**
 	 * The catalog entry to assemble for this schema. Required under
 	 * `baseUrl: "schemastore"` (every SchemaStore-hosted document is
@@ -141,7 +141,7 @@ export interface Input {
 	 * annotations write, a contract change needs a version bump (refused for a
 	 * schema with no pinned version).
 	 */
-	readonly drift?: DriftPolicy.DriftTolerance;
+	readonly drift?: DriftPolicy.Tolerance;
 	/** What a build does when it finds drift. Defaults to `"error"`. */
 	readonly onDrift?: DriftPolicy.OnDrift;
 	/**
@@ -249,7 +249,7 @@ const members = <K extends string>(record: Record<K, null>): ReadonlyArray<K> =>
 
 const ChangeActionInput = Schema.Literals(members<DriftPolicy.ChangeAction>({ write: null, bump: null, refuse: null }));
 const DriftToleranceInput = Schema.Union([
-	Schema.Literals(members<DriftPolicy.DriftPreset>({ open: null, semantic: null, strict: null })),
+	Schema.Literals(members<DriftPolicy.Preset>({ open: null, semantic: null, strict: null })),
 	Schema.Struct({
 		annotations: Schema.optionalKey(
 			Schema.Union([

@@ -30,7 +30,7 @@ const driftedSeed: MemoryFileSystem.Seed = { [CONFIG_PATH]: "", [BASIC_PATH]: em
 
 const rejectEverything = SchemaValidator.layerTest({
 	validate: () =>
-		Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]),
+		Effect.succeed([SchemaValidator.Finding.make({ path: "/type", message: "rejected", keyword: "type" })]),
 });
 
 const catalogEntryOf = (config: SchemastoreConfig.SchemastoreConfig): CatalogEntry.CatalogEntry => {
@@ -1158,9 +1158,7 @@ describe("effected schema", () => {
 					deps: depsFor(basicConfig(), {
 						instanceValidator: InstanceValidator.layerTest({
 							validate: () =>
-								Effect.succeed([
-									InstanceValidator.InstanceFinding.make({ path: "/stubbed", message: "from the double" }),
-								]),
+								Effect.succeed([InstanceValidator.Finding.make({ path: "/stubbed", message: "from the double" })]),
 						}),
 					}),
 					seed: payloadSeed({ $schema: BASIC_ID, name: "x" }),

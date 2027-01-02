@@ -8,7 +8,7 @@ import * as SchemaVersioning from "./SchemaVersioning.js";
  *
  * @public
  */
-export class CatalogLintFinding extends Schema.Class<CatalogLintFinding>("CatalogLintFinding")({
+export class LintFinding extends Schema.Class<LintFinding>("CatalogLintFinding")({
 	/** Which hygiene check fired. */
 	check: Schema.Literals(["GenericFileMatch", "ComplexFileMatch"]),
 	/** The `fileMatch` pattern the finding is about. */
@@ -59,15 +59,15 @@ const assertDistinctVersions = (name: string, versions: ReadonlyArray<SchemaVers
 	}
 };
 
-const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
-	const findings: Array<CatalogLintFinding> = [];
+const lintPattern = (pattern: string): ReadonlyArray<LintFinding> => {
+	const findings: Array<LintFinding> = [];
 	const basename = pattern.slice(pattern.lastIndexOf("/") + 1);
 	const dot = basename.lastIndexOf(".");
 	const stem = dot === -1 ? basename : basename.slice(0, dot);
 	const extension = dot === -1 ? "" : basename.slice(dot + 1).toLowerCase();
 	if (stem === "*" && CONFIG_EXTENSIONS.has(extension)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "GenericFileMatch",
 				pattern,
 				message: `"${pattern}" claims every .${extension} file; SchemaStore rejects generic patterns — match the specific file name(s) the schema owns`,
@@ -75,7 +75,7 @@ const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
 		);
 	} else if (GENERIC_BASENAMES.has(stem.toLowerCase()) && CONFIG_EXTENSIONS.has(extension)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "GenericFileMatch",
 				pattern,
 				message: `"${pattern}" matches the generic name "${basename}", which other tools also use; SchemaStore rejects generic patterns — qualify it with a tool-specific name or directory`,
@@ -84,7 +84,7 @@ const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
 	}
 	if (COMPLEX_GLOB.test(pattern)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "ComplexFileMatch",
 				pattern,
 				message: `"${pattern}" uses complex glob constructs; SchemaStore asks for simple patterns — expand alternations into multiple entries`,
@@ -123,7 +123,7 @@ export class CatalogEntry extends Schema.Class<CatalogEntry>("CatalogEntry")({
 	 * analysis (no glob engine): generic patterns SchemaStore rejects and
 	 * complex constructs it asks contributors to expand.
 	 */
-	lint(): ReadonlyArray<CatalogLintFinding> {
+	lint(): ReadonlyArray<LintFinding> {
 		return lintFileMatch(this.fileMatch);
 	}
 }
@@ -179,6 +179,6 @@ export function make(options: {
  *
  * @public
  */
-export function lintFileMatch(patterns: ReadonlyArray<string>): ReadonlyArray<CatalogLintFinding> {
+export function lintFileMatch(patterns: ReadonlyArray<string>): ReadonlyArray<LintFinding> {
 	return patterns.flatMap(lintPattern);
 }

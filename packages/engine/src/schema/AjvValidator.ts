@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { makeAjv } from "./internal/ajv.js";
 
-const findingFromAjvError = (error: ErrorObject): SchemaValidator.ValidationFinding =>
-	SchemaValidator.ValidationFinding.make({
+const findingFromAjvError = (error: ErrorObject): SchemaValidator.Finding =>
+	SchemaValidator.Finding.make({
 		// ajv's `instancePath` is already a JSON pointer into the value it
 		// validated — here, the flat document itself.
 		path: error.instancePath,
@@ -26,7 +26,7 @@ const findingFromAjvError = (error: ErrorObject): SchemaValidator.ValidationFind
  * drives `SchemaPipeline` itself and wants the same verdict the command gives.
  *
  * `validate` checks the document against the Draft-07 meta-schema and then
- * compiles it, reporting BOTH as `ValidationFinding` values: meta-schema
+ * compiles it, reporting BOTH as `SchemaValidator.Finding` values: meta-schema
  * failures keep ajv's structured `instancePath` and `keyword`, while a
  * rejection ajv raises by *throwing* becomes a root-pathed finding — both a
  * strict-mode compile failure and a declared keyword whose NAME ajv's own
@@ -88,7 +88,7 @@ export class AjvValidator {
 						// throwing; the message is all the structure ajv gives us
 						// on this path.
 						return [
-							SchemaValidator.ValidationFinding.make({
+							SchemaValidator.Finding.make({
 								path: "",
 								message: cause instanceof Error ? cause.message : String(cause),
 							}),

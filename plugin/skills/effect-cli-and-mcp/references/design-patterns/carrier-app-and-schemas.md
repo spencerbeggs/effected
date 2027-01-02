@@ -54,7 +54,7 @@ export const SCHEMA_DIRECTIVE = `#:schema ${okfitConfigSchemaHost.$id}\n\n`;
 (<https://github.com/spencerbeggs/okfit/blob/main/packages/core/src/OkfitConfig.ts>)
 
 `HostedSchema.github`'s signature (verified against `@effected/schemastore`
-in this kit — `HostedSchema.github(input: HostedSchema.GitHubHostedSchemaInput):
+in this kit — `HostedSchema.github(input: HostedSchema.GitHubInput):
 HostedSchema.HostedSchema`) takes `repo`, an optional `branch` (defaults to `main`),
 `path`, `name`, `versions`, and `appendVersion`; okfit's call sets
 `appendVersion: false`, which is only legal under the `"versioned"` layout

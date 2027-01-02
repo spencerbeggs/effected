@@ -176,7 +176,7 @@ export interface SchemaChecked {
 	/** What the rules applied to this schema call for. */
 	readonly action: DriftPolicy.ChangeAction;
 	/** `"drift"` exactly when `action` is not `"write"`. */
-	readonly verdict: DriftPolicy.DriftVerdict;
+	readonly verdict: DriftPolicy.Verdict;
 	/** Whether this schema's findings block a build. */
 	readonly blocked: boolean;
 }
@@ -733,7 +733,7 @@ export class Runner {
 				},
 				rules,
 			);
-			const verdict: DriftPolicy.DriftVerdict = decision.action === "write" ? "write" : "drift";
+			const verdict: DriftPolicy.Verdict = decision.action === "write" ? "write" : "drift";
 			// A bump names its label; a contract change on a pinned version names
 			// the bump it implies even where the rules write it. A prerelease label
 			// declares its own instability: `next` would answer the same label, so
@@ -774,7 +774,7 @@ export class Runner {
 			const outcome: SchemaOutcome = check.blocked
 				? "gate-failed"
 				: written !== undefined
-					? (written[i] as SchemaPipeline.PipelineResult).outcome
+					? (written[i] as SchemaPipeline.Result).outcome
 					: // Under `onDrift: "warn"` nothing is refused, so a drifting schema is one a build would write.
 						verdict === "drift" && refused
 						? "drift"

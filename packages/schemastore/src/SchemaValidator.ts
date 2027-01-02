@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
  * contract failed as a *mechanism* — it could not run at all.
  *
  * By convention the error channel is reserved for exactly that: a document
- * that fails the engine's gate is a {@link SchemaValidator.ValidationFinding} list (a
+ * that fails the engine's gate is a {@link SchemaValidator.Finding} list (a
  * value), never an error. Raised by implementations of
  * {@link SchemaValidator.Shape.validate}.
  *
@@ -30,7 +30,7 @@ export class SchemaValidatorError extends Schema.TaggedError<SchemaValidatorErro
  *
  * @public
  */
-export class ValidationFinding extends Schema.Class<ValidationFinding>("ValidationFinding")({
+export class Finding extends Schema.Class<Finding>("ValidationFinding")({
 	/** JSON pointer into the flat document (`""` is the root schema). */
 	path: Schema.String,
 	/** Human-readable explanation from the engine. */
@@ -61,7 +61,7 @@ export interface Options {
  */
 export interface Shape {
 	/**
-	 * Validates a flat schema document (each `ValidationFinding.path`
+	 * Validates a flat schema document (each `Finding.path`
 	 * pointer addresses `StoreDocument.toJson()`'s shape) with a real JSON
 	 * Schema engine. An empty array is a clean pass; a document the engine
 	 * rejects — including an ajv strict-mode compile failure — answers
@@ -71,7 +71,7 @@ export interface Shape {
 	readonly validate: (
 		document: Record<string, unknown>,
 		options?: Options,
-	) => Effect.Effect<ReadonlyArray<ValidationFinding>, SchemaValidatorError>;
+	) => Effect.Effect<ReadonlyArray<Finding>, SchemaValidatorError>;
 }
 
 /** The default for an unstubbed {@link SchemaValidator.makeTest} member. */

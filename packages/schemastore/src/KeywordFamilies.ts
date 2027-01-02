@@ -31,7 +31,7 @@
  *   `[A-Za-z0-9_$:-]` (ajv holds a keyword name to
  *   `/^[a-z_$][a-z0-9_$:-]*$/i`). A dot, a space, a slash, an `@`, a `+` or
  *   any non-ASCII character makes the engine gate reject the whole document
- *   — as a root-pathed `ValidationFinding`, not an error.
+ *   — as a root-pathed `SchemaValidator.Finding`, not an error.
  * - A value under a declared `x-ai-*` key must be JSON — `CanonicalJson`
  *   fails typed (`NonJsonValueError`) on anything else, the same as
  *   every other emitted value.
@@ -46,7 +46,7 @@
  *   `$anchor` — at ANY depth, not merely as its own top-level key: ajv's
  *   reference collection walks unknown keywords looking for them, so a
  *   colliding one buried anywhere inside an annotation payload fails the
- *   compile, surfacing as a blocking root-pathed `ValidationFinding` rather
+ *   compile, surfacing as a blocking root-pathed `SchemaValidator.Finding` rather
  *   than a silent no-op. An empty-string `$id` collides too — it resolves
  *   to the root id.
  * - No upstream tool sanctions `x-ai-`: a document carrying it that is

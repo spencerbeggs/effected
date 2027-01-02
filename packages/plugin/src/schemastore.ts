@@ -7,10 +7,10 @@ import type {
 	AnnotationEdit,
 	ChangeDecision,
 	ChangeRules,
-	DriftOptions,
-	DriftPreset,
-	DriftTolerance,
-	DriftVerdict,
+	Options as DriftOptions,
+	Preset as DriftPreset,
+	Tolerance as DriftTolerance,
+	Verdict as DriftVerdict,
 } from "@effected/schemastore/DriftPolicy";
 import * as DriftPolicies from "@effected/schemastore/DriftPolicy";
 import * as HostedSchemas from "@effected/schemastore/HostedSchema";
@@ -56,7 +56,7 @@ export const CatalogEntry: typeof CatalogEntries.CatalogEntry & {
 		readonly current?: SchemaVersion;
 	}) => CatalogEntries.CatalogEntry;
 	/** The `fileMatch` hygiene lint over a list of patterns, for a caller that has no entry yet. */
-	readonly lintFileMatch: (patterns: ReadonlyArray<string>) => ReadonlyArray<CatalogEntries.CatalogLintFinding>;
+	readonly lintFileMatch: (patterns: ReadonlyArray<string>) => ReadonlyArray<CatalogEntries.LintFinding>;
 } = Object.assign(CatalogEntries.CatalogEntry, {
 	assemble: CatalogEntries.make,
 	lintFileMatch: CatalogEntries.lintFileMatch,
@@ -91,11 +91,11 @@ export type CatalogEntry = CatalogEntries.CatalogEntry;
  */
 export const HostedSchema: typeof HostedSchemas.HostedSchema & {
 	/** A document served raw from a GitHub repository. */
-	readonly github: (input: HostedSchemas.GitHubHostedSchemaInput) => HostedSchemas.HostedSchema;
+	readonly github: (input: HostedSchemas.GitHubInput) => HostedSchemas.HostedSchema;
 	/** A document published to SchemaStore. */
 	readonly schemastore: (input: HostedSchemas.VersionsInput) => HostedSchemas.HostedSchema;
 	/** A document served from any `https://` directory. */
-	readonly custom: (input: HostedSchemas.CustomHostedSchemaInput) => HostedSchemas.HostedSchema;
+	readonly custom: (input: HostedSchemas.CustomInput) => HostedSchemas.HostedSchema;
 } = Object.assign(HostedSchemas.HostedSchema, {
 	github: HostedSchemas.github,
 	schemastore: HostedSchemas.schemastore,

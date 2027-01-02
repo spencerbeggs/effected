@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaValidator.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:12:40Z
+  at: 2027-01-02T01:38:35Z
 x-okfit-integrity:
   generated:
-    body: 0552c870130b58ca
+    body: 4b57df3a6cec8225
   verified:
     by: human:spencer
     at: 2027-01-02T01:23:48Z
@@ -85,7 +85,7 @@ The command composes it at its edge where it composed
 The same split governs the payload half, added with the `schemastore
 validate` command: the library ships the `InstanceValidator` contract —
 the service, its `Shape` and `Options`,
-`InstanceValidatorError`, `InstanceFinding`, `layerNoop`, `makeTest` and
+`InstanceValidatorError`, `Finding`, `layerNoop`, `makeTest` and
 `layerTest` — and no engine; the engine's `./schema` subpath exports the one
 shipped implementation, `AjvInstanceValidator.layer`. It builds through
 the SAME shared setup as `AjvValidator` (`internal/ajv.ts` `makeAjv`),
@@ -97,7 +97,7 @@ never pulls ajv to validate a payload either.[^ajv-instance-validator]
 
 `@effected/schemastore` keeps the contract and nothing of the engine:
 the `SchemaValidator` service, its `Shape` and `Options`,
-`SchemaValidatorError`, `ValidationFinding`,
+`SchemaValidatorError`, `Finding`,
 `layerNoop`, `makeTest` and `layerTest`.[^schema-validator] `ajv` and
 `ajv-formats` leave its dependencies; `@effected/semver` is its only
 runtime dependency.[^library-package-json] Under
@@ -166,7 +166,7 @@ declares, another package implements" shape without a peer.
     registration and `addFormats(ajv, { keywords: false })`.
 [^ajv-instance-validator]: `packages/engine/src/schema/AjvInstanceValidator.ts` —
     `AjvInstanceValidator.layer`, the payload engine over the shared
-    `internal/ajv.ts` `makeAjv`; findings as `InstanceFinding` values,
+    `internal/ajv.ts` `makeAjv`; findings as `InstanceValidator.Finding` values,
     compile failures as `InstanceValidatorError`.
 [^engine-package-json]: `packages/engine/package.json` — the `./schema`
     export, and `ajv` / `ajv-formats` as regular dependencies.

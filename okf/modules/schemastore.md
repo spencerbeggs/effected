@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:12:40Z
+  at: 2027-01-02T01:38:35Z
 x-okfit-integrity:
   generated:
-    body: b76227e5fcfd5538
+    body: ead61507709cad69
 ---
 
 # @effected/schemastore
@@ -593,9 +593,9 @@ comparison and its policy are [a Decision](../decisions/schema-version-mismatch-
 
 This package ships the contracts — the `SchemaValidator` module, with the
 service, its `Shape` and `Options`, `SchemaValidatorError`,
-`ValidationFinding`, `layerNoop`, `makeTest` and `layerTest`, and the
+`Finding`, `layerNoop`, `makeTest` and `layerTest`, and the
 `InstanceValidator` module with the same set, its own
-`InstanceValidatorError` and `InstanceFinding` — and no engine.
+`InstanceValidatorError` and `Finding` — and no engine.
 `SchemaValidator` answers "is this document valid JSON Schema";
 `InstanceValidator` answers the question it does not: "does this payload
 conform to the published document it names in `$schema`". The one shipped
@@ -691,7 +691,7 @@ layer to wire for no capability the consumer lacks. Gating is policy and
 must be overridable: the default treats warnings as blocking, which is
 right, but a hardcoded policy would send anyone who disagrees back to
 hand-rolling the whole loop. Findings are values, never logs: both
-gates' findings normalize into one `PipelineFinding` shape (engine
+gates' findings normalize into one `SchemaPipeline.Finding` shape (engine
 findings always `"warning"`) so a single `blocking` predicate judges
 lint and engine alike, and `runOne`/`checkOne` take one target so a
 one-target caller need not prove element zero exists.

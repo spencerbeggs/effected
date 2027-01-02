@@ -53,7 +53,7 @@ describe("the module surfaces", () => {
 		const surface = Object.fromEntries(Object.entries(modules).map(([name, module]) => [name, keys(module)]));
 		assert.deepStrictEqual(surface, {
 			CanonicalJson: ["JsonDepthExceededError", "NonJsonValueError", "equals", "serialize", "serializeResult"],
-			CatalogEntry: ["CatalogEntry", "CatalogLintFinding", "lintFileMatch", "make"],
+			CatalogEntry: ["CatalogEntry", "LintFinding", "lintFileMatch", "make"],
 			DocumentDiff: [
 				"KeywordChange",
 				"KeywordChanges",
@@ -68,7 +68,7 @@ describe("the module surfaces", () => {
 			EncodedKey: ["annotate"],
 			HostedSchema: ["CATALOG_BASE", "HostedSchema", "ID_BASE", "custom", "github", "schemastore"],
 			InstanceValidator: [
-				"InstanceFinding",
+				"Finding",
 				"InstanceValidator",
 				"InstanceValidatorError",
 				"layerNoop",
@@ -85,7 +85,7 @@ describe("the module surfaces", () => {
 				"make",
 			],
 			SchemaPipeline: [
-				"PipelineFinding",
+				"Finding",
 				"RefusedSchemaChange",
 				"SchemaChangeRefusedError",
 				"SchemaGateError",
@@ -95,14 +95,7 @@ describe("the module surfaces", () => {
 				"runOne",
 			],
 			SchemaTarget: ["make"],
-			SchemaValidator: [
-				"SchemaValidator",
-				"SchemaValidatorError",
-				"ValidationFinding",
-				"layerNoop",
-				"layerTest",
-				"makeTest",
-			],
+			SchemaValidator: ["Finding", "SchemaValidator", "SchemaValidatorError", "layerNoop", "layerTest", "makeTest"],
 			SchemaVersioning: [
 				"InvalidSchemaVersionError",
 				"Order",
@@ -156,16 +149,16 @@ describe("the strings that outlive a build", () => {
 		assert.deepStrictEqual(
 			[
 				CatalogEntry.CatalogEntry.identifier,
-				CatalogEntry.CatalogLintFinding.identifier,
+				CatalogEntry.LintFinding.identifier,
 				DocumentDiff.KeywordChange.identifier,
 				DocumentDiff.KeywordChanges.identifier,
 				DocumentLint.Finding.identifier,
 				DriftPolicy.ChangeRules.identifier,
 				HostedSchema.HostedSchema.identifier,
-				InstanceValidator.InstanceFinding.identifier,
-				SchemaPipeline.PipelineFinding.identifier,
+				InstanceValidator.Finding.identifier,
+				SchemaPipeline.Finding.identifier,
 				SchemaPipeline.RefusedSchemaChange.identifier,
-				SchemaValidator.ValidationFinding.identifier,
+				SchemaValidator.Finding.identifier,
 				StoreDocument.StoreDocument.identifier,
 			],
 			[

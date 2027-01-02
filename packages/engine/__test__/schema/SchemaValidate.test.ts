@@ -413,9 +413,7 @@ describe("SchemaValidate.run", () => {
 				deps(basicConfig(), {
 					instanceValidator: InstanceValidator.layerTest({
 						validate: () =>
-							Effect.succeed([
-								InstanceValidator.InstanceFinding.make({ path: "/stubbed", message: "from the double" }),
-							]),
+							Effect.succeed([InstanceValidator.Finding.make({ path: "/stubbed", message: "from the double" })]),
 					}),
 				}),
 			);
@@ -450,8 +448,8 @@ describe("SchemaValidate.run", () => {
 						instanceValidator: InstanceValidator.layerTest({
 							validate: () =>
 								Effect.succeed([
-									InstanceValidator.InstanceFinding.make({ path: "/rows/5/tags", message: "gone" }),
-									InstanceValidator.InstanceFinding.make({ path: "/rows/x", message: "not an index" }),
+									InstanceValidator.Finding.make({ path: "/rows/5/tags", message: "gone" }),
+									InstanceValidator.Finding.make({ path: "/rows/x", message: "not an index" }),
 								]),
 						}),
 					}),

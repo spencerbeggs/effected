@@ -102,14 +102,14 @@ const gateFailedSchema = SchemaReport.make({
 	action: "write",
 	outcome: "gate-failed",
 	findings: [
-		SchemaPipeline.PipelineFinding.make({
+		SchemaPipeline.Finding.make({
 			source: "lint",
 			severity: "warning",
 			check: "UnresolvedRef",
 			path: "#/properties/x",
 			message: "ref not found",
 		}),
-		SchemaPipeline.PipelineFinding.make({
+		SchemaPipeline.Finding.make({
 			source: "validator",
 			severity: "warning",
 			path: "#/properties/y",

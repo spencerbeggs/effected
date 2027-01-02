@@ -137,7 +137,7 @@ const program = SchemaPipeline.run(targets).pipe(
 - `SchemaVersioning` — `SchemaVersion`, one-to-three-component version labels, `Order`, `latest`, `isPinned`, `next`, and the `fileName` / `schemaUrl` / `catalogUrls` derivations.
 - `CatalogEntry` — the `catalog.json` entry as a `Schema.Class`, `make` for both catalog modes, and `lintFileMatch`, the `fileMatch` hygiene lint.
 - `DocumentLint` — the total structural lint (`UnresolvedRef`, `UnknownKeyword`, `DepthExceeded`, `DescriptionWithoutUrl`, …), findings as values.
-- `SchemaValidator` — the validation contract: `layerNoop` switches it off, `makeTest` / `layerTest` are the doubles; `ValidationFinding` and `SchemaValidatorError` are its values. The engine is `AjvValidator` in `@effected/engine/schema`.
+- `SchemaValidator` — the validation contract: `layerNoop` switches it off, `makeTest` / `layerTest` are the doubles; `SchemaValidator.Finding` and `SchemaValidatorError` are its values. The engine is `AjvValidator` in `@effected/engine/schema`.
 - `InstanceValidator` — the same kind of contract for a payload held to a published document; its engine is `AjvInstanceValidator`.
 - `DocumentDiff` — `classify` two documents as `"none"` / `"annotations"` / `"contract"`, the signal for whether a change needs a new version.
 - `DriftPolicy` — the rules the CLI holds a changed document to (`open`, `semantic`, `strict`, or your own), and the decision they come to: write, bump or refuse.

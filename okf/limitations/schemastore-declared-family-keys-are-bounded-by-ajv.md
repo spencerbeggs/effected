@@ -13,10 +13,10 @@ sources:
     resource: ../../packages/engine/__test__/schema/AjvValidator.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2027-01-02T01:38:35Z
 x-okfit-integrity:
   generated:
-    body: 73c751c449964d32
+    body: afbfc28cd77665b1
 ---
 
 # A declared-family key must be a name ajv can register, and its payload cannot carry an $id
@@ -43,7 +43,7 @@ every published document:
 ## Symptom
 
 The engine's `AjvValidator` rejects the whole document with one root-pathed
-`ValidationFinding`, never an error: a bad key name is reported as a
+`SchemaValidator.Finding`, never an error: a bad key name is reported as a
 finding rather than a mechanism failure, and a buried `$id` fails the
 compile the same way.[^engine-suite] `DocumentLint` answers nothing —
 the key *is* declared, so the lint is right to allow it — which is what

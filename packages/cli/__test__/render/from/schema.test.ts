@@ -49,14 +49,14 @@ const held = schema("held", { outcome: "held" });
 const gateFailed = schema("broken", {
 	outcome: "gate-failed",
 	findings: [
-		SchemaPipeline.PipelineFinding.make({
+		SchemaPipeline.Finding.make({
 			source: "lint",
 			severity: "warning",
 			check: "UnresolvedRef",
 			path: "#/properties/x",
 			message: "ref not found",
 		}),
-		SchemaPipeline.PipelineFinding.make({
+		SchemaPipeline.Finding.make({
 			source: "validator",
 			severity: "advisory",
 			path: "#/properties/y",

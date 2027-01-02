@@ -29,7 +29,7 @@ import type * as Layer from "effect/Layer";
 
 export { AjvInstanceValidator } from "@effected/engine/schema";
 export {
-	InstanceFinding,
+	Finding as InstanceFinding,
 	InstanceValidatorError,
 	type Options as InstanceValidatorOptions,
 	type Shape as InstanceValidatorShape,

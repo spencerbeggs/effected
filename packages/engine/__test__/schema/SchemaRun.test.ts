@@ -401,7 +401,7 @@ describe("SchemaRun.run", () => {
 
 	// A validator that refuses every document, for the verdict-order cases.
 	const refusing = Layer.succeed(SchemaValidator.SchemaValidator, {
-		validate: () => Effect.succeed([SchemaValidator.ValidationFinding.make({ path: "", message: "no" })]),
+		validate: () => Effect.succeed([SchemaValidator.Finding.make({ path: "", message: "no" })]),
 	});
 
 	it.effect("a gate failure outranks staleness", () =>

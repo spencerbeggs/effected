@@ -170,7 +170,7 @@ describe("a config's call sites", () => {
 		assert.deepStrictEqual(
 			{
 				CatalogEntry: plugin.CatalogEntry,
-				CatalogLintFinding: plugin.CatalogLintFinding,
+				LintFinding: plugin.CatalogLintFinding,
 				make: plugin.CatalogEntry.assemble,
 				lintFileMatch: plugin.CatalogEntry.lintFileMatch,
 			},
@@ -210,7 +210,7 @@ describe("the ./testing/schema names", () => {
 		assert.deepStrictEqual(
 			{
 				InstanceValidator,
-				InstanceFinding: testingSchema.InstanceFinding,
+				Finding: testingSchema.InstanceFinding,
 				InstanceValidatorError: testingSchema.InstanceValidatorError,
 				layerNoop: InstanceValidator.noop,
 				makeTest: InstanceValidator.makeTest,

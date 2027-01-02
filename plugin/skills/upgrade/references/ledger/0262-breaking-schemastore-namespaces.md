@@ -22,12 +22,12 @@ exclude: ["*.md"]
 | `CatalogInput`, `SchemaEntryInput`, `FrozenVersion`, `ResolvedSchema` | the same names, in `SchemastoreConfig` |
 | `HostedSchema` as a type or after `instanceof` | `HostedSchema.HostedSchema` |
 | `HostedSchemaVersionsInput` | `HostedSchema.VersionsInput` |
-| `GitHubHostedSchemaInput`, `CustomHostedSchemaInput` | the same names, in `HostedSchema` |
+| `GitHubHostedSchemaInput`, `CustomHostedSchemaInput` | `HostedSchema.GitHubInput`, `HostedSchema.CustomInput` |
 | `SCHEMASTORE_ID_BASE`, `SCHEMASTORE_CATALOG_BASE` | `HostedSchema.ID_BASE`, `HostedSchema.CATALOG_BASE` |
 | `SchemaTarget` as a type | `SchemaTarget.SchemaTarget` |
 | `CatalogEntry.assemble` | `CatalogEntry.make` |
 | `CatalogEntry` as a schema or a type, `CatalogEntry.make({ name, description, fileMatch, url })`, `CatalogEntry.fields` | `CatalogEntry.CatalogEntry`, `CatalogEntry.CatalogEntry.make(...)`, `CatalogEntry.CatalogEntry.fields` |
-| `CatalogLintFinding` | `CatalogEntry.CatalogLintFinding` |
+| `CatalogLintFinding` | `CatalogEntry.LintFinding` |
 | `SchemaVersion`, `SchemaLayout`, `CatalogUrls`, `InvalidSchemaVersionError` | the same names, in `SchemaVersioning` |
 | `SchemastoreVersion.of` | `SchemastoreVersion.get` |
 | `StoreDocument` as a type, `StoreDocumentOptions` | `StoreDocument.StoreDocument`, `StoreDocument.Options` |
@@ -35,20 +35,22 @@ exclude: ["*.md"]
 | `annotateEncodedKey` | `EncodedKey.annotate` |
 | `StructWithAdditional(...)`, `WithAdditional` | `StructWithAdditional.StructWithAdditional(...)`, `StructWithAdditional.WithAdditional` |
 | `KeywordFamily` | `KeywordFamilies.Family` |
-| `AnnotationEdit`, `ChangeAction`, `ChangeDecision`, `ChangeRules`, `ChangeRulesInput`, `DriftOptions`, `DriftPreset`, `DriftTolerance`, `DriftVerdict`, `OnDrift` | the same names, in `DriftPolicy` |
+| `AnnotationEdit`, `ChangeAction`, `ChangeDecision`, `ChangeRules`, `ChangeRulesInput`, `OnDrift` | the same names, in `DriftPolicy` |
+| `DriftOptions`, `DriftPreset`, `DriftTolerance`, `DriftVerdict` | `DriftPolicy.Options`, `DriftPolicy.Preset`, `DriftPolicy.Tolerance`, `DriftPolicy.Verdict` |
 | `SchemaChange`, `KeywordChange`, `KeywordChanges` | the same names, in `DocumentDiff` |
 | `DocumentLintFinding` | `DocumentLint.Finding` |
 | `SchemaFile` as a service or a type | `SchemaFile.SchemaFile` |
 | `SchemaFileShape`, `SchemaWriteOptions` | `SchemaFile.Shape`, `SchemaFile.WriteOptions` |
 | `CheckResult`, `WriteResult`, `WriteChange`, `WriteOutcome`, `SchemaFileReadError`, `SchemaFileNotFoundError`, `SchemaFileWriteError` | the same names, in `SchemaFile` |
 | `SchemaPipelineOptions` | `SchemaPipeline.Options` |
-| `PipelineResult`, `PipelineCheckResult`, `PipelineFinding`, `DriftEnforcement`, `RefusedSchemaChange`, `SchemaGateError`, `SchemaChangeRefusedError` | the same names, in `SchemaPipeline` |
+| `PipelineResult`, `PipelineCheckResult`, `PipelineFinding` | `SchemaPipeline.Result`, `SchemaPipeline.CheckResult`, `SchemaPipeline.Finding` |
+| `DriftEnforcement`, `RefusedSchemaChange`, `SchemaGateError`, `SchemaChangeRefusedError` | the same names, in `SchemaPipeline` |
 | `SchemaValidator`, `InstanceValidator` as a service or a type | `SchemaValidator.SchemaValidator`, `InstanceValidator.InstanceValidator` |
 | `SchemaValidator.noop`, `InstanceValidator.noop` | `SchemaValidator.layerNoop`, `InstanceValidator.layerNoop` |
 | `SchemaValidatorShape`, `InstanceValidatorShape` | `SchemaValidator.Shape`, `InstanceValidator.Shape` |
 | `SchemaValidatorOptions`, `InstanceValidatorOptions` | `SchemaValidator.Options`, `InstanceValidator.Options` |
-| `SchemaValidatorError`, `ValidationFinding` | the same names, in `SchemaValidator` |
-| `InstanceValidatorError`, `InstanceFinding` | the same names, in `InstanceValidator` |
+| `SchemaValidatorError`, `ValidationFinding` | `SchemaValidator.SchemaValidatorError`, `SchemaValidator.Finding` |
+| `InstanceValidatorError`, `InstanceFinding` | `InstanceValidator.InstanceValidatorError`, `InstanceValidator.Finding` |
 | `CanonicalJsonOptions` | `CanonicalJson.Options` |
 | `CanonicalJsonError`, `NonJsonValueError`, `JsonDepthExceededError` | the same names, in `CanonicalJson` |
 

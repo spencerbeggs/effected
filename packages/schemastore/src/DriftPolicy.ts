@@ -51,7 +51,7 @@ export type AnnotationEdit = "added" | "changed" | "removed";
  *
  * @public
  */
-export type DriftPreset = "open" | "semantic" | "strict";
+export type Preset = "open" | "semantic" | "strict";
 
 /**
  * The rules one schema is held to, as a config spells them: any field left
@@ -74,12 +74,12 @@ export interface ChangeRulesInput {
 }
 
 /**
- * The drift rules a config declares for a schema: a {@link DriftPolicy.DriftPreset} name,
+ * The drift rules a config declares for a schema: a {@link DriftPolicy.Preset} name,
  * or the rules spelled out.
  *
  * @public
  */
-export type DriftTolerance = DriftPreset | ChangeRulesInput;
+export type Tolerance = Preset | ChangeRulesInput;
 
 /**
  * What a build does when a schema's rules refuse its change: refuse to write
@@ -94,9 +94,9 @@ export type OnDrift = "error" | "warn";
  *
  * @public
  */
-export interface DriftOptions {
+export interface Options {
 	/** The rules every schema is held to. */
-	readonly policy: DriftTolerance;
+	readonly policy: Tolerance;
 	/** What a build does when a schema's rules refuse its change. */
 	readonly onDrift: OnDrift;
 }
@@ -107,7 +107,7 @@ export interface DriftOptions {
  *
  * @public
  */
-export type DriftVerdict = "write" | "drift";
+export type Verdict = "write" | "drift";
 
 /**
  * The resolved rules one schema is held to: an action per annotation edit
@@ -153,21 +153,21 @@ const SEMANTIC = ChangeRules.make({ annotations: every("write"), contract: "bump
  *
  * @public
  */
-export const defaults: DriftOptions = { policy: "semantic", onDrift: "error" };
+export const defaults: Options = { policy: "semantic", onDrift: "error" };
 
 /**
- * The rules each {@link DriftPolicy.DriftPreset} names.
+ * The rules each {@link DriftPolicy.Preset} names.
  *
  * @public
  */
-export const presets: Readonly<Record<DriftPreset, ChangeRules>> = {
+export const presets: Readonly<Record<Preset, ChangeRules>> = {
 	open: ChangeRules.make({ annotations: every("write"), contract: "write" }),
 	semantic: SEMANTIC,
 	strict: ChangeRules.make({ annotations: every("bump"), contract: "bump" }),
 };
 
 /**
- * The rules a {@link DriftPolicy.DriftTolerance} spells, with every field it leaves out
+ * The rules a {@link DriftPolicy.Tolerance} spells, with every field it leaves out
  * taken from `base` (default: the `"semantic"` preset). Omitted entirely,
  * `base`. A config's per-schema `drift` resolves over the config's own, so
  * a schema that spells only `contract` keeps the config's annotation rules.
@@ -182,7 +182,7 @@ export const presets: Readonly<Record<DriftPreset, ChangeRules>> = {
  *
  * @public
  */
-export function rules(tolerance?: DriftTolerance, base: ChangeRules = SEMANTIC): ChangeRules {
+export function rules(tolerance?: Tolerance, base: ChangeRules = SEMANTIC): ChangeRules {
 	if (tolerance === undefined) {
 		return base;
 	}
@@ -218,12 +218,12 @@ export function allow(rules: ChangeRules, kinds: ReadonlyArray<"annotations" | "
 }
 
 /**
- * The {@link DriftPolicy.DriftPreset} whose rules equal `rules`, if any — for a
+ * The {@link DriftPolicy.Preset} whose rules equal `rules`, if any — for a
  * report that names a preset rather than spelling the rules out.
  *
  * @public
  */
-export function presetOf(rules: ChangeRules): Option.Option<DriftPreset> {
+export function presetOf(rules: ChangeRules): Option.Option<Preset> {
 	for (const preset of ["semantic", "strict", "open"] as const) {
 		const named = presets[preset];
 		if (
@@ -307,6 +307,6 @@ export function classify(
 		readonly annotationEdits?: ReadonlyArray<AnnotationEdit>;
 	},
 	rules: ChangeRules,
-): DriftVerdict {
+): Verdict {
 	return decide(input, rules).action === "write" ? "write" : "drift";
 }

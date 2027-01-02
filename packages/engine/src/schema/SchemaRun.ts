@@ -57,7 +57,7 @@ export interface SchemaRunInput {
 	/** An explicit config path, resolved against `cwd`; absent, discovery upward from `cwd`. */
 	readonly config?: string;
 	/** One preset in place of every schema's own rules. */
-	readonly drift?: DriftPolicy.DriftPreset;
+	readonly drift?: DriftPolicy.Preset;
 	/** Kinds of change written whatever the rules say, over the preset or each schema's own rules. */
 	readonly allow?: ReadonlyArray<"annotations" | "contract">;
 	/** Overrides the config's `onDrift`. */

@@ -66,7 +66,7 @@ import * as StoreDocument from "./StoreDocument.js";
  *
  * @public
  */
-export class PipelineFinding extends Schema.Class<PipelineFinding>("PipelineFinding")({
+export class Finding extends Schema.Class<Finding>("PipelineFinding")({
 	/** Which gate produced it. */
 	source: Schema.Literals(["lint", "validator"]),
 	/** `"warning"` blocks under the default policy; `"advisory"` does not. */
@@ -102,7 +102,7 @@ export class SchemaGateError extends Schema.TaggedError<SchemaGateError>()("Sche
 	/** The `$id` of the target that failed the gate. */
 	$id: Schema.String,
 	/** Every finding that blocked, in discovery order. */
-	findings: Schema.Array(PipelineFinding),
+	findings: Schema.Array(Finding),
 }) {
 	override get message(): string {
 		return `Schema "${this.$id}" failed its gate with ${this.findings.length} blocking finding(s)`;
@@ -195,7 +195,7 @@ export class SchemaChangeRefusedError extends Schema.TaggedError<SchemaChangeRef
  *
  * @public
  */
-export interface PipelineResult {
+export interface Result {
 	/** The target's `$id`. */
 	readonly $id: string;
 	/** The path the document was written to (or compared against). */
@@ -209,7 +209,7 @@ export interface PipelineResult {
 	 * The package does not choose your log wording; a run that reached a
 	 * result had no blocking findings under the active policy.
 	 */
-	readonly findings: ReadonlyArray<PipelineFinding>;
+	readonly findings: ReadonlyArray<Finding>;
 }
 
 /**
@@ -218,7 +218,7 @@ export interface PipelineResult {
  *
  * @public
  */
-export interface PipelineCheckResult {
+export interface CheckResult {
 	/** The target's `$id`. */
 	readonly $id: string;
 	/** The path compared against. */
@@ -236,7 +236,7 @@ export interface PipelineCheckResult {
 	 * active {@link SchemaPipeline.DriftEnforcement} — an annotation edit or a contract
 	 * change alike.
 	 *
-	 * Read it side by side with {@link SchemaPipeline.PipelineCheckResult.blocked}: `blocked`
+	 * Read it side by side with {@link SchemaPipeline.CheckResult.blocked}: `blocked`
 	 * answers "would findings block a run under `blocking`", while
 	 * `refused` answers "would the drift rules refuse this write under
 	 * `drift`". A drift test that reads `refused` can
@@ -251,7 +251,7 @@ export interface PipelineCheckResult {
 	/** The file's text as it is on disk; absent when the file is missing. */
 	readonly existing?: string;
 	/** Every finding, blocking or not. */
-	readonly findings: ReadonlyArray<PipelineFinding>;
+	readonly findings: ReadonlyArray<Finding>;
 }
 
 /**
@@ -283,7 +283,7 @@ export interface Options {
 	 * `StoreDocument.draft07`, or one read back off disk — and on depth,
 	 * which a schema can genuinely exceed.
 	 */
-	readonly blocking?: (finding: PipelineFinding) => boolean;
+	readonly blocking?: (finding: Finding) => boolean;
 	/**
 	 * Whether {@link SchemaPipeline.run} enforces each target's `changes`
 	 * rules. Defaults to `"enforce"`: a target whose rules call for a
@@ -304,7 +304,7 @@ export interface Options {
 	readonly write?: SchemaFile.WriteOptions;
 }
 
-const defaultBlocking = (finding: PipelineFinding): boolean => finding.severity === "warning";
+const defaultBlocking = (finding: Finding): boolean => finding.severity === "warning";
 
 // Whether the guard can refuse this target at all: under "report" never, and
 // rules that write every change never refuse, so the predecessor read is skipped.
@@ -357,15 +357,11 @@ const refusal = (
 const gather = (
 	document: StoreDocument.StoreDocument,
 	options?: Options,
-): Effect.Effect<
-	ReadonlyArray<PipelineFinding>,
-	SchemaValidator.SchemaValidatorError,
-	SchemaValidator.SchemaValidator
-> =>
+): Effect.Effect<ReadonlyArray<Finding>, SchemaValidator.SchemaValidatorError, SchemaValidator.SchemaValidator> =>
 	Effect.gen(function* () {
 		const validator = yield* SchemaValidator.SchemaValidator;
 		const lint = DocumentLint.lint(document).map((finding) =>
-			PipelineFinding.make({
+			Finding.make({
 				source: "lint",
 				severity: finding.severity === "warning" ? "warning" : "advisory",
 				check: finding.check,
@@ -374,7 +370,7 @@ const gather = (
 			}),
 		);
 		const validation = (yield* validator.validate(document.toJson(), options?.validator)).map((finding) =>
-			PipelineFinding.make({
+			Finding.make({
 				source: "validator",
 				severity: "warning",
 				path: finding.path,
@@ -385,14 +381,12 @@ const gather = (
 		return [...lint, ...validation];
 	});
 
-const blockingFindings = (
-	findings: ReadonlyArray<PipelineFinding>,
-	options?: Options,
-): ReadonlyArray<PipelineFinding> => findings.filter(options?.blocking ?? defaultBlocking);
+const blockingFindings = (findings: ReadonlyArray<Finding>, options?: Options): ReadonlyArray<Finding> =>
+	findings.filter(options?.blocking ?? defaultBlocking);
 
 const gate = (
 	target: SchemaTarget.SchemaTarget,
-	findings: ReadonlyArray<PipelineFinding>,
+	findings: ReadonlyArray<Finding>,
 	options?: Options,
 ): Effect.Effect<void, SchemaGateError> => {
 	const blocking = blockingFindings(findings, options);
@@ -445,7 +439,7 @@ export function run(
 	targets: ReadonlyArray<SchemaTarget.SchemaTarget>,
 	options?: Options,
 ): Effect.Effect<
-	ReadonlyArray<PipelineResult>,
+	ReadonlyArray<Result>,
 	| SchemaGateError
 	| SchemaChangeRefusedError
 	| StoreDocument.SchemaConversionError
@@ -461,7 +455,7 @@ export function run(
 		const held: Array<{
 			readonly target: SchemaTarget.SchemaTarget;
 			readonly document: StoreDocument.StoreDocument;
-			readonly findings: ReadonlyArray<PipelineFinding>;
+			readonly findings: ReadonlyArray<Finding>;
 		}> = [];
 		const blocked: Array<RefusedSchemaChange> = [];
 
@@ -500,7 +494,7 @@ export function run(
 		}
 
 		// Phase 2 — write the held documents, in target order.
-		const results: Array<PipelineResult> = [];
+		const results: Array<Result> = [];
 		for (const { target, document, findings } of held) {
 			const { outcome, change } = yield* files.write(target.path, document, options?.write);
 			results.push({ $id: target.$id, path: target.path, outcome, change, findings });
@@ -529,7 +523,7 @@ export function check(
 	targets: ReadonlyArray<SchemaTarget.SchemaTarget>,
 	options?: Options,
 ): Effect.Effect<
-	ReadonlyArray<PipelineCheckResult>,
+	ReadonlyArray<CheckResult>,
 	| StoreDocument.SchemaConversionError
 	| StoreDocument.UndeclaredAnnotationKeyError
 	| SchemaValidator.SchemaValidatorError
@@ -539,7 +533,7 @@ export function check(
 > {
 	return Effect.gen(function* () {
 		const files = yield* SchemaFile.SchemaFile;
-		const results: Array<PipelineCheckResult> = [];
+		const results: Array<CheckResult> = [];
 		for (const target of targets) {
 			const document = yield* StoreDocument.fromSchema(target.schema, {
 				$id: target.$id,
@@ -577,7 +571,7 @@ export function runOne(
 	target: SchemaTarget.SchemaTarget,
 	options?: Options,
 ): Effect.Effect<
-	PipelineResult,
+	Result,
 	| SchemaGateError
 	| SchemaChangeRefusedError
 	| StoreDocument.SchemaConversionError
@@ -588,7 +582,7 @@ export function runOne(
 	| SchemaFile.SchemaFileWriteError,
 	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
 > {
-	return run([target], options).pipe(Effect.map((results) => results[0] as PipelineResult));
+	return run([target], options).pipe(Effect.map((results) => results[0] as Result));
 }
 
 /**
@@ -601,7 +595,7 @@ export function checkOne(
 	target: SchemaTarget.SchemaTarget,
 	options?: Options,
 ): Effect.Effect<
-	PipelineCheckResult,
+	CheckResult,
 	| StoreDocument.SchemaConversionError
 	| StoreDocument.UndeclaredAnnotationKeyError
 	| SchemaValidator.SchemaValidatorError
@@ -609,5 +603,5 @@ export function checkOne(
 	| SchemaFile.SchemaFileReadError,
 	SchemaFile.SchemaFile | SchemaValidator.SchemaValidator
 > {
-	return check([target], options).pipe(Effect.map((results) => results[0] as PipelineCheckResult));
+	return check([target], options).pipe(Effect.map((results) => results[0] as CheckResult));
 }

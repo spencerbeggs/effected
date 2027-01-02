@@ -90,9 +90,7 @@ const assertCatalog = (report: RunReport, outcome: "written" | "unchanged" | "wo
 		merged: { path: MERGED_PATH, entries, outcome, slices: [SLICE_PATH], conflicts: [], invalid: [] },
 	});
 
-const twoSchemas = (
-	options: { readonly schema?: Schema.Constraint; readonly drift?: DriftPolicy.DriftTolerance } = {},
-) =>
+const twoSchemas = (options: { readonly schema?: Schema.Constraint; readonly drift?: DriftPolicy.Tolerance } = {}) =>
 	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "/repo/schemas",
@@ -451,7 +449,7 @@ describe("Runner.run", () => {
 						validate: (document) =>
 							Effect.succeed(
 								document.$id === PINNED_ID
-									? [SchemaValidator.ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]
+									? [SchemaValidator.Finding.make({ path: "/type", message: "rejected", keyword: "type" })]
 									: [],
 							),
 					}),
@@ -481,9 +479,7 @@ describe("Runner.run", () => {
 					SchemaValidator.layerTest({
 						validate: (document) =>
 							Effect.succeed(
-								document.$id === PINNED_ID
-									? [SchemaValidator.ValidationFinding.make({ path: "", message: "boom" })]
-									: [],
+								document.$id === PINNED_ID ? [SchemaValidator.Finding.make({ path: "", message: "boom" })] : [],
 							),
 					}),
 				),

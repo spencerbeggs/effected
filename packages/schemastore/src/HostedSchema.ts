@@ -191,7 +191,7 @@ export interface VersionsInput {
 }
 
 /** Input to {@link HostedSchema.github}. @public */
-export interface GitHubHostedSchemaInput extends VersionsInput {
+export interface GitHubInput extends VersionsInput {
 	/** The repository, as `owner/repo`. */
 	readonly repo: string;
 	/** The branch (or tag) the files are served from. Defaults to `"main"`. */
@@ -203,7 +203,7 @@ export interface GitHubHostedSchemaInput extends VersionsInput {
 }
 
 /** Input to {@link HostedSchema.custom}. @public */
-export interface CustomHostedSchemaInput extends VersionsInput {
+export interface CustomInput extends VersionsInput {
 	/** The `https://` directory URL the files are served under; a trailing slash is trimmed. */
 	readonly baseUrl: string | URL;
 	/** How a versioned file nests under `baseUrl`. Defaults to `"versioned"`. */
@@ -363,7 +363,7 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
  *
  * @public
  */
-export function github(input: GitHubHostedSchemaInput): HostedSchema {
+export function github(input: GitHubInput): HostedSchema {
 	const { repo, branch, path, ...rest } = input;
 	if (!isOwnerRepo(repo)) {
 		throw new Error(`schema "${input.name}" has repo "${repo}"; expected owner/repo`);
@@ -386,7 +386,7 @@ export function schemastore(input: VersionsInput): HostedSchema {
  *
  * @public
  */
-export function custom(input: CustomHostedSchemaInput): HostedSchema {
+export function custom(input: CustomInput): HostedSchema {
 	const { baseUrl, ...rest } = input;
 	return construct({ ...rest, baseUrl: trimSlashes(typeof baseUrl === "string" ? baseUrl : baseUrl.href) });
 }

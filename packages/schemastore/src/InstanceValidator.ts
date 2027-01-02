@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
  * contract failed as a *mechanism* — it could not run at all.
  *
  * By convention the error channel is reserved for exactly that: an instance
- * that fails the document is an {@link InstanceValidator.InstanceFinding} list (a value),
+ * that fails the document is an {@link InstanceValidator.Finding} list (a value),
  * never an error. A document the engine cannot compile also lands here —
  * unlike `SchemaValidatorError`, whose subject IS the document, this
  * contract's subject is the instance, so a document that yields no verdict
@@ -29,14 +29,14 @@ export class InstanceValidatorError extends Schema.TaggedError<InstanceValidator
 /**
  * One problem a validation engine found with an instance: a value in a
  * report, never an error channel — the consumer decides what a finding
- * gates. Structurally the same report `ValidationFinding` is for a
+ * gates. Structurally the same report `SchemaValidator.Finding` is for a
  * schema document, but its pointer addresses the INSTANCE, so the two stay
  * separate types: a caller that mixes them up is a compile error, not a
  * silently misread pointer.
  *
  * @public
  */
-export class InstanceFinding extends Schema.Class<InstanceFinding>("InstanceFinding")({
+export class Finding extends Schema.Class<Finding>("InstanceFinding")({
 	/** JSON pointer into the instance (`""` is the instance root). */
 	path: Schema.String,
 	/** Human-readable explanation from the engine. */
@@ -78,7 +78,7 @@ export interface Shape {
 		document: Record<string, unknown>,
 		instance: unknown,
 		options?: Options,
-	) => Effect.Effect<ReadonlyArray<InstanceFinding>, InstanceValidatorError>;
+	) => Effect.Effect<ReadonlyArray<Finding>, InstanceValidatorError>;
 }
 
 /** The default for an unstubbed {@link InstanceValidator.makeTest} member. */

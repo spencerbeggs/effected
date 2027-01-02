@@ -13,7 +13,7 @@ const stubEngine = Layer.succeed(InstanceValidator.InstanceValidator, {
 		}
 		if ((options?.strict ?? true) && typeof instance !== "object") {
 			return Effect.succeed([
-				InstanceValidator.InstanceFinding.make({
+				InstanceValidator.Finding.make({
 					path: "",
 					message: "strict stub: expected an object instance",
 					keyword: "type",
