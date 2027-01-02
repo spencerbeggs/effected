@@ -92,6 +92,10 @@ A converted service module is reached as `<Module>.<Module>`, with `Shape`,
 `"<Module>.makeTest"` defect text and `"<Module>.<method>"` operation text are
 strings, not paths: leave them as they are.
 
+The test clients `GitHubFixtures` and `TestArtifactServer` are in `src/testing/`
+and published by `@effected/github/testing` alone. Nothing the root lists may
+import them, and `src/testing.ts` holds `export * as` lines only.
+
 ## Operating rules
 
 - `pnpm build --filter @effected/github`. The bundler's default config suppresses only the synthesized `_base` schema
@@ -104,9 +108,10 @@ strings, not paths: leave them as they are.
   option; every service ships `makeTest` / `layerTest`.
 - Read `__test__/reachability.test.ts` before adding any import between
   `src/` modules or any dependency: it pins the import graph the bundle's
-  reachability table describes, that every `src/` module is re-exported from
-  `src/index.ts`, that `RepositorySecret` alone reaches the sealed-box
-  primitives, and that no `src/` module imports an `@octokit/*` package at
+  reachability table describes, that every `src/` module is listed in
+  `src/index.ts`, that no module of the root reaches `src/testing/`, that only
+  `GitHubApp` and `ActionsOidc` reach `@effected/jwt`, that
+  `RepositorySecret` alone reaches the sealed-box primitives, and that no `src/` module imports an `@octokit/*` package at
   runtime.
 - `@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest`
   are `devDependencies`: `__test__/endpoint.test.ts` pins route expansion
