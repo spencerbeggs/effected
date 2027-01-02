@@ -4,6 +4,8 @@
 
 import { rmSync, watch, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { TestContext } from "@effect/vitest";
+import { assert } from "@effect/vitest";
 
 /** How long the probe's event may take. A working event service delivers it within milliseconds. */
 const DELIVERY_BOUND_MS = 1_000;
@@ -19,11 +21,12 @@ const pause = () => new Promise<void>((wake) => setTimeout(wake, POLL_MS));
 
 /**
  * Watches `directory` recursively, writes a probe file there, and waits for its event, then for `settleMs` without any
- * event. Call it after the last setup write and before the product's watch starts.
+ * event.
  *
- * @returns why the case must be skipped, or `undefined` when events arrive and every earlier write's event is in.
+ * @returns why a `--watch` case proves nothing here, or `undefined` when the probe's event arrived and `settleMs` then
+ * passed without an event. An event later than that is not ruled out.
  */
-export const lateFileEvents = async (directory: string, settleMs: number): Promise<string | undefined> => {
+const lateFileEvents = async (directory: string, settleMs: number): Promise<string | undefined> => {
 	const probe = join(directory, PROBE);
 	let delivered = false;
 	let seen = 0;
@@ -43,11 +46,12 @@ export const lateFileEvents = async (directory: string, settleMs: number): Promi
 		}
 		if (failure !== undefined) throw failure;
 		if (!delivered) {
-			return `${process.platform} delivered no file event within ${DELIVERY_BOUND_MS} ms of a write, so a --watch case proves nothing here`;
+			return `${process.platform} delivered no event for a probe write within ${DELIVERY_BOUND_MS} ms, so a --watch case proves nothing here`;
 		}
-		// Removed before the wait for quiet, so the removal's own event is in before the product's watch starts.
+		// Removed before the wait for quiet, so that wait covers the removal's own event too.
 		rmSync(probe);
-		// Events can arrive out of order, so the probe's own event does not show that the earlier writes' events are in.
+		// Events can arrive out of order, so the probe's own event says nothing about the earlier writes'. This observes only
+		// that no event came for `settleMs`.
 		let last = seen;
 		let quiet = 0;
 		for (let waited = 0; waited < QUIET_BOUND_MS && quiet < settleMs && failure === undefined; waited += POLL_MS) {
@@ -63,4 +67,29 @@ export const lateFileEvents = async (directory: string, settleMs: number): Promi
 		watcher.close();
 		rmSync(probe, { force: true });
 	}
+};
+
+/** Where a case runs, as {@link lateEventsOutcome} reads it. */
+interface Host {
+	readonly platform: NodeJS.Platform;
+	/** The `CI` variable's value. */
+	readonly ci: string | undefined;
+}
+
+/**
+ * What a case does when file events are late: it fails on Linux CI, where a skip would hide a broken runner from every
+ * run, and skips anywhere else. `CI=false` is not CI, as in `@effected/env`.
+ */
+export const lateEventsOutcome = ({ platform, ci }: Host): "fail" | "skip" =>
+	platform === "linux" && ci !== undefined && ci !== "" && ci !== "false" ? "fail" : "skip";
+
+/**
+ * Lets a `--watch` case go on only when `directory`'s file events arrive in time; otherwise skips or fails it with the
+ * reason, by {@link lateEventsOutcome}. Call it after the last setup write and before the product's watch starts.
+ */
+export const requireFileEvents = async (ctx: TestContext, directory: string, settleMs: number): Promise<void> => {
+	const late = await lateFileEvents(directory, settleMs);
+	if (late === undefined) return;
+	if (lateEventsOutcome({ platform: process.platform, ci: process.env.CI }) === "fail") assert.fail(late);
+	ctx.skip(late);
 };
