@@ -1,11 +1,11 @@
-import { InstanceFinding, InstanceValidator, InstanceValidatorError } from "@effected/schemastore";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
 import type { ErrorObject } from "ajv";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { makeInstanceAjv } from "./internal/ajv.js";
 
-// `InstanceFinding` carries the same structure `ValidationFinding` does, but
-// its pointer addresses the INSTANCE — keep the mapping its own function so
+// `InstanceValidator.Finding` carries the same structure `SchemaValidator.Finding`
+// does, but its pointer addresses the INSTANCE — keep the mapping its own function so
 // the two report types never cross.
 /** ajv points an undeclared key's error at the object that holds it, so the message has to name the key. */
 const messageOf = (error: ErrorObject): string => {
@@ -14,8 +14,8 @@ const messageOf = (error: ErrorObject): string => {
 	return typeof key === "string" ? `${message}: ${JSON.stringify(key)}` : message;
 };
 
-const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
-	InstanceFinding.make({
+const findingFromAjvError = (error: ErrorObject): InstanceValidator.Finding =>
+	InstanceValidator.Finding.make({
 		// ajv's `instancePath` is already a JSON pointer into the value it
 		// validated — here, the payload instance itself.
 		path: error.instancePath,
@@ -40,7 +40,7 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
  * here, so the two engines cannot drift.
  *
  * `validate` compiles the document and runs the instance against it. An
- * instance the document rejects answers `InstanceFinding` values — ajv's
+ * instance the document rejects answers `InstanceValidator.Finding` values — ajv's
  * structured `instancePath` pointer and `keyword` preserved, `allErrors`
  * on, so one run reports every problem, not just the first. A finding for a
  * key the document does not allow points at the object that holds the key and
@@ -67,7 +67,7 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const validator = yield* InstanceValidator;
+ *   const validator = yield* InstanceValidator.InstanceValidator;
  *   return yield* validator.validate({ type: "object" }, { any: "payload" });
  * });
  *
@@ -81,18 +81,21 @@ export class AjvInstanceValidator {
 	private constructor() {}
 
 	/** The engine, as an `InstanceValidator` layer. */
-	static readonly layer: Layer.Layer<InstanceValidator> = Layer.succeed(InstanceValidator, {
-		validate: (document, instance, options) =>
-			Effect.try({
-				try: () => {
-					const ajv = makeInstanceAjv(document, options?.strict ?? true);
-					const validate = ajv.compile(document);
-					if (validate(instance)) {
-						return [];
-					}
-					return (validate.errors ?? []).map(findingFromAjvError);
-				},
-				catch: (cause) => InstanceValidatorError.make({ cause }),
-			}),
-	});
+	static readonly layer: Layer.Layer<InstanceValidator.InstanceValidator> = Layer.succeed(
+		InstanceValidator.InstanceValidator,
+		{
+			validate: (document, instance, options) =>
+				Effect.try({
+					try: () => {
+						const ajv = makeInstanceAjv(document, options?.strict ?? true);
+						const validate = ajv.compile(document);
+						if (validate(instance)) {
+							return [];
+						}
+						return (validate.errors ?? []).map(findingFromAjvError);
+					},
+					catch: (cause) => InstanceValidator.InstanceValidatorError.make({ cause }),
+				}),
+		},
+	);
 }

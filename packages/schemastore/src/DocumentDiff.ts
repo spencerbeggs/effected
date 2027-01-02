@@ -1,9 +1,34 @@
-// Classifies the difference between two emitted schema documents by what
-// the difference MEANS, not by how the bytes read: a change confined to
-// documentation keywords is transparently replaceable for consumers, while
-// a change to any assertion keyword alters the validation contract and is
-// the signal to cut a new schema version.
-//
+/**
+ * Classifies the difference between two emitted schema documents by
+ * meaning: identical, documentation-only, or a change to the validation
+ * contract.
+ *
+ * The walk is keyword-position aware in exactly the way {@link DocumentLint.lint}'s
+ * is — a property NAMED `description` inside `properties` is data, not an
+ * annotation — and object key order is never a difference, so a document
+ * reformatted (or key-sorted) by another tool still classifies as `"none"`.
+ *
+ * Total: hostile nesting past the package's depth cap stops the structural
+ * walk and degrades to a whole-subtree comparison reported as `"contract"`
+ * when unequal, never a throw.
+ *
+ * @example
+ * ```ts
+ * import { DocumentDiff } from "@effected/schemastore";
+ *
+ * const before = { type: "object", properties: { name: { type: "string", description: "A" } } };
+ * const after = { type: "object", properties: { name: { type: "string", description: "B" } } };
+ *
+ * console.log(DocumentDiff.classify(before, after));
+ * // => "annotations"  (republish transparently; no new version needed)
+ *
+ * console.log(DocumentDiff.classify(before, { ...before, required: ["name"] }));
+ * // => "contract"     (documents valid before may be invalid now)
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // Pure — no IO. `SchemaFile` consumes it to answer what changed alongside
 // whether it wrote.
 
@@ -11,9 +36,9 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { CanonicalJson } from "./CanonicalJson.js";
+import * as CanonicalJson from "./CanonicalJson.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { KeywordFamilies } from "./KeywordFamilies.js";
+import * as KeywordFamilies from "./KeywordFamilies.js";
 
 /**
  * What differs between two schema documents:
@@ -21,12 +46,12 @@ import { KeywordFamilies } from "./KeywordFamilies.js";
  * - `"none"` — the documents are equal in content (key ORDER is not a
  *   difference; array order is).
  * - `"annotations"` — only documentation keywords differ (see
- *   {@link @effected/schemastore#DocumentDiff.isAnnotationKeyword | DocumentDiff.isAnnotationKeyword}). The validation contract is
+ *   {@link DocumentDiff.isAnnotationKeyword}). The validation contract is
  *   identical, so the new document replaces the old transparently for
  *   every consumer — republish without cutting a version.
  * - `"contract"` — at least one assertion keyword differs, so a document
  *   valid against one is not necessarily valid against the other. Under
- *   {@link SchemaVersioning}, this is the change that warrants a new
+ *   {@link SchemaVersioning.SchemaVersion}, this is the change that warrants a new
  *   version rather than an in-place replacement.
  *
  * @public
@@ -289,152 +314,128 @@ export class KeywordChanges extends Schema.Class<KeywordChanges>("KeywordChanges
 }) {}
 
 /**
- * Classifies the difference between two emitted schema documents by
- * meaning: identical, documentation-only, or a change to the validation
- * contract.
+ * Classify the difference between two emitted document values (the
+ * `toJson()` publication shape, or anything parsed from a written
+ * schema file). Both sides are plain JSON values, so this compares an
+ * on-disk document against a freshly built one without either being a
+ * {@link StoreDocument.StoreDocument}.
  *
- * The walk is keyword-position aware in exactly the way {@link DocumentLint}'s
- * is — a property NAMED `description` inside `properties` is data, not an
- * annotation — and object key order is never a difference, so a document
- * reformatted (or key-sorted) by another tool still classifies as `"none"`.
+ * @public
+ */
+export function classify(existing: unknown, next: unknown): SchemaChange {
+	let change: SchemaChange = "none";
+	walkSchema(existing, next, 0, [], "", (_path, _keyword, kind) => {
+		// `"contract"` dominates `"annotations"`, so the first one settles it.
+		change = kind === "contract" ? "contract" : "annotations";
+		return kind === "contract";
+	});
+	return change;
+}
+
+/**
+ * Every keyword-level difference between two emitted document values, by
+ * the same walk {@link DocumentDiff.classify} runs, so each entry's `kind`
+ * is the classification of that difference.
  *
- * Total: hostile nesting past the package's depth cap stops the structural
- * walk and degrades to a whole-subtree comparison reported as `"contract"`
- * when unequal, never a throw.
+ * @remarks
+ * The list is capped at `options.limit` entries (default `50`) and
+ * `total` counts every difference, so a regenerated document cannot make
+ * a report unbounded; the walk is linear in the documents' size either
+ * way. Entries come in walk order: object keys in the order they first
+ * appear, the existing document's before the next one's. A `limit` that
+ * is not a non-negative integer throws `RangeError`: it is a caller's
+ * mistake, not input.
  *
  * @example
  * ```ts
  * import { DocumentDiff } from "@effected/schemastore";
  *
- * const before = { type: "object", properties: { name: { type: "string", description: "A" } } };
- * const after = { type: "object", properties: { name: { type: "string", description: "B" } } };
+ * const before = { type: "object", properties: { name: { type: "string", title: "Name", examples: ["a"] } } };
+ * const after = { type: "object", properties: { name: { type: "string" } } };
  *
- * console.log(DocumentDiff.classify(before, after));
- * // => "annotations"  (republish transparently; no new version needed)
- *
- * console.log(DocumentDiff.classify(before, { ...before, required: ["name"] }));
- * // => "contract"     (documents valid before may be invalid now)
+ * console.log(DocumentDiff.changes(before, after).entries.map((entry) => `${entry.change} ${entry.kind} ${entry.path}`));
+ * // => ["removed annotation /properties/name/title", "removed contract /properties/name/examples"]
  * ```
  *
  * @public
  */
-export class DocumentDiff {
-	private constructor() {}
-
-	/**
-	 * Classify the difference between two emitted document values (the
-	 * `toJson()` publication shape, or anything parsed from a written
-	 * schema file). Both sides are plain JSON values, so this compares an
-	 * on-disk document against a freshly built one without either being a
-	 * {@link StoreDocument}.
-	 */
-	static classify(existing: unknown, next: unknown): SchemaChange {
-		let change: SchemaChange = "none";
-		walkSchema(existing, next, 0, [], "", (_path, _keyword, kind) => {
-			// `"contract"` dominates `"annotations"`, so the first one settles it.
-			change = kind === "contract" ? "contract" : "annotations";
-			return kind === "contract";
-		});
-		return change;
+export function changes(existing: unknown, next: unknown, options?: { readonly limit?: number }): KeywordChanges {
+	const limit = options?.limit ?? DEFAULT_CHANGE_LIMIT;
+	if (!Number.isInteger(limit) || limit < 0) {
+		throw new RangeError(`DocumentDiff.changes: limit must be a non-negative integer, got ${limit}`);
 	}
-
-	/**
-	 * Every keyword-level difference between two emitted document values, by
-	 * the same walk {@link DocumentDiff.classify} runs, so each entry's `kind`
-	 * is the classification of that difference.
-	 *
-	 * @remarks
-	 * The list is capped at `options.limit` entries (default `50`) and
-	 * `total` counts every difference, so a regenerated document cannot make
-	 * a report unbounded; the walk is linear in the documents' size either
-	 * way. Entries come in walk order: object keys in the order they first
-	 * appear, the existing document's before the next one's. A `limit` that
-	 * is not a non-negative integer throws `RangeError`: it is a caller's
-	 * mistake, not input.
-	 *
-	 * @example
-	 * ```ts
-	 * import { DocumentDiff } from "@effected/schemastore";
-	 *
-	 * const before = { type: "object", properties: { name: { type: "string", title: "Name", examples: ["a"] } } };
-	 * const after = { type: "object", properties: { name: { type: "string" } } };
-	 *
-	 * console.log(DocumentDiff.changes(before, after).entries.map((entry) => `${entry.change} ${entry.kind} ${entry.path}`));
-	 * // => ["removed annotation /properties/name/title", "removed contract /properties/name/examples"]
-	 * ```
-	 */
-	static changes(existing: unknown, next: unknown, options?: { readonly limit?: number }): KeywordChanges {
-		const limit = options?.limit ?? DEFAULT_CHANGE_LIMIT;
-		if (!Number.isInteger(limit) || limit < 0) {
-			throw new RangeError(`DocumentDiff.changes: limit must be a non-negative integer, got ${limit}`);
+	const entries: Array<KeywordChange> = [];
+	const edits = new Set<ChangeEdit>();
+	let total = 0;
+	walkSchema(existing, next, 0, [], "", (path, keyword, kind, change) => {
+		total += 1;
+		if (kind === "annotation") {
+			edits.add(change);
 		}
-		const entries: Array<KeywordChange> = [];
-		const edits = new Set<ChangeEdit>();
-		let total = 0;
-		walkSchema(existing, next, 0, [], "", (path, keyword, kind, change) => {
-			total += 1;
-			if (kind === "annotation") {
-				edits.add(change);
-			}
-			if (entries.length < limit) {
-				const family = KeywordFamilies.familyOf(keyword);
-				entries.push(
-					KeywordChange.make({
-						path: pointer(path),
-						keyword,
-						kind,
-						change,
-						...(Option.isSome(family) ? { family: family.value } : {}),
-					}),
-				);
-			}
-			return false;
-		});
-		return KeywordChanges.make({
-			entries,
-			total,
-			annotationEdits: (["added", "changed", "removed"] as const).filter((edit) => edits.has(edit)),
-		});
-	}
+		if (entries.length < limit) {
+			const family = KeywordFamilies.familyOf(keyword);
+			entries.push(
+				KeywordChange.make({
+					path: pointer(path),
+					keyword,
+					kind,
+					change,
+					...(Option.isSome(family) ? { family: family.value } : {}),
+				}),
+			);
+		}
+		return false;
+	});
+	return KeywordChanges.make({
+		entries,
+		total,
+		annotationEdits: (["added", "changed", "removed"] as const).filter((edit) => edits.has(edit)),
+	});
+}
 
-	/**
-	 * {@link DocumentDiff.changes} over two documents' JSON text, or
-	 * `Option.none()` when either does not parse: such a document classifies
-	 * as `"contract"` with nothing structural to name.
-	 */
-	static changesOfText(
-		existing: string,
-		next: string,
-		options?: { readonly limit?: number },
-	): Option.Option<KeywordChanges> {
-		const before = decodeJson(existing);
-		const after = decodeJson(next);
-		return Result.isSuccess(before) && Result.isSuccess(after)
-			? Option.some(DocumentDiff.changes(before.success, after.success, options))
-			: Option.none();
-	}
+/**
+ * {@link DocumentDiff.changes} over two documents' JSON text, or
+ * `Option.none()` when either does not parse: such a document classifies
+ * as `"contract"` with nothing structural to name.
+ *
+ * @public
+ */
+export function changesOfText(
+	existing: string,
+	next: string,
+	options?: { readonly limit?: number },
+): Option.Option<KeywordChanges> {
+	const before = decodeJson(existing);
+	const after = decodeJson(next);
+	return Result.isSuccess(before) && Result.isSuccess(after)
+		? Option.some(changes(before.success, after.success, options))
+		: Option.none();
+}
 
-	/**
-	 * Whether a classification means "nothing changed" — `true` only for
-	 * `"none"`.
-	 *
-	 * Exists so the clean case is not a string literal every consumer
-	 * spells for itself. `"created"` is deliberately NOT clean: a file that
-	 * did not exist is a change.
-	 */
-	static isClean(change: SchemaChange | "created"): boolean {
-		return change === "none";
-	}
+/**
+ * Whether a classification means "nothing changed" — `true` only for
+ * `"none"`.
+ *
+ * Exists so the clean case is not a string literal every consumer
+ * spells for itself. `"created"` is deliberately NOT clean: a file that
+ * did not exist is a change.
+ *
+ * @public
+ */
+export function isClean(change: SchemaChange | "created"): boolean {
+	return change === "none";
+}
 
-	/**
-	 * Whether `key`, standing at a schema position, is a documentation
-	 * keyword: `title`, `description`, `$comment`, or any declared
-	 * non-standard language-server family ({@link KeywordFamilies}).
-	 *
-	 * `default`, `examples`, `readOnly` and `writeOnly` are deliberately
-	 * NOT documentation — consumers act on them.
-	 */
-	static isAnnotationKeyword(key: string): boolean {
-		return isAnnotationKey(key);
-	}
+/**
+ * Whether `key`, standing at a schema position, is a documentation
+ * keyword: `title`, `description`, `$comment`, or any declared
+ * non-standard language-server family ({@link KeywordFamilies.isDeclared}).
+ *
+ * `default`, `examples`, `readOnly` and `writeOnly` are deliberately
+ * NOT documentation — consumers act on them.
+ *
+ * @public
+ */
+export function isAnnotationKeyword(key: string): boolean {
+	return isAnnotationKey(key);
 }

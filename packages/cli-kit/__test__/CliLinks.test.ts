@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import { ConfigProvider, Effect, Layer, Option, Path } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Path, PlatformError } from "effect";
 import type { CliLinksShape, EditorLinks } from "../src/index.js";
 import { CliLinks } from "../src/index.js";
 import { linksOf } from "./helpers/renderContext.js";
@@ -89,6 +89,33 @@ describe("CliLinks.layer: which mode auto picks", () => {
 				options: { cwd: "/repo/pkg/x" },
 			});
 			assert.strictEqual(l.mode, "file");
+		}),
+	);
+
+	it.effect("a directory whose markers cannot be read does not hide the root above it", () =>
+		Effect.gen(function* () {
+			// `/repo/locked` holds a `.git` and no `.vscode`, so "file" would mean the walk stopped there.
+			const seed = { "/repo/.git": dir, "/repo/.vscode": dir, "/repo/locked/.git": dir, "/repo/locked/x": dir };
+			const denied = (path: string) =>
+				PlatformError.systemError({
+					_tag: "PermissionDenied",
+					module: "FileSystem",
+					method: "exists",
+					pathOrDescriptor: path,
+				});
+			const faults = {
+				exists: (path: string) => (path.startsWith("/repo/locked/") ? Effect.fail(denied(path)) : undefined),
+			};
+			const mode = (volume: ReturnType<typeof MemoryFileSystem.layerWith>) =>
+				Effect.map(CliLinks, (l) => l.mode).pipe(
+					Effect.provide(
+						CliLinks.layer({ cwd: "/repo/locked/x" }).pipe(
+							Layer.provide(Layer.mergeAll(volume, Path.layer, RuntimeEnv.layerTest({}))),
+						),
+					),
+				);
+			assert.strictEqual(yield* mode(MemoryFileSystem.layerWith(seed, { faults })), "vscode");
+			assert.strictEqual(yield* mode(MemoryFileSystem.layerWith(seed)), "file");
 		}),
 	);
 

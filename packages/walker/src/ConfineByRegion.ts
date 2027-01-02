@@ -1,6 +1,12 @@
-// Containment by region: `confineReal` asks where a path ends, this module
-// asks which links led there. The rules live once, in
-// `internal/regionMachine.ts`; this module only maps the outcome.
+/**
+ * Containment by region: `Confine.real` asks where a path ends, this module asks which links led there.
+ *
+ * @remarks
+ * {@link confine} resolves a path and refuses it when a link on the way leads out of the directory tree that
+ * stores the link. {@link confineSync} is the same check over a `SyncPort.Ops`.
+ *
+ * @packageDocumentation
+ */
 
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -9,10 +15,10 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { WalkerSyncOps } from "./DescendSync.js";
 import type { RegionOutcome } from "./internal/regionMachine.js";
 import { confineByRegionMachine } from "./internal/regionMachine.js";
 import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
+import type * as SyncPort from "./SyncPort.js";
 
 /**
  * A directory tree whose links must not lead out of it, such as a repository
@@ -20,7 +26,7 @@ import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
  *
  * @public
  */
-export interface ConfineRegion {
+export interface Region {
 	/** The name an answer or a refusal gives the region. */
 	readonly name: string;
 	/**
@@ -34,17 +40,17 @@ export interface ConfineRegion {
 }
 
 /**
- * Options for {@link confineByRegion} and {@link confineByRegionSync}.
+ * Options for {@link confine} and {@link confineSync}.
  *
  * @public
  */
-export interface ConfineByRegionOptions {
+export interface Options {
 	/**
 	 * The regions. They may nest, touch or share a directory; a link belongs to
 	 * the innermost one that holds it, the last listed among those that share a
 	 * directory. With none, the path is only resolved.
 	 */
-	readonly regions: ReadonlyArray<ConfineRegion>;
+	readonly regions: ReadonlyArray<Region>;
 }
 
 /**
@@ -65,7 +71,7 @@ export interface RegionPath {
 }
 
 /**
- * Why {@link confineByRegion} refused a path.
+ * Why {@link confine} refused a path.
  *
  * @remarks
  * - `leaves` — a link stored in a region ends outside that region.
@@ -154,12 +160,12 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  * lead anywhere; a link that is a mounted repository's content must not lead
  * out of that repository, not even to another place in the project.
  *
- * `confineReal` answers a different question, whether the path ENDS inside
+ * `Confine.real` answers a different question, whether the path ENDS inside
  * one base. It accepts a mounted repository's link to the owner's files,
  * which end inside the project, and refuses the owner's link out of the
  * project. Here only the links on the way count: `target` itself may name any
  * path, in a region or not, and `within` on the answer tells where it ended.
- * To hold the path to a base as well, check the answer with `confineReal`.
+ * To hold the path to a base as well, check the answer with `Confine.real`.
  *
  * The path itself is the caller's, `..` included: `region/dot/../own` climbs
  * out of the region when `dot` is a link to it, and no link leaves, so it is
@@ -227,12 +233,12 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  *
  * @example
  * ```ts
- * import { confineByRegion } from "@effected/walker";
+ * import { ConfineByRegion } from "@effected/walker";
  * import { Effect } from "effect";
  *
  * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
  *
- * const read = confineByRegion("/project/mounts/docs/guide.md", { regions }).pipe(
+ * const read = ConfineByRegion.confine("/project/mounts/docs/guide.md", { regions }).pipe(
  *   Effect.map((path) => (path.exists ? path.real : undefined)),
  *   Effect.catchTag("RegionEscapeError", (error) =>
  *     // A mounted tree's link is skipped; the caller's own failure is not.
@@ -243,18 +249,18 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  * ```
  *
  * @param target - The absolute path to resolve.
- * @param options - See {@link ConfineByRegionOptions}.
+ * @param options - See {@link Options}.
  * @returns An `Effect` succeeding with a {@link RegionPath}, or failing with
  * {@link RegionEscapeError}.
  *
  * @public
  */
-export const confineByRegion: (
+export const confine: (
 	target: string,
-	options: ConfineByRegionOptions,
+	options: Options,
 ) => Effect.Effect<RegionPath, RegionEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.walker.Walker.confineByRegion",
-)(function* (target: string, options: ConfineByRegionOptions) {
+)(function* (target: string, options: Options) {
 	const path = yield* Path.Path;
 	const outcome = yield* runUpward(
 		confineByRegionMachine<PlatformError.PlatformError>("Walker.confineByRegion", target, options.regions, path),
@@ -263,41 +269,41 @@ export const confineByRegion: (
 }, SpanSeal.seal);
 
 /**
- * {@link confineByRegion}, synchronously, over a caller-supplied port.
+ * {@link confine}, synchronously, over a caller-supplied port.
  *
  * @remarks
  * The same walk from the same code, through the port's `lstat` and `readLink`,
  * with the thrown value as the `cause`. A relative `target` or region throws,
  * and so does a port without the optional `readLink`. A region is recognised
- * within the limits {@link confineByRegion} lists. A port whose `lstat` answers
+ * within the limits {@link confine} lists. A port whose `lstat` answers
  * no `dev` and `ino` recognises less: it goes by paths, refuses one that
  * differs from a region's in case or normalization alone, and does not see a
  * firmlink or a bind mount. For a caller with no Effect runtime; inside
- * Effect, use `confineByRegion`.
+ * Effect, use `confine`.
  *
  * @example
  * ```ts
- * import { confineByRegionSync } from "@effected/walker";
- * import { nodeWalkerSyncOps } from "@effected/walker/node-sync";
+ * import { ConfineByRegion } from "@effected/walker";
+ * import { NodeSyncPort } from "@effected/walker/node";
  * import { Result } from "effect";
  *
  * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
- * const checked = confineByRegionSync("/project/mounts/docs/guide.md", { regions }, nodeWalkerSyncOps);
+ * const checked = ConfineByRegion.confineSync("/project/mounts/docs/guide.md", { regions }, NodeSyncPort.ops);
  * if (Result.isFailure(checked)) console.error(checked.failure.message);
  * ```
  *
  * @param target - The absolute path to resolve.
- * @param options - See {@link ConfineByRegionOptions}.
- * @param ops - The platform: spread or pass `nodeWalkerSyncOps`.
+ * @param options - See {@link Options}.
+ * @param ops - The platform: spread or pass `NodeSyncPort.ops`.
  * @returns A `Result` succeeding with a {@link RegionPath}, or failing with
  * {@link RegionEscapeError}.
  *
  * @public
  */
-export const confineByRegionSync = (
+export const confineSync = (
 	target: string,
-	options: ConfineByRegionOptions,
-	ops: WalkerSyncOps,
+	options: Options,
+	ops: SyncPort.Ops,
 ): Result.Result<RegionPath, RegionEscapeError> => {
 	const { fileSystem, path } = ops;
 	if (fileSystem.readLink === undefined) {

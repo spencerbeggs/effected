@@ -11,8 +11,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { assertSame } from "@effected/testing";
 import { Cause, Context, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
-import type { WalkerSyncOps } from "../src/DescendSync.js";
-import { Walker } from "../src/Walker.js";
+import type * as SyncPort from "../src/SyncPort.js";
+import * as Walker from "../src/Walker.js";
 
 const ME = 501;
 
@@ -39,7 +39,7 @@ const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 const MINE = ["/home/me/repo", "/home/me/repo/.git", "/home/me/repo/both", "/home/me/repo/both/.hg"];
 
 const handle = MemoryFileSystem.makeSync(TREE);
-const ops: WalkerSyncOps = { fileSystem: handle.sync, path: posix };
+const ops: SyncPort.Ops = { fileSystem: handle.sync, path: posix };
 
 const platform = Layer.mergeAll(handle.layer, Path.layer);
 const provided = Layer.mergeAll(
@@ -216,7 +216,7 @@ describe("an ownership-aware repository root without git", () => {
 	const repositoryRoot = (start: string) =>
 		Effect.gen(function* () {
 			const dirs = yield* Walker.ascend(start);
-			return yield* Walker.findRoot(dirs, (dir) => mine(dir, ".git"));
+			return yield* Walker.firstMatch(dirs, (dir) => mine(dir, ".git"));
 		});
 
 	for (const planted of ["shared", "both", "linked", "theirs"]) {

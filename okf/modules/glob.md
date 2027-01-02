@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T18:20:42Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: 58eaa7c278246c46
+    body: 58bb87bdb24b1e91
 ---
 
 # glob
@@ -61,7 +61,7 @@ Three concept modules plus the vendored engine: `GlobPattern.ts` (the compiles, 
 
 **`dot` defaults to `false`**, as minimatch's does: `*` and `**` never match a dotfile or a dot-directory. Vitest matches its include and exclude globs with `dot: true`, so a pattern meant to agree with Vitest says so with `GlobPattern.Options.make({ dot: true })`.
 
-The contract has held under three independent consumers unmodified — `workspaces`' enumerator, `walker`'s `descend`, and `github-actions`' cache-path search-root derivation, the last under real filesystem enumeration with round-trip and real-runner coverage. What remains open: no dedicated conformance run against a reference enumerator (`@actions/glob` or similar) has been performed, so the enumeration semantics are materially de-risked, not closed.
+The contract has held under three independent consumers unmodified — `workspaces`' enumerator, `walker`'s `Descend.descend`, and `github-actions`' cache-path search-root derivation, the last under real filesystem enumeration with round-trip and real-runner coverage. What remains open: no dedicated conformance run against a reference enumerator (`@actions/glob` or similar) has been performed, so the enumeration semantics are materially de-risked, not closed.
 
 ## Wildcard
 
@@ -97,7 +97,7 @@ The oracle is minimatch 11.0.21, through its `/raw` entry. Beside typed failures
 
 ## Consumer contract
 
-Glob itself does **no** enumeration — pure string→predicate only, and that is a load-bearing boundary. `workspaces` consumes it at three points: dependency matching expressed over `GlobPattern` (so `workspaces` carries no `minimatch` runtime dependency), the `packages:` enumerator expressed over `GlobSet` (a literals fast path, wildcards driving directory reads from `enumerationPrefix`, and `crossesSegments` triggering the bounded descent that makes `**` real end to end), and at-ref discovery matching the same compiled set against `git ls-tree` entries. `walker` is the second consumer and the first outside `workspaces`: its `descend` uses glob type-and-property only — a type-level import, the metadata getters, and `matches` — so the boundary holds in the other direction too, since the walker that does the IO takes no value dependency on the matcher that does none. `walker`'s `compileAndExpand` does value-import `compileResult` and the error to own the compile-plus-expand seam, and `compileResult` being the primitive is what makes that seam cheap: `walker` folds a `Result` in place instead of crossing an `Effect` boundary twice to reach the same engine.
+Glob itself does **no** enumeration — pure string→predicate only, and that is a load-bearing boundary. `workspaces` consumes it at three points: dependency matching expressed over `GlobPattern` (so `workspaces` carries no `minimatch` runtime dependency), the `packages:` enumerator expressed over `GlobSet` (a literals fast path, wildcards driving directory reads from `enumerationPrefix`, and `crossesSegments` triggering the bounded descent that makes `**` real end to end), and at-ref discovery matching the same compiled set against `git ls-tree` entries. `walker` is the second consumer and the first outside `workspaces`: its `Descend.descend` uses glob type-and-property only — a type-level import, the metadata getters, and `matches` — so the boundary holds in the other direction too, since the walker that does the IO takes no value dependency on the matcher that does none. `walker`'s `Expand.compileAndExpand` does value-import `compileResult` and the error to own the compile-plus-expand seam, and `compileResult` being the primitive is what makes that seam cheap: `walker` folds a `Result` in place instead of crossing an `Effect` boundary twice to reach the same engine.
 
 ## Build
 

@@ -18,43 +18,51 @@
  * @packageDocumentation
  */
 
+export { LintFinding as CatalogLintFinding } from "@effected/schemastore/CatalogEntry";
+export type { SchemaChange } from "@effected/schemastore/DocumentDiff";
 export {
 	type AnnotationEdit,
-	CatalogEntry,
-	type CatalogInput,
-	CatalogLintFinding,
-	type CatalogUrls,
 	type ChangeAction,
 	type ChangeDecision,
 	ChangeRules,
 	type ChangeRulesInput,
-	type CustomHostedSchemaInput,
-	type DriftOptions,
-	DriftPolicy,
-	type DriftPreset,
-	type DriftTolerance,
-	type DriftVerdict,
-	type FrozenVersion,
-	type GitHubHostedSchemaInput,
-	HostedSchema,
-	type HostedSchemaVersionsInput,
-	InvalidSchemaVersionError,
-	KeywordFamilies,
-	type KeywordFamily,
+	type Defaults as DriftOptions,
 	type OnDrift,
+	type Preset as DriftPreset,
+	type Tolerance as DriftTolerance,
+	type Verdict as DriftVerdict,
+} from "@effected/schemastore/DriftPolicy";
+export {
+	CATALOG_BASE as SCHEMASTORE_CATALOG_BASE,
+	type CustomInput as CustomHostedSchemaInput,
+	type GitHubInput as GitHubHostedSchemaInput,
+	ID_BASE as SCHEMASTORE_ID_BASE,
+	type VersionsInput as HostedSchemaVersionsInput,
+} from "@effected/schemastore/HostedSchema";
+export type { Family as KeywordFamily } from "@effected/schemastore/KeywordFamilies";
+export type { WriteChange } from "@effected/schemastore/SchemaFile";
+export {
+	type CatalogInput,
+	type FrozenVersion,
+	type Input as SchemastoreConfigInput,
 	type ResolvedSchema,
-	SCHEMASTORE_CATALOG_BASE,
-	SCHEMASTORE_ID_BASE,
-	type SchemaChange,
 	type SchemaEntryInput,
-	type SchemaLayout,
-	SchemaTarget,
-	SchemaVersion,
-	SchemaVersioning,
 	type SchemastoreConfig,
-	type SchemastoreConfigInput,
-	SchemastoreVersion,
-	type WriteChange,
 	defineConfig as defineSchemastore,
-} from "@effected/schemastore";
+} from "@effected/schemastore/SchemastoreConfig";
+export {
+	type CatalogUrls,
+	InvalidSchemaVersionError,
+	type SchemaLayout,
+	SchemaVersion,
+} from "@effected/schemastore/SchemaVersioning";
+export {
+	CatalogEntry,
+	DriftPolicy,
+	HostedSchema,
+	KeywordFamilies,
+	SchemaTarget,
+	SchemaVersioning,
+	SchemastoreVersion,
+} from "./schemastore.js";
 export { PLUGIN_VERSION } from "./version.js";

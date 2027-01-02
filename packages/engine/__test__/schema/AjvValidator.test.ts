@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { SchemaValidator, StoreDocument } from "@effected/schemastore";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Effect, Schema } from "effect";
 import { AjvValidator } from "../../src/schema/AjvValidator.js";
 
@@ -12,7 +13,7 @@ describe("AjvValidator.layer — the shipped ajv engine", () => {
 		Effect.runSync(
 			Effect.provide(
 				Effect.gen(function* () {
-					const validator = yield* SchemaValidator;
+					const validator = yield* SchemaValidator.SchemaValidator;
 					return yield* validator.validate(document, options);
 				}),
 				AjvValidator.layer,
@@ -244,7 +245,7 @@ describe("the x-ai- machine-annotation family against the real engine", () => {
 			const document = yield* StoreDocument.fromSchema(Annotated, { $id });
 			const findings = yield* Effect.provide(
 				Effect.gen(function* () {
-					const validator = yield* SchemaValidator;
+					const validator = yield* SchemaValidator.SchemaValidator;
 					return yield* validator.validate(document.toJson());
 				}),
 				AjvValidator.layer,
@@ -263,7 +264,7 @@ describe("the uniform-tuple collapse against the real engine (#818)", () => {
 		Effect.runSync(
 			Effect.provide(
 				Effect.gen(function* () {
-					const validator = yield* SchemaValidator;
+					const validator = yield* SchemaValidator.SchemaValidator;
 					return yield* validator.validate(document);
 				}),
 				AjvValidator.layer,

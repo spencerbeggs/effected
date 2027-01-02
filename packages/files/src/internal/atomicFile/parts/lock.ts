@@ -14,9 +14,9 @@ import type { ConfinementReason, LinkLeads } from "./confinement.js";
  *
  * @remarks
  * This package reads no `process`, so the caller that owns the process supplies these facts. The shape is the one
- * `@effected/commands` declares as `ProcessLivenessShape`, so its `nodeProcessLiveness` (from
- * `@effected/commands/node-sync`) or the value of its `ProcessLiveness` service is passed as is; a caller without
- * that package passes `{ pid: process.pid, isAlive }` of its own.
+ * `@effected/commands` declares as `RunOnce.ProcessLivenessShape`, so its `NodeRunOnce.liveness` (from
+ * `@effected/commands/node`) or the value of its `RunOnce.ProcessLiveness` service is passed as is; a caller
+ * without that package passes `{ pid: process.pid, isAlive }` of its own.
  *
  * @public
  */

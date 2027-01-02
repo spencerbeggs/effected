@@ -1,7 +1,7 @@
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
-import { PosixPath } from "@effected/walker";
+import * as PosixPath from "@effected/walker/PosixPath";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, assert, describe, it } from "@effect/vitest";
-import { defineConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
 import { ModuleGraph } from "@effected/testing";
 import { defineSchemastore } from "../src/index.js";
 
@@ -59,7 +59,7 @@ const importsOf = (file: string) => [
 
 describe("@effected/plugin's root entry", () => {
 	it("defineSchemastore is schemastore's defineConfig", () => {
-		assert.strictEqual(defineSchemastore, defineConfig);
+		assert.strictEqual(defineSchemastore, SchemastoreConfig.defineConfig);
 	});
 
 	it("control: the recorder sees the front ends when something does load them", () => {

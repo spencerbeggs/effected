@@ -13,14 +13,14 @@ import type { Stdio } from "effect";
 import { Cause, Effect, Exit, Layer, Option, PlatformError, Redacted, Result, Schema, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
-import { LocalExec } from "../../src/LocalExec.js";
-import { nodeRunOnceHost } from "../../src/node-sync.js";
-import { REDACTED } from "../../src/Redaction.js";
-import type { RunOptions } from "../../src/Run.js";
-import { CommandFailedError, Run } from "../../src/Run.js";
-import { RunOnce } from "../../src/RunOnce.js";
-import { Tool, VersionNone } from "../../src/Tool.js";
-import { ToolDiscovery } from "../../src/ToolDiscovery.js";
+import * as CommandError from "../../src/CommandError.js";
+import * as LocalExec from "../../src/LocalExec.js";
+import { NodeRunOnce } from "../../src/node.js";
+import * as Redaction from "../../src/Redaction.js";
+import * as Run from "../../src/Run.js";
+import * as RunOnce from "../../src/RunOnce.js";
+import * as Tool from "../../src/Tool.js";
+import * as ToolDiscovery from "../../src/ToolDiscovery.js";
 
 const MISSING = "no-such-executable-effected";
 const MARK = "M4RKER";
@@ -29,10 +29,10 @@ const SECRET = `it's a ${MARK}\nsecret`;
 
 type Member = (
 	command: ChildProcess.Command,
-	options?: Pick<RunOptions, "redact">,
+	options?: Pick<Run.Options, "redact">,
 ) => Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio>;
 
-/** Every member that can fail to start a child and takes `RunOptions.redact`. */
+/** Every member that can fail to start a child and takes `Run.Options.redact`. */
 const REDACTING: ReadonlyArray<readonly [string, Member]> = [
 	["collect", Run.collect],
 	["collectTee", Run.collectTee],
@@ -92,9 +92,10 @@ const record = (
 	}).pipe(Effect.provide(SpanCapture.layer));
 
 /** The typed `"spawn"` failure of `exit`. */
-const spawnFailure = (exit: Exit.Exit<unknown, unknown>): CommandFailedError => {
+const spawnFailure = (exit: Exit.Exit<unknown, unknown>): CommandError.CommandFailedError => {
 	const error = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
-	if (!(error instanceof CommandFailedError)) return assert.fail(`no CommandFailedError: ${inspect(exit)}`);
+	if (!(error instanceof CommandError.CommandFailedError))
+		return assert.fail(`no CommandFailedError: ${inspect(exit)}`);
 	assert.strictEqual(error.kind, "spawn");
 	return error;
 };
@@ -161,11 +162,11 @@ describe("a declared secret on a command that never started", () => {
 	it.effect("ToolDiscovery: the value of a probe's secret-looking flag is nowhere", () =>
 		Effect.gen(function* () {
 			const probe = Effect.gen(function* () {
-				const discovery = yield* ToolDiscovery;
+				const discovery = yield* ToolDiscovery.ToolDiscovery;
 				return yield* discovery.resolve(
-					Tool.named(MISSING, { version: VersionNone.make({ flag: `--token ${MARK}` }) }),
+					Tool.make(MISSING, { version: Tool.VersionNone.make({ flag: `--token ${MARK}` }) }),
 				);
-			}).pipe(Effect.provide(ToolDiscovery.layer.pipe(Layer.provide(LocalExec.layerNone))));
+			}).pipe(Effect.provide(ToolDiscovery.layer.pipe(Layer.provide(LocalExec.layerNoop))));
 			const { exit, leaks } = yield* record(probe);
 			assert.isTrue(Exit.isFailure(exit));
 			assert.deepStrictEqual(leaks, []);
@@ -180,7 +181,7 @@ describe("what a failed start still says", () => {
 			Effect.gen(function* () {
 				const { exit } = yield* record(run(ChildProcess.make(MISSING, ["plain", "--token", SECRET])));
 				const error = spawnFailure(exit);
-				assert.deepStrictEqual(error.args, ["plain", "--token", REDACTED]);
+				assert.deepStrictEqual(error.args, ["plain", "--token", Redaction.REDACTED]);
 				assert.isTrue(error.notFound);
 				if (!(error.cause instanceof PlatformError.PlatformError)) return assert.fail("the cause changed its class");
 				const { reason } = error.cause;
@@ -188,7 +189,7 @@ describe("what a failed start still says", () => {
 				assert.strictEqual(reason.module, "ChildProcess");
 				assert.strictEqual(reason.method, "spawn");
 				assert.strictEqual(reason.syscall, `spawn ${MISSING}`);
-				assert.strictEqual(reason.pathOrDescriptor, `${MISSING} plain --token ${REDACTED}`);
+				assert.strictEqual(reason.pathOrDescriptor, `${MISSING} plain --token ${Redaction.REDACTED}`);
 				const thrown = reason.cause as NodeJS.ErrnoException;
 				assert.instanceOf(thrown, Error);
 				assert.strictEqual(thrown.message, `spawn ${MISSING} ENOENT`);
@@ -221,10 +222,10 @@ describe("what a failed start still says", () => {
 
 describe("RunOnce.commandSync over the real spawnSync", () => {
 	/** The failure of `argv` run once in a lock directory of its own. */
-	const failed = (argv: readonly [string, ...Array<string>]): CommandFailedError => {
+	const failed = (argv: readonly [string, ...Array<string>]): CommandError.CommandFailedError => {
 		const dir = mkdtempSync(join(tmpdir(), "effected-spawn-failure-"));
 		try {
-			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+			const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 				argv,
 				redact: [Redacted.make(SECRET)],
 			});

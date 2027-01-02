@@ -1,4 +1,4 @@
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -351,7 +351,7 @@ const rootAnchored = (
 			const path = yield* Path.Path;
 			const dirs = yield* Walker.ascend(cwdOf(options.cwd));
 
-			const root = yield* Walker.findRoot(dirs, isRoot);
+			const root = yield* Walker.firstMatch(dirs, isRoot);
 			// No root, no candidates: root detection probes for `.git`/workspace
 			// markers, not config paths, so there is nothing config-shaped to
 			// report as searched.

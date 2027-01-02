@@ -1,13 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Redacted, Schema } from "effect";
-import { REDACTED, Redaction } from "../src/Redaction.js";
+import * as Redaction from "../src/Redaction.js";
 
 const secret = (value: string) => Redacted.make(value);
 
 describe("Redaction.apply", () => {
 	it("replaces every occurrence of a secret's value", () => {
 		const text = "token=hunter2 and again hunter2";
-		assert.strictEqual(Redaction.apply(text, [secret("hunter2")]), `token=${REDACTED} and again ${REDACTED}`);
+		assert.strictEqual(
+			Redaction.apply(text, [secret("hunter2")]),
+			`token=${Redaction.REDACTED} and again ${Redaction.REDACTED}`,
+		);
 	});
 
 	it("leaves text untouched when no secret occurs", () => {
@@ -28,12 +31,12 @@ describe("Redaction.apply", () => {
 		// Shortest-first would rewrite "abcd" via "ab" -> "***cd", leaking "cd"
 		// — a fragment of the longer secret.
 		const result = Redaction.apply("abcd", [secret("ab"), secret("abcd")]);
-		assert.strictEqual(result, REDACTED);
+		assert.strictEqual(result, Redaction.REDACTED);
 	});
 
 	it("treats the secret as a literal, not a pattern", () => {
 		// A regex-flavored secret must not be compiled; `.` matches only a dot.
-		assert.strictEqual(Redaction.apply("a.c and abc", [secret("a.c")]), `${REDACTED} and abc`);
+		assert.strictEqual(Redaction.apply("a.c and abc", [secret("a.c")]), `${Redaction.REDACTED} and abc`);
 	});
 });
 
@@ -42,8 +45,8 @@ describe("Redaction.applyArgs", () => {
 		const args = ["--token", "hunter2", "--url=https://u:hunter2@host"];
 		assert.deepStrictEqual(Redaction.applyArgs(args, [secret("hunter2")]), [
 			"--token",
-			REDACTED,
-			`--url=https://u:${REDACTED}@host`,
+			Redaction.REDACTED,
+			`--url=https://u:${Redaction.REDACTED}@host`,
 		]);
 	});
 
@@ -54,12 +57,16 @@ describe("Redaction.applyArgs", () => {
 
 describe("Redaction.scrubArgs (heuristic backstop)", () => {
 	it("redacts the positional following a secret-bearing flag", () => {
-		assert.deepStrictEqual(Redaction.scrubArgs(["publish", "--token", "abc123"]), ["publish", "--token", REDACTED]);
+		assert.deepStrictEqual(Redaction.scrubArgs(["publish", "--token", "abc123"]), [
+			"publish",
+			"--token",
+			Redaction.REDACTED,
+		]);
 	});
 
 	it("redacts the inline --flag=value form", () => {
 		// v3's scrubber only handled the separated form and leaked this one.
-		assert.deepStrictEqual(Redaction.scrubArgs(["--token=abc123"]), [`--token=${REDACTED}`]);
+		assert.deepStrictEqual(Redaction.scrubArgs(["--token=abc123"]), [`--token=${Redaction.REDACTED}`]);
 	});
 
 	it("redacts the value after an npm registry _authToken key", () => {
@@ -67,12 +74,12 @@ describe("Redaction.scrubArgs (heuristic backstop)", () => {
 			"config",
 			"set",
 			"//registry.npmjs.org/:_authToken",
-			REDACTED,
+			Redaction.REDACTED,
 		]);
 	});
 
 	it("matches flags case-insensitively", () => {
-		assert.deepStrictEqual(Redaction.scrubArgs(["--TOKEN", "abc"]), ["--TOKEN", REDACTED]);
+		assert.deepStrictEqual(Redaction.scrubArgs(["--TOKEN", "abc"]), ["--TOKEN", Redaction.REDACTED]);
 	});
 
 	it("leaves ordinary arguments alone", () => {
@@ -85,7 +92,10 @@ describe("Redaction.scrubArgs (heuristic backstop)", () => {
 	});
 
 	it("accepts extra caller-supplied flags", () => {
-		assert.deepStrictEqual(Redaction.scrubArgs(["--my-key", "v"], { flags: ["--my-key"] }), ["--my-key", REDACTED]);
+		assert.deepStrictEqual(Redaction.scrubArgs(["--my-key", "v"], { flags: ["--my-key"] }), [
+			"--my-key",
+			Redaction.REDACTED,
+		]);
 	});
 });
 

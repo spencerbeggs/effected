@@ -21,14 +21,14 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:07:40Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: 490117c63ca109db
+    body: f07c1170082a3411
   verified:
     by: human:spencer
-    at: 2026-12-28T16:40:17Z
-    content: acfdd50a1516673a
+    at: 2027-01-02T01:23:53Z
+    content: 57721c839eda7b10
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -42,6 +42,10 @@ verified:
     at: 2026-12-02T00:23:24Z
   - by: human:spencer
     at: 2026-12-28T16:40:17Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:24Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:53Z
 ---
 
 # A special entry is a measured cost, not a convenience; a module subpath needs no case
@@ -49,8 +53,8 @@ verified:
 ## Context
 
 Most packages ship a single `.` entrypoint. Among those that do not:
-`@effected/workspaces`, `@effected/commands` and `@effected/walker` each add
-`./node-sync`, `@effected/app`
+`@effected/workspaces` adds `./node-sync`, `@effected/commands` adds
+`./node`, `./testing` and `./node-bounded`, `@effected/walker` adds `./node`, `@effected/app`
 adds `./testing`, and `@effected/mcp-kit` adds
 `./node`.[^workspaces-package-json][^commands-package-json][^walker-package-json][^app-package-json][^mcp-package-json] `"sideEffects": false` sounds like
 it already solves the tree-shaking problem a subpath would solve, and
@@ -88,12 +92,12 @@ is what an unbundled consumer pays. Bulk alone is no longer a case for an
 entry once the package's modules have subpaths: `schema-org` had `./validate`
 for its 73 KB vocabulary table, and a consumer that only builds documents now
 imports `@effected/schema-org/JsonLdDocument`, which does not reach
-it.[^schema-org-package-json] The `./node-sync` splits answer a different cost: each holds the one `node:` import
-(`node:fs`/`node:path`, `node:child_process`) a sync facade's Node binding
-needs, which a main entry that takes its platform through `R` must never
-load. Walker's `./node-sync` binds `descendSync` / `descendEntriesSync` to
-`node:fs` and `node:path` (`nodeWalkerFileSystem`, `nodeWalkerPath`,
-`nodeWalkerSyncOps`). `app`'s `./testing` is the same mechanism for test
+it.[^schema-org-package-json] `workspaces`' `./node-sync` and the `./node` of `commands` and walker answer a different cost: each holds the `node:` imports
+(`node:fs`/`node:path`, `node:child_process`) that a sync facade's Node binding
+needs and a main entry that takes its platform through `R` must never
+load. `commands`' `./node-bounded` has [its own decision](commands-node-bounded-entry.md). Walker's `./node` binds `DescendSync.descendSync` / `DescendSync.descendEntriesSync` to
+`node:fs` and `node:path` (`NodeSyncPort.fileSystem`, `NodeSyncPort.path`,
+`NodeSyncPort.ops`). `app`'s `./testing` is the same mechanism for test
 code: `AppTest.layer` reaches `@effected/memfs`, an optional peer, which a
 production importer of `App` must never load; see
 [app's test layer lives behind ./testing](app-testing-entrypoint.md).
@@ -143,7 +147,7 @@ module graph excludes the heavy module, and that the heavy entrypoint's
 graph includes it, so a test that has quietly stopped resolving anything
 fails instead of passing vacuously. Walker, app and mcp each carry theirs in
 `__test__/entrypoints.test.ts`: walker's asserts that nothing reachable from
-`.` is `./node-sync` or imports a `node:` built-in, app's that nothing
+`.` is `./node` or imports a `node:` built-in, app's that nothing
 reachable from `.` names `@effected/memfs`, the testing modules or a
 self-reference to `@effected/app/testing`, type-only imports included, and
 mcp's that nothing reachable from `.` or `./testing` reaches `node.ts` or
@@ -182,10 +186,10 @@ the candidate module and write the reachability test before adding the
 [^workspaces-package-json]: `packages/workspaces/package.json` — `exports` carries
     `"./node-sync": "./src/node-sync.ts"` alongside `.`.
 [^commands-package-json]: `packages/commands/package.json` — `exports` carries
-    `"./node-sync": "./src/node-sync.ts"` alongside `.`; its reachability
+    `"./node"`, `"./testing"` and `"./node-bounded"` alongside `.`; its reachability
     test is `__test__/entrypoints.test.ts`.
 [^walker-package-json]: `packages/walker/package.json` — `exports` carries
-    `"./node-sync": "./src/node-sync.ts"` alongside `.`; its reachability
+    `"./node": "./src/node.ts"` alongside `.`; its reachability
     test is `__test__/entrypoints.test.ts`.
 [^app-package-json]: `packages/app/package.json` — `exports` carries
     `"./testing": "./src/testing.ts"` alongside `.`, and `@effected/memfs`

@@ -177,7 +177,7 @@ describe("sync port parity with node:fs", () => {
 			const { volume } = yield* MemoryFileSystem.makeHandle(seed);
 			const sync = MemoryFileSystem.syncFileSystem(volume);
 			// The JS `realpathSync` is the reference: it is what the kit's own Node
-			// binding (`@effected/walker/node-sync`) wires. It walks `.`/`..` over
+			// binding (`@effected/walker/node`) wires. It walks `.`/`..` over
 			// the prefix resolved so far, so `file.txt/x/..` fails on `file.txt/x`
 			// and `to-dir/..` is the parent of the link's target. It fails in the `lstat` or
 			// `stat` of the prefix it was examining (#1328), so the syscall and the

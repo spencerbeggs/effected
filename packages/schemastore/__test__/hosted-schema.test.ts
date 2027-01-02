@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Equal, Option, Schema } from "effect";
-import { HostedSchema, SCHEMASTORE_CATALOG_BASE, SCHEMASTORE_ID_BASE } from "../src/index.js";
+import * as HostedSchema from "../src/HostedSchema.js";
 
 const RAW = "https://raw.githubusercontent.com/savvy-web/silk-release-action/main/schemas";
 
@@ -92,10 +92,10 @@ describe("HostedSchema", () => {
 			const hosted = HostedSchema.schemastore({ name: "okfit", versions: ["1.0"] });
 			assert.strictEqual(hosted.baseUrl, "schemastore");
 			assert.strictEqual(hosted.resolvedLayout, "flat");
-			assert.strictEqual(hosted.idBase, SCHEMASTORE_ID_BASE);
-			assert.strictEqual(hosted.catalogBase, SCHEMASTORE_CATALOG_BASE);
-			assert.strictEqual(hosted.$id, `${SCHEMASTORE_ID_BASE}/okfit-1.0.json`);
-			assert.strictEqual(hosted.url, `${SCHEMASTORE_CATALOG_BASE}/okfit-1.0.json`);
+			assert.strictEqual(hosted.idBase, HostedSchema.ID_BASE);
+			assert.strictEqual(hosted.catalogBase, HostedSchema.CATALOG_BASE);
+			assert.strictEqual(hosted.$id, `${HostedSchema.ID_BASE}/okfit-1.0.json`);
+			assert.strictEqual(hosted.url, `${HostedSchema.CATALOG_BASE}/okfit-1.0.json`);
 		});
 	});
 
@@ -181,8 +181,8 @@ describe("HostedSchema", () => {
 	});
 
 	it("is a Schema.Class: decodes from plain JSON and compares structurally", () => {
-		const decoded = Schema.decodeUnknownSync(HostedSchema)({ baseUrl: RAW, name: "cfg", versions: ["1"] });
-		assert.instanceOf(decoded, HostedSchema);
+		const decoded = Schema.decodeUnknownSync(HostedSchema.HostedSchema)({ baseUrl: RAW, name: "cfg", versions: ["1"] });
+		assert.instanceOf(decoded, HostedSchema.HostedSchema);
 		assert.isTrue(Equal.equals(decoded, HostedSchema.custom({ baseUrl: RAW, name: "cfg", versions: ["1"] })));
 		assert.isFalse(Equal.equals(decoded, HostedSchema.custom({ baseUrl: RAW, name: "cfg", versions: ["2"] })));
 	});
@@ -195,8 +195,8 @@ describe("HostedSchema", () => {
 	// the class only while the class declares nothing private: tsc fails here
 	// before any consumer does. The runtime brand still guards version skew.
 	it("declares no private members, so a second declaration copy stays assignable", () => {
-		type ForeignCopy = { [K in keyof HostedSchema]: HostedSchema[K] };
-		const acceptForeign = (value: ForeignCopy): HostedSchema => value;
+		type ForeignCopy = { [K in keyof HostedSchema.HostedSchema]: HostedSchema.HostedSchema[K] };
+		const acceptForeign = (value: ForeignCopy): HostedSchema.HostedSchema => value;
 		const hosted = HostedSchema.custom({ baseUrl: RAW, name: "cfg", versions: ["1"] });
 		assert.strictEqual(acceptForeign(hosted), hosted);
 	});

@@ -1,3 +1,37 @@
+/**
+ * Imports successive versions of a module file into one process, up to a cap.
+ *
+ * @remarks
+ * For a long-lived process, such as a language server, that runs a project's
+ * own code and must pick up an edit to it.
+ *
+ * **An imported version is never unloaded.** The runtime keeps every module it
+ * has imported, with all it holds, until the process ends. A new version is a
+ * new URL (`file.js?version=<digest>`) and so one more module kept, which is why
+ * there is a cap and why reaching it needs a restart.
+ *
+ * **Only the named file is versioned.** What it imports is resolved without the
+ * query, so an edited dependency stays at the version first loaded, even under
+ * a new digest. Bundle the module to one file when its dependencies change too.
+ *
+ * **ES modules only.** Node caches a CommonJS module by its file name and
+ * ignores the query, so a new version of one answers the old exports and still
+ * uses up a place.
+ *
+ * @example
+ * ```ts
+ * import { ModuleImport } from "@effected/commands";
+ * import { Effect } from "effect";
+ *
+ * const loadPlugin = (path: string, digest: string) =>
+ *   ModuleImport.versioned(path, { digest, timeout: "5 seconds" }).pipe(
+ *     Effect.catchTag("ModuleImportBudgetError", (error) => Effect.fail(error.message)),
+ *   );
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // A dynamic import for a module file that changes while the process runs, with
 // a cap on how many versions of it, and of how many modules, one process takes.
 //
@@ -22,7 +56,7 @@ const MAX_DIGEST_LENGTH = 256;
  *
  * @public
  */
-export interface ModuleImportOptions {
+export interface Options {
 	/**
 	 * What tells this version of the module from another: a digest of its text,
 	 * from 1 to 256 characters. The same digest is the same version, whatever the
@@ -31,12 +65,12 @@ export interface ModuleImportOptions {
 	readonly digest: string;
 	/**
 	 * How many versions of one module the process may hold. Defaults to
-	 * {@link ModuleImport.defaultMaxVersions}.
+	 * {@link ModuleImport.MAX_VERSIONS}.
 	 */
 	readonly maxVersions?: number | undefined;
 	/**
 	 * How many modules the process may hold versions of. Defaults to
-	 * {@link ModuleImport.defaultMaxModules}.
+	 * {@link ModuleImport.MAX_MODULES}.
 	 */
 	readonly maxModules?: number | undefined;
 	/**
@@ -130,124 +164,98 @@ const importTable = (): ImportTable => {
 };
 
 /**
- * Imports successive versions of a module file into one process, up to a cap.
- *
- * @remarks
- * For a long-lived process, such as a language server, that runs a project's
- * own code and must pick up an edit to it.
- *
- * **An imported version is never unloaded.** The runtime keeps every module it
- * has imported, with all it holds, until the process ends. A new version is a
- * new URL (`file.js?version=<digest>`) and so one more module kept, which is why
- * there is a cap and why reaching it needs a restart.
- *
- * **Only the named file is versioned.** What it imports is resolved without the
- * query, so an edited dependency stays at the version first loaded, even under
- * a new digest. Bundle the module to one file when its dependencies change too.
- *
- * **ES modules only.** Node caches a CommonJS module by its file name and
- * ignores the query, so a new version of one answers the old exports and still
- * uses up a place.
- *
- * @example
- * ```ts
- * import { ModuleImport } from "@effected/commands";
- * import { Effect } from "effect";
- *
- * const loadPlugin = (path: string, digest: string) =>
- *   ModuleImport.versioned(path, { digest, timeout: "5 seconds" }).pipe(
- *     Effect.catchTag("ModuleImportBudgetError", (error) => Effect.fail(error.message)),
- *   );
- * ```
+ * The default `maxVersions`: 64 versions of one module.
  *
  * @public
  */
-export class ModuleImport {
-	private constructor() {}
+export const MAX_VERSIONS: number = 64;
 
-	/** The default `maxVersions`: 64 versions of one module. */
-	static readonly defaultMaxVersions: number = 64;
+/**
+ * The default `maxModules`: 256 modules in one process.
+ *
+ * @public
+ */
+export const MAX_MODULES: number = 256;
 
-	/** The default `maxModules`: 256 modules in one process. */
-	static readonly defaultMaxModules: number = 256;
+/**
+ * The namespace of the module at the absolute `path`, in the version
+ * `options.digest` names. Imports it only when this process has not yet.
+ *
+ * @remarks
+ * - **One import per version.** Calls for one digest share one import, at the
+ *   same time or later, and the first call's `importer` serves them all. A
+ *   module is counted by its real path, so a link to it is not a second one.
+ * - **One budget per process.** The count is shared by every caller in the
+ *   process, in every runtime and in every copy of this package. The caps are
+ *   each call's own ceiling on that shared count, not an allowance of its own,
+ *   so another caller's modules count against yours. A worker thread has its
+ *   own modules, and its own count. The most a process can hold is the two
+ *   caps multiplied. `Infinity` turns a cap off.
+ * - **A failed import keeps its place.** Its source, and whatever it ran, may
+ *   stay in memory. Asking for that digest again imports the same URL again at
+ *   no further cost: a module that threw fails as before, since the runtime
+ *   remembers it, and one that missed a dependency can load once it is there.
+ * - **A timeout stops the waiting, not the module.** Code that is running goes
+ *   on running, the version keeps its place, and a later call for it waits on
+ *   the same import. Code that never yields holds the whole thread, and then
+ *   the timeout cannot fire either. Interrupting a call is the same.
+ *
+ * The file is read by the runtime after the caller took the digest, so an
+ * edit between the two is imported under the older digest. The namespace is
+ * `unknown`: narrow it at the call site.
+ *
+ * @public
+ */
+export const versioned: (
+	path: string,
+	options: Options,
+) => Effect.Effect<unknown, ModuleImportError | ModuleImportBudgetError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	"effected.commands.ModuleImport.versioned",
+)(function* (path: string, options: Options) {
+	const fs = yield* FileSystem.FileSystem;
+	const paths = yield* Path.Path;
+	const { digest } = options;
+	if (!paths.isAbsolute(path)) return yield* Effect.fail(new ModuleImportError({ reason: "invalidPath" }));
+	if (digest === "" || digest.length > MAX_DIGEST_LENGTH) {
+		return yield* Effect.fail(new ModuleImportError({ reason: "invalidDigest" }));
+	}
+	const failWith = (reason: "unresolvable" | "loadFailed", thrown: unknown, coded: unknown = thrown) =>
+		new ModuleImportError({ reason, ...errorCodeField(coded), underlying: Redacted.make(thrown) });
+	const real = yield* Effect.mapError(fs.realPath(path), (error) =>
+		failWith("unresolvable", error, error.reason.cause),
+	);
+	const url = yield* Effect.mapError(paths.toFileUrl(real), (error) => failWith("unresolvable", error));
+	url.searchParams.set("version", digest);
 
-	/**
-	 * The namespace of the module at the absolute `path`, in the version
-	 * `options.digest` names. Imports it only when this process has not yet.
-	 *
-	 * @remarks
-	 * - **One import per version.** Calls for one digest share one import, at the
-	 *   same time or later, and the first call's `importer` serves them all. A
-	 *   module is counted by its real path, so a link to it is not a second one.
-	 * - **One budget per process.** The count is shared by every caller in the
-	 *   process, in every runtime and in every copy of this package. The caps are
-	 *   each call's own ceiling on that shared count, not an allowance of its own,
-	 *   so another caller's modules count against yours. A worker thread has its
-	 *   own modules, and its own count. The most a process can hold is the two
-	 *   caps multiplied. `Infinity` turns a cap off.
-	 * - **A failed import keeps its place.** Its source, and whatever it ran, may
-	 *   stay in memory. Asking for that digest again imports the same URL again at
-	 *   no further cost: a module that threw fails as before, since the runtime
-	 *   remembers it, and one that missed a dependency can load once it is there.
-	 * - **A timeout stops the waiting, not the module.** Code that is running goes
-	 *   on running, the version keeps its place, and a later call for it waits on
-	 *   the same import. Code that never yields holds the whole thread, and then
-	 *   the timeout cannot fire either. Interrupting a call is the same.
-	 *
-	 * The file is read by the runtime after the caller took the digest, so an
-	 * edit between the two is imported under the older digest. The namespace is
-	 * `unknown`: narrow it at the call site.
-	 */
-	static readonly versioned: (
-		path: string,
-		options: ModuleImportOptions,
-	) => Effect.Effect<unknown, ModuleImportError | ModuleImportBudgetError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("effected.commands.ModuleImport.versioned")(function* (path: string, options: ModuleImportOptions) {
-			const fs = yield* FileSystem.FileSystem;
-			const paths = yield* Path.Path;
-			const { digest } = options;
-			if (!paths.isAbsolute(path)) return yield* Effect.fail(new ModuleImportError({ reason: "invalidPath" }));
-			if (digest === "" || digest.length > MAX_DIGEST_LENGTH) {
-				return yield* Effect.fail(new ModuleImportError({ reason: "invalidDigest" }));
+	// From here to `versions.set` nothing yields, so two fibers cannot both find the version missing.
+	const table = importTable();
+	const versions = table.get(real) ?? new Map<string, Promise<unknown> | undefined>();
+	let importing = versions.get(digest);
+	if (importing === undefined) {
+		if (!versions.has(digest)) {
+			// Negated, so a cap that is `NaN` refuses instead of allowing everything.
+			const maxModules = options.maxModules ?? MAX_MODULES;
+			if (!table.has(real) && !(table.size < maxModules)) {
+				return yield* Effect.fail(new ModuleImportBudgetError({ limit: "modules", max: maxModules }));
 			}
-			const failWith = (reason: "unresolvable" | "loadFailed", thrown: unknown, coded: unknown = thrown) =>
-				new ModuleImportError({ reason, ...errorCodeField(coded), underlying: Redacted.make(thrown) });
-			const real = yield* Effect.mapError(fs.realPath(path), (error) =>
-				failWith("unresolvable", error, error.reason.cause),
-			);
-			const url = yield* Effect.mapError(paths.toFileUrl(real), (error) => failWith("unresolvable", error));
-			url.searchParams.set("version", digest);
-
-			// From here to `versions.set` nothing yields, so two fibers cannot both find the version missing.
-			const table = importTable();
-			const versions = table.get(real) ?? new Map<string, Promise<unknown> | undefined>();
-			let importing = versions.get(digest);
-			if (importing === undefined) {
-				if (!versions.has(digest)) {
-					// Negated, so a cap that is `NaN` refuses instead of allowing everything.
-					const maxModules = options.maxModules ?? ModuleImport.defaultMaxModules;
-					if (!table.has(real) && !(table.size < maxModules)) {
-						return yield* Effect.fail(new ModuleImportBudgetError({ limit: "modules", max: maxModules }));
-					}
-					const maxVersions = options.maxVersions ?? ModuleImport.defaultMaxVersions;
-					if (!(versions.size < maxVersions)) {
-						return yield* Effect.fail(new ModuleImportBudgetError({ limit: "versions", max: maxVersions }));
-					}
-				}
-				const importer = options.importer ?? dynamicImport;
-				importing = Promise.resolve().then(() => importer(url.href));
-				versions.set(digest, importing);
-				table.set(real, versions);
-				// Also what keeps a rejection nobody waits for any more from being an unhandled one.
-				importing.catch(() => versions.set(digest, undefined));
+			const maxVersions = options.maxVersions ?? MAX_VERSIONS;
+			if (!(versions.size < maxVersions)) {
+				return yield* Effect.fail(new ModuleImportBudgetError({ limit: "versions", max: maxVersions }));
 			}
-			const shared = importing;
-			const namespace = Effect.tryPromise({ try: () => shared, catch: (thrown) => failWith("loadFailed", thrown) });
-			return yield* options.timeout === undefined
-				? namespace
-				: Effect.timeoutOrElse(namespace, {
-						duration: options.timeout,
-						orElse: () => Effect.fail(new ModuleImportError({ reason: "timedOut" })),
-					});
-		}, SpanSeal.seal);
-}
+		}
+		const importer = options.importer ?? dynamicImport;
+		importing = Promise.resolve().then(() => importer(url.href));
+		versions.set(digest, importing);
+		table.set(real, versions);
+		// Also what keeps a rejection nobody waits for any more from being an unhandled one.
+		importing.catch(() => versions.set(digest, undefined));
+	}
+	const shared = importing;
+	const namespace = Effect.tryPromise({ try: () => shared, catch: (thrown) => failWith("loadFailed", thrown) });
+	return yield* options.timeout === undefined
+		? namespace
+		: Effect.timeoutOrElse(namespace, {
+				duration: options.timeout,
+				orElse: () => Effect.fail(new ModuleImportError({ reason: "timedOut" })),
+			});
+}, SpanSeal.seal);

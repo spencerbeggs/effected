@@ -1,7 +1,7 @@
-import { defineConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
 import { Schema } from "effect";
 
-export default defineConfig({
+export default SchemastoreConfig.defineConfig({
 	name: "basic",
 	outputDir: "schemas",
 	baseUrl: "https://example.com/schemas",

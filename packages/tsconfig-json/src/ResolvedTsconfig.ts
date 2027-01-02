@@ -17,7 +17,7 @@
 // letter and separator, or two leading backslashes); in any other path it is
 // part of a name.
 
-import { PosixPath } from "@effected/walker";
+import * as PosixPath from "@effected/walker/PosixPath";
 import type { CompilerOptions } from "./CompilerOptions.js";
 import type { Reference, TsconfigJson, TypeAcquisition, WatchOptions } from "./TsconfigJson.js";
 

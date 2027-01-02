@@ -11,9 +11,30 @@ pureCalls = false
 bundleNodeModules = true
 bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore", "effect"]
 # The root's declarations inline schemastore's, from its build; they import effect, which the consumer's config holds.
-bundledPackages = ["@effected/schemastore"]
+bundledPackages = ["@effected/schemastore", "@effected/schemastore/*"]
 # The Open Graph card's font, which the inlined bundler finds beside the file it runs from.
 copy = ["../bundler/public/assets"]
+
+[package.build.meta.tsdoc]
+suppressWarnings = [
+	# The kit's default rule, which a list of a package's own replaces.
+	{ messageId = "ae-forgotten-export", pattern = "_base" },
+	# `src/schemastore.ts` and `src/testing-schema.ts` export a schemastore class under its own name with functions added to
+	# it. The class itself then goes by `HostedSchema_2` or `HostedSchema$1`, and a reader reaches it as `HostedSchema`.
+	{ messageId = "ae-forgotten-export", pattern = '"(CatalogEntry|HostedSchema|SchemaTarget|InstanceValidator)(_2|\$1)"' },
+	# The next three rules cover links in schemastore's comments, which are right in schemastore and cannot resolve in this
+	# flat declaration file. A rule matches the message and not the file, so the same broken link in this package's own
+	# comments is hidden too: to `DocumentDiff`, to one of the six names below or a wrong member under one, or to a missing
+	# member named `FrozenVersion`, `ResolvedSchema` or `SchemaEntryInput`. Every other broken link is a warning in
+	# `issues.json`, which does not fail the build; `__test__/re-exports.test.ts` fails on it.
+	# A link to a name this file holds twice, as a value and as a type: TSDoc asks for a selector, and schemastore declares
+	# a namespace there, which takes none.
+	{ messageId = "ae-unresolved-link", pattern = 'ambiguous because "(DriftPolicy|HostedSchema|InstanceValidator|KeywordFamilies|SchemaTarget|SchemaVersioning)" has more than one declaration' },
+	# A link to `SchemastoreConfig.Member`: here `SchemastoreConfig` is the type alone, and the three are flat names.
+	{ messageId = "ae-unresolved-link", pattern = 'No member was found with name "(FrozenVersion|ResolvedSchema|SchemaEntryInput)"$' },
+	# `SchemaChange` and `WriteChange` link to a module of `@effected/schemastore` that this package does not re-export.
+	{ messageId = "ae-unresolved-link", pattern = 'The package "@effected/plugin" does not have an export "DocumentDiff"$' },
+]
 
 # The ./testing entry runs on the consumer's effect, never the copy inlined above: a capturing tracer and a metric
 # registry see only the effect that created them. Its `bundle` leaves effect out, so effect stays an import here, and
@@ -32,4 +53,4 @@ bundledPackages = ["@effected/testing"]
 entries = ["./testing/schema"]
 bundleNodeModules = true
 bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore"]
-bundledPackages = ["@effected/engine", "@effected/schemastore"]
+bundledPackages = ["@effected/engine", "@effected/schemastore", "@effected/schemastore/*"]

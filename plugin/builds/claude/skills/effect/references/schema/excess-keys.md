@@ -45,7 +45,8 @@ Structs nested under either stay strict on their own: an unknown key inside one
 is still reported at its path.
 
 **For "these keys, plus any other key that holds a `V`", use
-`StructWithAdditional(struct, V)` from `@effected/schemastore`.** It judges a
+`StructWithAdditional(struct, V)` from
+`@effected/schemastore/StructWithAdditional`.** It judges a
 declared key by its own schema only and any other key by `V` only. A misspelt
 declared key therefore fails at its own path unless its value is a `V` as well,
 and a published document says `additionalProperties: V` ([schemastore reference](../../../effected-packages/references/schemastore.md#a-struct-plus-any-other-key)).

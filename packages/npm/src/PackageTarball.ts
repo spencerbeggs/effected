@@ -1,4 +1,4 @@
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as HttpTracing from "@effected/http/HttpTracing";

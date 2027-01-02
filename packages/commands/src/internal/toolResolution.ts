@@ -1,5 +1,5 @@
 // The pure core of tool discovery, shared by `ToolDiscovery` (Effect) and
-// `makeToolDiscoverySync` (the sync facade).
+// `ToolDiscoverySync.make` (the sync facade).
 //
 // Everything here is decided from EVIDENCE — what probing each location
 // learned — and never spawns. The two surfaces differ only in how they spawn a
@@ -7,8 +7,7 @@
 // presence rule and the selection all live here once, so they cannot drift.
 //
 // The decision returns plain data rather than `ResolvedTool` or the error
-// classes, so this module imports nothing from `ToolDiscovery.ts`, which
-// imports it.
+// classes, which `resolvedTool.ts` builds from it.
 
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

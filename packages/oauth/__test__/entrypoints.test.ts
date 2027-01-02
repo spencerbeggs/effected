@@ -76,7 +76,7 @@ describe("entry points", () => {
 		assert.include(imports, "node:http");
 		// What the root may not reach, so its own check below is about something that is there.
 		assert.include(imports, "@effected/files/AtomicFile");
-		assert.include(imports, "@effected/commands");
+		assert.include(imports, "@effected/commands/node");
 		assert.deepStrictEqual(
 			imports.filter((specifier) => specifier.startsWith("@effect/")),
 			[],

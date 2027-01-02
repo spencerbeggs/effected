@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { SpawnScript } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import type { Tracer } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Schedule } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -23,7 +22,7 @@ const HELPERS = [
 
 /** Opens `url` on `platform`, where each spawn goes as `script` says. */
 const opening = (
-	script: SpawnScript,
+	script: ScriptedSpawner.SpawnScript,
 	platform = "linux",
 	url = URL_TEXT,
 	{ systemRoot }: { readonly systemRoot: string | undefined } = { systemRoot: "D:\\Windows" },
@@ -39,7 +38,7 @@ const opening = (
 	};
 };
 
-const works: SpawnScript = () => ({});
+const works: ScriptedSpawner.SpawnScript = () => ({});
 
 describe("Browser.open", () => {
 	for (const [platform, command, before] of HELPERS) {
@@ -151,7 +150,7 @@ describe("Browser.open", () => {
 				(command) => ScriptedSpawner.permissionDenied(command),
 				() => ({ exit: 3, stderr: "no browser" }),
 				() => ({ signal: "SIGSEGV" }),
-			] satisfies ReadonlyArray<SpawnScript>) {
+			] satisfies ReadonlyArray<ScriptedSpawner.SpawnScript>) {
 				assert.strictEqual((yield* Effect.flip(opening(script).open)).reason, "not_opened");
 			}
 		}),
@@ -216,7 +215,7 @@ describe("Browser.open", () => {
 				[(command) => ScriptedSpawner.notFound(command), URL_TEXT],
 				[() => ({ exit: 1 }), URL_TEXT],
 				[works, "http://issuer.example.com/?state=the-state"],
-			] satisfies ReadonlyArray<readonly [SpawnScript, string]>) {
+			] satisfies ReadonlyArray<readonly [ScriptedSpawner.SpawnScript, string]>) {
 				const { exit, spans } = yield* recordSpans(opening(script, "linux", url).open);
 				assert.deepStrictEqual(
 					spans.map(({ name }) => name),

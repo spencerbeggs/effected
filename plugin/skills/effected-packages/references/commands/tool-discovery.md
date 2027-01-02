@@ -13,30 +13,30 @@ hazard and breaks on Windows. Presence is read off whether a version-flag
 spawn succeeds at all, never off its exit code.
 
 ```ts
-import { Tool, ToolDiscovery } from "@effected/commands";
+import { Run, Tool, ToolDiscovery } from "@effected/commands";
 
-const biome = Tool.named("biome");                              // --version, source: "any", preferLocal
-const localOnly = Tool.named("biome", { source: "local" });
-const strict = Tool.named("deno", { version: VersionJson.make({ flag: "info --json", path: "deno.version" }) });
+const biome = Tool.make("biome");                              // --version, source: "any", preferLocal
+const localOnly = Tool.make("biome", { source: "local" });
+const strict = Tool.make("deno", { version: Tool.VersionJson.make({ flag: "info --json", path: "deno.version" }) });
 
-const discovery = yield* ToolDiscovery;
+const discovery = yield* ToolDiscovery.ToolDiscovery;
 const resolved = yield* discovery.resolve(biome);                // ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError | LocalExecError
-yield* Run.text(resolved.command("check", "."));                 // ResolvedTool.command returns a core Command
+yield* Run.text(resolved.command("check", "."));                 // ToolDiscovery.ResolvedTool.command returns a core Command
 ```
 
-`VersionProbe` is a union of three tagged classes:
+`Tool.VersionProbe` is a union of three tagged classes:
 
 | Variant | Asks | Fields |
 | --- | --- | --- |
-| `VersionFlag` | Run a flag, regex the version out of stdout | `flag` (default `--version`), optional `pattern` (first capture group; a default pattern covers common `Version: 2.3.1 (build …)`/`v22.1.0` shapes with no config) |
-| `VersionJson` | Run a flag, read a dotted path from parsed JSON | `flag`, `path` (e.g. `"deno.version"`) |
-| `VersionNone` | Presence only, no version | — |
+| `Tool.VersionFlag` | Run a flag, regex the version out of stdout | `flag` (default `--version`), optional `pattern` (first capture group; a default pattern covers common `Version: 2.3.1 (build …)`/`v22.1.0` shapes with no config) |
+| `Tool.VersionJson` | Run a flag, read a dotted path from parsed JSON | `flag`, `path` (e.g. `"deno.version"`) |
+| `Tool.VersionNone` | Presence only, no version | — |
 
-`ToolSource` is `"any" | "global" | "local" | "both"` (default `"any"`,
-preferring local when both are found); `MismatchPolicy` is `"preferLocal" |
+`Tool.Source` is `"any" | "global" | "local" | "both"` (default `"any"`,
+preferring local when both are found); `Tool.MismatchPolicy` is `"preferLocal" |
 "preferGlobal" | "fail"` (default `"preferLocal"`) — the policy for when
 global and project-local copies disagree on version, surfaced regardless of
-policy via `ResolvedTool.mismatch`.
+policy via `ToolDiscovery.ResolvedTool.mismatch`.
 
 Three resolution errors are structural, never a `reason: string`:
 `ToolNotFoundError { tool, searched }` (nothing satisfying `source`),
@@ -78,19 +78,20 @@ has, and hand them to everything that depends on `commands`.
 workspace root, a package-manager name, or a manifest:
 
 ```ts
-export interface LocalExecShape {
+// LocalExec.Shape
+export interface Shape {
   readonly context: Effect.Effect<Option.Option<ExecContext>, LocalExecError>;
 }
 ```
 
-`ExecContext` carries `label` (reporting only — nothing branches on it),
+`LocalExec.ExecContext` carries `label` (reporting only — nothing branches on it),
 `prefix`, `dlxPrefix`, `scriptPrefix`, optional `directory`; `.apply(command)`
 / `.applyDlx(command)` / `.applyScript(command)` prefix a core command and
 apply `directory` — all return **new** command values, never mutating the
 caller's. For `applyScript` the command's `command` field is the **script
 name** and its `args` are the script's arguments.
 
-`LocalExec.prefixes(launcher)` returns a `LauncherPrefixes` record and is
+`LocalExec.prefixes(launcher)` returns a `LocalExec.LauncherPrefixes` record and is
 the one place the four package managers'
 argv lives: `npx --no --` / `pnpm exec` / `bun x
 --no-install`, plus each `dlxPrefix`, plus each `run` form as
@@ -104,7 +105,7 @@ A single-package consumer never installs `@effected/workspaces`:
 
 ```ts
 const AppLayer = ToolDiscovery.layer.pipe(
-  Layer.provide(LocalExec.layerFor("npm")),  // or LocalExec.layerNone for global-only
+  Layer.provide(LocalExec.layerFromLauncher("npm")),  // or LocalExec.layerNoop for global-only
   Layer.provide(NodeServices.layer),
 );
 ```

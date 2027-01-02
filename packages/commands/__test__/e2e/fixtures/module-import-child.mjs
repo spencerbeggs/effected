@@ -7,7 +7,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect } from "effect";
-import { ModuleImport } from "../../../dist/prod/npm/pkg/ModuleImport.js";
+import * as ModuleImport from "../../../dist/prod/npm/pkg/ModuleImport.js";
 
 const [dir] = process.argv.slice(2);
 const write = (name, text) => writeFileSync(join(dir, name), text);

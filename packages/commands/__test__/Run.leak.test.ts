@@ -5,14 +5,13 @@ import { Cause, Effect, Exit, Fiber, Layer, Option, Schema, Sink, Stdio, Stream,
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { ExecContext, LocalExec } from "../src/LocalExec.js";
-import type { RunOptions } from "../src/Run.js";
-import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
-import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
-import { Tool, VersionFlag } from "../src/Tool.js";
-import { ToolDiscovery } from "../src/ToolDiscovery.js";
+import * as CommandError from "../src/CommandError.js";
+import * as LocalExec from "../src/LocalExec.js";
+import * as Run from "../src/Run.js";
+import * as RunOnce from "../src/RunOnce.js";
+import * as Tool from "../src/Tool.js";
+import * as ToolDiscovery from "../src/ToolDiscovery.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /**
  * A child's captured output never reaches what a span records. Every `Run` member is a span, and a span ends with the
@@ -40,7 +39,7 @@ const rendered = (exit: Exit.Exit<unknown, unknown>): ReadonlyArray<string> => {
 const spanExit = <A, E>(
 	name: string,
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 ) =>
 	Effect.gen(function* () {
 		const started: Array<Tracer.NativeSpan> = [];
@@ -64,11 +63,16 @@ const Payload = Schema.Struct({ ok: Schema.Boolean });
 
 const quietStdio = Stdio.layerTest({ stdout: () => Sink.drain, stderr: () => Sink.drain });
 
-const signaled: ScriptResult = { stdout: OUT, stderr: ERR, signal: "SIGKILL" };
-const nonZero: ScriptResult = { stdout: OUT, stderr: ERR, exit: 3 };
+const signaled: ScriptedSpawner.ScriptResult = { stdout: OUT, stderr: ERR, signal: "SIGKILL" };
+const nonZero: ScriptedSpawner.ScriptResult = { stdout: OUT, stderr: ERR, exit: 3 };
 
 const cases: ReadonlyArray<
-	readonly [string, string, Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>, ScriptResult]
+	readonly [
+		string,
+		string,
+		Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>,
+		ScriptedSpawner.ScriptResult,
+	]
 > = [
 	["collect, a signal exit", "effected.commands.Run.collect", Run.collect(command), signaled],
 	[
@@ -101,7 +105,7 @@ describe("a child's output stays out of the span's exit", () => {
 				// The control: the span did end with the failure, and the output is still on the error's fields.
 				assert.isAbove(texts.length, 0);
 				assert.isTrue(texts.some((text) => text.includes('Command "tool')));
-				if (!(error instanceof CommandFailedError || error instanceof CommandOutputError)) {
+				if (!(error instanceof CommandError.CommandFailedError || error instanceof CommandError.CommandOutputError)) {
 					return assert.fail(`expected a command error, got ${String(error)}`);
 				}
 				assert.strictEqual(error.stderr, ERR);
@@ -116,21 +120,21 @@ describe("a child's output stays out of the span's exit", () => {
 
 describe("messageWithOutput renders the tail on request", () => {
 	it("a CommandFailedError adds the stderr tail to its message", () => {
-		const error = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: OUT, stderr: ERR });
+		const error = CommandError.signaled(command, { signal: "SIGKILL", stdout: OUT, stderr: ERR });
 		assert.notInclude(error.message, ERR);
 		assert.strictEqual(error.messageWithOutput(), `${error.message}:\n${ERR}`);
 	});
 
 	it("falls back to stdout when stderr is empty, and adds nothing when neither stream has text", () => {
-		const quietErr = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: OUT, stderr: "  " });
+		const quietErr = CommandError.signaled(command, { signal: "SIGKILL", stdout: OUT, stderr: "  " });
 		assert.strictEqual(quietErr.messageWithOutput(), `${quietErr.message}:\n${OUT}`);
-		const silent = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: "", stderr: "" });
+		const silent = CommandError.signaled(command, { signal: "SIGKILL", stdout: "", stderr: "" });
 		assert.strictEqual(silent.messageWithOutput(), silent.message);
 	});
 
 	it("bounds the tail to its last 2000 characters", () => {
 		const long = `${"a".repeat(500)}${"b".repeat(2000)}`;
-		const error = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: "", stderr: long });
+		const error = CommandError.signaled(command, { signal: "SIGKILL", stdout: "", stderr: long });
 		const rendered = error.messageWithOutput();
 		assert.include(rendered, "500 chars truncated from head");
 		assert.isTrue(rendered.endsWith("b".repeat(2000)));
@@ -138,7 +142,7 @@ describe("messageWithOutput renders the tail on request", () => {
 	});
 
 	it("a CommandOutputError adds its stderr tail", () => {
-		const error = CommandOutputError.make({ kind: "notJson", command: "tool", exitCode: 7, stderr: ERR });
+		const error = CommandError.CommandOutputError.make({ kind: "notJson", command: "tool", exitCode: 7, stderr: ERR });
 		assert.notInclude(error.message, ERR);
 		assert.include(error.message, "(exit 7)");
 		assert.strictEqual(error.messageWithOutput(), `${error.message}:\n${ERR}`);
@@ -251,7 +255,7 @@ const assertClean = (recorded: Recorded, name: string, holds: boolean) => {
 		assert.strictEqual(tagOf(ours), tagOf(theirs));
 		assert.strictEqual(kindOf(ours), kindOf(theirs));
 		// A command error's message never held output, so its stand-in reads the same.
-		if (theirs instanceof CommandFailedError || theirs instanceof CommandOutputError) {
+		if (theirs instanceof CommandError.CommandFailedError || theirs instanceof CommandError.CommandOutputError) {
 			assert.strictEqual((ours as Error).message, theirs.message);
 		}
 	}
@@ -261,7 +265,7 @@ const assertClean = (recorded: Recorded, name: string, holds: boolean) => {
 
 const Note = Schema.Struct({ note: Schema.String });
 
-type Member = (options: RunOptions) => Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>;
+type Member = (options: Run.Options) => Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>;
 
 const members: ReadonlyArray<readonly [string, Member]> = [
 	["collect", (options) => Run.collect(command, options)],
@@ -277,8 +281,8 @@ const members: ReadonlyArray<readonly [string, Member]> = [
 
 interface Scenario {
 	readonly label: string;
-	readonly result: ScriptResult;
-	readonly options: RunOptions;
+	readonly result: ScriptedSpawner.ScriptResult;
+	readonly options: Run.Options;
 	/** Whether the caller's result holds the marker, by member. */
 	readonly holds: (member: string) => boolean;
 }
@@ -318,7 +322,7 @@ const scenarios: ReadonlyArray<Scenario> = [
 	},
 ];
 
-const scripted = (result: ScriptResult) => ScriptedSpawner.make(() => result).layer;
+const scripted = (result: ScriptedSpawner.ScriptResult) => ScriptedSpawner.make(() => result).layer;
 
 describe("no effected.commands span receives what a child printed", () => {
 	for (const [member, run] of members) {
@@ -337,7 +341,7 @@ describe("no effected.commands span receives what a child printed", () => {
 	const Strict = Schema.Struct({
 		note: Schema.String.check(Schema.makeFilter((note) => note.startsWith("v") || `not a version: ${note}`)),
 	});
-	const unusable: ReadonlyArray<readonly [string, ScriptResult, "notJson" | "schema"]> = [
+	const unusable: ReadonlyArray<readonly [string, ScriptedSpawner.ScriptResult, "notJson" | "schema"]> = [
 		["stdout that is not JSON", { stdout: MARK, stderr: MARK }, "notJson"],
 		["JSON that does not decode", { stdout: JSON.stringify({ note: MARK }), stderr: MARK }, "schema"],
 	];
@@ -352,7 +356,7 @@ describe("no effected.commands span receives what a child printed", () => {
 					const recorded = yield* record(run({}).pipe(Effect.provide(scripted(result))));
 					assertClean(recorded, `effected.commands.Run.${member}`, true);
 					const error = failureOf(recorded.exit);
-					if (!(error instanceof CommandOutputError)) return assert.fail("expected a CommandOutputError");
+					if (!(error instanceof CommandError.CommandOutputError)) return assert.fail("expected a CommandOutputError");
 					assert.strictEqual(error.kind, kind);
 					assert.include(inspect(error.cause, { depth: null }), MARK);
 				}),
@@ -373,7 +377,7 @@ describe("no effected.commands span receives what a child printed", () => {
 
 	it.effect("Run.detachSettled, a child that ended well and one that failed", () =>
 		Effect.gen(function* () {
-			const settled = (result: ScriptResult) =>
+			const settled = (result: ScriptedSpawner.ScriptResult) =>
 				record(Run.detachSettled(command, { settle: "1 second" }).pipe(Effect.provide(scripted(result))));
 			assertClean(yield* settled({ stdout: MARK }), "effected.commands.Run.detachSettled", false);
 			const failed = yield* settled({ stdout: MARK, stderr: MARK, exit: 1 });
@@ -397,14 +401,14 @@ describe("no effected.commands span receives what a child printed", () => {
 			for (const result of [
 				{ stdout: `${MARK}\n`, stderr: MARK, exit: 3 },
 				{ stdout: `${MARK}\n`, stderr: MARK, signal: "SIGKILL" },
-			] satisfies ReadonlyArray<ScriptResult>) {
+			] satisfies ReadonlyArray<ScriptedSpawner.ScriptResult>) {
 				const recorded = yield* record(
 					Stream.runDrain(Run.stream(command, { includeStderr: true })).pipe(Effect.provide(scripted(result))),
 				);
 				assert.deepStrictEqual(recorded.spans, []);
 				// The control: it did fail, with the exit's kind.
 				const error = failureOf(recorded.exit);
-				if (!(error instanceof CommandFailedError)) return assert.fail("expected a CommandFailedError");
+				if (!(error instanceof CommandError.CommandFailedError)) return assert.fail("expected a CommandFailedError");
 				assert.include(["nonZero", "signaled"], error.kind);
 				assert.deepStrictEqual(leaksOf(recorded.exit), []);
 				assert.notInclude(error.messageWithOutput(), MARK);
@@ -414,7 +418,7 @@ describe("no effected.commands span receives what a child printed", () => {
 
 	const once = Layer.mergeAll(
 		MemoryFileSystem.layer,
-		ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true }),
+		RunOnce.layerLiveness({ pid: 7, host: "here", isAlive: () => true }),
 	);
 
 	it.effect("RunOnce.run, work whose value is a child's output", () =>
@@ -439,8 +443,8 @@ describe("no effected.commands span receives what a child printed", () => {
 		}),
 	);
 
-	const pnpmLocal = LocalExec.layerContext(
-		ExecContext.make({
+	const pnpmLocal = LocalExec.layerFromContext(
+		LocalExec.ExecContext.make({
 			label: "pnpm",
 			prefix: ["pnpm", "exec"],
 			dlxPrefix: ["pnpm", "dlx"],
@@ -449,12 +453,14 @@ describe("no effected.commands span receives what a child printed", () => {
 		}),
 	);
 	// A version is read out of what the probe printed, so it is the child's output too.
-	const probe = VersionFlag.make({ flag: "--version", pattern: `(${MARK}-\\d)` });
-	const versions = (command: string): ScriptResult => ({ stdout: command === "pnpm" ? `${MARK}-2` : `${MARK}-1` });
+	const probe = Tool.VersionFlag.make({ flag: "--version", pattern: `(${MARK}-\\d)` });
+	const versions = (command: string): ScriptedSpawner.ScriptResult => ({
+		stdout: command === "pnpm" ? `${MARK}-2` : `${MARK}-1`,
+	});
 	const discover = (onMismatch: "fail" | "preferLocal") =>
 		Effect.gen(function* () {
-			const discovery = yield* ToolDiscovery;
-			return yield* discovery.resolve(Tool.named("biome", { version: probe, onMismatch }));
+			const discovery = yield* ToolDiscovery.ToolDiscovery;
+			return yield* discovery.resolve(Tool.make("biome", { version: probe, onMismatch }));
 		}).pipe(
 			Effect.provide(
 				ToolDiscovery.layer.pipe(Layer.provide(Layer.mergeAll(ScriptedSpawner.make(versions).layer, pnpmLocal))),

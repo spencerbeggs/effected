@@ -1,7 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import type { SpawnRecord } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Git } from "@effected/git";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path, Redacted } from "effect";
@@ -79,7 +78,7 @@ const isPrivate = (name: string): boolean => /^(INPUT_|STATE_|ACTIONS_|GITHUB_(E
 const PROBE = "zstd";
 
 /** `spawned` ends with a run of `program`, after nothing but probes, each with the withheld block and nothing merged back in. */
-const assertWithheld = (spawned: ReadonlyArray<SpawnRecord>, program: string, host: Host): void => {
+const assertWithheld = (spawned: ReadonlyArray<ScriptedSpawner.SpawnRecord>, program: string, host: Host): void => {
 	assert.isAbove(spawned.length, 0, "nothing was spawned");
 	assert.strictEqual(spawned.at(-1)?.command, program);
 	for (const spawn of spawned) {
@@ -102,7 +101,7 @@ const backend = twirpFetch({
 	GetSignedArtifactURL: () => json({ signedUrl: "https://blob.example/artifact" }),
 }).fetch;
 
-const platform = (host: Host, spawner: ScriptedSpawner) =>
+const platform = (host: Host, spawner: ScriptedSpawner.ScriptedSpawner) =>
 	Layer.mergeAll(
 		ActionEnvironment.layerTest(host.env),
 		MemoryFileSystem.layerWith(SEED),
@@ -137,7 +136,7 @@ const sshSettings: Settings = {
 	retry: Option.none(),
 };
 
-type Run = (host: Host, spawner: ScriptedSpawner) => Effect.Effect<unknown, unknown>;
+type Run = (host: Host, spawner: ScriptedSpawner.ScriptedSpawner) => Effect.Effect<unknown, unknown>;
 
 const upload: Run = (host, spawner) =>
 	Effect.flatMap(Artifact, (service) => service.upload("logs", ["/w/a.txt"], "/w")).pipe(

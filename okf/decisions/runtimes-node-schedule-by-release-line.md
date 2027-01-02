@@ -13,11 +13,13 @@ x-okfit-integrity:
     body: 851d0f7d625f6b7c
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 3efec0d5b8ab9cfa
+    at: 2027-01-01T21:06:21Z
+    content: e2538b0e2ec2ba1f
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:21Z
 ---
 
 # The Node schedule is keyed by release line, not by major

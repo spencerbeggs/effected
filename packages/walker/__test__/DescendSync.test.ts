@@ -9,10 +9,9 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Option, PlatformError, Result } from "effect";
-import type { DescendOptions } from "../src/Descend.js";
-import { DescendError, descend, descendEntries } from "../src/Descend.js";
-import type { WalkerSyncFileSystem } from "../src/DescendSync.js";
-import { descendEntriesSync, descendSync } from "../src/DescendSync.js";
+import * as Descend from "../src/Descend.js";
+import * as DescendSync from "../src/DescendSync.js";
+import type * as SyncPort from "../src/SyncPort.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": "{}",
@@ -77,7 +76,7 @@ const handle = MemoryFileSystem.makeSync(TREE, {
  * memfs's own sync fault machinery — the unreadable and vanished directories
  * and the two `realPath` faults, as the errno a node call would throw.
  */
-const syncFs: WalkerSyncFileSystem = handle.withFaults({
+const syncFs: SyncPort.FileSystem = handle.withFaults({
 	sync: {
 		readDirectory: (path: string) => {
 			if (path === UNREADABLE) throw MemoryFileSystem.errno("EACCES", "scandir", path);
@@ -100,7 +99,7 @@ const ops = {
 			syncReads.push(path);
 			return syncFs.readDirectory(path);
 		},
-	} satisfies WalkerSyncFileSystem,
+	} satisfies SyncPort.FileSystem,
 	path: posix,
 };
 
@@ -111,7 +110,7 @@ const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
 
 type Normal = { readonly ok: unknown } | { readonly error: { reason: string; path: string; limit?: number } };
 
-const normalError = (error: DescendError) => ({
+const normalError = (error: Descend.DescendError) => ({
 	reason: error.reason,
 	path: error.path,
 	...(error.limit === undefined ? {} : { limit: error.limit }),
@@ -129,19 +128,22 @@ const normalOk = (value: unknown): unknown =>
 const viaEffect = (pattern: GlobPattern.GlobPattern, options: Record<string, unknown>) =>
 	Effect.map(
 		Effect.exit(
-			descend(pattern, { cwd: "/repo", ...options } as unknown as DescendOptions).pipe(Effect.provide(platform)),
+			Descend.descend(pattern, { cwd: "/repo", ...options } as unknown as Descend.Options).pipe(
+				Effect.provide(platform),
+			),
 		),
 		(exit): Normal => {
 			if (Exit.isSuccess(exit)) return { ok: normalOk(exit.value) };
 			const error = exit.cause.reasons.find((reason) => reason._tag === "Fail");
-			if (error?._tag === "Fail" && error.error instanceof DescendError) return { error: normalError(error.error) };
+			if (error?._tag === "Fail" && error.error instanceof Descend.DescendError)
+				return { error: normalError(error.error) };
 			throw new Error("unexpected cause");
 		},
 	);
 
 const viaSync = (pattern: GlobPattern.GlobPattern, options: Record<string, unknown>): Normal => {
-	const result = descendSync(pattern, { cwd: "/repo", ...options, ...ops } as unknown as Parameters<
-		typeof descendSync
+	const result = DescendSync.descendSync(pattern, { cwd: "/repo", ...options, ...ops } as unknown as Parameters<
+		typeof DescendSync.descendSync
 	>[1]);
 	return Result.isSuccess(result) ? { ok: normalOk(result.success) } : { error: normalError(result.failure) };
 };
@@ -210,8 +212,8 @@ describe("descendSync parity with descend", () => {
 		Effect.gen(function* () {
 			const pattern = compile("**/*.ts");
 			const options = { cwd: "/repo", onUnreadable: "skip" } as const;
-			const effect = yield* descendEntries(pattern, options).pipe(Effect.provide(platform));
-			const sync = Result.getOrThrow(descendEntriesSync(pattern, { ...options, ...ops }));
+			const effect = yield* Descend.descendEntries(pattern, options).pipe(Effect.provide(platform));
+			const sync = Result.getOrThrow(DescendSync.descendEntriesSync(pattern, { ...options, ...ops }));
 			assert.deepStrictEqual(
 				sync.map((entry) => [entry.path, entry.info.isFile(), entry.info.size]),
 				effect.map((entry) => [entry.path, entry.info.type === "File", Number(entry.info.size)]),
@@ -227,8 +229,10 @@ describe("descendSync parity with descend", () => {
 	it.effect("an invalid maxDepth is a defect in both forms", () =>
 		Effect.gen(function* () {
 			const pattern = compile("**");
-			assert.throws(() => descendSync(pattern, { cwd: "/repo", maxDepth: 0, ...ops }), /maxDepth/);
-			const exit = yield* Effect.exit(descend(pattern, { cwd: "/repo", maxDepth: 0 }).pipe(Effect.provide(platform)));
+			assert.throws(() => DescendSync.descendSync(pattern, { cwd: "/repo", maxDepth: 0, ...ops }), /maxDepth/);
+			const exit = yield* Effect.exit(
+				Descend.descend(pattern, { cwd: "/repo", maxDepth: 0 }).pipe(Effect.provide(platform)),
+			);
 			assert.isTrue(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => reason._tag === "Die"));
 		}),
 	);
@@ -520,9 +524,9 @@ describe("a symlinked walk base", () => {
 });
 
 describe("boundaries", () => {
-	const run = (source: string, options: Partial<DescendOptions> = {}) =>
+	const run = (source: string, options: Partial<Descend.Options> = {}) =>
 		Result.getOrThrow(
-			descendSync(compile(source), {
+			DescendSync.descendSync(compile(source), {
 				cwd: "/repo",
 				onUnreadable: "skip",
 				boundaries: ["package.json"],
@@ -557,7 +561,7 @@ describe("boundaries", () => {
 
 	it.effect("is the same in the Effect form", () =>
 		Effect.gen(function* () {
-			const effect = yield* descend(compile("**/*.ts"), {
+			const effect = yield* Descend.descend(compile("**/*.ts"), {
 				cwd: "/repo",
 				onUnreadable: "skip",
 				boundaries: ["package.json"],
@@ -569,14 +573,16 @@ describe("boundaries", () => {
 
 describe("symlinks in the sync form", () => {
 	it("never enters a symlinked directory by default; follows links under the cycle guard when asked", () => {
-		const plain = Result.getOrThrow(descendSync(compile("**"), { cwd: "/repo", onUnreadable: "skip", ...ops }));
+		const plain = Result.getOrThrow(
+			DescendSync.descendSync(compile("**"), { cwd: "/repo", onUnreadable: "skip", ...ops }),
+		);
 		assert.notInclude(plain, "links/one/src/y.ts");
 		assert.notInclude(plain, "src/loop/index.ts");
 		// A symlinked FILE still matches.
 		assert.include(plain, "links/file.ts");
 
 		const followed = Result.getOrThrow(
-			descendSync(compile("**"), { cwd: "/repo", onUnreadable: "skip", followSymlinks: true, ...ops }),
+			DescendSync.descendSync(compile("**"), { cwd: "/repo", onUnreadable: "skip", followSymlinks: true, ...ops }),
 		);
 		// Both sibling links enumerate; the loop back to an ancestor terminates.
 		assert.include(followed, "links/one/src/y.ts");

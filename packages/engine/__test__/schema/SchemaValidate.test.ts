@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { HostedSchema, SchemastoreConfig } from "@effected/schemastore";
-import { InstanceFinding, InstanceValidator, StoreDocument, defineConfig } from "@effected/schemastore";
+import type * as HostedSchema from "@effected/schemastore/HostedSchema";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Effect, Layer, Path, Result, Schema } from "effect";
 import type { SchemaProgress, SchemaRunDeps } from "../../src/schema/SchemaRun.js";
 import type { SchemaValidateInput } from "../../src/schema/SchemaValidate.js";
@@ -27,14 +29,14 @@ const PAYLOAD_PATH = "/repo/payload.json";
 const LOCAL_DOC = "/repo/local/doc.schema.json";
 
 const basicConfig = (versions: ReadonlyArray<string> = ["1.0"]) =>
-	defineConfig({
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "/repo/schemas",
 		baseUrl: "https://example.com/schemas",
 		schemas: { basic: { schema: Config, layout: "flat", versions } },
 	});
 
-const deps = (config?: SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {}): SchemaRunDeps => ({
+const deps = (config?: SchemastoreConfig.SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {}): SchemaRunDeps => ({
 	cwd: "/repo",
 	...(config !== undefined ? { importModule: () => Promise.resolve({ default: config }) } : {}),
 	...overrides,
@@ -363,7 +365,7 @@ describe("SchemaValidate.run", () => {
 	it.effect("an unsupported draft is the shipped engine's limit, not a supplied validator's", () =>
 		Effect.gen(function* () {
 			const instanceValidator = Layer.succeed(
-				InstanceValidator,
+				InstanceValidator.InstanceValidator,
 				InstanceValidator.makeTest({ validate: () => Effect.succeed([]) }),
 			);
 			const report = yield* SchemaValidate.run(viaFile, deps(undefined, { instanceValidator }));
@@ -410,7 +412,8 @@ describe("SchemaValidate.run", () => {
 				input(),
 				deps(basicConfig(), {
 					instanceValidator: InstanceValidator.layerTest({
-						validate: () => Effect.succeed([InstanceFinding.make({ path: "/stubbed", message: "from the double" })]),
+						validate: () =>
+							Effect.succeed([InstanceValidator.Finding.make({ path: "/stubbed", message: "from the double" })]),
 					}),
 				}),
 			);
@@ -445,8 +448,8 @@ describe("SchemaValidate.run", () => {
 						instanceValidator: InstanceValidator.layerTest({
 							validate: () =>
 								Effect.succeed([
-									InstanceFinding.make({ path: "/rows/5/tags", message: "gone" }),
-									InstanceFinding.make({ path: "/rows/x", message: "not an index" }),
+									InstanceValidator.Finding.make({ path: "/rows/5/tags", message: "gone" }),
+									InstanceValidator.Finding.make({ path: "/rows/x", message: "not an index" }),
 								]),
 						}),
 					}),
@@ -551,9 +554,9 @@ describe("SchemaValidate.run", () => {
 					[BRAND]: { value: true },
 					[STAMP]: { value: version },
 				},
-			) as HostedSchema;
+			) as HostedSchema.HostedSchema;
 		const mismatched = () =>
-			defineConfig({
+			SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				schemas: { basic: { schema: Config, hosted: foreign("9.9.9") } },

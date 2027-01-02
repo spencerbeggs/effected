@@ -4,8 +4,7 @@
 // `layer` needs a filesystem, `layerWithGit` additionally needs core's
 // `ChildProcessSpawner` (behind `@effected/git`'s `Git` service) to run git.
 
-import type { ExecContext } from "@effected/commands";
-import { LocalExec, LocalExecError } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import { Git } from "@effected/git";
 import type {
 	CatalogAssemblyError,
@@ -472,7 +471,7 @@ export class Workspaces {
 	 * throws), not a typed failure, so pass `cwd` explicitly there.
 	 *
 	 * A consumer with no monorepo never needs this layer, and therefore never
-	 * installs this package — `LocalExec.layerNone` and `LocalExec.layerFor`
+	 * installs this package — `LocalExec.layerNoop` and `LocalExec.layerFromLauncher`
 	 * are one-liners in `@effected/commands`.
 	 *
 	 * **Bind the result to a `const`** — a parameterized layer factory mints a
@@ -501,9 +500,9 @@ export class Workspaces {
 		readonly cwd?: string;
 		readonly stopAt?: string | undefined;
 		readonly markers?: ReadonlyArray<WorkspaceMarker> | undefined;
-	}): Layer.Layer<LocalExec, never, PackageManagerDetector | WorkspaceRoot> {
+	}): Layer.Layer<LocalExec.LocalExec, never, PackageManagerDetector | WorkspaceRoot> {
 		return Layer.effect(
-			LocalExec,
+			LocalExec.LocalExec,
 			Effect.gen(function* () {
 				const roots = yield* WorkspaceRoot;
 				const detector = yield* PackageManagerDetector;
@@ -521,7 +520,7 @@ export class Workspaces {
 					const root = yield* roots
 						.find(cwd, layerFindOptions(options))
 						.pipe(Effect.asSome, Effect.orElseSucceed(Option.none<string>));
-					if (Option.isNone(root)) return Option.none<ExecContext>();
+					if (Option.isNone(root)) return Option.none<LocalExec.ExecContext>();
 
 					const detected = yield* detector.detect(root.value).pipe(
 						Effect.asSome,
@@ -536,11 +535,11 @@ export class Workspaces {
 						// manager the kit does not launch — fails typed. Wrap it in the contract's
 						// error, preserving the original structurally rather than
 						// flattening it to a message.
-						Effect.mapError((cause) => new LocalExecError({ directory: root.value, cause })),
+						Effect.mapError((cause) => new LocalExec.LocalExecError({ directory: root.value, cause })),
 					);
-					if (Option.isNone(detected)) return Option.none<ExecContext>();
+					if (Option.isNone(detected)) return Option.none<LocalExec.ExecContext>();
 
-					return Option.some(LocalExec.contextFor(detected.value.name, { directory: root.value }));
+					return Option.some(LocalExec.makeExecContext(detected.value.name, { directory: root.value }));
 				});
 
 				return { context };

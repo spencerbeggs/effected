@@ -1,6 +1,6 @@
 import type * as Audience from "@effected/env/Audience";
 import * as RuntimeEnv from "@effected/env/RuntimeEnv";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -131,14 +131,14 @@ const exists = (fs: FileSystem.FileSystem, path: string): Effect.Effect<boolean>
  * The nearest directory, from `cwd` up, that holds `.git` or `pnpm-workspace.yaml`.
  *
  * It looks at `cwd` and then climbs at most {@link MAX_ASCENT} directories, through `Walker.ascend`, which also stops
- * where `dirname` reaches a fixpoint (the filesystem root). `Walker.findRoot` absorbs a failed probe as "not a root",
+ * where `dirname` reaches a fixpoint (the filesystem root). `Walker.firstMatch` absorbs a failed probe as "not a root",
  * so one unreadable directory never hides a root above it. `None` when there is none.
  */
 const findRoot = (fs: FileSystem.FileSystem, path: Path.Path, cwd: string): Effect.Effect<Option.Option<string>> =>
 	Walker.ascend(cwd, { maxDepth: MAX_ASCENT + 1 }).pipe(
 		Effect.provideService(Path.Path, path),
 		Effect.flatMap((directories) =>
-			Walker.findRoot(directories, (directory) =>
+			Walker.firstMatch(directories, (directory) =>
 				Effect.gen(function* () {
 					return (
 						(yield* exists(fs, path.join(directory, ".git"))) ||

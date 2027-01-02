@@ -14,7 +14,7 @@ sources:
     resource: ../../packages/jwt/src/IdentityToken.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:18:25Z
+  at: 2027-01-01T23:20:11Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -26,13 +26,15 @@ verified:
     at: 2026-10-25T20:04:29Z
   - by: human:spencer
     at: 2026-12-31T01:25:54Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:35Z
 x-okfit-integrity:
   generated:
-    body: b6b046cd629b7ae0
+    body: ab2b71dfeeeeea80
   verified:
     by: human:spencer
-    at: 2026-12-31T01:25:54Z
-    content: 2eca5f5099a74f80
+    at: 2027-01-02T01:23:35Z
+    content: 3639c1e863b0849f
 ---
 
 # Contract inversion is the default answer to a tier-dragging edge
@@ -104,7 +106,7 @@ it at the higher one, never invert that.
 [^npm-index]: `packages/npm/src/index.ts:17-18,21,114` — `CatalogResolver`
     and `WorkspaceResolver` exported as contracts from `@effected/npm`,
     implemented elsewhere.
-[^commands-local-exec]: `packages/commands/src/LocalExec.ts:13` — "the
+[^commands-local-exec]: `packages/commands/src/internal/launcher.ts:13-14` — "the
     `@effected/workspaces` contributes, through `LocalExec`" — the
     contract `commands` declares and `workspaces` implements.
 [^oidc-identity-token]: `packages/jwt/src/IdentityToken.ts:11-15` — "… this

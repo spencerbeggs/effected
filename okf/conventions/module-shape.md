@@ -51,17 +51,21 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:36:01Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: 6e705b20193f43db
+    body: bbbbbb0bece6ddce
   verified:
     by: human:spencer
-    at: 2026-12-31T02:18:15Z
-    content: 3e53d48869c5eaa2
+    at: 2027-01-02T01:23:24Z
+    content: 8f7742dcab065f3f
 verified:
   - by: human:spencer
     at: 2026-12-31T02:18:15Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:05Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:24Z
 ---
 
 # A converted package publishes one namespace per module
@@ -222,9 +226,12 @@ with a namespace line:[^owner-layout-ruling][^special-entries]
 export * as NodeGit from "./node/NodeGit.js";
 ```
 
-A module in `src/node/` that supplies the runtime layer of a main-entry service
-takes the prefix: `NodeGit` beside `Git`, and `BunGit` in `src/bun/`. A module
-that exists only there keeps its own name. No module in `src/node/` or
+A module in `src/node/` that binds a main-entry module to Node takes the prefix.
+It may supply the runtime layer of a service, as `NodeGit` does beside `Git`
+(and `BunGit` in `src/bun/`), or the port or host a main module's sync functions
+take, as `walker`'s `NodeSyncPort` does beside `SyncPort` and `commands`'
+`NodeRunOnce` beside `RunOnce`. A module that exists only there keeps its own
+name, as `commands`' `ModuleResolver` does. No module in `src/node/` or
 `src/bun/` shares a name with a module in `src/`.[^owner-layout-ruling]
 
 Such a folder holds its modules, each named in PascalCase, and an `internal/`
@@ -246,8 +253,15 @@ and does not count.[^special-entries]
   `LspTestError.LspTestError` from `./testing` is such a class. The package's
   skill page and its ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
-  sync primitives. There is no separate `./node-sync` or `./node-bounded`. A
-  module of sync primitives there imports no Effect code.
+  sync primitives. There is no separate `./node-sync`. The one
+  exception is `@effected/commands`' `./node-bounded`, a flat entry with one
+  function, `runBounded`. It must load without importing Effect, for a plain
+  Node program, and `./node` cannot promise that: an import of `./node` loads
+  every module behind it, and some of them are Effect code. So the entry stays
+  on its own and imports nothing from `src/node/`
+  ([the decision](../decisions/commands-node-bounded-entry.md)). A module of sync
+  primitives in `./node` loads Effect code only where it also exports a layer,
+  or uses a main module that needs it, as `commands`' `NodeRunOnce` does.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`
@@ -312,7 +326,11 @@ Root tests, run by `pnpm vitest run --project effected`:
   files and `internal/`. No other file under `src/` imports an entry file or a
   path behind one, type-only imports aside, whether or not the manifest has the
   entry's key. No export key but an entry's own publishes the entry's file or a
-  file of its folder, whether or not the manifest has the entry's key.[^special-entries]
+  file of its folder, whether or not the manifest has the entry's key. No
+  `./node-*` or `./bun-*` key publishes anything unless the gate's
+  `KEPT_ENTRIES` map names it with a reason. The map holds `@effected/commands`'
+  `./node-bounded` alone, and an exception no converted package uses
+  fails.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`
@@ -391,8 +409,8 @@ No gate checks these rules. Review holds them:
 - Names follow the [naming ruleset](naming-ruleset.md).
 - Kit source imports a converted kit package by module subpath. The span
   scanner checks the type of an instrument family and nothing else.
-- A module behind `./node` or `./bun` that supplies a main-entry service's layer
-  takes the prefix.
+- A module behind `./node` or `./bun` that binds a main-entry module to its
+  runtime takes the prefix.
 - A module file name does not collide with an export of Effect's root, unless
   the naming ruleset exempts it.
 - `./bun` offers every member `./node` does. The special-entry gate compares
@@ -407,7 +425,8 @@ No gate checks these rules. Review holds them:
     what a file under `src/internal/` may use of a public module, and where an
     error raised by several modules lives.
 [^special-entries]: `__test__/special-entries.test.ts` and
-    `__test__/support/special-entries.ts`: `specialEntryProblems`.
+    `__test__/support/special-entries.ts`: `specialEntryProblems`,
+    `KEPT_ENTRIES` and `staleKeptEntries`.
 [^module-re-exports]: `__test__/module-re-exports.test.ts` and
     `__test__/support/re-exports.ts`: `reExportProblems`.
 [^kit-specifiers]: `__test__/kit-specifiers.test.ts` and

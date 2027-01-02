@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import type { DriftPreset, WriteChange } from "../src/index.js";
-import { DriftPolicy, SchemaVersioning } from "../src/index.js";
+import * as DriftPolicy from "../src/DriftPolicy.js";
+import type * as SchemaFile from "../src/SchemaFile.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
 
-const changes: ReadonlyArray<WriteChange> = ["none", "created", "annotations", "contract"];
-const presets: ReadonlyArray<DriftPreset> = ["open", "semantic", "strict"];
+const changes: ReadonlyArray<SchemaFile.WriteChange> = ["none", "created", "annotations", "contract"];
+const presets: ReadonlyArray<DriftPolicy.Preset> = ["open", "semantic", "strict"];
 const version = (label: string) => Result.getOrThrow(SchemaVersioning.parseResult(label));
 const pinned = version("1.2");
 

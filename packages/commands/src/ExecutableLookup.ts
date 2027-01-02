@@ -1,8 +1,34 @@
+/**
+ * Finds the executable `PATH` names, without running anything.
+ *
+ * @remarks
+ * For a program that must choose the file itself before it starts it, such as
+ * an editor extension that must not run a `node` its workspace supplies. To
+ * learn whether a tool works and which version it is, use `ToolDiscovery`,
+ * which runs it.
+ *
+ * @example
+ * ```ts
+ * import { ExecutableLookup } from "@effected/commands";
+ * import { Effect, Option } from "effect";
+ *
+ * const nodeOutside = (env: Record<string, string | undefined>, workspaceFolders: ReadonlyArray<string>) =>
+ *   Effect.gen(function* () {
+ *     const search = yield* ExecutableLookup.find("node", { env, exclude: workspaceFolders });
+ *     if (Option.isSome(search.found)) return search.found.value.path;
+ *     const excluded = search.refused.filter((each) => each.reason === "excluded").length;
+ *     return yield* Effect.fail(`no node on PATH (${excluded} inside the workspace)`);
+ *   });
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // Which file does `PATH` name for this executable, leaving out files inside
 // given directories? Answered by reading the filesystem, never by a spawn.
 //
 // Containment is judged here rather than through `@effected/walker`:
-// `relativeWithin` answers one `None` for "outside" and for "could not tell",
+// `Confine.relativeWithin` answers one `None` for "outside" and for "could not tell",
 // which an EXCLUSION must keep apart, both walker checks open a span per call,
 // and an edge to it would give every consumer of this package the `glob` peer.
 
@@ -20,7 +46,7 @@ import { Attr } from "./internal/telemetry.js";
  *
  * @public
  */
-export interface ExecutableLookupOptions {
+export interface Options {
 	/**
 	 * The environment to read `PATH` from: `process.env`, or the environment the
 	 * child will be given. On Windows the key matches in any case (`Path`), and
@@ -73,7 +99,7 @@ export class FoundExecutable extends Schema.Class<FoundExecutable>("FoundExecuta
 	 * shim that serves several tools reads the name it was started by.
 	 */
 	path: Schema.String,
-	/** The file behind {@link FoundExecutable.path}, every link resolved. */
+	/** The file behind {@link ExecutableLookup.FoundExecutable.path}, every link resolved. */
 	realPath: Schema.String,
 }) {}
 
@@ -131,7 +157,7 @@ const nameProblem = (name: string, win32: boolean): ExecutableLookupError["reaso
 	return isPath ? "pathName" : undefined;
 };
 
-const pathValue = (env: ExecutableLookupOptions["env"], win32: boolean): string => {
+const pathValue = (env: Options["env"], win32: boolean): string => {
 	if (!win32) return (Object.hasOwn(env, "PATH") ? env.PATH : undefined) ?? "";
 	const key = Object.keys(env)
 		.filter((each) => each.toUpperCase() === "PATH" && env[each] !== undefined)
@@ -204,119 +230,92 @@ const isExcluded = Effect.fnUntraced(function* (
 });
 
 /**
- * Finds the executable `PATH` names, without running anything.
+ * The first executable file called `name` on `PATH` that lies outside every
+ * `exclude` directory, with what was refused before it.
  *
  * @remarks
- * For a program that must choose the file itself before it starts it, such as
- * an editor extension that must not run a `node` its workspace supplies. To
- * learn whether a tool works and which version it is, use `ToolDiscovery`,
- * which runs it.
+ * The platform is the one the `Path` service describes.
  *
- * @example
- * ```ts
- * import { ExecutableLookup } from "@effected/commands";
- * import { Effect, Option } from "effect";
+ * - **Entries.** An entry that is not absolute is skipped unread, an empty or
+ *   `.` entry included, because the current directory completes it. On
+ *   Windows so is an entry with no drive (`\bin`). An unset `PATH` finds
+ *   nothing: no system default is assumed.
+ * - **Names.** Windows looks for `name.exe`, or for `name` as spelled when it
+ *   ends in `.exe` or `.com`. `PATHEXT` is not read, and a `.cmd` or `.bat`
+ *   shim is never answered or reported: it runs only through `cmd.exe`, which
+ *   parses its arguments again.
+ * - **Executable** means a regular file, links followed, with any execute bit
+ *   set. Whether this user may run it is known only when it is spawned.
+ *   Windows has no such bit, so there a regular file is enough.
+ * - **Excluded** compares the path as spelled, its real path and its
+ *   directory's real path with each excluded directory as spelled and
+ *   resolved, then the identity (device and inode) of every directory above
+ *   them, which catches a second spelling such as another letter case.
+ * - **A failed read is never "outside".** The file is refused as
+ *   `"unreadable"`, or `"excludeUnreadable"` when the excluded directory is
+ *   what could not be read, and the search goes on.
  *
- * const nodeOutside = (env: Record<string, string | undefined>, workspaceFolders: ReadonlyArray<string>) =>
- *   Effect.gen(function* () {
- *     const search = yield* ExecutableLookup.find("node", { env, exclude: workspaceFolders });
- *     if (Option.isSome(search.found)) return search.found.value.path;
- *     const excluded = search.refused.filter((each) => each.reason === "excluded").length;
- *     return yield* Effect.fail(`no node on PATH (${excluded} inside the workspace)`);
- *   });
- * ```
+ * What it does not cover: the answer describes the moment it was read, and
+ * the file, or a link on the way to it, can be replaced before the spawn. A
+ * link that leaves an excluded directory again (`/usr/local/bin/node` to
+ * `/repo/node` to `/opt/node`) is judged by its two ends, so whoever controls
+ * the middle can redirect it. A network path to a local excluded directory
+ * has another identity and is not recognised.
+ *
+ * Spawn `found.path` itself, never the bare name, or the operating system
+ * searches again by its own rules.
  *
  * @public
  */
-export class ExecutableLookup {
-	private constructor() {}
+export const find: (
+	name: string,
+	options: Options,
+) => Effect.Effect<ExecutableSearch, ExecutableLookupError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	"effected.commands.ExecutableLookup.find",
+)(function* (name: string, options: Options) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const win32 = isWin32(path);
+	const exclude = options.exclude ?? [];
+	const problem =
+		nameProblem(name, win32) ?? (exclude.every((each) => isPinned(path, each)) ? undefined : "relativeExclude");
+	if (problem !== undefined) return yield* Effect.fail(new ExecutableLookupError({ reason: problem }));
+	yield* Effect.annotateCurrentSpan({ [Attr.toolName]: name });
 
-	/**
-	 * The first executable file called `name` on `PATH` that lies outside every
-	 * `exclude` directory, with what was refused before it.
-	 *
-	 * @remarks
-	 * The platform is the one the `Path` service describes.
-	 *
-	 * - **Entries.** An entry that is not absolute is skipped unread, an empty or
-	 *   `.` entry included, because the current directory completes it. On
-	 *   Windows so is an entry with no drive (`\bin`). An unset `PATH` finds
-	 *   nothing: no system default is assumed.
-	 * - **Names.** Windows looks for `name.exe`, or for `name` as spelled when it
-	 *   ends in `.exe` or `.com`. `PATHEXT` is not read, and a `.cmd` or `.bat`
-	 *   shim is never answered or reported: it runs only through `cmd.exe`, which
-	 *   parses its arguments again.
-	 * - **Executable** means a regular file, links followed, with any execute bit
-	 *   set. Whether this user may run it is known only when it is spawned.
-	 *   Windows has no such bit, so there a regular file is enough.
-	 * - **Excluded** compares the path as spelled, its real path and its
-	 *   directory's real path with each excluded directory as spelled and
-	 *   resolved, then the identity (device and inode) of every directory above
-	 *   them, which catches a second spelling such as another letter case.
-	 * - **A failed read is never "outside".** The file is refused as
-	 *   `"unreadable"`, or `"excludeUnreadable"` when the excluded directory is
-	 *   what could not be read, and the search goes on.
-	 *
-	 * What it does not cover: the answer describes the moment it was read, and
-	 * the file, or a link on the way to it, can be replaced before the spawn. A
-	 * link that leaves an excluded directory again (`/usr/local/bin/node` to
-	 * `/repo/node` to `/opt/node`) is judged by its two ends, so whoever controls
-	 * the middle can redirect it. A network path to a local excluded directory
-	 * has another identity and is not recognised.
-	 *
-	 * Spawn `found.path` itself, never the bare name, or the operating system
-	 * searches again by its own rules.
-	 */
-	static readonly find: (
-		name: string,
-		options: ExecutableLookupOptions,
-	) => Effect.Effect<ExecutableSearch, ExecutableLookupError, FileSystem.FileSystem | Path.Path> = Effect.fn(
-		"effected.commands.ExecutableLookup.find",
-	)(function* (name: string, options: ExecutableLookupOptions) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const win32 = isWin32(path);
-		const exclude = options.exclude ?? [];
-		const problem =
-			nameProblem(name, win32) ?? (exclude.every((each) => isPinned(path, each)) ? undefined : "relativeExclude");
-		if (problem !== undefined) return yield* Effect.fail(new ExecutableLookupError({ reason: problem }));
-		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: name });
+	// `None` when any excluded directory could not be read: nothing can then be shown to lie outside them all.
+	const roots = yield* Effect.option(Effect.forEach(exclude, (each) => readRoot(fs, path, each)));
 
-		// `None` when any excluded directory could not be read: nothing can then be shown to lie outside them all.
-		const roots = yield* Effect.option(Effect.forEach(exclude, (each) => readRoot(fs, path, each)));
+	/** Judges one path: `None` when nothing is there, else its real path or why it is refused. */
+	const judge = Effect.fnUntraced(function* (candidate: string) {
+		const info = yield* absentAsNone(fs.stat(candidate));
+		if (Option.isNone(info)) return Option.none<{ readonly realPath: string } | Refusal>();
+		if (info.value.type !== "File") return Option.some<Refusal>("notAFile");
+		if (!win32 && (info.value.mode & 0o111) === 0) return Option.some<Refusal>("notExecutable");
+		if (Option.isNone(roots)) return Option.some<Refusal>("excludeUnreadable");
+		const realPath = yield* fs.realPath(candidate);
+		const realDirectory = yield* fs.realPath(path.dirname(candidate));
+		return (yield* isExcluded(fs, path, roots.value, [candidate, realPath, realDirectory]))
+			? Option.some<Refusal>("excluded")
+			: Option.some({ realPath });
+	});
 
-		/** Judges one path: `None` when nothing is there, else its real path or why it is refused. */
-		const judge = Effect.fnUntraced(function* (candidate: string) {
-			const info = yield* absentAsNone(fs.stat(candidate));
-			if (Option.isNone(info)) return Option.none<{ readonly realPath: string } | Refusal>();
-			if (info.value.type !== "File") return Option.some<Refusal>("notAFile");
-			if (!win32 && (info.value.mode & 0o111) === 0) return Option.some<Refusal>("notExecutable");
-			if (Option.isNone(roots)) return Option.some<Refusal>("excludeUnreadable");
-			const realPath = yield* fs.realPath(candidate);
-			const realDirectory = yield* fs.realPath(path.dirname(candidate));
-			return (yield* isExcluded(fs, path, roots.value, [candidate, realPath, realDirectory]))
-				? Option.some<Refusal>("excluded")
-				: Option.some({ realPath });
-		});
-
-		const file = win32 && !/\.(?:exe|com)$/i.test(name) ? `${name}.exe` : name;
-		const refused: Array<RefusedExecutable> = [];
-		let skippedEntries = 0;
-		for (const entry of entriesOf(pathValue(options.env, win32), win32)) {
-			if (!isPinned(path, entry)) {
-				skippedEntries += 1;
-				continue;
-			}
-			const candidate = path.join(entry, file);
-			const verdict = yield* judge(candidate).pipe(Effect.catch(() => Effect.succeedSome<Refusal>("unreadable")));
-			if (Option.isNone(verdict)) continue;
-			if (typeof verdict.value === "string") {
-				refused.push(RefusedExecutable.make({ path: candidate, reason: verdict.value }));
-				continue;
-			}
-			const found = FoundExecutable.make({ path: candidate, realPath: verdict.value.realPath });
-			return ExecutableSearch.make({ found: Option.some(found), refused, skippedEntries });
+	const file = win32 && !/\.(?:exe|com)$/i.test(name) ? `${name}.exe` : name;
+	const refused: Array<RefusedExecutable> = [];
+	let skippedEntries = 0;
+	for (const entry of entriesOf(pathValue(options.env, win32), win32)) {
+		if (!isPinned(path, entry)) {
+			skippedEntries += 1;
+			continue;
 		}
-		return ExecutableSearch.make({ found: Option.none(), refused, skippedEntries });
-	}, SpanSeal.seal);
-}
+		const candidate = path.join(entry, file);
+		const verdict = yield* judge(candidate).pipe(Effect.catch(() => Effect.succeedSome<Refusal>("unreadable")));
+		if (Option.isNone(verdict)) continue;
+		if (typeof verdict.value === "string") {
+			refused.push(RefusedExecutable.make({ path: candidate, reason: verdict.value }));
+			continue;
+		}
+		const found = FoundExecutable.make({ path: candidate, realPath: verdict.value.realPath });
+		return ExecutableSearch.make({ found: Option.some(found), refused, skippedEntries });
+	}
+	return ExecutableSearch.make({ found: Option.none(), refused, skippedEntries });
+}, SpanSeal.seal);

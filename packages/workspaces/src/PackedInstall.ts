@@ -1,5 +1,5 @@
-import type { CommandOutput } from "@effected/commands";
-import { OutputVeil, Run } from "@effected/commands";
+import * as OutputVeil from "@effected/commands/OutputVeil";
+import * as Run from "@effected/commands/Run";
 import { PackageJsonFormat } from "@effected/package-json";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Yaml from "@effected/yaml/Yaml";
@@ -506,7 +506,7 @@ export class InstalledConsumer extends Schema.Class<InstalledConsumer>("Installe
 		name: string,
 		args: ReadonlyArray<string> = [],
 		options: RunBinOptions = {},
-	): Effect.Effect<CommandOutput, PackedInstallError, ChildProcessSpawner.ChildProcessSpawner> {
+	): Effect.Effect<Run.CommandOutput, PackedInstallError, ChildProcessSpawner.ChildProcessSpawner> {
 		return collectBin(this.command(name, args, options), this.manager, name, options);
 	}
 
@@ -610,7 +610,7 @@ export class InstalledConsumer extends Schema.Class<InstalledConsumer>("Installe
 		args: ReadonlyArray<string> = [],
 		options: RunBinOptions = {},
 	): Effect.Effect<
-		CommandOutput,
+		Run.CommandOutput,
 		PackedInstallError,
 		FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 	> {
@@ -645,7 +645,7 @@ const collectBin = (
 	manager: PackageManagerName,
 	name: string,
 	options: RunBinOptions,
-): Effect.Effect<CommandOutput, PackedInstallError, ChildProcessSpawner.ChildProcessSpawner> => {
+): Effect.Effect<Run.CommandOutput, PackedInstallError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const timeout = options.timeout ?? DEFAULT_BIN_TIMEOUT;
 	return Run.collect(
 		ChildProcess.make(command.command, command.args, { ...command.options, stdin: stdinOf(options.stdin) }),

@@ -59,8 +59,7 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
 `ConfigFile`, `ConfigMigration` and `ConfigResolver` are static classes with a
 private constructor, not `as const` namespace objects — an `as const` object's
 member types are inferred in the built `.d.ts` and lose their TSDoc entirely,
-while a class's `static readonly` declarations keep it (the `@effected/commands`
-precedent, `11a121e0`). `MergeStrategy` and `EncryptedCodecKey` stay `as const`
+while a class's `static readonly` declarations keep it. `MergeStrategy` and `EncryptedCodecKey` stay `as const`
 objects: both share a name with a same-file generic interface/type declared
 without a default type parameter (`MergeStrategy<A>`, `type EncryptedCodecKey`),
 and merging a class into either is a TS2300/TS2428 compile error — confirmed
@@ -277,7 +276,7 @@ Read the comments before touching these; each shape is load-bearing.
 - **`isWorkspaceRoot` decodes with a module-level, never-throwing decoder**
   (`ConfigResolver.ts`: `decodeUnknownOption(fromJsonString(Struct({ workspaces:
   Unknown })))`). A parse throw is a defect, not a failure; `Walker.firstMatch`
-  (which `findRoot` calls into) absorbs failures with `Effect.catch`, which does
+  absorbs failures with `Effect.catch`, which does
   **not** catch defects, so a throwing parse would leak a defect through a
   predicate typed `PlatformError.PlatformError`. Do not reintroduce
   `JSON.parse` there. Keep `workspaces` a **required** `Unknown`: an
@@ -349,7 +348,7 @@ that each subpath exports exactly its codec, typed through the root.
 
 **`internal/walkUp.ts` is gone.** `@effected/walker` landed and the resolvers
 — `upwardWalk`, `rootAnchored` (and through it `gitRoot`/`workspaceRoot`) — are
-now expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.findRoot`.
+expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.firstMatch`.
 
 ## Testing and building
 

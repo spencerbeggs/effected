@@ -1,5 +1,5 @@
 // The system keychain, where a store keeps the key of its encrypted file. What its programs print never leaves this module.
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import * as Effect from "effect/Effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";

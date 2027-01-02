@@ -13,11 +13,13 @@ x-okfit-integrity:
     body: 1777afa4909164cd
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: b8e489798c73e614
+    at: 2027-01-01T21:06:11Z
+    content: ff8cb6cab2797a77
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:11Z
 ---
 
 # runtimes' error ladder keeps four distinctions the pipeline must not collapse

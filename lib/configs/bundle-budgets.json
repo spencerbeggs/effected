@@ -1059,5 +1059,149 @@
 		"importFree": true,
 		"rolldown": 1000,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/walker",
+		"entry": ".",
+		"member": "PosixPath.relative",
+		"marker": "PosixPath.relative: one absolute and one relative path",
+		"absent": {
+			"rolldown": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			]
+		},
+		"importFree": true,
+		"rolldown": 3500,
+		"esbuild": 5000
+	},
+	{
+		"package": "@effected/walker",
+		"entry": "./PosixPath",
+		"member": "relative",
+		"marker": "PosixPath.relative: one absolute and one relative path",
+		"absent": {
+			"rolldown": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			],
+			"esbuild": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			]
+		},
+		"importFree": true,
+		"rolldown": 3500,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/commands",
+		"entry": ".",
+		"member": "Run.text",
+		"marker": "effected.commands.Run.text",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			]
+		},
+		"rolldown": 15000,
+		"esbuild": 24000
+	},
+	{
+		"package": "@effected/commands",
+		"entry": "./Run",
+		"member": "text",
+		"marker": "effected.commands.Run.text",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			],
+			"esbuild": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			]
+		},
+		"rolldown": 15000,
+		"esbuild": 15500
+	},
+	{
+		"package": "@effected/commands",
+		"entry": "./OutputVeil",
+		"member": "veil",
+		"marker": "produced more output than the configured limit",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.text",
+				"effected.commands.Run.collect",
+				"effected.commands.spawn.count",
+				"effected.commands.deadline.stopChild"
+			],
+			"esbuild": [
+				"effected.commands.Run.text",
+				"effected.commands.Run.collect",
+				"effected.commands.spawn.count",
+				"effected.commands.deadline.stopChild"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 4000
+	},
+	{
+		"package": "@effected/schemastore",
+		"entry": ".",
+		"member": "CanonicalJson.serializeResult",
+		"marker": "NonJsonValueError",
+		"absent": {
+			"rolldown": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			],
+			"esbuild": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 4000
+	},
+	{
+		"package": "@effected/schemastore",
+		"entry": "./CanonicalJson",
+		"member": "serializeResult",
+		"marker": "NonJsonValueError",
+		"absent": {
+			"rolldown": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			],
+			"esbuild": [
+				"@effected/schemastore/SchemaValidator",
+				"@effected/schemastore/InstanceValidator",
+				"SchemaGateError",
+				"effected.schemastore.SchemaFile.write"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 2500
 	}
 ]

@@ -5,7 +5,7 @@
 // Assembly precedence follows pnpm: lockfile-recorded catalogs first, then the
 // inline `pnpm-workspace.yaml` catalogs, which win.
 
-import { OutputVeil } from "@effected/commands";
+import * as OutputVeil from "@effected/commands/OutputVeil";
 import type { Lockfile } from "@effected/lockfiles";
 import { filenameFor } from "@effected/lockfiles";
 import { CatalogAssemblyError, CatalogResolver, DependencyResolutionError } from "@effected/npm";

@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { DocumentLint, NonJsonValueError, StoreDocument } from "../src/index.js";
+import * as CanonicalJson from "../src/CanonicalJson.js";
+import * as DocumentLint from "../src/DocumentLint.js";
+import * as StoreDocument from "../src/StoreDocument.js";
 
 const $id = "https://example.com/x-ai.schema.json";
 
@@ -47,7 +49,7 @@ describe("the x-ai- machine-annotation family, end to end", () => {
 		const result = document.serializeResult();
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
-			assert.instanceOf(result.failure, NonJsonValueError);
+			assert.instanceOf(result.failure, CanonicalJson.NonJsonValueError);
 		}
 	});
 });

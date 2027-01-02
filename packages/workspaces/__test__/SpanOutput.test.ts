@@ -10,8 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { CatalogAssemblyError } from "@effected/npm";
 import { SpawnFaults } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Tracer } from "effect";
@@ -153,7 +152,7 @@ const dyingFinalizer = (spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpa
 	});
 
 /** The git composite with subprocess hooks over a scripted spawner and the tree. */
-const workspaceOver = (tree: Tree, script: (command: string) => ScriptResult, dying = false) => {
+const workspaceOver = (tree: Tree, script: (command: string) => ScriptedSpawner.ScriptResult, dying = false) => {
 	const spawner = ScriptedSpawner.make((command) => script(command)).layer;
 	return Workspaces.layerWithGitAndConfigDependenciesSubprocess({ cwd: root }).pipe(
 		Layer.provide(dying ? dyingFinalizer(spawner) : spawner),
@@ -188,7 +187,7 @@ const worktree: Read = Effect.gen(function* () {
 });
 
 describe("no effected.workspaces span receives what a hook replay or a fetch printed", () => {
-	const replays: ReadonlyArray<readonly [string, Tree, (command: string) => ScriptResult]> = [
+	const replays: ReadonlyArray<readonly [string, Tree, (command: string) => ScriptedSpawner.ScriptResult]> = [
 		[
 			"a pnpmfile that fails in the child",
 			treeDeclaring("dep", "1.0.0"),
@@ -237,7 +236,10 @@ describe("no effected.workspaces.PackedInstall span receives what a package mana
 		[`${PKG}/package.json`]: manifest("tool", { bin: { tool: "./bin.js" } }),
 		[`${PKG}/dist/prod/npm/pkg/package.json`]: manifest("tool", { bin: { tool: "./bin.js" } }),
 	};
-	const runOver = (script: (command: string, args: ReadonlyArray<string>) => ScriptResult, dying = false) =>
+	const runOver = (
+		script: (command: string, args: ReadonlyArray<string>) => ScriptedSpawner.ScriptResult,
+		dying = false,
+	) =>
 		PackedInstall.run({ carrier: "tool", managers: ["npm"], bins: ["tool"], env: {}, closure: "auto" }).pipe(
 			Effect.provide(
 				Layer.mergeAll(
@@ -248,10 +250,12 @@ describe("no effected.workspaces.PackedInstall span receives what a package mana
 			Effect.scoped,
 		);
 	const versioned =
-		(rest: (command: string, args: ReadonlyArray<string>) => ScriptResult) =>
-		(command: string, args: ReadonlyArray<string>): ScriptResult =>
+		(rest: (command: string, args: ReadonlyArray<string>) => ScriptedSpawner.ScriptResult) =>
+		(command: string, args: ReadonlyArray<string>): ScriptedSpawner.ScriptResult =>
 			args[0] === "--version" ? { stdout: "10.0.0\n" } : rest(command, args);
-	const cases: ReadonlyArray<readonly [string, (command: string, args: ReadonlyArray<string>) => ScriptResult]> = [
+	const cases: ReadonlyArray<
+		readonly [string, (command: string, args: ReadonlyArray<string>) => ScriptedSpawner.ScriptResult]
+	> = [
 		["a pack that exits non-zero", versioned(() => ({ stdout: MARK, stderr: MARK, exit: 1 }))],
 		["a pack that is signalled", versioned(() => ({ stdout: MARK, stderr: MARK, signal: "SIGKILL" }))],
 	];

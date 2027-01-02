@@ -17,9 +17,9 @@
  * and `AjvInstanceValidator` in `@effected/engine/schema`, so this
  * package installs no engine), the
  * hosted identity an application derives its `$schema` from and
- * `defineConfig` derives `$id` from (`HostedSchema`), the struct whose
+ * `SchemastoreConfig.defineConfig` derives `$id` from (`HostedSchema`), the struct whose
  * undeclared keys have a schema (`StructWithAdditional`), the key
- * annotation that reaches the generated document (`annotateEncodedKey`),
+ * annotation that reaches the generated document (`EncodedKey.annotate`),
  * and the emit pipeline over all of it (`SchemaPipeline`).
  *
  * @example
@@ -51,100 +51,39 @@
  * @packageDocumentation
  */
 
-export { annotateEncodedKey } from "./AnnotateEncodedKey.js";
-export {
-	CanonicalJson,
-	type CanonicalJsonError,
-	type CanonicalJsonOptions,
-	JsonDepthExceededError,
-	NonJsonValueError,
-} from "./CanonicalJson.js";
-export { CatalogEntry, CatalogLintFinding } from "./CatalogEntry.js";
-export { DocumentDiff, KeywordChange, KeywordChanges, type SchemaChange } from "./DocumentDiff.js";
-export { DocumentLint, DocumentLintFinding } from "./DocumentLint.js";
-export {
-	type AnnotationEdit,
-	type ChangeAction,
-	type ChangeDecision,
-	ChangeRules,
-	type ChangeRulesInput,
-	type DriftOptions,
-	DriftPolicy,
-	type DriftPreset,
-	type DriftTolerance,
-	type DriftVerdict,
-	type OnDrift,
-} from "./DriftPolicy.js";
-export {
-	type CustomHostedSchemaInput,
-	type GitHubHostedSchemaInput,
-	HostedSchema,
-	type HostedSchemaVersionsInput,
-	SCHEMASTORE_CATALOG_BASE,
-	SCHEMASTORE_ID_BASE,
-} from "./HostedSchema.js";
-export {
-	InstanceFinding,
-	InstanceValidator,
-	InstanceValidatorError,
-	type InstanceValidatorOptions,
-	type InstanceValidatorShape,
-} from "./InstanceValidator.js";
-export { KeywordFamilies, type KeywordFamily } from "./KeywordFamilies.js";
-export {
-	type CheckResult,
-	SchemaFile,
-	SchemaFileNotFoundError,
-	SchemaFileReadError,
-	type SchemaFileShape,
-	SchemaFileWriteError,
-	type SchemaWriteOptions,
-	type WriteChange,
-	type WriteOutcome,
-	type WriteResult,
-} from "./SchemaFile.js";
-export {
-	type DriftEnforcement,
-	type PipelineCheckResult,
-	PipelineFinding,
-	type PipelineResult,
-	RefusedSchemaChange,
-	SchemaChangeRefusedError,
-	SchemaGateError,
-	SchemaPipeline,
-	type SchemaPipelineOptions,
-} from "./SchemaPipeline.js";
-export {
-	type CatalogInput,
-	type FrozenVersion,
-	type ResolvedSchema,
-	type SchemaEntryInput,
-	type SchemastoreConfig,
-	type SchemastoreConfigInput,
-	defineConfig,
-	isSchemastoreConfig,
-} from "./SchemastoreConfig.js";
-export { SchemastoreVersion } from "./SchemastoreVersion.js";
-export { SchemaTarget } from "./SchemaTarget.js";
-export {
-	SchemaValidator,
-	SchemaValidatorError,
-	type SchemaValidatorOptions,
-	type SchemaValidatorShape,
-	ValidationFinding,
-} from "./SchemaValidator.js";
-export {
-	type CatalogUrls,
-	InvalidSchemaVersionError,
-	type SchemaLayout,
-	SchemaVersion,
-	SchemaVersioning,
-} from "./SchemaVersioning.js";
-export {
-	DRAFT_07_META_SCHEMA,
-	SchemaConversionError,
-	StoreDocument,
-	type StoreDocumentOptions,
-	UndeclaredAnnotationKeyError,
-} from "./StoreDocument.js";
-export { StructWithAdditional, type WithAdditional } from "./StructWithAdditional.js";
+/** Deterministic canonical JSON text, and content equality under the same rules. */
+export * as CanonicalJson from "./CanonicalJson.js";
+/** A SchemaStore `catalog.json` entry: its schema, its constructor and the `fileMatch` lint. */
+export * as CatalogEntry from "./CatalogEntry.js";
+/** What a change between two schema documents means: nothing, documentation only, or the contract. */
+export * as DocumentDiff from "./DocumentDiff.js";
+/** Structural checks over an assembled document, with findings as values. */
+export * as DocumentLint from "./DocumentLint.js";
+/** What a build does with a change to a schema document, and the rules that decide it. */
+export * as DriftPolicy from "./DriftPolicy.js";
+/** Key annotations on the encoded side of a key, which a generated document describes. */
+export * as EncodedKey from "./EncodedKey.js";
+/** Where a schema document is hosted and which version of it is current. */
+export * as HostedSchema from "./HostedSchema.js";
+/** The contract that validates a payload against a published document, with its no-op and its test double. */
+export * as InstanceValidator from "./InstanceValidator.js";
+/** The declared non-standard keyword families, and the predicate that recognises them. */
+export * as KeywordFamilies from "./KeywordFamilies.js";
+/** The service that reads, compares and writes schema documents on disk. */
+export * as SchemaFile from "./SchemaFile.js";
+/** Generate, lint, validate, gate and write each target of a manifest. */
+export * as SchemaPipeline from "./SchemaPipeline.js";
+/** The value of a `schemastore.config.ts`, and the function that builds it. */
+export * as SchemastoreConfig from "./SchemastoreConfig.js";
+/** Which copy of this package produced a value. */
+export * as SchemastoreVersion from "./SchemastoreVersion.js";
+/** One schema paired with the identity and the path it is published under. */
+export * as SchemaTarget from "./SchemaTarget.js";
+/** The contract that validates a schema document, with its no-op and its test double. */
+export * as SchemaValidator from "./SchemaValidator.js";
+/** Version labels, their order, and the file names and URLs derived from them. */
+export * as SchemaVersioning from "./SchemaVersioning.js";
+/** A SchemaStore-shaped Draft-07 document, assembled from an Effect Schema. */
+export * as StoreDocument from "./StoreDocument.js";
+/** A struct whose undeclared keys have a schema of their own. */
+export * as StructWithAdditional from "./StructWithAdditional.js";

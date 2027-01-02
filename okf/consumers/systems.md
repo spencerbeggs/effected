@@ -7,10 +7,10 @@ status: stable
 tags: [bundle, dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 932b46330afb5119
+    body: 27d605f681a9b5dc
 ---
 
 # savvy-web/systems
@@ -59,7 +59,7 @@ into the kit as this consumer adopted them:
 - Tool discovery and version probing → `ToolDiscovery` over the
   `LocalExec` seam ([`@effected/commands`](../modules/commands.md)); its
   lint-staged handlers, which run with no Effect runtime, take the sync
-  facades `makeToolDiscoverySync` and `localExecContextSync`
+  facades `ToolDiscoverySync.make` and `localExecContextSync`
   (savvy-web/systems#471, effected#1100).
 - Managed file sections → `ManagedSection` plus the pure section-document
   core ([`@effected/templates`](../modules/templates.md)).

@@ -10,14 +10,14 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export const ToolSource = Schema.Literals(["any", "global", "local", "both"]);
+export const Source = Schema.Literals(["any", "global", "local", "both"]);
 
 /**
- * The decoded type of {@link (ToolSource:variable)}.
+ * The decoded type of {@link (Source:variable)}.
  *
  * @public
  */
-export type ToolSource = typeof ToolSource.Type;
+export type Source = typeof Source.Type;
 
 /**
  * What to do when the global and project-local copies report different
@@ -46,19 +46,19 @@ export type MismatchPolicy = typeof MismatchPolicy.Type;
  * @remarks
  * Consulted only for `source: "any"` or `"both"` with both copies present.
  * When the two copies report different versions, `onMismatch` decides
- * instead; `Tool.named` defaults `onMismatch` to follow this preference, so a
- * tool named with `prefer: "global"` keeps the global copy either way.
+ * instead; `Tool.make` defaults `onMismatch` to follow this preference, so a
+ * tool make with `prefer: "global"` keeps the global copy either way.
  *
  * @public
  */
-export const ToolPreference = Schema.Literals(["local", "global"]);
+export const Preference = Schema.Literals(["local", "global"]);
 
 /**
- * The decoded type of {@link (ToolPreference:variable)}.
+ * The decoded type of {@link (Preference:variable)}.
  *
  * @public
  */
-export type ToolPreference = typeof ToolPreference.Type;
+export type Preference = typeof Preference.Type;
 
 /**
  * Ask the tool for its version with a flag and read the answer out of stdout.
@@ -110,7 +110,7 @@ export class VersionJson extends Schema.TaggedClass<VersionJson>()("VersionJson"
  * @example
  * ```ts
  * // A tool with no --version, probed with an argument it accepts.
- * const tool = Tool.named("legacy-cli", { version: VersionNone.make({ flag: "--help" }) });
+ * const tool = Tool.make("legacy-cli", { version: VersionNone.make({ flag: "--help" }) });
  * ```
  *
  * @public
@@ -128,7 +128,7 @@ export class VersionNone extends Schema.TaggedClass<VersionNone>()("VersionNone"
  *
  * @remarks
  * A probe is plain data, so it is serializable and inspectable. A capture
- * `pattern` on {@link VersionFlag} handles unusual output formats, and the
+ * `pattern` on {@link Tool.VersionFlag} handles unusual output formats, and the
  * default pattern handles most tools with no configuration at all.
  *
  * @public
@@ -153,44 +153,46 @@ export class Tool extends Schema.Class<Tool>("Tool")({
 	/** How to learn its version. */
 	version: VersionProbe,
 	/** Where it must be found. */
-	source: ToolSource,
+	source: Source,
 	/** What to do when the two locations disagree on the version. */
 	onMismatch: MismatchPolicy,
 	/**
 	 * Which copy wins when both exist and agree (or report no version).
 	 * Omitted means `"local"` — the version the repository's own lockfile pins.
 	 */
-	prefer: Schema.optionalKey(ToolPreference),
-}) {
-	/**
-	 * Builds a `Tool` from a name, with defaults for everything else
-	 * (`--version`, `source: "any"`, `prefer: "local"`, and an `onMismatch`
-	 * that follows `prefer`: `"preferLocal"`, or `"preferGlobal"` for
-	 * `prefer: "global"`).
-	 *
-	 * @example
-	 * ```ts
-	 * const biome = Tool.named("biome");
-	 * const localOnly = Tool.named("biome", { source: "local" });
-	 * const globalFirst = Tool.named("biome", { prefer: "global" });
-	 * ```
-	 */
-	static readonly named = (
-		name: string,
-		overrides?: {
-			readonly version?: VersionProbe | undefined;
-			readonly source?: ToolSource | undefined;
-			readonly onMismatch?: MismatchPolicy | undefined;
-			readonly prefer?: ToolPreference | undefined;
-		},
-	): Tool => {
-		const prefer = overrides?.prefer ?? "local";
-		return Tool.make({
-			name,
-			version: overrides?.version ?? VersionFlag.make({ flag: "--version" }),
-			source: overrides?.source ?? "any",
-			onMismatch: overrides?.onMismatch ?? (prefer === "global" ? "preferGlobal" : "preferLocal"),
-			prefer,
-		});
-	};
-}
+	prefer: Schema.optionalKey(Preference),
+}) {}
+
+/**
+ * Builds a `Tool` from a name, with defaults for everything else
+ * (`--version`, `source: "any"`, `prefer: "local"`, and an `onMismatch`
+ * that follows `prefer`: `"preferLocal"`, or `"preferGlobal"` for
+ * `prefer: "global"`).
+ *
+ * @example
+ * ```ts
+ * const biome = Tool.make("biome");
+ * const localOnly = Tool.make("biome", { source: "local" });
+ * const globalFirst = Tool.make("biome", { prefer: "global" });
+ * ```
+ *
+ * @public
+ */
+export const make = (
+	name: string,
+	overrides?: {
+		readonly version?: VersionProbe | undefined;
+		readonly source?: Source | undefined;
+		readonly onMismatch?: MismatchPolicy | undefined;
+		readonly prefer?: Preference | undefined;
+	},
+): Tool => {
+	const prefer = overrides?.prefer ?? "local";
+	return Tool.make({
+		name,
+		version: overrides?.version ?? VersionFlag.make({ flag: "--version" }),
+		source: overrides?.source ?? "any",
+		onMismatch: overrides?.onMismatch ?? (prefer === "global" ? "preferGlobal" : "preferLocal"),
+		prefer,
+	});
+};

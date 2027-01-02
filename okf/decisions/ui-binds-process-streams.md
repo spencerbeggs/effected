@@ -13,14 +13,14 @@ sources:
     title: The boundary test that holds the waived set exact
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 1afe87ab4de993a0
+    body: c0bdbca4d2d5e63a
   verified:
     by: human:spencer
-    at: 2026-11-02T17:04:46Z
-    content: 025ab79a9187c8d6
+    at: 2027-01-02T01:23:56Z
+    content: 968b62b796573ab9
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -28,6 +28,8 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-02T17:04:46Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:56Z
 ---
 
 # Only ./ui may bind Node's process streams, and only in three named files
@@ -81,7 +83,7 @@ a production entry.
 
 Ink's chalk is resolved without a licence of its own:
 `src/ui/internal/inkChalk.ts` imports no `node:` module, and loads
-`@effected/commands/node-sync`'s `ModuleResolver` by dynamic import only
+`@effected/commands/node`'s `ModuleResolver` by dynamic import only
 when a screen mounts ([why](ink-colour-via-inks-own-chalk.md)). The Node
 calls live in that published subpath, which is where Node-only module
 resolution belongs, and the boundary test pins it as reached from the Ink
@@ -92,7 +94,7 @@ This does not generalize
 takes no platform package, required or optional; the licence is three files
 of one subpath, not a package edge. The `@effected/commands` edge it uses for
 chalk is a regular dependency of the whole package, and `./ui` imports only
-its `./node-sync` subpath.
+its `./node` subpath.
 
 ## Alternatives rejected
 

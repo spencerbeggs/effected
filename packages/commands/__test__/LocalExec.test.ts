@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { ChildProcess } from "effect/process";
-import { ExecContext, LocalExec, LocalExecError } from "../src/LocalExec.js";
+import * as LocalExec from "../src/LocalExec.js";
 
 /** The argv a command would actually spawn with. */
 const argv = (command: ChildProcess.Command): ReadonlyArray<string> => {
@@ -95,7 +95,7 @@ describe("LocalExec.command", () => {
 });
 
 describe("ExecContext", () => {
-	const context = ExecContext.make({
+	const context = LocalExec.ExecContext.make({
 		label: "pnpm",
 		prefix: ["pnpm", "exec"],
 		dlxPrefix: ["pnpm", "dlx"],
@@ -125,13 +125,13 @@ describe("ExecContext", () => {
 
 	it("applyScript composes npm's `--` so flag arguments reach the script", () => {
 		const { prefix, dlxPrefix, scriptPrefix } = LocalExec.prefixes("npm");
-		const npm = ExecContext.make({ label: "npm", prefix, dlxPrefix, scriptPrefix });
+		const npm = LocalExec.ExecContext.make({ label: "npm", prefix, dlxPrefix, scriptPrefix });
 		const applied = npm.applyScript(ChildProcess.make("ci:build", ["--watch"]));
 		assert.deepStrictEqual(argv(applied), ["npm", "run", "--", "ci:build", "--watch"]);
 	});
 
 	it("leaves cwd unset when the context carries no directory", () => {
-		const anywhere = ExecContext.make({
+		const anywhere = LocalExec.ExecContext.make({
 			label: "npm",
 			prefix: ["npx", "--no", "--"],
 			dlxPrefix: ["npx"],
@@ -151,17 +151,17 @@ describe("ExecContext", () => {
 });
 
 describe("LocalExec layers", () => {
-	it.effect("layerNone answers None — the global-only wiring", () =>
+	it.effect("layerNoop answers None — the global-only wiring", () =>
 		Effect.gen(function* () {
-			const local = yield* LocalExec;
+			const local = yield* LocalExec.LocalExec;
 			const context = yield* local.context;
 			assert.isTrue(Option.isNone(context));
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 
-	it.effect("layerFor answers a context built from the static prefix table", () =>
+	it.effect("layerFromLauncher answers a context built from the prefix table", () =>
 		Effect.gen(function* () {
-			const local = yield* LocalExec;
+			const local = yield* LocalExec.LocalExec;
 			const context = yield* local.context;
 			if (Option.isNone(context)) assert.fail("expected a context");
 			assert.strictEqual(context.value.label, "pnpm");
@@ -171,19 +171,24 @@ describe("LocalExec layers", () => {
 				"run",
 				"ci:build",
 			]);
-		}).pipe(Effect.provide(LocalExec.layerFor("pnpm", { directory: "/repo" }))),
+		}).pipe(Effect.provide(LocalExec.layerFromLauncher("pnpm", { directory: "/repo" }))),
 	);
 
-	it.effect("layerContext answers a caller-supplied context verbatim", () =>
+	it.effect("layerFromContext answers a caller-supplied context verbatim", () =>
 		Effect.gen(function* () {
-			const local = yield* LocalExec;
+			const local = yield* LocalExec.LocalExec;
 			const context = yield* local.context;
 			if (Option.isNone(context)) assert.fail("expected a context");
 			assert.strictEqual(context.value.label, "custom");
 		}).pipe(
 			Effect.provide(
-				LocalExec.layerContext(
-					ExecContext.make({ label: "custom", prefix: ["exec"], dlxPrefix: ["fetch"], scriptPrefix: ["script"] }),
+				LocalExec.layerFromContext(
+					LocalExec.ExecContext.make({
+						label: "custom",
+						prefix: ["exec"],
+						dlxPrefix: ["fetch"],
+						scriptPrefix: ["script"],
+					}),
 				),
 			),
 		),
@@ -191,16 +196,16 @@ describe("LocalExec layers", () => {
 
 	it.effect("layerTest defaults to None and accepts an override", () =>
 		Effect.gen(function* () {
-			const local = yield* LocalExec;
+			const local = yield* LocalExec.LocalExec;
 			assert.isTrue(Option.isNone(yield* local.context));
 		}).pipe(Effect.provide(LocalExec.layerTest())),
 	);
 
 	it.effect("layerTest can answer a failure, so consumers can exercise the error path", () =>
 		Effect.gen(function* () {
-			const local = yield* LocalExec;
+			const local = yield* LocalExec.LocalExec;
 			const error = yield* Effect.flip(local.context);
-			assert.instanceOf(error, LocalExecError);
-		}).pipe(Effect.provide(LocalExec.layerTest({ context: Effect.fail(new LocalExecError({})) }))),
+			assert.instanceOf(error, LocalExec.LocalExecError);
+		}).pipe(Effect.provide(LocalExec.layerTest({ context: Effect.fail(new LocalExec.LocalExecError({})) }))),
 	);
 });

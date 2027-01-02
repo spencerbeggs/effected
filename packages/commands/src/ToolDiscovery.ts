@@ -7,152 +7,28 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { commandStandIn } from "./internal/commandError.js";
+import type { ResolvedTool, ToolNotFoundError } from "./internal/resolvedTool.js";
+import { EvidenceKey, ToolVersionMismatchError, resolveFromEvidence } from "./internal/resolvedTool.js";
 import { Attr } from "./internal/telemetry.js";
 import type { Evidence, Probe } from "./internal/toolResolution.js";
-import {
-	ABSENT,
-	decideResolution,
-	isPositive,
-	isRefusedName,
-	probeArgs,
-	probeFromRun,
-} from "./internal/toolResolution.js";
+import { ABSENT, isPositive, isRefusedName, probeArgs, probeFromRun } from "./internal/toolResolution.js";
 import type { LocalExecError } from "./LocalExec.js";
-import { ExecContext, LocalExec } from "./LocalExec.js";
+import { LocalExec } from "./LocalExec.js";
 import { REDACTED } from "./Redaction.js";
-import { Run, commandStandIn } from "./Run.js";
-import type { Tool } from "./Tool.js";
-import { VersionProbe } from "./Tool.js";
+import * as Run from "./Run.js";
+import type { Tool, VersionProbe } from "./Tool.js";
+
+export {
+	ResolvedSource,
+	ResolvedTool,
+	ToolNotFoundError,
+	ToolVersionMismatchError,
+} from "./internal/resolvedTool.js";
 
 /** How many tools' probe evidence to remember. */
 const CACHE_CAPACITY = 256;
-
-/**
- * Where a tool was resolved from.
- *
- * @public
- */
-export const ResolvedSource = Schema.Literals(["global", "local"]);
-
-/**
- * The decoded type of {@link (ResolvedSource:variable)}.
- *
- * @public
- */
-export type ResolvedSource = typeof ResolvedSource.Type;
-
-/**
- * A tool that was found, with everything discovery learned about it.
- *
- * @public
- */
-export class ResolvedTool extends Schema.Class<ResolvedTool>("ResolvedTool")({
-	/** The executable name. */
-	name: Schema.String,
-	/** Which copy this resolution selected. */
-	source: ResolvedSource,
-	/** The selected copy's version, when one could be read. */
-	version: Schema.Option(Schema.String),
-	/** The global copy's version, when it exists and reports one. */
-	globalVersion: Schema.Option(Schema.String),
-	/** The project-local copy's version, when it exists and reports one. */
-	localVersion: Schema.Option(Schema.String),
-	/** Whether the two copies reported different versions. */
-	mismatch: Schema.Boolean,
-	/** The project-local execution context, when {@link ResolvedTool.source} is `"local"`. */
-	context: Schema.optionalKey(ExecContext),
-}) {
-	/**
-	 * A core `Command` that runs this tool — bare for a global resolution,
-	 * launcher-prefixed and directory-scoped for a local one.
-	 *
-	 * @remarks
-	 * Returns core's own `ChildProcess.Command`, not a wrapper: hand it to
-	 * {@link Run} or to core's spawner directly, and compose it with core's
-	 * combinators.
-	 *
-	 * **A local command runs in the discovery root.** Its cwd is the
-	 * `ExecContext`'s `directory`, the root that discovery resolved, so running
-	 * it for another directory (a sibling worktree, a request's own cwd)
-	 * silently uses this root's launcher and `node_modules`. To run elsewhere,
-	 * build the command for that directory with `LocalExec.command` and its
-	 * `cwd` option, or resolve the tool against a discovery for that root;
-	 * `ChildProcess.setCwd` over this command moves the launcher too, which
-	 * then resolves whatever copy that directory has.
-	 *
-	 * @example
-	 * ```ts
-	 * const biome = yield* discovery.resolve(Tool.named("biome"));
-	 * yield* Run.text(biome.command("check", "."));
-	 * ```
-	 */
-	command(...args: ReadonlyArray<string>): ChildProcess.Command {
-		const bare = ChildProcess.make(this.name, args);
-		return this.source === "local" && this.context !== undefined ? this.context.apply(bare) : bare;
-	}
-
-	/**
-	 * The argv that runs this tool, as plain strings — bare for a global
-	 * resolution, launcher-prefixed for a local one.
-	 *
-	 * @remarks
-	 * For a caller that hands a command line to another runner rather than
-	 * spawning it here: a lint-staged task, a generated script. The launcher's
-	 * working directory is NOT in the argv — a local resolution's
-	 * `context.directory` says where it must run, and a runner that starts
-	 * elsewhere must honour it. Prefer {@link ResolvedTool.command} whenever
-	 * this package or core's spawner runs the process.
-	 *
-	 * @example
-	 * ```ts
-	 * resolved.argv("check", "--write").join(" "); // "pnpm exec biome check --write"
-	 * ```
-	 */
-	argv(...args: ReadonlyArray<string>): ReadonlyArray<string> {
-		const prefix = this.source === "local" && this.context !== undefined ? this.context.prefix : [];
-		return [...prefix, this.name, ...args];
-	}
-}
-
-/**
- * A tool could not be found where it was required.
- *
- * @public
- */
-export class ToolNotFoundError extends Schema.TaggedError<ToolNotFoundError>()("ToolNotFoundError", {
-	/** The tool that was looked for. */
-	tool: Schema.String,
-	/** The locations its `source` requirement demanded. */
-	searched: Schema.Array(ResolvedSource),
-}) {
-	override get message(): string {
-		return `Tool not found: ${this.tool} (required ${this.searched.join(" and ")})`;
-	}
-}
-
-/**
- * The global and project-local copies disagree, and the tool's policy is
- * `"fail"`.
- *
- * @public
- */
-export class ToolVersionMismatchError extends Schema.TaggedError<ToolVersionMismatchError>()(
-	"ToolVersionMismatchError",
-	{
-		/** The tool. */
-		tool: Schema.String,
-		/** The global copy's version. */
-		globalVersion: Schema.String,
-		/** The project-local copy's version. */
-		localVersion: Schema.String,
-	},
-) {
-	override get message(): string {
-		return `Version mismatch for ${this.tool}: global ${this.globalVersion} vs local ${this.localVersion}`;
-	}
-}
 
 /**
  * A tool name that cannot safely be spawned was refused before any process
@@ -161,7 +37,7 @@ export class ToolVersionMismatchError extends Schema.TaggedError<ToolVersionMism
  * @remarks
  * An empty name, or one beginning with `-`, which the operating system would
  * read as a flag rather than an executable. The refusal happens **pre-spawn**,
- * which is the point: `Tool.named("-rf")` never reaches a shell, and this
+ * which is the point: `Tool.make("-rf")` never reaches a shell, and this
  * package never builds a shell command line in the first place.
  *
  * @public
@@ -182,22 +58,7 @@ export class ToolRefusedError extends Schema.TaggedError<ToolRefusedError>()("To
  *
  * @public
  */
-export type ToolResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError | LocalExecError;
-
-/**
- * The cache key: everything the probe outcome depends on, and nothing else.
- *
- * @remarks
- * A `Schema.Class` rather than a string because the cache's `MutableHashMap`
- * keys on `Equal`/`Hash`, which schema classes implement structurally — so the
- * key can carry the probe itself instead of an encoded rendering of it, and the
- * lookup needs no side table. Policy fields are deliberately absent: they are
- * applied to the evidence per call.
- */
-export class EvidenceKey extends Schema.Class<EvidenceKey>("EvidenceKey")({
-	name: Schema.String,
-	probe: VersionProbe,
-}) {}
+export type ResolutionFailure = ToolNotFoundError | ToolVersionMismatchError | ToolRefusedError | LocalExecError;
 
 /**
  * Runs one location's probe.
@@ -236,50 +97,11 @@ const veiledResolution = SpanVeil.veil((error) =>
 const veiledAvailability = SpanVeil.veil(commandStandIn);
 
 /**
- * Applies a tool's policy to its evidence, building the public result.
- *
- * @remarks
- * Shared with `makeToolDiscoverySync`, so the Effect service and the sync
- * facade answer identically from identical evidence. The refusal is NOT here:
- * it must happen before any evidence is gathered.
- */
-export const resolveFromEvidence = (
-	tool: Tool,
-	evidence: Evidence,
-): Result.Result<ResolvedTool, ToolNotFoundError | ToolVersionMismatchError> => {
-	const decision = decideResolution(tool, evidence);
-	switch (decision._tag) {
-		case "NotFound":
-			return Result.fail(new ToolNotFoundError({ tool: tool.name, searched: decision.searched }));
-		case "Mismatch":
-			return Result.fail(
-				new ToolVersionMismatchError({
-					tool: tool.name,
-					globalVersion: decision.globalVersion,
-					localVersion: decision.localVersion,
-				}),
-			);
-		case "Resolved":
-			return Result.succeed(
-				ResolvedTool.make({
-					name: tool.name,
-					source: decision.source,
-					version: decision.version,
-					globalVersion: evidence.global.version,
-					localVersion: evidence.local.version,
-					mismatch: decision.mismatch,
-					...(decision.context === undefined ? {} : { context: decision.context }),
-				}),
-			);
-	}
-};
-
-/**
- * The {@link ToolDiscovery} service shape.
+ * The {@link ToolDiscovery.ToolDiscovery} service shape.
  *
  * @public
  */
-export interface ToolDiscoveryShape {
+export interface Shape {
 	/**
 	 * Resolve a tool against its source requirement and mismatch policy.
 	 *
@@ -288,7 +110,7 @@ export interface ToolDiscoveryShape {
 	 * printed: it ends with an empty token in place of the `ResolvedTool`, and with a `ToolVersionMismatchError` whose
 	 * versions read `***` in place of the real one. The caller receives both unchanged.
 	 */
-	readonly resolve: (tool: Tool) => Effect.Effect<ResolvedTool, ToolResolutionFailure>;
+	readonly resolve: (tool: Tool) => Effect.Effect<ResolvedTool, ResolutionFailure>;
 	/** Whether a tool resolves. Never fails. */
 	readonly isAvailable: (tool: Tool) => Effect.Effect<boolean>;
 	/** Forget one tool's probe evidence. */
@@ -377,7 +199,7 @@ const make = Effect.fnUntraced(function* () {
 		isAvailable,
 		invalidate: (tool: Tool) => Cache.invalidate(cache, EvidenceKey.make({ name: tool.name, probe: tool.version })),
 		invalidateAll: Cache.invalidateAll(cache),
-	} satisfies ToolDiscoveryShape;
+	} satisfies Shape;
 });
 
 /** The default for an unstubbed {@link ToolDiscovery.makeTest} member. */
@@ -390,7 +212,7 @@ const notStubbed = (method: string) => () =>
 
 /**
  * Resolves CLI tools: globally on `PATH`, or project-locally through the
- * launcher {@link LocalExec} describes.
+ * launcher {@link LocalExec.LocalExec} describes.
  *
  * @remarks
  * Presence is proven by **running** the tool, never by a shell `command -v` and
@@ -412,16 +234,16 @@ const notStubbed = (method: string) => () =>
  * import { Effect, Layer } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const discovery = yield* ToolDiscovery;
- *   if (yield* discovery.isAvailable(Tool.named("git"))) {
- *     const git = yield* discovery.resolve(Tool.named("git"));
+ *   const discovery = yield* ToolDiscovery.ToolDiscovery;
+ *   if (yield* discovery.isAvailable(Tool.make("git"))) {
+ *     const git = yield* discovery.resolve(Tool.make("git"));
  *     return yield* Run.text(git.command("--version"));
  *   }
  *   return "no git";
  * });
  *
  * const AppLayer = ToolDiscovery.layer.pipe(
- *   Layer.provide(LocalExec.layerNone),
+ *   Layer.provide(LocalExec.layerNoop),
  *   Layer.provide(NodeServices.layer),
  * );
  *
@@ -430,40 +252,46 @@ const notStubbed = (method: string) => () =>
  *
  * @public
  */
-export class ToolDiscovery extends Context.Service<ToolDiscovery, ToolDiscoveryShape>()(
-	"@effected/commands/ToolDiscovery",
-) {
-	/** Resolves its dependencies once at construction, so every method's `R` is `never`. */
-	static readonly layer: Layer.Layer<ToolDiscovery, never, ChildProcessSpawner.ChildProcessSpawner | LocalExec> =
-		Layer.effect(this, make());
+export class ToolDiscovery extends Context.Service<ToolDiscovery, Shape>()("@effected/commands/ToolDiscovery") {}
 
-	/**
-	 * An in-memory test double: stub only what the test exercises; every other
-	 * member dies with a defect naming itself.
-	 *
-	 * @remarks
-	 * No member has an honest default — a fabricated `ResolvedTool` would leak
-	 * into consumer logic as fact — so an unstubbed call fails loudly rather
-	 * than lying.
-	 */
-	static readonly makeTest = (overrides: Partial<ToolDiscoveryShape> = {}): ToolDiscoveryShape => ({
-		resolve: notStubbed("resolve"),
-		isAvailable: notStubbed("isAvailable"),
-		invalidate: notStubbed("invalidate"),
-		invalidateAll: Effect.die(
-			new Error("ToolDiscovery.makeTest: invalidateAll was used but not stubbed — pass an `invalidateAll` override."),
-		),
-		...overrides,
-	});
+/**
+ * Resolves its dependencies once at construction, so every method's `R` is `never`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ToolDiscovery, never, ChildProcessSpawner.ChildProcessSpawner | LocalExec> =
+	Layer.effect(ToolDiscovery, make());
 
-	/**
-	 * {@link ToolDiscovery.makeTest} behind `Layer.succeed`.
-	 *
-	 * @remarks
-	 * A parameterized layer factory mints a fresh reference per call and layers
-	 * memoize by reference — bind the result to a `const` rather than calling it
-	 * at each composition site.
-	 */
-	static readonly layerTest = (overrides: Partial<ToolDiscoveryShape> = {}): Layer.Layer<ToolDiscovery> =>
-		Layer.succeed(ToolDiscovery, ToolDiscovery.makeTest(overrides));
-}
+/**
+ * An in-memory test double: stub only what the test exercises; every other
+ * member dies with a defect naming itself.
+ *
+ * @remarks
+ * No member has an honest default — a fabricated `ResolvedTool` would leak
+ * into consumer logic as fact — so an unstubbed call fails loudly rather
+ * than lying.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	resolve: notStubbed("resolve"),
+	isAvailable: notStubbed("isAvailable"),
+	invalidate: notStubbed("invalidate"),
+	invalidateAll: Effect.die(
+		new Error("ToolDiscovery.makeTest: invalidateAll was used but not stubbed — pass an `invalidateAll` override."),
+	),
+	...overrides,
+});
+
+/**
+ * {@link ToolDiscovery.makeTest} behind `Layer.succeed`.
+ *
+ * @remarks
+ * A parameterized layer factory mints a fresh reference per call and layers
+ * memoize by reference — bind the result to a `const` rather than calling it
+ * at each composition site.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<ToolDiscovery> =>
+	Layer.succeed(ToolDiscovery, makeTest(overrides));

@@ -1,9 +1,3 @@
-import * as SpanVeil from "@effected/telemetry/SpanVeil";
-import type * as Cause from "effect/Cause";
-import type * as Effect from "effect/Effect";
-import { dual } from "effect/Function";
-import { commandStandIn } from "./Run.js";
-
 /**
  * Keeps what a child printed out of a span that encloses a {@link Run} call, while the caller still receives it.
  *
@@ -11,7 +5,7 @@ import { commandStandIn } from "./Run.js";
  * A span ends with the exit of the effect it wraps, and a tracer may render, serialize or walk that exit object. Every
  * `effected.commands.*` span already ends with a stand-in, but a span of your own that encloses a `Run` call ends with
  * whatever your code made of the run: a value holding its `stdout`, or an error carrying the
- * {@link CommandFailedError} as its `cause`, an `output` field, or a message built with `messageWithOutput()`.
+ * {@link CommandError.CommandFailedError} as its `cause`, an `output` field, or a message built with `messageWithOutput()`.
  *
  * Apply {@link OutputVeil.veil} inside the span and {@link OutputVeil.unveil} outside it. Inside, the success value
  * becomes an empty token and each failure becomes what `standIn` returns for it; outside, both are swapped back, so the
@@ -90,129 +84,144 @@ import { commandStandIn } from "./Run.js";
  * );
  * ```
  *
+ * @packageDocumentation
+ */
+
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
+import type * as Cause from "effect/Cause";
+import type * as Effect from "effect/Effect";
+import { dual } from "effect/Function";
+import { commandStandIn as commandErrorStandIn } from "./internal/commandError.js";
+
+/**
+ * Applied inside a span: the success value becomes an empty token and each failure becomes what `standIn` returns
+ * for it, so the span's exit holds neither. Pass it as the last argument of `Effect.fn`, or pipe it before
+ * `Effect.withSpan`, and always pair it with {@link OutputVeil.unveil} outside the span.
+ *
+ * @remarks
+ * The types are kept: the values are swapped back before anything outside the span sees them. `standIn` is applied
+ * to every typed failure and every defect of the cause. A `standIn` that returns its argument, or a value that is
+ * not an object, leaves that failure or defect as it is, and an interruption passes untouched.
+ *
+ * @param standIn - The failure the span may see in place of each error; defaults to
+ * {@link OutputVeil.commandStandIn}.
+ *
  * @public
  */
-export class OutputVeil {
-	private constructor() {}
+export const veil = (
+	standIn: (error: unknown) => unknown = commandStandIn,
+): (<A, E, R>(self: Effect.Effect<A, E, R>, ...args: ReadonlyArray<unknown>) => Effect.Effect<A, E, R>) =>
+	SpanVeil.veil(standIn);
 
-	/**
-	 * Applied inside a span: the success value becomes an empty token and each failure becomes what `standIn` returns
-	 * for it, so the span's exit holds neither. Pass it as the last argument of `Effect.fn`, or pipe it before
-	 * `Effect.withSpan`, and always pair it with {@link OutputVeil.unveil} outside the span.
-	 *
-	 * @remarks
-	 * The types are kept: the values are swapped back before anything outside the span sees them. `standIn` is applied
-	 * to every typed failure and every defect of the cause. A `standIn` that returns its argument, or a value that is
-	 * not an object, leaves that failure or defect as it is, and an interruption passes untouched.
-	 *
-	 * @param standIn - The failure the span may see in place of each error; defaults to
-	 * {@link OutputVeil.commandStandIn}.
-	 */
-	static readonly veil = (
-		standIn: (error: unknown) => unknown = commandStandIn,
-	): (<A, E, R>(self: Effect.Effect<A, E, R>, ...args: ReadonlyArray<unknown>) => Effect.Effect<A, E, R>) =>
-		SpanVeil.veil(standIn);
+/**
+ * Applied outside a span: the real success value, failures and defects back in place of the
+ * {@link OutputVeil.veil}ed ones.
+ *
+ * @public
+ */
+export const unveil: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> = SpanVeil.unveil;
 
-	/**
-	 * Applied outside a span: the real success value, failures and defects back in place of the
-	 * {@link OutputVeil.veil}ed ones.
-	 */
-	static readonly unveil: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> = SpanVeil.unveil;
+/**
+ * `f` with {@link OutputVeil.unveil} applied to every effect it returns: the outside of an `Effect.fn` whose inside
+ * {@link OutputVeil.veil}s.
+ *
+ * @public
+ */
+export const unveiled: <Args extends ReadonlyArray<unknown>, A, E, R>(
+	f: (...args: Args) => Effect.Effect<A, E, R>,
+) => (...args: Args) => Effect.Effect<A, E, R> = SpanVeil.unveiled;
 
-	/**
-	 * `f` with {@link OutputVeil.unveil} applied to every effect it returns: the outside of an `Effect.fn` whose inside
-	 * {@link OutputVeil.veil}s.
-	 */
-	static readonly unveiled: <Args extends ReadonlyArray<unknown>, A, E, R>(
-		f: (...args: Args) => Effect.Effect<A, E, R>,
-	) => (...args: Args) => Effect.Effect<A, E, R> = SpanVeil.unveiled;
+/**
+ * The failure a span may see in place of `error`: for a `CommandFailedError` or `CommandOutputError`, an error of
+ * the same `_tag`, `kind`, command, redacted arguments, exit code and signal, with no captured stream and no `cause`
+ * that could quote one; any other value as it is.
+ *
+ * @remarks
+ * A spawn's `cause` (the platform failure) and an overflow's (the byte limit) hold nothing the child wrote and stay.
+ * Its `message` reads as the original's, which never held output.
+ *
+ * @public
+ */
+export const commandStandIn: (error: unknown) => unknown = commandErrorStandIn;
 
-	/**
-	 * The failure a span may see in place of `error`: for a `CommandFailedError` or `CommandOutputError`, an error of
-	 * the same `_tag`, `kind`, command, redacted arguments, exit code and signal, with no captured stream and no `cause`
-	 * that could quote one; any other value as it is.
-	 *
-	 * @remarks
-	 * A spawn's `cause` (the platform failure) and an overflow's (the byte limit) hold nothing the child wrote and stay.
-	 * Its `message` reads as the original's, which never held output.
-	 */
-	static readonly commandStandIn: (error: unknown) => unknown = commandStandIn;
+/**
+ * `cause` with every `Fail`'s error and every `Die`'s defect passed through {@link OutputVeil.commandStandIn}: each
+ * command error becomes its output-free stand-in, each reason keeps its kind and its annotations (stack frame and
+ * span), interruptions and every other value pass as they are. The same cause comes back when nothing in it is a
+ * command error.
+ *
+ * @remarks
+ * For a caller that holds a whole cause, in an `Effect.catchCause`, an `Effect.onExit` or an `Exit`, and must hand it
+ * on without the output: a log line, a record of defects, a span of its own that {@link OutputVeil.veil} does not
+ * cover. A command error can arrive as a defect (a finalizer died while the run's scope closed, and core elected it),
+ * so mapping the typed failures alone is not enough, and an `Interrupt` reason in the cause does not mean the errors
+ * beside it are stand-ins already: map it regardless. `Effect.onExit` and `Effect.onError` observe a cause and
+ * cannot replace it, so there the mapped cause goes to the log line or the record while the effect keeps its own.
+ * To replace the cause, map in {@link OutputVeil.catchCauseAlways}, which also runs under a pending interruption,
+ * where a plain `Effect.catchCause` is skipped.
+ *
+ * @example
+ * ```ts
+ * import { OutputVeil, Run } from "@effected/commands";
+ * import { Effect } from "effect";
+ * import { ChildProcess } from "effect/process";
+ *
+ * // The caller keeps the real errors; the log line gets their stand-ins.
+ * const version = Run.collect(ChildProcess.make("tool", ["--version"])).pipe(
+ *   Effect.onError((cause) => Effect.logWarning("tool --version failed", OutputVeil.commandStandInCause(cause))),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const commandStandInCause: <E>(cause: Cause.Cause<E>) => Cause.Cause<E> = (cause) =>
+	SpanVeil.mapCauseValues(cause, commandStandIn);
 
-	/**
-	 * `cause` with every `Fail`'s error and every `Die`'s defect passed through {@link OutputVeil.commandStandIn}: each
-	 * command error becomes its output-free stand-in, each reason keeps its kind and its annotations (stack frame and
-	 * span), interruptions and every other value pass as they are. The same cause comes back when nothing in it is a
-	 * command error.
-	 *
-	 * @remarks
-	 * For a caller that holds a whole cause, in an `Effect.catchCause`, an `Effect.onExit` or an `Exit`, and must hand it
-	 * on without the output: a log line, a record of defects, a span of its own that {@link OutputVeil.veil} does not
-	 * cover. A command error can arrive as a defect (a finalizer died while the run's scope closed, and core elected it),
-	 * so mapping the typed failures alone is not enough, and an `Interrupt` reason in the cause does not mean the errors
-	 * beside it are stand-ins already: map it regardless. `Effect.onExit` and `Effect.onError` observe a cause and
-	 * cannot replace it, so there the mapped cause goes to the log line or the record while the effect keeps its own.
-	 * To replace the cause, map in {@link OutputVeil.catchCauseAlways}, which also runs under a pending interruption,
-	 * where a plain `Effect.catchCause` is skipped.
-	 *
-	 * @example
-	 * ```ts
-	 * import { OutputVeil, Run } from "@effected/commands";
-	 * import { Effect } from "effect";
-	 * import { ChildProcess } from "effect/process";
-	 *
-	 * // The caller keeps the real errors; the log line gets their stand-ins.
-	 * const version = Run.collect(ChildProcess.make("tool", ["--version"])).pipe(
-	 *   Effect.onError((cause) => Effect.logWarning("tool --version failed", OutputVeil.commandStandInCause(cause))),
-	 * );
-	 * ```
-	 */
-	static readonly commandStandInCause: <E>(cause: Cause.Cause<E>) => Cause.Cause<E> = (cause) =>
-		SpanVeil.mapCauseValues(cause, commandStandIn);
-
-	/**
-	 * `Effect.catchCause` whose handler cannot be skipped: `f` runs with the cause of every failure of `self`, even when
-	 * an interruption of the fiber is pending, and what `f` returns replaces that cause.
-	 *
-	 * @remarks
-	 * Core runs no recovery handler of an interruptible region once an interruption of the fiber is pending. When the
-	 * failure surfaces it pops every handler up to the edge of the nearest uninterruptible region, drops the `Fail`
-	 * reasons, keeps the `Die` reasons and adds the interruption. So a plain `Effect.catchCause` on an interruptible
-	 * fiber never sees a failure that surfaces with an interruption pending, such as one raised in a finalizer or as a
-	 * scope closes, and the cause it was written to map goes on unmapped. This form installs the handler in an
-	 * uninterruptible region, where core stops popping, so the handler is always reached.
-	 *
-	 * Only the handler is uninterruptible. `self` runs with the interruptibility the caller had, so an interruption
-	 * still stops the work as it would without the wrapper. Under an interruption the handler receives the cause with
-	 * the interruption in it, or the interruption alone when nothing else failed, and the fiber still ends interrupted
-	 * whatever the handler returns: a cause it fails with keeps the `Interrupt` reason beside it, and a value it
-	 * succeeds with is discarded. With no interruption it recovers as `Effect.catchCause` does. Nothing can interrupt
-	 * `f`, so keep it to a quick mapping.
-	 *
-	 * `Effect.onExit` and `Effect.onError` are not substitutes: they always run, but the effect keeps its own cause.
-	 *
-	 * @param self - The effect whose failures `f` handles.
-	 * @param f - The handler, given the whole cause; what it returns takes the place of the failure.
-	 *
-	 * @example
-	 * ```ts
-	 * import { OutputVeil, Run } from "@effected/commands";
-	 * import { Effect } from "effect";
-	 * import { ChildProcess } from "effect/process";
-	 *
-	 * // Whatever fails, and whether or not the caller is being interrupted, the cause that leaves
-	 * // holds stand-ins: no command error in it carries what the child printed.
-	 * const version = Run.text(ChildProcess.make("tool", ["--version"])).pipe(
-	 *   OutputVeil.catchCauseAlways((cause) => Effect.failCause(OutputVeil.commandStandInCause(cause))),
-	 * );
-	 * ```
-	 */
-	static readonly catchCauseAlways: {
-		<E, B, E2, R2>(
-			f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
-		): <A, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A | B, E2, R | R2>;
-		<A, E, R, B, E2, R2>(
-			self: Effect.Effect<A, E, R>,
-			f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
-		): Effect.Effect<A | B, E2, R | R2>;
-	} = dual(2, SpanVeil.catchCauseAlways);
-}
+/**
+ * `Effect.catchCause` whose handler cannot be skipped: `f` runs with the cause of every failure of `self`, even when
+ * an interruption of the fiber is pending, and what `f` returns replaces that cause.
+ *
+ * @remarks
+ * Core runs no recovery handler of an interruptible region once an interruption of the fiber is pending. When the
+ * failure surfaces it pops every handler up to the edge of the nearest uninterruptible region, drops the `Fail`
+ * reasons, keeps the `Die` reasons and adds the interruption. So a plain `Effect.catchCause` on an interruptible
+ * fiber never sees a failure that surfaces with an interruption pending, such as one raised in a finalizer or as a
+ * scope closes, and the cause it was written to map goes on unmapped. This form installs the handler in an
+ * uninterruptible region, where core stops popping, so the handler is always reached.
+ *
+ * Only the handler is uninterruptible. `self` runs with the interruptibility the caller had, so an interruption
+ * still stops the work as it would without the wrapper. Under an interruption the handler receives the cause with
+ * the interruption in it, or the interruption alone when nothing else failed, and the fiber still ends interrupted
+ * whatever the handler returns: a cause it fails with keeps the `Interrupt` reason beside it, and a value it
+ * succeeds with is discarded. With no interruption it recovers as `Effect.catchCause` does. Nothing can interrupt
+ * `f`, so keep it to a quick mapping.
+ *
+ * `Effect.onExit` and `Effect.onError` are not substitutes: they always run, but the effect keeps its own cause.
+ *
+ * @param self - The effect whose failures `f` handles.
+ * @param f - The handler, given the whole cause; what it returns takes the place of the failure.
+ *
+ * @example
+ * ```ts
+ * import { OutputVeil, Run } from "@effected/commands";
+ * import { Effect } from "effect";
+ * import { ChildProcess } from "effect/process";
+ *
+ * // Whatever fails, and whether or not the caller is being interrupted, the cause that leaves
+ * // holds stand-ins: no command error in it carries what the child printed.
+ * const version = Run.text(ChildProcess.make("tool", ["--version"])).pipe(
+ *   OutputVeil.catchCauseAlways((cause) => Effect.failCause(OutputVeil.commandStandInCause(cause))),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const catchCauseAlways: {
+	<E, B, E2, R2>(
+		f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
+	): <A, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A | B, E2, R | R2>;
+	<A, E, R, B, E2, R2>(
+		self: Effect.Effect<A, E, R>,
+		f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
+	): Effect.Effect<A | B, E2, R | R2>;
+} = dual(2, SpanVeil.catchCauseAlways);

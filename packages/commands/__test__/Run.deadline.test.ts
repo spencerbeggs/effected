@@ -7,15 +7,15 @@ import { Duration, Effect, Fiber } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { CommandFailedError, CommandOutput, CommandOutputError, DEFAULT_KILL_GRACE, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const cmd = (options?: ChildProcess.CommandOptions) => ChildProcess.make("tool", [], options);
 
 /** A scripted spawner answering every spawn with `result`, and the program run against it. */
 const scripted = <A, E>(
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
 ) => {
 	const spawner = ScriptedSpawner.make(() => result);
@@ -23,16 +23,17 @@ const scripted = <A, E>(
 };
 
 /** The one spawn's kill log. */
-const killsOf = (spawner: ScriptedSpawner) => spawner.spawns[0]?.kills ?? [];
+const killsOf = (spawner: ScriptedSpawner.ScriptedSpawner) => spawner.spawns[0]?.kills ?? [];
 
 /** The timeout error a run failed with, or a failed assertion. */
-const timedOut = (error: unknown): CommandFailedError => {
-	if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${String(error)}`);
+const timedOut = (error: unknown): CommandError.CommandFailedError => {
+	if (!(error instanceof CommandError.CommandFailedError))
+		return assert.fail(`expected CommandFailedError, got ${String(error)}`);
 	assert.strictEqual(error.kind, "timeout");
 	return error;
 };
 
-describe("RunOptions.timeout with killGrace", () => {
+describe("Run.Options.timeout with killGrace", () => {
 	it.effect("does nothing before the deadline", () =>
 		Effect.gen(function* () {
 			const { spawner, run } = scripted(
@@ -105,7 +106,7 @@ describe("RunOptions.timeout with killGrace", () => {
 				Run.collect(cmd(), { timeout: "10 seconds", killGrace: "2 seconds" }),
 			);
 			const output = yield* run;
-			assert.instanceOf(output, CommandOutput);
+			assert.instanceOf(output, Run.CommandOutput);
 			assert.strictEqual(output.exitCode, 3);
 			yield* TestClock.adjust("1 minute");
 			assert.deepStrictEqual(killsOf(spawner), []);
@@ -144,7 +145,7 @@ describe("RunOptions.timeout with killGrace", () => {
 	);
 });
 
-describe("RunOptions.timeout without killGrace", () => {
+describe("Run.Options.timeout without killGrace", () => {
 	it.effect("a child that ends on SIGTERM reports the signal, not escalated", () =>
 		Effect.gen(function* () {
 			const { run } = scripted({ hang: true }, Run.collect(cmd(), { timeout: "1 second" }));
@@ -172,10 +173,10 @@ describe("RunOptions.timeout without killGrace", () => {
 		}),
 	);
 
-	it.effect("the default is DEFAULT_KILL_GRACE, five seconds", () =>
+	it.effect("the default is KILL_GRACE, five seconds", () =>
 		Effect.sync(() => {
-			assert.strictEqual(DEFAULT_KILL_GRACE, "5 seconds");
-			assert.strictEqual(Run.DEFAULT_KILL_GRACE, DEFAULT_KILL_GRACE);
+			assert.strictEqual(Run.KILL_GRACE, "5 seconds");
+			assert.strictEqual(Run.KILL_GRACE, Run.KILL_GRACE);
 		}),
 	);
 
@@ -234,13 +235,13 @@ describe("RunOptions.timeout without killGrace", () => {
 			assert.strictEqual(fiber.pollUnsafe(), undefined, "still inside the default grace");
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
 			yield* TestClock.adjust("1 second");
-			assert.instanceOf(yield* Fiber.join(fiber), CommandOutputError);
+			assert.instanceOf(yield* Fiber.join(fiber), CommandError.CommandOutputError);
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
 		}),
 	);
 });
 
-describe("RunOptions.killGrace on the spawned command", () => {
+describe("Run.Options.killGrace on the spawned command", () => {
 	it.effect("is copied onto a command with no forceKillAfter, for the scope's own release", () =>
 		Effect.gen(function* () {
 			const { spawner, run } = scripted({}, Run.collect(cmd(), { killGrace: "4 seconds" }));
@@ -264,7 +265,7 @@ describe("RunOptions.killGrace on the spawned command", () => {
 		Effect.gen(function* () {
 			const { spawner, run } = scripted({}, Run.collect(cmd(), { timeout: "4 seconds" }));
 			yield* run;
-			assert.strictEqual(spawner.spawns[0]?.options.forceKillAfter, DEFAULT_KILL_GRACE);
+			assert.strictEqual(spawner.spawns[0]?.options.forceKillAfter, Run.KILL_GRACE);
 		}),
 	);
 
@@ -290,8 +291,8 @@ describe("maxOutputBytes with killGrace", () => {
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
 			yield* TestClock.adjust("1 second");
 			const error = yield* Fiber.join(fiber);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
 		}),
 	);
@@ -303,7 +304,7 @@ describe("maxOutputBytes with killGrace", () => {
 				Run.collect(cmd(), { maxOutputBytes: 4 }),
 			);
 			const error = yield* Effect.flip(run);
-			assert.instanceOf(error, CommandOutputError);
+			assert.instanceOf(error, CommandError.CommandOutputError);
 			assert.deepStrictEqual(killsOf(spawner), []);
 		}),
 	);

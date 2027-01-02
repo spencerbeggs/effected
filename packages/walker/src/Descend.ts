@@ -1,13 +1,13 @@
-// Downward glob-file descent — walker's second concept module, and the first
-// with a typed error channel.
-//
-// `@effected/glob` is a pure matching engine (no filesystem walker), and the
-// workspaces enumerator is internal and package-dir-specific, so "files
-// matching a glob under a directory" lives here. The walker is semantics-free:
-// dotfile behavior, case folding and every other matching option are carried
-// by the COMPILED pattern the caller hands in — this module never re-derives
-// options, it only reads `hasMagic` / `negated` / `enumerationRoots` and calls
-// `matches`.
+/**
+ * Downward glob descent: the files, and under `match` the directories, a compiled glob pattern matches below a
+ * directory.
+ *
+ * @remarks
+ * `@effected/glob` matches strings and never reads a filesystem; the walk is here. It adds no matching option of its
+ * own: dotfile behaviour, case folding and the rest are carried by the compiled pattern the caller hands in.
+ *
+ * @packageDocumentation
+ */
 
 import type * as GlobPattern from "@effected/glob/GlobPattern";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -25,7 +25,7 @@ import { observeWalk } from "./internal/metrics.js";
  *
  * @public
  */
-export interface DescendOptions {
+export interface Options {
 	/**
 	 * Absolute directory the pattern is resolved against. Required — walker
 	 * never reads `process.cwd()`.
@@ -60,7 +60,7 @@ export interface DescendOptions {
 	 * The kind is the RESOLVED one — links followed, as for files — so a link
 	 * to a directory matches as a directory, even where `followSymlinks: false`
 	 * keeps the walk from entering it, and even when its target lies outside
-	 * `cwd`. Check such an entry with `confineReal` before acting on it. A
+	 * `cwd`. Check such an entry with `Confine.real` before acting on it. A
 	 * directory matches as an entry of its parent: `prune`, a boundary and an
 	 * unentered link withhold what lies below a directory, never the
 	 * directory itself, so a globstar pattern for `node_modules` finds every
@@ -106,7 +106,7 @@ export interface DescendOptions {
 	 * answer is silently missing membership dressed as an empty one. `"skip"`
 	 * absorbs the failure and continues, discarding which directory it was.
 	 * To collect the offending directories instead of discarding them, pass
-	 * {@link DescendRecordOptions} — `"record"` is deliberately NOT a member
+	 * {@link RecordOptions} — `"record"` is deliberately NOT a member
 	 * here, because this type is the options contract of the overload that
 	 * returns a bare match array.
 	 */
@@ -138,22 +138,22 @@ export interface DescendOptions {
 
 /**
  * Options for `descend` under `onUnreadable: "record"`: every
- * {@link DescendOptions} field, with `onUnreadable` fixed to `"record"`.
+ * {@link Options} field, with `onUnreadable` fixed to `"record"`.
  *
  * @remarks
- * A separate type rather than `DescendOptions & { onUnreadable: "record" }`,
+ * A separate type rather than `Options & { onUnreadable: "record" }`,
  * because the two options types are the discriminator between two different
- * RETURN types. If `DescendOptions` itself admitted `"record"`, a value
- * widened to `DescendOptions` — annotated as such, or passed through a
+ * RETURN types. If `Options` itself admitted `"record"`, a value
+ * widened to `Options` — annotated as such, or passed through a
  * function taking it — would select the array-returning overload at compile
- * time while the implementation resolved a {@link DescendResult} at runtime,
+ * time while the implementation resolved a {@link Result} at runtime,
  * and every array method on that result would fail with no type error
- * anywhere. Keeping `"record"` out of `DescendOptions` makes that
+ * anywhere. Keeping `"record"` out of `Options` makes that
  * unrepresentable.
  *
  * @public
  */
-export interface DescendRecordOptions extends Omit<DescendOptions, "onUnreadable"> {
+export interface RecordOptions extends Omit<Options, "onUnreadable"> {
 	/** Collect every unreadable directory rather than failing or discarding it, and every {@link SkippedLink}. */
 	readonly onUnreadable: "record";
 }
@@ -207,7 +207,7 @@ export interface SkippedLink {
 	/**
 	 * The link's own target text, verbatim as `readLink` answers it: possibly
 	 * relative, possibly outside `cwd`, never resolved. Check where it leads
-	 * with `confineReal` before acting on it.
+	 * with `Confine.real` before acting on it.
 	 */
 	readonly target: string;
 	/**
@@ -252,7 +252,7 @@ export interface SkippedLink {
  *
  * @public
  */
-export interface DescendResult<C = PlatformError.PlatformError> {
+export interface Result<C = PlatformError.PlatformError> {
 	/** Matching FILE paths relative to `cwd`, POSIX separators, sorted — identical in shape to the `"fail"`/`"skip"` success value. */
 	readonly matches: ReadonlyArray<string>;
 	/** Directories that could not be read, each with its cause, in walk order. */
@@ -263,7 +263,7 @@ export interface DescendResult<C = PlatformError.PlatformError> {
 	 * @remarks
 	 * **From the sync forms, a port without `readLink` reports NO links**: this
 	 * array is then always empty, however many links the tree holds, so an
-	 * empty array does not mean the tree has none. `nodeWalkerFileSystem` and
+	 * empty array does not mean the tree has none. `NodeSyncPort.fileSystem` and
 	 * `@effected/memfs`'s sync port both carry `readLink`.
 	 */
 	readonly links: ReadonlyArray<SkippedLink>;
@@ -305,7 +305,7 @@ export class DescendError extends Schema.TaggedError<DescendError>()("DescendErr
  *
  * @public
  */
-export interface DescendEntry<I = FileSystem.File.Info> {
+export interface Entry<I = FileSystem.File.Info> {
 	/** The entry's path relative to `cwd`, POSIX separators. */
 	readonly path: string;
 	/** `FileSystem.stat` of the file — links followed, so a symlinked file reports its target. */
@@ -314,14 +314,14 @@ export interface DescendEntry<I = FileSystem.File.Info> {
 
 /**
  * `descendEntries`' success value under `onUnreadable: "record"`: the matched
- * {@link DescendEntry} values plus every {@link UnreadableDirectory}, exactly
- * as {@link DescendResult} carries them for `descend`.
+ * {@link Entry} values plus every {@link UnreadableDirectory}, exactly
+ * as {@link Result} carries them for `descend`.
  *
  * @public
  */
-export interface DescendEntriesResult<I = FileSystem.File.Info, C = PlatformError.PlatformError> {
+export interface EntriesResult<I = FileSystem.File.Info, C = PlatformError.PlatformError> {
 	/** Matching files with their stats, sorted by path. */
-	readonly matches: ReadonlyArray<DescendEntry<I>>;
+	readonly matches: ReadonlyArray<Entry<I>>;
 	/** Directories that could not be read, each with its cause, in walk order. */
 	readonly unreadable: ReadonlyArray<UnreadableDirectory<C>>;
 	/**
@@ -330,7 +330,7 @@ export interface DescendEntriesResult<I = FileSystem.File.Info, C = PlatformErro
 	 * @remarks
 	 * **From the sync forms, a port without `readLink` reports NO links**: this
 	 * array is then always empty, however many links the tree holds, so an
-	 * empty array does not mean the tree has none. `nodeWalkerFileSystem` and
+	 * empty array does not mean the tree has none. `NodeSyncPort.fileSystem` and
 	 * `@effected/memfs`'s sync port both carry `readLink`.
 	 */
 	readonly links: ReadonlyArray<SkippedLink>;
@@ -342,7 +342,7 @@ export interface DescendEntriesResult<I = FileSystem.File.Info, C = PlatformErro
  * overload, and this internal union is what the single implementation body
  * needs in order to still branch on all three values.
  */
-type DescendAnyOptions = Omit<DescendOptions, "onUnreadable"> & {
+type AnyOptions = Omit<Options, "onUnreadable"> & {
 	readonly onUnreadable?: "fail" | "skip" | "record";
 };
 
@@ -357,11 +357,11 @@ const kindOf = (info: FileSystem.File.Info): "File" | "Directory" | "Other" =>
  */
 const walkCounting = (
 	pattern: GlobPattern.GlobPattern,
-	options: DescendAnyOptions,
+	options: AnyOptions,
 	visited: { entries: number },
 ): Effect.Effect<
 	{
-		readonly entries: ReadonlyArray<DescendEntry>;
+		readonly entries: ReadonlyArray<Entry>;
 		readonly unreadable: ReadonlyArray<UnreadableDirectory>;
 		readonly links: ReadonlyArray<SkippedLink>;
 	},
@@ -436,7 +436,7 @@ const walkCounting = (
  * One top-level walk, observed once: the entries its directory reads returned are counted as they come, and the
  * count is recorded when the walk completes.
  */
-const walk = (pattern: GlobPattern.GlobPattern, options: DescendAnyOptions) =>
+const walk = (pattern: GlobPattern.GlobPattern, options: AnyOptions) =>
 	Effect.suspend(() => {
 		const visited = { entries: 0 };
 		return walkCounting(pattern, options, visited).pipe(observeWalk(() => visited.entries));
@@ -445,27 +445,27 @@ const walk = (pattern: GlobPattern.GlobPattern, options: DescendAnyOptions) =>
 /** Not exported — `descend`'s overloads below carry the public documentation. */
 const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
 	pattern: GlobPattern.GlobPattern,
-	options: DescendAnyOptions,
+	options: AnyOptions,
 ) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
 	const matches = entries.map((entry) => entry.path);
-	return options.onUnreadable === "record" ? ({ matches, unreadable, links } satisfies DescendResult) : matches;
+	return options.onUnreadable === "record" ? ({ matches, unreadable, links } satisfies Result) : matches;
 }, SpanSeal.seal);
 
 /** Not exported — `descendEntries`' overloads below carry the public documentation. */
 const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(function* (
 	pattern: GlobPattern.GlobPattern,
-	options: DescendAnyOptions,
+	options: AnyOptions,
 ) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
 	return options.onUnreadable === "record"
-		? ({ matches: entries, unreadable, links } satisfies DescendEntriesResult)
+		? ({ matches: entries, unreadable, links } satisfies EntriesResult)
 		: entries;
 }, SpanSeal.seal);
 
 /**
  * Expand a compiled glob pattern against the filesystem under
- * `onUnreadable: "record"`, resolving to a {@link DescendResult} — the
+ * `onUnreadable: "record"`, resolving to a {@link Result} — the
  * matched FILE paths relative to `cwd` (POSIX separators, sorted) plus an
  * {@link UnreadableDirectory} — path and cause — for every mid-walk
  * directory whose `readDirectory` (or, under `followSymlinks`, a symlinked
@@ -480,8 +480,8 @@ const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(fu
  */
 export function descend(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendRecordOptions,
-): Effect.Effect<DescendResult, DescendError, FileSystem.FileSystem | Path.Path>;
+	options: RecordOptions,
+): Effect.Effect<Result, DescendError, FileSystem.FileSystem | Path.Path>;
 /**
  * Expand a compiled glob pattern against the filesystem, returning matching
  * FILE paths relative to `cwd` (POSIX separators), sorted by relative path —
@@ -504,7 +504,7 @@ export function descend(
  * alternatives spell it; a NEGATED pattern can match paths outside those
  * roots, so it walks from `cwd` itself. A missing `cwd` or
  * base directory (absent, a file, a dangling link) is likewise an empty
- * result — see `DescendOptions.cwd` — because zero matches is a
+ * result — see `Options.cwd` — because zero matches is a
  * normal glob answer — as is any pattern that lexically climbs above `cwd`
  * via `..` segments (walked paths never contain `..`). "Never reads outside
  * its documented root" holds lexically always, and physically only while
@@ -538,19 +538,19 @@ export function descend(
  * must be a positive integer: anything else is a defect, never a
  * silently-empty result.
  *
- * Passing `onUnreadable: "record"` resolves to a {@link DescendResult}
+ * Passing `onUnreadable: "record"` resolves to a {@link Result}
  * instead — see that overload.
  *
  * @example
  * ```ts
  * import { GlobPattern } from "@effected/glob";
- * import { descend } from "@effected/walker";
+ * import { Descend } from "@effected/walker";
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
  * 	const pattern = yield* GlobPattern.compile("src/*.ts");
  * 	// Sorted, cwd-relative POSIX paths of the matching files.
- * 	return yield* descend(pattern, { cwd: "/repo" });
+ * 	return yield* Descend.descend(pattern, { cwd: "/repo" });
  * });
  * // Requires `FileSystem` and `Path` from the platform layer.
  * ```
@@ -559,28 +559,28 @@ export function descend(
  */
 export function descend(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendOptions,
+	options: Options,
 ): Effect.Effect<ReadonlyArray<string>, DescendError, FileSystem.FileSystem | Path.Path>;
 export function descend(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendOptions | DescendRecordOptions,
-): Effect.Effect<ReadonlyArray<string> | DescendResult, DescendError, FileSystem.FileSystem | Path.Path> {
+	options: Options | RecordOptions,
+): Effect.Effect<ReadonlyArray<string> | Result, DescendError, FileSystem.FileSystem | Path.Path> {
 	return descendImpl(pattern, options);
 }
 
 /**
  * `descend` under `onUnreadable: "record"`, keeping each match's stat:
- * resolves to a {@link DescendEntriesResult}.
+ * resolves to a {@link EntriesResult}.
  *
  * @public
  */
 export function descendEntries(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendRecordOptions,
-): Effect.Effect<DescendEntriesResult, DescendError, FileSystem.FileSystem | Path.Path>;
+	options: RecordOptions,
+): Effect.Effect<EntriesResult, DescendError, FileSystem.FileSystem | Path.Path>;
 /**
  * `descend`, keeping the stat the walk already read for each matched
- * file: resolves to {@link DescendEntry} values sorted by path.
+ * file: resolves to {@link Entry} values sorted by path.
  *
  * @remarks
  * The same walk, the same matches in the same order, the same errors — only
@@ -592,12 +592,12 @@ export function descendEntries(
  * @example
  * ```ts
  * import { GlobPattern } from "@effected/glob";
- * import { descendEntries } from "@effected/walker";
+ * import { Descend } from "@effected/walker";
  * import { Effect, Option } from "effect";
  *
  * const signature = Effect.gen(function* () {
  * 	const pattern = yield* GlobPattern.compile("**", GlobPattern.Options.make({ dot: true }));
- * 	const entries = yield* descendEntries(pattern, { cwd: "/repo/src", boundaries: ["package.json"] });
+ * 	const entries = yield* Descend.descendEntries(pattern, { cwd: "/repo/src", boundaries: ["package.json"] });
  * 	return entries.map((e) => `${e.path}:${Option.match(e.info.mtime, { onNone: () => "", onSome: (d) => d.getTime() })}`).join("|");
  * });
  * ```
@@ -606,11 +606,11 @@ export function descendEntries(
  */
 export function descendEntries(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendOptions,
-): Effect.Effect<ReadonlyArray<DescendEntry>, DescendError, FileSystem.FileSystem | Path.Path>;
+	options: Options,
+): Effect.Effect<ReadonlyArray<Entry>, DescendError, FileSystem.FileSystem | Path.Path>;
 export function descendEntries(
 	pattern: GlobPattern.GlobPattern,
-	options: DescendOptions | DescendRecordOptions,
-): Effect.Effect<ReadonlyArray<DescendEntry> | DescendEntriesResult, DescendError, FileSystem.FileSystem | Path.Path> {
+	options: Options | RecordOptions,
+): Effect.Effect<ReadonlyArray<Entry> | EntriesResult, DescendError, FileSystem.FileSystem | Path.Path> {
 	return descendEntriesImpl(pattern, options);
 }

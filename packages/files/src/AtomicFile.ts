@@ -980,11 +980,11 @@ export const readPrefix: (
  * @example
  * ```ts
  * import { AtomicFile } from "@effected/files";
- * import { nodeProcessLiveness } from "@effected/commands/node-sync";
+ * import { NodeRunOnce } from "@effected/commands/node";
  * import { Effect } from "effect";
  *
  * const settle = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
- *   owner: nodeProcessLiveness,
+ *   owner: NodeRunOnce.liveness,
  * });
  * // provide FileSystem and Path at the edge, e.g. NodeServices.layer
  * ```

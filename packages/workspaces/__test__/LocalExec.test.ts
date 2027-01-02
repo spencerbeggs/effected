@@ -14,7 +14,7 @@
 // table cannot leave this package silently disagreeing with it.
 
 import { assert, describe, it } from "@effect/vitest";
-import { ExecContext, LocalExec, LocalExecError } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import { Effect, Layer, Option } from "effect";
 import type { PackageManagerName } from "../src/index.js";
 import {
@@ -48,7 +48,7 @@ const noRoot = Layer.succeed(WorkspaceRoot, {
 });
 
 const contextOf = (layers: Layer.Layer<PackageManagerDetector | WorkspaceRoot>) =>
-	Effect.flatMap(LocalExec, (local) => local.context).pipe(
+	Effect.flatMap(LocalExec.LocalExec, (local) => local.context).pipe(
 		Effect.provide(Workspaces.localExecLayer({ cwd: "/repo/packages/thing" }).pipe(Layer.provide(layers))),
 	);
 
@@ -61,7 +61,7 @@ describe("Workspaces.localExecLayer — a detected workspace", () => {
 			const context = yield* contextOf(workspaceAt("/repo", detects("pnpm")));
 			assert.isTrue(Option.isSome(context));
 			if (Option.isNone(context)) return;
-			assert.instanceOf(context.value, ExecContext);
+			assert.instanceOf(context.value, LocalExec.ExecContext);
 			assert.strictEqual(context.value.label, "pnpm");
 			// Asserted against the contract's own table, never a copy of it: the
 			// argv knowledge lives in `commands` and this package must not hold a
@@ -153,7 +153,7 @@ describe("Workspaces.localExecLayer — mechanism failure IS the typed error", (
 					),
 				),
 			);
-			assert.instanceOf(error, LocalExecError);
+			assert.instanceOf(error, LocalExec.LocalExecError);
 		}),
 	);
 
@@ -173,7 +173,7 @@ describe("Workspaces.localExecLayer — mechanism failure IS the typed error", (
 					),
 				),
 			);
-			assert.instanceOf(error, LocalExecError);
+			assert.instanceOf(error, LocalExec.LocalExecError);
 			assert.strictEqual(error.directory, "/repo");
 		}),
 	);
@@ -186,7 +186,7 @@ describe("Workspaces.localExecLayer — mechanism failure IS the typed error", (
 				cause: new Error("Unexpected token"),
 			});
 			const error = yield* Effect.flip(contextOf(workspaceAt("/repo", detectorFailing(underlying))));
-			assert.instanceOf(error, LocalExecError);
+			assert.instanceOf(error, LocalExec.LocalExecError);
 			// Carried, not stringified — a consumer can still reach the original
 			// error's own fields.
 			assert.strictEqual(error.cause, underlying);
@@ -207,7 +207,7 @@ describe("Workspaces.localExecLayer — cwd", () => {
 						return Effect.succeed("/repo");
 					}),
 			});
-			const context = yield* Effect.flatMap(LocalExec, (local) => local.context).pipe(
+			const context = yield* Effect.flatMap(LocalExec.LocalExec, (local) => local.context).pipe(
 				Effect.provide(
 					Workspaces.localExecLayer({ cwd: "/somewhere/else" }).pipe(
 						Layer.provide(Layer.mergeAll(recordingRoot, detects("npm"))),
@@ -229,7 +229,7 @@ describe("Workspaces.localExecLayer — cwd", () => {
 						return Effect.succeed("/repo");
 					}),
 			});
-			yield* Effect.flatMap(LocalExec, (local) => local.context).pipe(
+			yield* Effect.flatMap(LocalExec.LocalExec, (local) => local.context).pipe(
 				Effect.provide(Workspaces.localExecLayer().pipe(Layer.provide(Layer.mergeAll(recordingRoot, detects("npm"))))),
 			);
 			// The live WorkspaceRoot resolves "." through the injected Path; an

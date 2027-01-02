@@ -9,14 +9,14 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Ref from "effect/Ref";
-import { OutputTooLarge } from "./capture.js";
+import { OutputTooLargeError } from "./capture.js";
 import { Attr } from "./telemetry.js";
 
 /**
  * How a child this package stopped ended.
  *
  * @remarks
- * `escalated` is set only when the run held the grace itself (`RunOptions.killGrace`, or its default under a
+ * `escalated` is set only when the run held the grace itself (`Run.Options.killGrace`, or its default under a
  * timeout): `true` when the child outlived it and was sent `SIGKILL`. With no grace the spawner's own
  * `forceKillAfter` decides any escalation, which this package cannot observe, so `escalated` is `undefined`. `status` is `undefined` when no exit status could be read
  * after the last signal within the grace.
@@ -34,7 +34,7 @@ export interface Stopped {
  * It holds how the child ended and nothing the child wrote, so one that leaves `Run` unclassified is inert, and its
  * message says what it is.
  */
-export class DeadlineExceeded extends Data.TaggedError("DeadlineExceeded")<{ readonly stopped: Stopped }> {
+export class DeadlineExceededError extends Data.TaggedError("DeadlineExceededError")<{ readonly stopped: Stopped }> {
 	override get message(): string {
 		return "@effected/commands: a run's timeout elapsed and its child was stopped, and the run's failure left it unclassified";
 	}
@@ -111,7 +111,7 @@ export const stopChild = (
  *
  * @remarks
  * The deadline is an `Effect.sleep`, so it runs on the Effect `Clock` (a `TestClock` drives it). It starts when the
- * child has spawned. Once it fires the run fails with {@link DeadlineExceeded} whatever `work` does next: `work` keeps
+ * child has spawned. Once it fires the run fails with {@link DeadlineExceededError} whatever `work` does next: `work` keeps
  * draining both pipes while the child is stopped, so a child that writes as it exits never blocks on a full pipe, and
  * is interrupted once the stop has finished, so a grandchild that holds a pipe open cannot hold the run.
  */
@@ -120,7 +120,7 @@ export const superviseChild = <A, E, R>(
 	work: Effect.Effect<A, E, R>,
 	timeout: Duration.Input | undefined,
 	policy: StopPolicy,
-): Effect.Effect<A, E | DeadlineExceeded, R> =>
+): Effect.Effect<A, E | DeadlineExceededError, R> =>
 	Effect.gen(function* () {
 		if (timeout === undefined && policy.grace === undefined) return yield* work;
 		let finished: Exit.Exit<A, E>;
@@ -142,14 +142,14 @@ export const superviseChild = <A, E, R>(
 			);
 			// Once the deadline fired the run is a timeout, whether or not the drain finished while the child was stopped.
 			if (Option.isNone(raced) || (yield* Ref.get(fired))) {
-				return yield* new DeadlineExceeded({ stopped: yield* Deferred.await(stopped) });
+				return yield* new DeadlineExceededError({ stopped: yield* Deferred.await(stopped) });
 			}
 			yield* Fiber.interrupt(watchdog);
 			finished = raced.value;
 		}
 		if (Exit.isFailure(finished) && policy.grace !== undefined) {
 			const error = Cause.findErrorOption(finished.cause);
-			if (Option.isSome(error) && error.value instanceof OutputTooLarge) {
+			if (Option.isSome(error) && error.value instanceof OutputTooLargeError) {
 				yield* stopChild(handle, policy, "output_limit");
 			}
 		}

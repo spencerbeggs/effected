@@ -3,9 +3,9 @@ import { Effect, Fiber, Redacted, Schema, Sink, Stdio, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /**
  * A child a signal ended, which the run did not stop itself: kind `"signaled"` with the signal, across every `Run`
@@ -15,18 +15,22 @@ import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
 
 const command = ChildProcess.make("tool", ["--token", "s3cret"]);
 
-const killed: ScriptResult = { stdout: "partial out", stderr: "partial err", signal: "SIGKILL" };
+const killed: ScriptedSpawner.ScriptResult = { stdout: "partial out", stderr: "partial err", signal: "SIGKILL" };
 
 const run = <A, E>(
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
-	result: ScriptResult = killed,
+	result: ScriptedSpawner.ScriptResult = killed,
 ): Effect.Effect<A, E> => Effect.provide(program, ScriptedSpawner.make(() => result).layer);
 
 /** The failure of `program`, which must be a `CommandFailedError`. */
-const failed = <A, E>(program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>, result?: ScriptResult) =>
+const failed = <A, E>(
+	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
+	result?: ScriptedSpawner.ScriptResult,
+) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(run(program, result));
-		if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${String(error)}`);
+		if (!(error instanceof CommandError.CommandFailedError))
+			return assert.fail(`expected CommandFailedError, got ${String(error)}`);
 		return error;
 	});
 
@@ -123,7 +127,7 @@ describe("a child a signal ended", () => {
 			yield* Effect.yieldNow;
 			yield* TestClock.adjust("1 second");
 			const error = yield* Fiber.join(fiber);
-			if (!(error instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			if (!(error instanceof CommandError.CommandFailedError)) return assert.fail("expected CommandFailedError");
 			assert.strictEqual(error.kind, "timeout");
 			assert.strictEqual(error.signal, "SIGTERM");
 		}),
@@ -134,8 +138,8 @@ describe("a child a signal ended", () => {
 			const error = yield* Effect.flip(
 				run(Run.collect(command, { maxOutputBytes: 4 }), { stdout: "too much output", signal: "SIGKILL" }),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
 		}),
 	);
 

@@ -5,10 +5,10 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, PlatformError, Redacted, Schema, Stream } from "effect";
 import { ChildProcess } from "effect/process";
-import { REDACTED } from "../src/Redaction.js";
-import { CommandFailedError, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Redaction from "../src/Redaction.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const MARK = "M4RKER";
 const shown = (value: unknown): string =>
@@ -20,7 +20,7 @@ const stored = (
 	cause: unknown,
 	module = "ChildProcess",
 ): PlatformError.PlatformError => {
-	const error = CommandFailedError.spawn(
+	const error = CommandError.spawn(
 		command,
 		PlatformError.systemError({ _tag: "Unknown", module, method: "spawn", pathOrDescriptor: `at ${MARK}`, cause }),
 		[Redacted.make(MARK)],
@@ -33,7 +33,7 @@ describe("the command an error names", () => {
 	// A shell string is the command itself, so `redact` has to reach it on a run that started too.
 	const script = ChildProcess.make(`deploy --key ${MARK}`, [], { shell: true });
 	const redact = [Redacted.make(MARK)];
-	const over = (result: ScriptResult) => Effect.provide(ScriptedSpawner.make(() => result).layer);
+	const over = (result: ScriptedSpawner.ScriptResult) => Effect.provide(ScriptedSpawner.make(() => result).layer);
 
 	it.effect("is scrubbed by redact on a non-zero exit, a signal and unusable output", () =>
 		Effect.gen(function* () {
@@ -47,7 +47,7 @@ describe("the command an error names", () => {
 			];
 			assert.deepStrictEqual(
 				failures.map((error) => error.command),
-				failures.map(() => `deploy --key ${REDACTED}`),
+				failures.map(() => `deploy --key ${Redaction.REDACTED}`),
 			);
 			for (const error of failures) assert.notInclude(shown(error), MARK);
 		}),
@@ -65,7 +65,10 @@ describe("the cause of a failed start", () => {
 	});
 
 	it("scrubs a thrown string, and passes a value with no text", () => {
-		assert.strictEqual(stored(command, `could not start ${MARK}`).reason.cause, `could not start ${REDACTED}`);
+		assert.strictEqual(
+			stored(command, `could not start ${MARK}`).reason.cause,
+			`could not start ${Redaction.REDACTED}`,
+		);
 		assert.strictEqual(stored(command, 7).reason.cause, 7);
 		assert.isFalse(
 			"cause" in stored(command, undefined).reason && stored(command, undefined).reason.cause !== undefined,
@@ -82,20 +85,20 @@ describe("the cause of a failed start", () => {
 		const own = stored(command, undefined).reason;
 		const other = stored(command, undefined, "FileSystem").reason;
 		assert.strictEqual(own._tag === "BadArgument" ? "" : own.pathOrDescriptor, "tool a");
-		assert.strictEqual(other._tag === "BadArgument" ? "" : other.pathOrDescriptor, `at ${REDACTED}`);
+		assert.strictEqual(other._tag === "BadArgument" ? "" : other.pathOrDescriptor, `at ${Redaction.REDACTED}`);
 	});
 
 	it("scrubs the value of a Redacted argument of any part of a pipeline from the platform's text", () => {
 		const pipeline = ChildProcess.make("a", [Redacted.make(MARK)]).pipe(
 			ChildProcess.pipeTo(ChildProcess.make("b", [])),
 		);
-		const error = CommandFailedError.spawn(
+		const error = CommandError.spawn(
 			pipeline,
 			PlatformError.badArgument({ module: "ChildProcess", method: "spawn", description: `bad ${MARK}` }),
 		);
 		assert.notInclude(shown(error), MARK);
 		assert.strictEqual(error.command, "a | b");
-		assert.include((error.cause as Error).message, `bad ${REDACTED}`);
+		assert.include((error.cause as Error).message, `bad ${Redaction.REDACTED}`);
 	});
 
 	it("leaves the platform's error the caller passed as it was", () => {
@@ -105,7 +108,7 @@ describe("the cause of a failed start", () => {
 			method: "spawn",
 			pathOrDescriptor: MARK,
 		});
-		CommandFailedError.spawn(command, given);
+		CommandError.spawn(command, given);
 		assert.strictEqual(given.reason._tag === "NotFound" ? given.reason.pathOrDescriptor : "", MARK);
 	});
 });

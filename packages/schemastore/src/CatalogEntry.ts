@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
-import type { CatalogUrls, SchemaLayout, SchemaVersion } from "./SchemaVersioning.js";
-import { SchemaVersioning } from "./SchemaVersioning.js";
+import * as SchemaVersioning from "./SchemaVersioning.js";
 
 /**
  * A fileMatch hygiene finding: a value in a lint report, not an error —
@@ -9,7 +8,7 @@ import { SchemaVersioning } from "./SchemaVersioning.js";
  *
  * @public
  */
-export class CatalogLintFinding extends Schema.Class<CatalogLintFinding>("CatalogLintFinding")({
+export class LintFinding extends Schema.Class<LintFinding>("CatalogLintFinding")({
 	/** Which hygiene check fired. */
 	check: Schema.Literals(["GenericFileMatch", "ComplexFileMatch"]),
 	/** The `fileMatch` pattern the finding is about. */
@@ -47,8 +46,8 @@ const COMPLEX_GLOB = /[{}[\]]|[?*+@!]\(|^!/;
 // Two labels one version apart in spelling only (`1.2`, `1.2.0`) would mint
 // two `versions` keys and two URLs for one document; `defineConfig` already
 // refuses them, and the library entry point must too.
-const assertDistinctVersions = (name: string, versions: ReadonlyArray<SchemaVersion>): void => {
-	const seen: Array<SchemaVersion> = [];
+const assertDistinctVersions = (name: string, versions: ReadonlyArray<SchemaVersioning.SchemaVersion>): void => {
+	const seen: Array<SchemaVersioning.SchemaVersion> = [];
 	for (const version of versions) {
 		const duplicate = seen.find((v) => SchemaVersioning.Order(v, version) === 0);
 		if (duplicate !== undefined) {
@@ -60,15 +59,15 @@ const assertDistinctVersions = (name: string, versions: ReadonlyArray<SchemaVers
 	}
 };
 
-const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
-	const findings: Array<CatalogLintFinding> = [];
+const lintPattern = (pattern: string): ReadonlyArray<LintFinding> => {
+	const findings: Array<LintFinding> = [];
 	const basename = pattern.slice(pattern.lastIndexOf("/") + 1);
 	const dot = basename.lastIndexOf(".");
 	const stem = dot === -1 ? basename : basename.slice(0, dot);
 	const extension = dot === -1 ? "" : basename.slice(dot + 1).toLowerCase();
 	if (stem === "*" && CONFIG_EXTENSIONS.has(extension)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "GenericFileMatch",
 				pattern,
 				message: `"${pattern}" claims every .${extension} file; SchemaStore rejects generic patterns — match the specific file name(s) the schema owns`,
@@ -76,7 +75,7 @@ const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
 		);
 	} else if (GENERIC_BASENAMES.has(stem.toLowerCase()) && CONFIG_EXTENSIONS.has(extension)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "GenericFileMatch",
 				pattern,
 				message: `"${pattern}" matches the generic name "${basename}", which other tools also use; SchemaStore rejects generic patterns — qualify it with a tool-specific name or directory`,
@@ -85,7 +84,7 @@ const lintPattern = (pattern: string): ReadonlyArray<CatalogLintFinding> => {
 	}
 	if (COMPLEX_GLOB.test(pattern)) {
 		findings.push(
-			CatalogLintFinding.make({
+			LintFinding.make({
 				check: "ComplexFileMatch",
 				pattern,
 				message: `"${pattern}" uses complex glob constructs; SchemaStore asks for simple patterns — expand alternations into multiple entries`,
@@ -120,62 +119,66 @@ export class CatalogEntry extends Schema.Class<CatalogEntry>("CatalogEntry")({
 	versions: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 }) {
 	/**
-	 * Assembles an entry from a catalog identity plus
-	 * {@link SchemaVersioning.catalogUrls}' inputs: pass `versions` for the
-	 * versioned mode (the `versions` map and latest-pointing `url` are
-	 * derived), omit it for the unversioned mode. `layout` (default
-	 * `"flat"`), `appendVersion` (default `true`) and `current` (default: the
-	 * newest label) are forwarded to {@link SchemaVersioning.catalogUrls}
-	 * verbatim. Throws an `Error` naming
-	 * both spellings when two labels compare equal under
-	 * {@link SchemaVersioning.Order} (`1.2` and `1.2.0`): each would be its
-	 * own key and URL for one document.
-	 */
-	static assemble(options: {
-		readonly name: string;
-		readonly description: string;
-		readonly fileMatch: ReadonlyArray<string>;
-		readonly baseUrl: string;
-		readonly fileBaseName?: string;
-		readonly versions?: ReadonlyArray<SchemaVersion>;
-		readonly layout?: SchemaLayout;
-		readonly appendVersion?: boolean;
-		readonly current?: SchemaVersion;
-	}): CatalogEntry {
-		if (options.versions !== undefined) {
-			assertDistinctVersions(options.name, options.versions);
-		}
-		const urls: CatalogUrls = SchemaVersioning.catalogUrls({
-			baseUrl: options.baseUrl,
-			name: options.fileBaseName ?? options.name,
-			...(options.versions !== undefined ? { versions: options.versions } : {}),
-			...(options.layout !== undefined ? { layout: options.layout } : {}),
-			...(options.appendVersion !== undefined ? { appendVersion: options.appendVersion } : {}),
-			...(options.current !== undefined ? { current: options.current } : {}),
-		});
-		return CatalogEntry.make({
-			name: options.name,
-			description: options.description,
-			fileMatch: options.fileMatch,
-			url: urls.url,
-			...(urls.versions !== undefined ? { versions: urls.versions } : {}),
-		});
-	}
-
-	/**
 	 * The fileMatch hygiene lint over this entry's patterns — pure shape
 	 * analysis (no glob engine): generic patterns SchemaStore rejects and
 	 * complex constructs it asks contributors to expand.
 	 */
-	lint(): ReadonlyArray<CatalogLintFinding> {
-		return CatalogEntry.lintFileMatch(this.fileMatch);
+	lint(): ReadonlyArray<LintFinding> {
+		return lintFileMatch(this.fileMatch);
 	}
+}
 
-	/**
-	 * {@link CatalogEntry.lintFileMatch} over a bare pattern list, for callers
-	 * checking patterns before an entry exists.
-	 */
-	static lintFileMatch(patterns: ReadonlyArray<string>): ReadonlyArray<CatalogLintFinding> {
-		return patterns.flatMap(lintPattern);
+/**
+ * Assembles an entry from a catalog identity plus
+ * {@link SchemaVersioning.catalogUrls}' inputs: pass `versions` for the
+ * versioned mode (the `versions` map and latest-pointing `url` are
+ * derived), omit it for the unversioned mode. `layout` (default
+ * `"flat"`), `appendVersion` (default `true`) and `current` (default: the
+ * newest label) are forwarded to {@link SchemaVersioning.catalogUrls}
+ * verbatim. Throws an `Error` naming
+ * both spellings when two labels compare equal under
+ * {@link SchemaVersioning.Order} (`1.2` and `1.2.0`): each would be its
+ * own key and URL for one document.
+ *
+ * @public
+ */
+export function make(options: {
+	readonly name: string;
+	readonly description: string;
+	readonly fileMatch: ReadonlyArray<string>;
+	readonly baseUrl: string;
+	readonly fileBaseName?: string;
+	readonly versions?: ReadonlyArray<SchemaVersioning.SchemaVersion>;
+	readonly layout?: SchemaVersioning.SchemaLayout;
+	readonly appendVersion?: boolean;
+	readonly current?: SchemaVersioning.SchemaVersion;
+}): CatalogEntry {
+	if (options.versions !== undefined) {
+		assertDistinctVersions(options.name, options.versions);
 	}
+	const urls: SchemaVersioning.CatalogUrls = SchemaVersioning.catalogUrls({
+		baseUrl: options.baseUrl,
+		name: options.fileBaseName ?? options.name,
+		...(options.versions !== undefined ? { versions: options.versions } : {}),
+		...(options.layout !== undefined ? { layout: options.layout } : {}),
+		...(options.appendVersion !== undefined ? { appendVersion: options.appendVersion } : {}),
+		...(options.current !== undefined ? { current: options.current } : {}),
+	});
+	return CatalogEntry.make({
+		name: options.name,
+		description: options.description,
+		fileMatch: options.fileMatch,
+		url: urls.url,
+		...(urls.versions !== undefined ? { versions: urls.versions } : {}),
+	});
+}
+
+/**
+ * {@link CatalogEntry.lintFileMatch} over a bare pattern list, for callers
+ * checking patterns before an entry exists.
+ *
+ * @public
+ */
+export function lintFileMatch(patterns: ReadonlyArray<string>): ReadonlyArray<LintFinding> {
+	return patterns.flatMap(lintPattern);
 }

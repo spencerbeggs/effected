@@ -1,5 +1,5 @@
 // packages/bundler/src/passes/build-target-groups.ts
-import type { DescendError } from "@effected/walker";
+import type * as Descend from "@effected/walker/Descend";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -312,7 +312,7 @@ export const buildTargetGroups: (
 	options: BuildTargetGroupsOptions,
 ) => Effect.Effect<
 	void,
-	BuildConfigError | PlatformError.PlatformError | DescendError,
+	BuildConfigError | PlatformError.PlatformError | Descend.DescendError,
 	FileSystem.FileSystem | Path.Path
 > = Effect.fnUntraced(function* (options: BuildTargetGroupsOptions) {
 	const fs = yield* FileSystem.FileSystem;

@@ -2,7 +2,10 @@
 // are encodings of one thing and cannot drift. The field order of `SchemaReport`
 // is the order `RunReport.Json` emits.
 
-import { ChangeRules, KeywordChanges, PipelineFinding, SchemaVersion } from "@effected/schemastore";
+import * as DocumentDiff from "@effected/schemastore/DocumentDiff";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import * as SchemaPipeline from "@effected/schemastore/SchemaPipeline";
+import * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
@@ -97,11 +100,11 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	path: Schema.String,
 	/** The schema's key in the config. */
 	name: Schema.String,
-	version: Schema.optionalKey(SchemaVersion),
+	version: Schema.optionalKey(SchemaVersioning.SchemaVersion),
 	/** What differs between the on-disk document and the generated one. */
 	change: Schema.Literals(["none", "annotations", "contract", "created"]),
 	/** The rules actually applied: this schema's own, or with a flag's override over every schema. */
-	rules: ChangeRules,
+	rules: DriftPolicy.ChangeRules,
 	/**
 	 * What the rules call for: `write`, `bump` (refused, with `nextVersion` to
 	 * move to) or `refuse`. A `bump` with no pinned version is reported as
@@ -116,11 +119,11 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	 * any `contract` change on a pinned (non-prerelease) version, so a reader
 	 * sees the bump a contract change implies even where the rules write it.
 	 */
-	nextVersion: Schema.optionalKey(SchemaVersion),
+	nextVersion: Schema.optionalKey(SchemaVersioning.SchemaVersion),
 	/** Every OTHER advertised version this schema's frozen check verified. */
-	frozen: Schema.Array(SchemaVersion),
+	frozen: Schema.Array(SchemaVersioning.SchemaVersion),
 	/** Every finding, blocking or not. */
-	findings: Schema.Array(PipelineFinding),
+	findings: Schema.Array(SchemaPipeline.Finding),
 	/** Present when `change` is not `none`. The report always carries it whole; a summary caps what it shows. */
 	diff: Schema.optionalKey(DocumentLineDiff),
 	/**
@@ -131,7 +134,7 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	 * a run that writes a document under a tolerance that ignores annotations
 	 * still names what it replaced.
 	 */
-	changes: Schema.optionalKey(KeywordChanges),
+	changes: Schema.optionalKey(DocumentDiff.KeywordChanges),
 }) {}
 
 /**

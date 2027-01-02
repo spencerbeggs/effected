@@ -1,3 +1,16 @@
+/**
+ * Secret scrubbing for command arguments and captured output.
+ *
+ * @remarks
+ * Two mechanisms, deliberately layered. {@link Redaction.apply} and
+ * {@link Redaction.applyArgs} redact **by value** — the caller declares its
+ * secrets as `Redacted` and every occurrence is removed wherever it appears.
+ * {@link Redaction.scrubArgs} is a **flag heuristic** that runs in addition, for
+ * the secrets a caller forgot to declare.
+ *
+ * @packageDocumentation
+ */
+
 import * as Redacted from "effect/Redacted";
 
 /**
@@ -19,7 +32,7 @@ export const REDACTED = "***";
  *
  * @public
  */
-export const SECRET_FLAGS: ReadonlySet<string> = new Set([
+export const secretFlags: ReadonlySet<string> = new Set([
 	"--access-token",
 	"--api-key",
 	"--auth",
@@ -48,7 +61,7 @@ const AUTH_KEY = /:(?:_authtoken|_password)$/i;
 const prepare = (secrets: ReadonlyArray<Redacted.Redacted<string>>): ReadonlyArray<string> =>
 	[...new Set(secrets.map(Redacted.value))].filter((value) => value.length > 0).sort((a, b) => b.length - a.length);
 
-/** Replaces each prepared value with {@link REDACTED}, literally (never as a pattern). */
+/** Replaces each prepared value with {@link Redaction.REDACTED}, literally (never as a pattern). */
 const replaceAll = (text: string, values: ReadonlyArray<string>): string => {
 	let out = text;
 	for (const value of values) {
@@ -62,91 +75,77 @@ const replaceAll = (text: string, values: ReadonlyArray<string>): string => {
 /** Whether `name` introduces a credential value. */
 const isSecretName = (name: string, extra: ReadonlySet<string>): boolean => {
 	const lower = name.toLowerCase();
-	return SECRET_FLAGS.has(lower) || extra.has(lower) || AUTH_KEY.test(name);
+	return secretFlags.has(lower) || extra.has(lower) || AUTH_KEY.test(name);
 };
 
 /**
- * Secret scrubbing for command arguments and captured output.
+ * Replaces every occurrence of every secret's value in `text` with
+ * {@link Redaction.REDACTED}.
  *
  * @remarks
- * Two mechanisms, deliberately layered. {@link Redaction.apply} and
- * {@link Redaction.applyArgs} redact **by value** — the caller declares its
- * secrets as `Redacted` and every occurrence is removed wherever it appears.
- * {@link Redaction.scrubArgs} is a **flag heuristic** that runs in addition, for
- * the secrets a caller forgot to declare.
+ * Exact, literal matching — no pattern compilation, no encoding-aware search. A
+ * secret that reaches the text base64-encoded, URL-encoded, or split across a
+ * line break is **not** found; declare the encoded form as a secret too if that
+ * is a real risk.
+ *
+ * A secret composed only of the placeholder's own characters (`*`, `**`, `***`)
+ * cannot be fully removed, because the replacement reintroduces it. That is a
+ * documented limitation, not a defect.
  *
  * @public
  */
-export class Redaction {
-	private constructor() {}
+export const apply = (text: string, secrets: ReadonlyArray<Redacted.Redacted<string>>): string => {
+	return secrets.length === 0 ? text : replaceAll(text, prepare(secrets));
+};
 
-	/**
-	 * Replaces every occurrence of every secret's value in `text` with
-	 * {@link REDACTED}.
-	 *
-	 * @remarks
-	 * Exact, literal matching — no pattern compilation, no encoding-aware search. A
-	 * secret that reaches the text base64-encoded, URL-encoded, or split across a
-	 * line break is **not** found; declare the encoded form as a secret too if that
-	 * is a real risk.
-	 *
-	 * A secret composed only of the placeholder's own characters (`*`, `**`, `***`)
-	 * cannot be fully removed, because the replacement reintroduces it. That is a
-	 * documented limitation, not a defect.
-	 */
-	static apply(text: string, secrets: ReadonlyArray<Redacted.Redacted<string>>): string {
-		return secrets.length === 0 ? text : replaceAll(text, prepare(secrets));
-	}
+/**
+ * {@link Redaction.apply} over each entry of an argv array. An entry is
+ * redacted whether it *is* a secret or merely *contains* one
+ * (`--url=https://u:s3cr3t@host`).
+ *
+ * @public
+ */
+export const applyArgs = (
+	args: ReadonlyArray<string>,
+	secrets: ReadonlyArray<Redacted.Redacted<string>>,
+): ReadonlyArray<string> => {
+	if (secrets.length === 0) return args;
+	const values = prepare(secrets);
+	return args.map((arg) => replaceAll(arg, values));
+};
 
-	/**
-	 * {@link Redaction.apply} over each entry of an argv array. An entry is
-	 * redacted whether it *is* a secret or merely *contains* one
-	 * (`--url=https://u:s3cr3t@host`).
-	 */
-	static applyArgs(
-		args: ReadonlyArray<string>,
-		secrets: ReadonlyArray<Redacted.Redacted<string>>,
-	): ReadonlyArray<string> {
-		if (secrets.length === 0) return args;
-		const values = prepare(secrets);
-		return args.map((arg) => replaceAll(arg, values));
-	}
-
-	/**
-	 * Heuristic backstop: redact any argv value that is introduced by a known
-	 * secret-bearing flag or npm auth key, in either the separated
-	 * (`--token abc`) or inline (`--token=abc`) form.
-	 *
-	 * @remarks
-	 * This catches secrets the caller forgot to declare; it cannot catch a flag
-	 * nobody listed. Prefer {@link Redaction.applyArgs} with the actual
-	 * `Redacted` values — this runs *in addition*, never instead.
-	 */
-	static scrubArgs(
-		args: ReadonlyArray<string>,
-		options?: { readonly flags?: ReadonlyArray<string> | undefined },
-	): ReadonlyArray<string> {
-		const extra = new Set((options?.flags ?? []).map((flag) => flag.toLowerCase()));
-		const out: Array<string> = [];
-		for (let index = 0; index < args.length; index++) {
-			const arg = args[index] ?? "";
-			const equals = arg.indexOf("=");
-			if (equals > 0 && isSecretName(arg.slice(0, equals), extra)) {
-				out.push(`${arg.slice(0, equals)}=${REDACTED}`);
-				continue;
-			}
-			out.push(arg);
-			// Only consume a following value when one actually exists — a trailing
-			// secret flag must not grow the array.
-			if (isSecretName(arg, extra) && index + 1 < args.length) {
-				out.push(REDACTED);
-				index++;
-			}
+/**
+ * Heuristic backstop: redact any argv value that is introduced by a known
+ * secret-bearing flag or npm auth key, in either the separated
+ * (`--token abc`) or inline (`--token=abc`) form.
+ *
+ * @remarks
+ * This catches secrets the caller forgot to declare; it cannot catch a flag
+ * nobody listed. Prefer {@link Redaction.applyArgs} with the actual
+ * `Redacted` values — this runs *in addition*, never instead.
+ *
+ * @public
+ */
+export const scrubArgs = (
+	args: ReadonlyArray<string>,
+	options?: { readonly flags?: ReadonlyArray<string> | undefined },
+): ReadonlyArray<string> => {
+	const extra = new Set((options?.flags ?? []).map((flag) => flag.toLowerCase()));
+	const out: Array<string> = [];
+	for (let index = 0; index < args.length; index++) {
+		const arg = args[index] ?? "";
+		const equals = arg.indexOf("=");
+		if (equals > 0 && isSecretName(arg.slice(0, equals), extra)) {
+			out.push(`${arg.slice(0, equals)}=${REDACTED}`);
+			continue;
 		}
-		return out;
+		out.push(arg);
+		// Only consume a following value when one actually exists — a trailing
+		// secret flag must not grow the array.
+		if (isSecretName(arg, extra) && index + 1 < args.length) {
+			out.push(REDACTED);
+			index++;
+		}
 	}
-
-	// Annotated: the module-local const must stay (used by isSecretName and exported).
-	/** Flags treated as secret-bearing by {@link Redaction.scrubArgs}. See {@link SECRET_FLAGS}. */
-	static readonly SECRET_FLAGS: ReadonlySet<string> = SECRET_FLAGS;
-}
+	return out;
+};

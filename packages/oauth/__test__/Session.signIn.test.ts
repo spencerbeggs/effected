@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { assertSame } from "@effected/testing";
 import { Deferred, Effect, Fiber } from "effect";
 import type { Digest, SecureRandom } from "effect/crypto";

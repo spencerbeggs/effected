@@ -1,6 +1,5 @@
 import * as GlobPattern from "@effected/glob/GlobPattern";
-import type { DescendError } from "@effected/walker";
-import { descend } from "@effected/walker";
+import * as Descend from "@effected/walker/Descend";
 import { decode } from "@jridgewell/sourcemap-codec";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -195,14 +194,19 @@ export const findInferredAnyExports: (
 	options?: { readonly mappedOnly?: boolean | undefined },
 ) => Effect.Effect<
 	ReadonlyArray<InferredAnyExport>,
-	DescendError | PlatformError.PlatformError,
+	Descend.DescendError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
 > = Effect.fnUntraced(function* (declarationsDir, options) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const root = path.resolve(declarationsDir);
 	if (!(yield* fs.exists(root))) return [];
-	const files = yield* descend(DECLARATIONS, { cwd: root, prune: [], followSymlinks: true, onUnreadable: "skip" });
+	const files = yield* Descend.descend(DECLARATIONS, {
+		cwd: root,
+		prune: [],
+		followSymlinks: true,
+		onUnreadable: "skip",
+	});
 	// Partitions that share a module each hold a declaration of it, and one source position is one finding.
 	const found = new Map<string, InferredAnyExport>();
 	for (const rel of [...files].sort()) {

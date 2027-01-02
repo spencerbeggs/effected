@@ -3,7 +3,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Console, Effect } from "effect";
 import { ChildProcess } from "effect/process";
-import { Run } from "../../../src/Run.js";
+import * as Run from "../../../src/Run.js";
 
 const [, , life, stdout] = process.argv;
 const child = ChildProcess.make(

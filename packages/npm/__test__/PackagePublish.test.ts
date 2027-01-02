@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { LocalExec } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Layer, PlatformError, Redacted, Result } from "effect";
@@ -47,7 +47,7 @@ interface Harness {
 
 const harness = (options?: {
 	readonly script?: (command: string, args: ReadonlyArray<string>) => ScriptResult;
-	readonly local?: Layer.Layer<LocalExec>;
+	readonly local?: Layer.Layer<LocalExec.LocalExec>;
 	readonly files?: MemoryFileSystem.Seed;
 	readonly faults?: MemoryFileSystem.Faults;
 }): Harness => {
@@ -59,7 +59,7 @@ const harness = (options?: {
 		options?.faults === undefined ? undefined : { faults: options.faults },
 	);
 	const layer = PackagePublish.layer.pipe(
-		Layer.provide(Layer.mergeAll(spawner.layer, fs.layer, fakeDigest, options?.local ?? LocalExec.layerNone)),
+		Layer.provide(Layer.mergeAll(spawner.layer, fs.layer, fakeDigest, options?.local ?? LocalExec.layerNoop)),
 	);
 	return { run: (program) => Effect.provide(program, layer), spawner, fs };
 };
@@ -81,7 +81,7 @@ describe("NpmExecutor", () => {
 			const command = yield* NpmExecutor.ambient.command(["publish"]);
 			assert.strictEqual(command.command, "npm");
 			assert.deepStrictEqual([...command.args], ["publish"]);
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 
 	it.effect("dlx runs a PINNED npm through the launcher — the OIDC path", () =>
@@ -91,7 +91,7 @@ describe("NpmExecutor", () => {
 		Effect.gen(function* () {
 			const command = yield* NpmExecutor.dlx("npm@11").command(["publish"]);
 			assert.deepStrictEqual([command.command, ...command.args], ["pnpm", "dlx", "npm@11", "publish"]);
-		}).pipe(Effect.provide(LocalExec.layerFor("pnpm"))),
+		}).pipe(Effect.provide(LocalExec.layerFromLauncher("pnpm"))),
 	);
 
 	it.effect("withCacheDir splices --cache into an ambient invocation", () =>
@@ -101,7 +101,7 @@ describe("NpmExecutor", () => {
 		Effect.gen(function* () {
 			const command = yield* NpmExecutor.ambient.withCacheDir("/tmp/npm-cache").command(["pack", "--json"]);
 			assert.deepStrictEqual([...command.args], ["pack", "--json", "--cache", "/tmp/npm-cache"]);
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 
 	it.effect("splices into the dlx form too, AFTER the spec", () =>
@@ -113,7 +113,7 @@ describe("NpmExecutor", () => {
 				[command.command, ...command.args],
 				["pnpm", "dlx", "npm@11", "pack", "--cache", "/tmp/c"],
 			);
-		}).pipe(Effect.provide(LocalExec.layerFor("pnpm"))),
+		}).pipe(Effect.provide(LocalExec.layerFromLauncher("pnpm"))),
 	);
 
 	it.effect("appends extraArgs after the cache redirect", () =>
@@ -123,7 +123,7 @@ describe("NpmExecutor", () => {
 				.withExtraArgs(["--loglevel", "warn"])
 				.command(["view", "pkg"]);
 			assert.deepStrictEqual([...command.args], ["view", "pkg", "--cache", "/tmp/c", "--loglevel", "warn"]);
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 
 	it.effect("keeps the pin when copied, so a redirect cannot silently drop dlx", () =>
@@ -133,14 +133,14 @@ describe("NpmExecutor", () => {
 		Effect.gen(function* () {
 			const command = yield* NpmExecutor.dlx("npm@11").withExtraArgs(["--ignore-scripts"]).command(["pack"]);
 			assert.deepStrictEqual([command.command, ...command.args], ["pnpm", "dlx", "npm@11", "pack", "--ignore-scripts"]);
-		}).pipe(Effect.provide(LocalExec.layerFor("pnpm"))),
+		}).pipe(Effect.provide(LocalExec.layerFromLauncher("pnpm"))),
 	);
 
 	it.effect("adds nothing when neither option is set", () =>
 		Effect.gen(function* () {
 			const command = yield* NpmExecutor.ambient.command(["publish"]);
 			assert.deepStrictEqual([...command.args], ["publish"]);
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 
 	it.effect("dlx without a local launcher fails typed rather than silently running ambient npm", () =>
@@ -150,7 +150,7 @@ describe("NpmExecutor", () => {
 			const error = yield* Effect.flip(NpmExecutor.dlx("npm@11").command(["publish"]));
 			assert.instanceOf(error, PublishError);
 			assert.strictEqual(error.kind, "executor");
-		}).pipe(Effect.provide(LocalExec.layerNone)),
+		}).pipe(Effect.provide(LocalExec.layerNoop)),
 	);
 });
 

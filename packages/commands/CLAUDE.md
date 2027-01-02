@@ -3,12 +3,19 @@
 Structured command running and CLI tool discovery over core's
 `ChildProcessSpawner`: **run a command and get a typed result** (`Run`), and
 **find out whether a tool is here and which copy to use** (`ToolDiscovery`),
-plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup`,
-`ModuleImport`, behind `./node-sync`,
-`ModuleResolver`, and behind `./node-bounded`, `runBounded` for a plain
+plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup` and
+`ModuleImport`. Behind `./node`: `ModuleResolver`, `NodeRunOnce`,
+`NodePrebuiltBinary` and `NodeToolDiscoverySync`. Behind `./testing`:
+`ScriptedSpawner`. Behind `./node-bounded`, `runBounded` for a plain
 Node program that loads no Effect. `effect` is the only peer, and
 `@effected/source` (the bounded line splitter) and `@effected/telemetry` (the span
 veil and the subprocess recording rule), both pure, the only dependencies.
+
+Every module of the root is a namespace and a subpath of the same name, and its
+members are free functions: `Run.collect`, `CommandError.nonZero`. A service
+sits in the module of its name (`LocalExec.LocalExec`,
+`ToolDiscovery.ToolDiscovery`). The command errors are declared in
+`src/internal/commandError.ts` and published by `CommandError`.
 
 Durable knowledge about this package lives in the OKF bundle, not here. Start
 at `okf/modules/commands.md` and load what the task needs:
@@ -23,7 +30,7 @@ at `okf/modules/commands.md` and load what the task needs:
 - Why `LocalExec` is declared here and implemented by `@effected/workspaces`
   → `okf/decisions/commands-workspaces-edge-inverts.md`,
   `okf/decisions/contract-inversion-default.md` — Load when: tempted to add
-  an `@effected/*` edge, or touching `LocalExec`, `ExecContext` or the
+  an `@effected/*` edge, or touching `LocalExec`, `LocalExec.ExecContext` or the
   package-manager prefix table.
 - `Run.text` corrupts fixed-column output; `npm run` eats flags without a
   `--` → `okf/gotchas/run-text-trims-fixed-columns.md`,
@@ -37,7 +44,7 @@ at `okf/modules/commands.md` and load what the task needs:
   (signalling a pid, readiness polling, archives) →
   `okf/limitations/commands-no-process-supervision.md` — Load when: asked
   to add process supervision, a poll helper or a `tar` wrapper here.
-- The sync facade (`makeToolDiscoverySync`, the `./node-sync` entry) and
+- The sync facade (`ToolDiscoverySync.make`, the `./node` entry) and
   why a global-only tool probes as local through the launcher's `PATH`
   fall-through → `okf/modules/commands.md` (tool discovery),
   `okf/decisions/second-published-entrypoint.md`,
@@ -50,14 +57,14 @@ at `okf/modules/commands.md` and load what the task needs:
   the done marker, per-contender breaker tickets, rename-to-tomb
   compare-and-delete and its put-back residual, the recycled-pid age rule,
   no heartbeat, a driver removes only a file it created, the model checker)
-  → `okf/decisions/run-once-trust.md`; the surface, `ProcessLiveness` and
+  → `okf/decisions/run-once-trust.md`; the surface, `RunOnce.ProcessLiveness` and
   the drivers → `okf/modules/commands.md` (run once across processes) —
   Load when: touching `src/RunOnce.ts`, `src/internal/runOnceMachine.ts`,
-  `nodeRunOnceFileSystem` / `nodeRunOnceHost`, or any `RunOnce` test.
+  `NodeRunOnce.fileSystem` / `NodeRunOnce.host`, or any `RunOnce` test.
 - `PrebuiltBinary`, `LocalExec.parse` and `ModuleResolver` →
   `okf/modules/commands.md` (prebuilt binaries and launcher argv; anchored
   module resolution) — Load when: touching those modules,
-  `src/internal/anchor.ts`, or the `ALIASES` table.
+  `src/node/internal/anchor.ts`, or the `ALIASES` table.
 - `ExecutableLookup` (what counts as excluded, why a failed read refuses, why
   walker's confinement is not used) and `ModuleImport` (why its table is on
   `globalThis`, what uses budget) → `okf/modules/commands.md` (finding an
@@ -89,8 +96,8 @@ Rules that bite while editing:
   finished process as dead) gets a scripted test in `RunOnce.sync.test.ts`.
 - **Never let `LocalExec.prefixes` emit an alias**; `parse` recognises the
   aliases, `prefixes` hands out the canonical table only.
-- **`nodeRunSync` captures to files, not pipes** (no `ENOBUFS`) — keep it
-  that way. `src/internal/anchor.ts` is the one `createRequire` call.
+- **`NodeRunOnce.runCommandSync` captures to files, not pipes** (no `ENOBUFS`) — keep it
+  that way. `src/node/internal/anchor.ts` is the one `createRequire` call.
 - **`ModuleLoadError` never carries the module's text on `message` or
   `cause`.** It is on `underlying`, as `Redacted`, because default renderers
   print `cause`.
@@ -105,15 +112,18 @@ Rules that bite while editing:
   `kill` of an ended child fails and records nothing because core's Node
   backend fails one; a scripted delay runs on the `Clock` and never holds a
   non-hanging child's exit. Re-probe the real backend before changing either.
-- **A type re-exported from both entries can `{@link}` a symbol only `.`
-  exports.** The build checks links against one model of the whole package, so
-  the link resolves from node-sync too.
+- **A module behind `./node` can `{@link}` a symbol only `.` exports.** The
+  build checks links against one model of the whole package, so the link
+  resolves there too.
+- **Nothing in `src/` outside `src/node/` and `src/testing/` imports a module
+  behind those entries**, and no built module of `.` reaches one
+  (`__test__/entrypoints.test.ts`).
 
 ## Working here
 
 Tests live in `__test__/` (unit plus `e2e/`): `@effect/vitest`, `it.effect`,
 `assert.*` — never `expect`. Unit suites stub the spawner with the public
-`src/ScriptedSpawner.ts` double and assert on its spawn log; e2e runs real
+`src/testing/ScriptedSpawner.ts` double and assert on its spawn log; e2e runs real
 `node` through `@effect/platform-node`, which is a **devDependency for e2e
 only** — never a dependency or peer. `RunOnce`'s `Effect` driver is tested
 over `@effected/memfs` (a devDependency) and `TestClock`; its sync driver over

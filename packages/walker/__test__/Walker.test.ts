@@ -1,7 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Option, Path, PlatformError, Ref } from "effect";
-import { Walker } from "../src/Walker.js";
+import * as Walker from "../src/Walker.js";
 import { platform } from "./fixtures.js";
 
 layer(Path.layer)("Walker.ascend", (it) => {
@@ -369,62 +369,6 @@ layer(FsDenying("/a/b/.apprc", ["/a/b/.apprc", "/a/.apprc"]))("findUpward, unrea
 		Effect.gen(function* () {
 			const found = yield* Walker.findUpward(["/a/b", "/a"], (dir) => [`${dir}/.apprc`]);
 			assert.deepStrictEqual(found, Option.some("/a/.apprc"));
-		}),
-	);
-});
-
-describe("Walker.findRoot", () => {
-	it.effect("returns the nearest directory the marker predicate accepts", () =>
-		Effect.gen(function* () {
-			const found = yield* Walker.findRoot(["/a/b/c", "/a/b", "/a"], (dir) => Effect.succeed(dir === "/a/b"));
-			assert.deepStrictEqual(found, Option.some("/a/b"));
-		}),
-	);
-
-	// The concrete failure the per-probe absorption rule exists to prevent.
-	it.effect("does not let an unreadable ancestor hide a valid root above it", () =>
-		Effect.gen(function* () {
-			const isRoot = (dir: string) => (dir === "/a/b" ? Effect.fail("EACCES" as const) : Effect.succeed(dir === "/a"));
-			const found = yield* Walker.findRoot(["/a/b/c", "/a/b", "/a", "/"], isRoot);
-			assert.deepStrictEqual(found, Option.some("/a"));
-		}),
-	);
-
-	it.effect("returns none when no directory is a root", () =>
-		Effect.gen(function* () {
-			const found = yield* Walker.findRoot(["/a/b", "/a"], () => Effect.succeed(false));
-			assert.deepStrictEqual(found, Option.none());
-		}),
-	);
-
-	// No other test's winning directory is the FIRST candidate among several
-	// accepting directories, so an implementation that returns the LAST match
-	// instead of the first passes all of them. This is the only test that pins
-	// "first wins" when more than one directory accepts.
-	it.effect("prefers the nearest directory when multiple directories accept", () =>
-		Effect.gen(function* () {
-			const found = yield* Walker.findRoot(["/a/b", "/a"], () => Effect.succeed(true));
-			assert.deepStrictEqual(found, Option.some("/a/b"));
-		}),
-	);
-
-	// Short-circuit through findRoot's OWN seam. The other findRoot tests assert only
-	// the returned Option, so a full linear scan that evaluates isRoot on every
-	// directory passes all of them. A marker predicate can be expensive — isWorkspaceRoot
-	// reads and parses package.json — so ancestors above the root must never be probed.
-	it.effect("stops probing at the first accepting directory", () =>
-		Effect.gen(function* () {
-			const probed = yield* Ref.make<ReadonlyArray<string>>([]);
-			const isRoot = (dir: string) =>
-				Effect.gen(function* () {
-					yield* Ref.update(probed, (seen) => [...seen, dir]);
-					return dir === "/a/b";
-				});
-
-			const found = yield* Walker.findRoot(["/a/b/c", "/a/b", "/a"], isRoot);
-
-			assert.deepStrictEqual(found, Option.some("/a/b"));
-			assert.deepStrictEqual(yield* Ref.get(probed), ["/a/b/c", "/a/b"]);
 		}),
 	);
 });

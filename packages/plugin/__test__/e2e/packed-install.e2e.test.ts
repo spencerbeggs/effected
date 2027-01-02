@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import { McpProbe, McpProcess } from "@effected/mcp-kit/testing";
 import { Workspaces } from "@effected/workspaces";
 import type {
@@ -876,7 +876,7 @@ describe.skipIf(!RUNNABLE)("packed install (@effected/plugin)", () => {
 						const cwd = yield* project(consumer, "alone", (source) => {
 							const rewritten = source.replace(
 								'import { defineSchemastore } from "@effected/plugin";',
-								'import { defineConfig as defineSchemastore } from "@effected/schemastore";',
+								'import { defineConfig as defineSchemastore } from "@effected/schemastore/SchemastoreConfig";',
 							);
 							assert.notStrictEqual(rewritten, source, "the config's import was rewritten");
 							return rewritten;

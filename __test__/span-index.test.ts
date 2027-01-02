@@ -228,7 +228,7 @@ describe("the seal rule", () => {
 	const IMPORTS = [
 		`import * as SpanSeal from "@effected/telemetry/SpanSeal";`,
 		`import * as SpanVeil from "@effected/telemetry/SpanVeil";`,
-		`import { OutputVeil } from "@effected/commands";`,
+		`import * as OutputVeil from "@effected/commands/OutputVeil";`,
 	].join("\n");
 	/** The protection of each span of `code`, by the last part of its name, under the kit's imports. */
 	const read = (code: string, imports = IMPORTS, veils?: ReadonlySet<string>): Record<string, string> =>
@@ -551,6 +551,26 @@ describe("the seal rule through the telemetry namespaces", () => {
 		});
 	}
 
+	it("reads OutputVeil.veil from the module subpath, from the package root and under another local name", () => {
+		const veiled = (local: string) =>
+			`Effect.fn("effected.a.A.f")(body, ${local}.veil(standIn));\nEffect.fn("effected.a.A.g")(body, ${local}.seal);`;
+		const expected = { f: "veiled", g: "bare" };
+		assert.deepStrictEqual(
+			read([`import * as OutputVeil from "@effected/commands/OutputVeil";`], veiled("OutputVeil")),
+			expected,
+		);
+		assert.deepStrictEqual(read([`import { OutputVeil } from "@effected/commands";`], veiled("OutputVeil")), expected);
+		assert.deepStrictEqual(read([`import * as V from "@effected/commands/OutputVeil";`], veiled("V")), expected);
+		assert.deepStrictEqual(read([`import { OutputVeil as V } from "@effected/commands";`], veiled("V")), expected);
+		assert.deepStrictEqual(
+			read([`import * as OutputVeil from "@effected/telemetry/OutputVeil";`], veiled("OutputVeil")),
+			{
+				f: "bare",
+				g: "bare",
+			},
+		);
+	});
+
 	it("takes no seal from a look-alike namespace", () => {
 		const code = [
 			`Effect.fn("effected.a.A.seal")(body, SpanSeal.seal);`,
@@ -564,6 +584,7 @@ describe("the seal rule through the telemetry namespaces", () => {
 			bare,
 		);
 		assert.deepStrictEqual(read([`import { SpanSeal, SpanVeil } from "@effected/commands";`], code), bare);
+		assert.deepStrictEqual(read([`import * as SpanVeil from "@effected/commands/SpanVeil";`], code), bare);
 		assert.deepStrictEqual(read([`import type * as SpanSeal from "@effected/telemetry/SpanSeal";`], code), bare);
 		// A parameter shadows the import.
 		assert.strictEqual(

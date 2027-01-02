@@ -1,15 +1,12 @@
-// Pattern source -> matching files, in one call with one typed error: the
-// compile+expand recipe.
-//
-// `Descend.ts` answers "which files match this COMPILED pattern"; this module
-// answers "which files match this pattern SOURCE". The seam between them —
-// compile, fold the compile error, expand, fold the descend error — is small
-// enough that every consumer wrote it themselves, and differently each time.
-// That is what this module removes: one spelling, one error to catch.
-//
-// This is the module that takes a VALUE import from `@effected/glob`
-// (`compileResult`); every other reference in the package is type-and-property
-// only.
+/**
+ * From a glob pattern's source text to the matching files, in one call with one typed error.
+ *
+ * @remarks
+ * `Descend.descend` takes a compiled pattern; {@link compileAndExpand} takes the text, and folds the compile error and
+ * the walk's error into one {@link GlobExpansionError}.
+ *
+ * @packageDocumentation
+ */
 
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -18,16 +15,15 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { DescendOptions } from "./Descend.js";
-import { DescendError, descend } from "./Descend.js";
+import * as Descend from "./Descend.js";
 
 /**
- * Options for {@link compileAndExpand}: every {@link DescendOptions} field,
+ * Options for {@link compileAndExpand}: every `Descend.Options` field,
  * plus the glob options the pattern compiles under.
  *
  * @public
  */
-export interface CompileAndExpandOptions extends DescendOptions {
+export interface Options extends Descend.Options {
 	/**
 	 * The options the pattern compiles under — **required, deliberately**.
 	 *
@@ -66,7 +62,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
 	/** The glob pattern's source text, as handed to {@link compileAndExpand}. */
 	pattern: Schema.String,
 	/** The underlying typed failure, intact: a compile guard trip or a descent failure. */
-	cause: Schema.Union([GlobPattern.GlobPatternError, DescendError]),
+	cause: Schema.Union([GlobPattern.GlobPatternError, Descend.DescendError]),
 }) {
 	/**
 	 * Which phase failed — `"compile"` when the pattern itself was rejected,
@@ -88,7 +84,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  * matching FILE paths relative to `options.cwd`, POSIX separators, sorted.
  *
  * @remarks
- * The recipe form of `descend`. Everything `descend` documents about
+ * The recipe form of `Descend.descend`. Everything `Descend.descend` documents about
  * traversal holds unchanged — the literal fast-path, the negated-pattern walk
  * from `cwd`, files-only matching, symlink and prune handling, `maxDepth`,
  * `onUnreadable` — because this delegates to it. What this adds is the seam:
@@ -113,12 +109,12 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  * @example
  * ```ts
  * import { GlobPattern } from "@effected/glob";
- * import { compileAndExpand } from "@effected/walker";
+ * import { Expand } from "@effected/walker";
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
  * 	// Sorted, cwd-relative POSIX paths; fails with `GlobExpansionError`.
- * 	return yield* compileAndExpand("src/*.ts", {
+ * 	return yield* Expand.compileAndExpand("src/*.ts", {
  * 		cwd: "/repo",
  * 		glob: GlobPattern.Options.make({ dot: true }),
  * 	});
@@ -130,17 +126,17 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  */
 export const compileAndExpand: (
 	pattern: string,
-	options: CompileAndExpandOptions,
+	options: Options,
 ) => Effect.Effect<ReadonlyArray<string>, GlobExpansionError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.walker.Walker.compileAndExpand",
-)(function* (pattern: string, options: CompileAndExpandOptions) {
+)(function* (pattern: string, options: Options) {
 	// compileResult is the pure primitive; there is no reason to cross an Effect
 	// boundary twice just to reach it.
 	const compiled = GlobPattern.compileResult(pattern, options.glob);
 	if (Result.isFailure(compiled)) {
 		return yield* new GlobExpansionError({ pattern, cause: compiled.failure });
 	}
-	return yield* descend(compiled.success, options).pipe(
+	return yield* Descend.descend(compiled.success, options).pipe(
 		Effect.mapError((cause) => new GlobExpansionError({ pattern, cause })),
 	);
 }, SpanSeal.seal);

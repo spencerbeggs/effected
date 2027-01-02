@@ -389,17 +389,17 @@ _check_dups() {
 
 @test "check is silent about an allowed duplicate, value or type, until a further package takes the name" {
 	local repo="$BATS_TEST_TMPDIR/allowed"
-	local members='[{"kind":"Class","name":"HostedSchema"},{"kind":"Interface","name":"CatalogInput"}]'
+	local members='[{"kind":"Class","name":"HostedSchema"},{"kind":"Interface","name":"SchemaTarget"}]'
 	_fixture_pkg "$repo" plugin "$members"
 	_fixture_pkg "$repo" schemastore "$members"
 	_check_dups "$repo"
 	[ "$status" -eq 0 ]
 	[[ "$output" != *"duplicate export name"* ]]
-	_fixture_pkg "$repo" third '[{"kind":"Class","name":"HostedSchema"},{"kind":"TypeAlias","name":"CatalogInput"}]'
+	_fixture_pkg "$repo" third '[{"kind":"Class","name":"HostedSchema"},{"kind":"TypeAlias","name":"SchemaTarget"}]'
 	_check_dups "$repo"
 	[ "$status" -eq 1 ]
 	[[ "$output" == *'duplicate export name `HostedSchema`: @effected/plugin (Class), @effected/schemastore (Class), @effected/third (Class)'* ]]
-	[[ "$output" == *'duplicate export name `CatalogInput`: @effected/plugin (Interface), @effected/schemastore (Interface), @effected/third (TypeAlias)'* ]]
+	[[ "$output" == *'duplicate export name `SchemaTarget`: @effected/plugin (Interface), @effected/schemastore (Interface), @effected/third (TypeAlias)'* ]]
 }
 
 # --- namespaces --------------------------------------------------------------

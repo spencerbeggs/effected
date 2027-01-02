@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { InstanceValidator, InstanceValidatorError } from "@effected/schemastore";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
 import { Effect } from "effect";
 import { AjvInstanceValidator } from "../../src/schema/AjvInstanceValidator.js";
 
@@ -12,7 +12,7 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 		Effect.runSync(
 			Effect.provide(
 				Effect.gen(function* () {
-					const validator = yield* InstanceValidator;
+					const validator = yield* InstanceValidator.InstanceValidator;
 					return yield* validator.validate(document, instance, options);
 				}),
 				AjvInstanceValidator.layer,
@@ -124,7 +124,7 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 			Effect.flip(
 				Effect.provide(
 					Effect.gen(function* () {
-						const validator = yield* InstanceValidator;
+						const validator = yield* InstanceValidator.InstanceValidator;
 						return yield* validator.validate({ type: "object", nonsenseKeyword: true }, {});
 					}),
 					AjvInstanceValidator.layer,
@@ -133,7 +133,7 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 		);
 		assert.instanceOf(
 			error,
-			InstanceValidatorError,
+			InstanceValidator.InstanceValidatorError,
 			"a strict-mode compile failure is an engine mechanism failure here",
 		);
 		assert.include(String(error.cause), "nonsenseKeyword");
@@ -143,14 +143,14 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 		const error = Effect.runSync(
 			Effect.flip(
 				Effect.provide(
-					Effect.flatMap(InstanceValidator, (validator) =>
+					Effect.flatMap(InstanceValidator.InstanceValidator, (validator) =>
 						validator.validate({ $schema: "https://json-schema.org/draft/2019-09/schema" }, {}),
 					),
 					AjvInstanceValidator.layer,
 				),
 			),
 		);
-		assert.instanceOf(error, InstanceValidatorError);
+		assert.instanceOf(error, InstanceValidator.InstanceValidatorError);
 		assert.include(String(error.cause), "draft/2019-09");
 	});
 

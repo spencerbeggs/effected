@@ -1,7 +1,6 @@
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
-import type { SpawnScript } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -26,12 +25,12 @@ const WINDOWS = { RUNNER_OS: "Windows", ProgramFiles: "C:\\Program Files", Syste
 const idle: FileBlobTransfer = { uploadFile: () => Effect.void, downloadToFile: () => Effect.void };
 
 /** `zstd` present and every step a success. */
-const withZstd: SpawnScript = (command) => (command === "zstd" ? { stdout: "1.5.7\n" } : {});
-const noZstd: SpawnScript = (command) => (command === "zstd" ? ScriptedSpawner.notFound(command) : {});
+const withZstd: ScriptedSpawner.SpawnScript = (command) => (command === "zstd" ? { stdout: "1.5.7\n" } : {});
+const noZstd: ScriptedSpawner.SpawnScript = (command) => (command === "zstd" ? ScriptedSpawner.notFound(command) : {});
 
 /** The live cache over `script`, a workspace of one file, and a service that holds `held` versions under `matched`. */
 const host = (
-	script: SpawnScript,
+	script: ScriptedSpawner.SpawnScript,
 	held: ReadonlyArray<string> = [],
 	env: Readonly<Record<string, string>> = LINUX,
 	files: Readonly<Record<string, string>> = {},
@@ -243,7 +242,7 @@ describe("the second lookup after a miss", () => {
 	});
 
 	it.effect("skips a file another process holds on Windows, where tar then exits 1", () => {
-		const script: SpawnScript = (command) => (command === "zstd" ? { stdout: "1.5.7" } : { exit: 1 });
+		const script: ScriptedSpawner.SpawnScript = (command) => (command === "zstd" ? { stdout: "1.5.7" } : { exit: 1 });
 		const windows = host(script, [gzipVersion], WINDOWS);
 		const linux = host(script, [gzipVersion]);
 		const restore = Effect.flatMap(ActionCache, (cache) => cache.restore(PATHS, "k"));

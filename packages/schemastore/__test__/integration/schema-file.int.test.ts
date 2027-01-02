@@ -6,7 +6,8 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, layer } from "@effect/vitest";
 import { Effect, Layer, Result, Schema } from "effect";
-import { SchemaFile, SchemaFileNotFoundError, StoreDocument } from "../../src/index.js";
+import * as SchemaFile from "../../src/SchemaFile.js";
+import * as StoreDocument from "../../src/StoreDocument.js";
 
 // The integration boundary: the file service over a real platform (the only
 // tests that provide FileSystem / Path).
@@ -25,7 +26,7 @@ describe("SchemaFile (integration)", () => {
 			Effect.gen(function* () {
 				const directory = mkdtempSync(join(tmpdir(), "schemastore-int-"));
 				try {
-					const files = yield* SchemaFile;
+					const files = yield* SchemaFile.SchemaFile;
 					const document = yield* StoreDocument.fromSchema(Config, { $id });
 					// The destination's parent does not exist yet — write creates it.
 					const target = join(directory, "schemas", "json", "config.schema.json");
@@ -56,7 +57,7 @@ describe("SchemaFile (integration)", () => {
 			Effect.gen(function* () {
 				const directory = mkdtempSync(join(tmpdir(), "schemastore-int-"));
 				try {
-					const files = yield* SchemaFile;
+					const files = yield* SchemaFile.SchemaFile;
 					const document = yield* StoreDocument.fromSchema(Config, { $id });
 					const target = join(directory, "config.schema.json");
 					writeFileSync(target, '{"drifted": true}\n');
@@ -78,9 +79,9 @@ describe("SchemaFile (integration)", () => {
 			Effect.gen(function* () {
 				const directory = mkdtempSync(join(tmpdir(), "schemastore-int-"));
 				try {
-					const files = yield* SchemaFile;
+					const files = yield* SchemaFile.SchemaFile;
 					const error = yield* Effect.flip(files.read(join(directory, "nope.schema.json")));
-					assert.instanceOf(error, SchemaFileNotFoundError);
+					assert.instanceOf(error, SchemaFile.SchemaFileNotFoundError);
 				} finally {
 					rmSync(directory, { recursive: true, force: true });
 				}

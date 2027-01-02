@@ -13,14 +13,14 @@ sources:
     resource: ../../packages/workspaces/src/node-sync.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T21:32:53Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: ceb04821476e2594
+    body: cbce8057de715c0b
   verified:
     by: human:spencer
-    at: 2026-11-10T23:42:08Z
-    content: 0c577b7029b89e16
+    at: 2027-01-02T01:23:58Z
+    content: 63f6cbe29320e0ab
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -28,6 +28,8 @@ verified:
     at: 2026-10-25T20:04:29Z
   - by: human:spencer
     at: 2026-11-10T23:42:08Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:58Z
 ---
 
 # WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form
@@ -39,7 +41,7 @@ verified:
 `detectPackageManagerSync` and `localExecContextSync` — positional-path-first
 with an options bag second, with the cwd required rather than read from an
 ambient default.[^workspaces-sync-ts] `@effected/commands`'
-`makeToolDiscoverySync` belongs to the same family, over a caller-supplied
+`ToolDiscoverySync.make` belongs to the same family, over a caller-supplied
 spawn rather than file operations. They exist because Vitest's
 config-time project discovery cannot await: a test runner picking up
 project configuration runs before any Effect runtime exists to drive an

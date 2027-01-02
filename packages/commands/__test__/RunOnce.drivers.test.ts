@@ -15,8 +15,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, PlatformError, Result } from "effect";
 import { TestClock } from "effect/testing";
-import type { RunOnceFileSystem, RunOnceSyncHost } from "../src/RunOnce.js";
-import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";
+import * as RunOnce from "../src/RunOnce.js";
 
 const DIR = "/locks";
 const LOCK = `${DIR}/k.lock`;
@@ -37,7 +36,7 @@ const memorySync = (
 	files: Map<string, string>,
 	now: () => number,
 	onLock: (text: string, put: (path: string, text: string) => void) => boolean,
-): RunOnceFileSystem => {
+): RunOnce.RunOnceFileSystem => {
 	const mtimes = new Map<string, number>();
 	const put = (path: string, text: string) => {
 		files.set(path, text);
@@ -73,7 +72,7 @@ const memorySync = (
 	};
 };
 
-const host = (fs: RunOnceFileSystem, now: () => number): RunOnceSyncHost => {
+const host = (fs: RunOnce.RunOnceFileSystem, now: () => number): RunOnce.SyncHost => {
 	let n = 0;
 	return {
 		fs,
@@ -87,7 +86,7 @@ const host = (fs: RunOnceFileSystem, now: () => number): RunOnceSyncHost => {
 describe("RunOnce drivers: a failing exclusive create of the lock", () => {
 	it("the sync driver leaves a rival's lock in place", () => {
 		const files = new Map<string, string>();
-		const fs: RunOnceFileSystem = {
+		const fs: RunOnce.RunOnceFileSystem = {
 			makeDirectory: () => {},
 			readText: (path) => files.get(path),
 			createExclusive: (path, text) => {
@@ -176,7 +175,7 @@ describe("RunOnce drivers: a failing exclusive create of the lock", () => {
 				EXPECTED,
 			);
 		}).pipe(
-			Effect.provide(Layer.mergeAll(Faulty, ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true }))),
+			Effect.provide(Layer.mergeAll(Faulty, RunOnce.layerLiveness({ pid: 7, host: "here", isAlive: () => true }))),
 		);
 	});
 
@@ -240,7 +239,7 @@ describe("RunOnce drivers: a failing exclusive create of the lock", () => {
 			const fs = yield* FileSystem.FileSystem;
 			assert.strictEqual(yield* fs.readFileString(LOCK), "");
 		}).pipe(
-			Effect.provide(Layer.mergeAll(Faulty, ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true }))),
+			Effect.provide(Layer.mergeAll(Faulty, RunOnce.layerLiveness({ pid: 7, host: "here", isAlive: () => true }))),
 		);
 	});
 });
@@ -314,9 +313,7 @@ describe("RunOnce drivers: keys that share a prefix with this key's file names",
 			}
 			for (const [name] of OWN) assert.isFalse(yield* fs.exists(`${DIR}/${name}`), name);
 		}).pipe(
-			Effect.provide(
-				Layer.mergeAll(MemoryFileSystem.layer, ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive })),
-			),
+			Effect.provide(Layer.mergeAll(MemoryFileSystem.layer, RunOnce.layerLiveness({ pid: 7, host: "here", isAlive }))),
 		),
 	);
 

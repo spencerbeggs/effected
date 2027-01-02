@@ -1,5 +1,5 @@
 // Parent-side plumbing of `ConfigDependencyHooks.layerSubprocess`, over the
-// public `ScriptedSpawner` double from `@effected/commands`.
+// public `ScriptedSpawner` double from `@effected/commands/testing`.
 //
 // The child-process semantics (real hook replay, per-name load failures) live
 // in `integration/ConfigDependencyHooksSubprocess.int.test.ts`, which spawns a
@@ -19,7 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { CommandOutputError, ScriptedSpawner } from "@effected/commands";
+import * as CommandError from "@effected/commands/CommandError";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PeerDependencyRules } from "@effected/pnpm";
 import { Effect, Fiber, Layer } from "effect";
@@ -207,8 +208,8 @@ describe("ConfigDependencyHooks.layerSubprocess — transport failures are typed
 			// that message: its own message names the exit code and no output, and
 			// the captured stderr stays on its `stderr` field.
 			const cause = (error.cause as Error).cause;
-			assert.instanceOf(cause, CommandOutputError);
-			if (cause instanceof CommandOutputError) {
+			assert.instanceOf(cause, CommandError.CommandOutputError);
+			if (cause instanceof CommandError.CommandOutputError) {
 				assert.include(cause.message, "exit 7");
 				assert.strictEqual(cause.stderr, "boom from node");
 			}

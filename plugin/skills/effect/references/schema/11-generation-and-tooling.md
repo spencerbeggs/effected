@@ -186,7 +186,7 @@ console.log(JSON.stringify(Schema.toJsonSchemaDocument(schema), null, 2))
 */
 ```
 
-A struct key has the same split. `.annotateKey(...)` annotates the decoded side's key, so a `description` on a key whose schema has an encoding (a `Schema.Class`, `NumberFromString`) is absent from the document. Core has no encoded-side counterpart for keys: use `annotateEncodedKey` from `@effected/schemastore`, or `Schema.flip(Schema.flip(schema).annotateKey({ description }))`. Keep `messageMissingKey` on `.annotateKey`, which is what decoding reports.
+A struct key has the same split. `.annotateKey(...)` annotates the decoded side's key, so a `description` on a key whose schema has an encoding (a `Schema.Class`, `NumberFromString`) is absent from the document. Core has no encoded-side counterpart for keys: use `EncodedKey.annotate` from `@effected/schemastore`, or `Schema.flip(Schema.flip(schema).annotateKey({ description }))`. Keep `messageMissingKey` on `.annotateKey`, which is what decoding reports.
 
 Alternatively, build a custom transformation using `Schema.decodeTo`:
 

@@ -5,7 +5,7 @@
 import { posix } from "node:path";
 import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
+import type * as SyncPort from "../src/SyncPort.js";
 
 /** The device and inode a double reports, `undefined` for a platform that has none. */
 export interface Identity {
@@ -48,13 +48,13 @@ export const portsOver = (
 	fold: (path: string) => string,
 	identify: Identify,
 	texts: ReadonlyMap<string, string> = new Map(),
-): { readonly layer: Layer.Layer<FileSystem.FileSystem | Path.Path>; readonly ops: WalkerSyncOps } => {
+): { readonly layer: Layer.Layer<FileSystem.FileSystem | Path.Path>; readonly ops: SyncPort.Ops } => {
 	const entryOf = (path: string): string => {
 		const at = fold(path);
 		if (at === "/" || posix.basename(at) === "..") return volume.sync.realPath(at);
 		return posix.join(volume.sync.realPath(posix.dirname(at)), posix.basename(at));
 	};
-	const fileSystem: WalkerSyncFileSystem = {
+	const fileSystem: SyncPort.FileSystem = {
 		...volume.sync,
 		lstat: (path) => {
 			const stats = volume.sync.lstat(fold(path));

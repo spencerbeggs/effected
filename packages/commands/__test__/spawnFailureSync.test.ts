@@ -4,10 +4,10 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
+import { NodeRunOnce, NodeToolDiscoverySync } from "../src/node.js";
 import { runBounded } from "../src/node-bounded.js";
-import { nodeRunSync, nodeSpawnSync } from "../src/node-sync.js";
-import { Tool } from "../src/Tool.js";
-import { makeToolDiscoverySync } from "../src/ToolDiscoverySync.js";
+import * as Tool from "../src/Tool.js";
+import * as ToolDiscoverySync from "../src/ToolDiscoverySync.js";
 
 const MISSING = "no-such-executable-effected";
 const MARK = "M4RKER";
@@ -36,14 +36,19 @@ const RUNNERS: ReadonlyArray<
 			return result._tag === "SpawnFailed" ? result.error : undefined;
 		},
 	],
-	["nodeSpawnSync", async (command, args) => nodeSpawnSync(command, args, {}).error],
 	[
-		"nodeRunSync, capturing",
-		async (command, args) => nodeRunSync(command, args, { stdio: "capture", maxOutputBytes: 1024 }).error,
+		"NodeToolDiscoverySync.spawnSync",
+		async (command, args) => NodeToolDiscoverySync.spawnSync(command, args, {}).error,
 	],
 	[
-		"nodeRunSync, inheriting",
-		async (command, args) => nodeRunSync(command, args, { stdio: "inherit", maxOutputBytes: 1024 }).error,
+		"NodeRunOnce.runCommandSync, capturing",
+		async (command, args) =>
+			NodeRunOnce.runCommandSync(command, args, { stdio: "capture", maxOutputBytes: 1024 }).error,
+	],
+	[
+		"NodeRunOnce.runCommandSync, inheriting",
+		async (command, args) =>
+			NodeRunOnce.runCommandSync(command, args, { stdio: "inherit", maxOutputBytes: 1024 }).error,
 	],
 ];
 
@@ -68,28 +73,28 @@ describe("the error of a command that never started", () => {
 		});
 	}
 
-	it("nodeSpawnSync reports a refused argument rather than throwing it, with the result's own types", () => {
-		assert.include(nodeSpawnSync(process.execPath, REFUSED, {}), { status: null, stdout: "" });
-		assert.include(nodeSpawnSync(MISSING, ARGS, {}), { status: null, stdout: "" });
+	it("NodeToolDiscoverySync.spawnSync reports a refused argument rather than throwing it, with the result's own types", () => {
+		assert.include(NodeToolDiscoverySync.spawnSync(process.execPath, REFUSED, {}), { status: null, stdout: "" });
+		assert.include(NodeToolDiscoverySync.spawnSync(MISSING, ARGS, {}), { status: null, stdout: "" });
 	});
 
-	it("makeToolDiscoverySync keeps nothing of the spawn's error, reported or thrown", () => {
+	it("ToolDiscoverySync.make keeps nothing of the spawn's error, reported or thrown", () => {
 		const raw = Object.assign(new Error(`spawn ${MARK}`), { spawnargs: [MARK] });
 		let spawns = 0;
-		const reported = makeToolDiscoverySync({
+		const reported = ToolDiscoverySync.make({
 			spawn: () => {
 				spawns++;
 				return { error: raw, status: null, stdout: "" };
 			},
 		});
-		const threw = makeToolDiscoverySync({
+		const threw = ToolDiscoverySync.make({
 			spawn: () => {
 				spawns++;
 				throw raw;
 			},
 		});
 		for (const discovery of [reported, threw]) {
-			const result = discovery.resolve(Tool.named("effected-tool"));
+			const result = discovery.resolveResult(Tool.make("effected-tool"));
 			if (Result.isSuccess(result)) return assert.fail("an absent tool resolved");
 			assert.strictEqual(result.failure._tag, "ToolNotFoundError");
 			assert.notInclude(shown(result.failure), MARK);

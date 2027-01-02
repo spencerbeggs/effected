@@ -9,11 +9,11 @@ for each error, without the fields that can hold a secret or a child's output. T
 | --- | --- | --- | --- |
 | `effected.walker.Walker.compileAndExpand` | Info | sealed | `packages/walker/src/Expand.ts` |
 | `effected.walker.Walker.confineByRegion` | Info | sealed | `packages/walker/src/ConfineByRegion.ts` |
-| `effected.walker.Walker.confineReal` | Info | sealed | `packages/walker/src/ConfineReal.ts` |
+| `effected.walker.Walker.confineReal` | Info | sealed | `packages/walker/src/Confine.ts` |
 | `effected.walker.Walker.confineRelative` | Info | sealed | `packages/walker/src/Confine.ts` |
 | `effected.walker.Walker.descend` | Info | sealed | `packages/walker/src/Descend.ts` |
 | `effected.walker.Walker.descendEntries` | Info | sealed | `packages/walker/src/Descend.ts` |
-| `effected.walker.Walker.relativeWithin` | Info | sealed | `packages/walker/src/ConfineReal.ts` |
+| `effected.walker.Walker.relativeWithin` | Info | sealed | `packages/walker/src/Confine.ts` |
 
 ## Metrics
 

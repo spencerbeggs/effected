@@ -2,7 +2,7 @@
 
 import { PathContainment } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -14,7 +14,7 @@ export const findRoot = (cwd: string) =>
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const chain = yield* Walker.ascend(cwd);
-		const holding = (marker: string) => Walker.findRoot(chain, (dir) => fs.exists(path.join(dir, marker)));
+		const holding = (marker: string) => Walker.firstMatch(chain, (dir) => fs.exists(path.join(dir, marker)));
 		const workspace = yield* holding("pnpm-workspace.yaml");
 		return Option.isSome(workspace) ? workspace.value : Option.getOrElse(yield* holding(".git"), () => cwd);
 	});

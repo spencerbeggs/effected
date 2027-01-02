@@ -129,12 +129,12 @@ const first = AtomicFile.create("/work/run.marker", "started\n").pipe(
 A lock is stale, and is taken over by exactly one caller, when it is older than `staleAfter` (15 minutes by default), dated further ahead of now than `clockSkew` (60 seconds), or its holder is not running. The last rule needs `owner`: this package reads no `process`, so the caller supplies its process id and a liveness probe. `@effected/commands` ships both for Node:
 
 ```ts
-import { nodeProcessLiveness } from "@effected/commands/node-sync";
+import { NodeRunOnce } from "@effected/commands/node";
 import { AtomicFile } from "@effected/files";
 import { Effect } from "effect";
 
 const settle = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
-  owner: nodeProcessLiveness,
+  owner: NodeRunOnce.liveness,
 });
 ```
 
@@ -144,7 +144,7 @@ A lock's age is counted from when it was taken, so a holder still running after 
 
 ```ts
 const long = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
-  owner: nodeProcessLiveness,
+  owner: NodeRunOnce.liveness,
   staleAfter: "15 minutes",
   refreshEvery: "5 minutes",
 });

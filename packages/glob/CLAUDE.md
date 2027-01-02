@@ -482,7 +482,7 @@ it**. `package.json` stays `"private": true`.
   measured from the prefix every alternative shares, so `{apps,packages}/*`
   crosses segments; single-alternative patterns answer as before) — `@effected/workspaces`' enumerator (shipped; the
   "when that package ports" caveat this item used to carry is spent),
-  `@effected/walker`'s `descend`, and `@effected/github-actions`' cache
+  `@effected/walker`'s `Descend.descend`, and `@effected/github-actions`' cache
   search-root derivation, the last under real filesystem enumeration. What
   remains open is narrower: **no dedicated conformance run against a reference
   enumerator** has been performed, so nothing asserts case-by-case agreement

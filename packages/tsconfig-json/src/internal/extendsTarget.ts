@@ -13,7 +13,7 @@
  */
 
 import * as Jsonc from "@effected/jsonc/Jsonc";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

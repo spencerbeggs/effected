@@ -6,19 +6,21 @@ status: stable
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T23:03:58Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
   - by: human:spencer
     at: 2026-10-13T21:42:59Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:32Z
 x-okfit-integrity:
   generated:
-    body: 3016bd9c75b8daf4
+    body: d4932c67c4276cfd
   verified:
     by: human:spencer
-    at: 2026-10-13T21:42:59Z
-    content: c4e561bd3d0c019e
+    at: 2027-01-02T01:23:32Z
+    content: 8ec7dc362607beb8
 ---
 
 # commands' workspaces edge inverts rather than dragging four packages integrated
@@ -38,11 +40,11 @@ manager. Both of those are `@effected/workspaces`' knowledge, and
 `@effected/workspaces` ships the layer that implements it, per the kit's
 [general contract-inversion pattern](contract-inversion-default.md). The
 contract is deliberately smaller than "the workspaces surface" — an argv
-prefix plus a directory (`ExecContext`), not a workspace model.
+prefix plus a directory (`LocalExec.ExecContext`), not a workspace model.
 `LocalExec.prefixes(launcher)` is the single home of the four package
 managers' argv (`exec`, `dlx`, script-runner prefixes), so neither package
 reimplements the other's knowledge, and `scriptPrefix` is a required
-`ExecContext` field rather than an optional one an implementation could
+`LocalExec.ExecContext` field rather than an optional one an implementation could
 forget.
 
 ## Alternatives rejected
@@ -66,7 +68,7 @@ forget.
 moves behind the `LocalExec` contract, landing in the package that already
 has a policy for it, or in the application at its edge. A consumer with no
 monorepo pays nothing: a single-package checkout wires `LocalExec.
-layerNone` or `LocalExec.layerFor("npm")` and never installs
+layerNoop` or `LocalExec.layerFromLauncher("npm")` and never installs
 `@effected/workspaces`. The dependency graph stays acyclic by construction:
 `workspaces` takes the edge on `commands`, and `commands` has no
 `@effected/*` edges at all.

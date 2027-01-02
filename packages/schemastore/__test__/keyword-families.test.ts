@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { KeywordFamilies } from "../src/index.js";
+import * as KeywordFamilies from "../src/KeywordFamilies.js";
 
 describe("KeywordFamilies", () => {
 	it("declares the vscode-json-languageservice set by exact name", () => {

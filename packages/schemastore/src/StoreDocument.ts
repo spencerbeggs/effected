@@ -5,11 +5,10 @@ import * as JsonSchema from "effect/JsonSchema";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { CanonicalJsonError, CanonicalJsonOptions } from "./CanonicalJson.js";
-import { CanonicalJson } from "./CanonicalJson.js";
+import * as CanonicalJson from "./CanonicalJson.js";
 import { undeclaredKeysPattern } from "./internal/additionalKeys.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { KeywordFamilies } from "./KeywordFamilies.js";
+import * as KeywordFamilies from "./KeywordFamilies.js";
 
 /**
  * The Draft-07 meta-schema URL SchemaStore documents declare as `$schema`.
@@ -45,8 +44,8 @@ export class SchemaConversionError extends Schema.TaggedError<SchemaConversionEr
 /**
  * Indicates that a caller-supplied `includeAnnotationKey` admitted an
  * annotation key outside the declared keyword families
- * ({@link KeywordFamilies}), or that a
- * {@link StoreDocumentOptions.rootAnnotations} override names a key outside
+ * ({@link KeywordFamilies.isDeclared}), or that a
+ * {@link StoreDocument.Options.rootAnnotations} override names a key outside
  * the admitted set (the standard annotation keywords plus the declared
  * families).
  *
@@ -84,7 +83,7 @@ export class UndeclaredAnnotationKeyError extends Schema.TaggedError<UndeclaredA
  *
  * @public
  */
-export interface StoreDocumentOptions {
+export interface Options {
 	/** The canonical `$id` URL the document declares. */
 	readonly $id: string;
 	/**
@@ -100,7 +99,7 @@ export interface StoreDocumentOptions {
 	 * byte-for-byte what the CLI writes for a target that declares none — a
 	 * consumer test may call `fromSchemaResult(schema, { $id })` and compare.
 	 *
-	 * The declared non-standard keyword families ({@link KeywordFamilies})
+	 * The declared non-standard keyword families ({@link KeywordFamilies.isDeclared})
 	 * are **always admitted**, regardless of what a supplied
 	 * `includeAnnotationKey` answers — annotate a schema node
 	 * (`Schema.String.annotate({ "x-taplo": ... })`) and the key appears in
@@ -108,7 +107,7 @@ export interface StoreDocumentOptions {
 	 *
 	 * A supplied `includeAnnotationKey` is consulted only for other keys,
 	 * and **admitting one fails the build** with
-	 * {@link UndeclaredAnnotationKeyError}. The families are the entire
+	 * {@link StoreDocument.UndeclaredAnnotationKeyError}. The families are the entire
 	 * non-standard surface this package will emit, so the predicate has no
 	 * admitting role left; it survives only because the rest of
 	 * `ToJsonSchemaOptions` passes through, and is best left unset.
@@ -137,8 +136,8 @@ export interface StoreDocumentOptions {
 	 * (`title`, `description`, `$comment`, `default`, `examples`,
 	 * `readOnly`, `writeOnly`, `contentMediaType`, `contentEncoding`) and
 	 * the declared keyword families
-	 * ({@link KeywordFamilies}); any other key fails the build with
-	 * {@link UndeclaredAnnotationKeyError}, so the override cannot become a
+	 * ({@link KeywordFamilies.isDeclared}); any other key fails the build with
+	 * {@link StoreDocument.UndeclaredAnnotationKeyError}, so the override cannot become a
 	 * back door for assertion keywords. Override keys win over generated
 	 * ones. The override is checked before generation, so when both this
 	 * gate and the `includeAnnotationKey` gate would fire, the override's
@@ -449,7 +448,7 @@ const normalizeSchema = (node: unknown, depth: number): unknown => {
  * uniform-tuple collapse that keeps open-ended `NonEmptyArray`-shaped
  * arrays publishable through the strict ajv gate, and the gate that
  * holds the document's non-standard surface to the declared keyword
- * families ({@link KeywordFamilies}). The package owns assembly and
+ * families ({@link KeywordFamilies.isDeclared}). The package owns assembly and
  * publication shape, not a JSON Schema engine.
  *
  * Annotated declared-family keys survive into the built document because
@@ -464,13 +463,13 @@ const normalizeSchema = (node: unknown, depth: number): unknown => {
  * rewritten to a single-schema `items` with core's `minItems` untouched,
  * the shape ajv's strictTuples rule accepts; a heterogeneous head keeps the
  * tuple form. The second writes the undeclared keys of a
- * {@link (StructWithAdditional:function)} as `additionalProperties`, in place
+ * {@link StructWithAdditional.(StructWithAdditional:function)} as `additionalProperties`, in place
  * of the pattern core's generator spells them with.
  *
  * @public
  */
 export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")({
-	/** The meta-schema URL ({@link DRAFT_07_META_SCHEMA}). */
+	/** The meta-schema URL ({@link StoreDocument.DRAFT_07_META_SCHEMA}). */
 	$schema: Schema.String,
 	/** The canonical `$id` URL. */
 	$id: Schema.String,
@@ -479,118 +478,6 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 	/** The definitions pool, emitted under `$defs`. */
 	defs: Schema.Record(Schema.String, Schema.Unknown),
 }) {
-	/**
-	 * Builds a Draft-07 document from its parts, filling `$schema` with
-	 * {@link DRAFT_07_META_SCHEMA}.
-	 *
-	 * `fromSchema` sets the meta-schema unconditionally; hand-building a
-	 * value with `make` otherwise means importing the constant just to
-	 * repeat what the package already knows. `$schema` stays a real field
-	 * rather than a defaulted one — it declares the document's dialect, and
-	 * a document that does not say which dialect it is written in is worse
-	 * than one that repeats itself — so this is a constructor, not a
-	 * default.
-	 *
-	 * @example
-	 * ```ts
-	 * import { StoreDocument } from "@effected/schemastore";
-	 *
-	 * const document = StoreDocument.draft07({
-	 *   $id: "https://example.com/config.schema.json",
-	 *   root: { type: "object" },
-	 * });
-	 * ```
-	 */
-	static draft07(options: {
-		readonly $id: string;
-		readonly root: Record<string, unknown>;
-		readonly defs?: Record<string, unknown>;
-	}): StoreDocument {
-		return StoreDocument.make({
-			$schema: DRAFT_07_META_SCHEMA,
-			$id: options.$id,
-			root: options.root,
-			defs: options.defs ?? {},
-		});
-	}
-
-	/**
-	 * Builds the document for an Effect Schema source. Pure and
-	 * synchronous — the primitive form; {@link StoreDocument.fromSchema} is
-	 * the same pipeline behind a span.
-	 */
-	static fromSchemaResult(
-		source: Schema.Constraint,
-		options: StoreDocumentOptions,
-	): Result.Result<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> {
-		try {
-			// The override is gated up front: a bad override fails the build
-			// before anything is generated.
-			const overrideKeys = Object.keys(options.rootAnnotations ?? {});
-			const refusedOverrides = overrideKeys.filter(
-				(key) => !STANDARD_ANNOTATION_KEYWORDS.has(key) && !KeywordFamilies.isDeclared(key),
-			);
-			if (refusedOverrides.length > 0) {
-				return Result.fail(UndeclaredAnnotationKeyError.make({ $id: options.$id, keys: [...refusedOverrides].sort() }));
-			}
-			const userIncludes = options.jsonSchema?.includeAnnotationKey;
-			// A predicate cannot be introspected, so the gate is enforced by
-			// wrapping it: every key it admits outside the declared families is
-			// recorded and then refused. Recorded keys are NOT admitted into the
-			// generated document — the build fails, so admitting them could only
-			// let core's own lowering throw first and bury the real cause.
-			const undeclared = new Set<string>();
-			// A published document is a contract, so objects are closed unless a
-			// caller reopens them: core's own default is "ignore" (open), and this
-			// package does not follow it.
-			const lower = options.toJsonSchemaDocument ?? Schema.toJsonSchemaDocument;
-			const document = lower(source, {
-				onExcessProperty: "error",
-				...options.jsonSchema,
-				includeAnnotationKey: (key) => {
-					if (KeywordFamilies.isDeclared(key)) {
-						return true;
-					}
-					if (userIncludes?.(key) === true) {
-						undeclared.add(key);
-					}
-					return false;
-				},
-			});
-			if (undeclared.size > 0) {
-				return Result.fail(UndeclaredAnnotationKeyError.make({ $id: options.$id, keys: [...undeclared].sort() }));
-			}
-			const lowered = JsonSchema.toDocumentDraft07(document);
-			const root = normalizeSchema(restoreDefsRefs(lowered.schema, 0), 0) as Record<string, unknown>;
-			// Null-prototype for the same `__proto__` hardening as the rewrite
-			// walk: a definition named `__proto__` must land as an own key.
-			const defs: Record<string, unknown> = Object.create(null);
-			for (const [name, definition] of Object.entries(lowered.definitions)) {
-				defs[name] = normalizeSchema(restoreDefsRefs(definition, 1), 1);
-			}
-			if (options.rootAnnotations !== undefined) {
-				applyRootAnnotations(root, defs, options.rootAnnotations);
-			}
-			return Result.succeed(StoreDocument.make({ $schema: DRAFT_07_META_SCHEMA, $id: options.$id, root, defs }));
-		} catch (cause) {
-			return Result.fail(SchemaConversionError.make({ $id: options.$id, cause }));
-		}
-	}
-
-	/**
-	 * Effect form of {@link StoreDocument.fromSchemaResult}, adding only the
-	 * `StoreDocument.fromSchema` span. Defined in terms of the `Result`
-	 * primitive — synchronous callers can use that variant directly.
-	 */
-	static readonly fromSchema = Effect.fn("effected.schemastore.StoreDocument.fromSchema")(
-		(
-			source: Schema.Constraint,
-			options: StoreDocumentOptions,
-		): Effect.Effect<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> =>
-			Effect.fromResult(StoreDocument.fromSchemaResult(source, options)),
-		SpanSeal.seal,
-	);
-
 	/**
 	 * The flat SchemaStore publication shape: `$schema`, `$id`, the root
 	 * schema's keywords spread at the top level, then the `$defs` pool.
@@ -606,11 +493,129 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 	}
 
 	/**
-	 * Canonical JSON text of {@link StoreDocument.toJson}, via
+	 * Canonical JSON text of {@link StoreDocument.StoreDocument.toJson}, via
 	 * {@link CanonicalJson.serializeResult} — one serializer, so the
 	 * document and any consumer-serialized value cannot drift.
 	 */
-	serializeResult(options?: CanonicalJsonOptions): Result.Result<string, CanonicalJsonError> {
+	serializeResult(options?: CanonicalJson.Options): Result.Result<string, CanonicalJson.CanonicalJsonError> {
 		return CanonicalJson.serializeResult(this.toJson(), options);
 	}
 }
+
+/**
+ * Builds a Draft-07 document from its parts, filling `$schema` with
+ * {@link StoreDocument.DRAFT_07_META_SCHEMA}.
+ *
+ * `fromSchema` sets the meta-schema unconditionally; hand-building a
+ * value with `make` otherwise means importing the constant just to
+ * repeat what the package already knows. `$schema` stays a real field
+ * rather than a defaulted one — it declares the document's dialect, and
+ * a document that does not say which dialect it is written in is worse
+ * than one that repeats itself — so this is a constructor, not a
+ * default.
+ *
+ * @example
+ * ```ts
+ * import { StoreDocument } from "@effected/schemastore";
+ *
+ * const document = StoreDocument.draft07({
+ *   $id: "https://example.com/config.schema.json",
+ *   root: { type: "object" },
+ * });
+ * ```
+ *
+ * @public
+ */
+export function draft07(options: {
+	readonly $id: string;
+	readonly root: Record<string, unknown>;
+	readonly defs?: Record<string, unknown>;
+}): StoreDocument {
+	return StoreDocument.make({
+		$schema: DRAFT_07_META_SCHEMA,
+		$id: options.$id,
+		root: options.root,
+		defs: options.defs ?? {},
+	});
+}
+
+/**
+ * Builds the document for an Effect Schema source. Pure and
+ * synchronous — the primitive form; {@link StoreDocument.fromSchema} is
+ * the same pipeline behind a span.
+ *
+ * @public
+ */
+export function fromSchemaResult(
+	source: Schema.Constraint,
+	options: Options,
+): Result.Result<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> {
+	try {
+		// The override is gated up front: a bad override fails the build
+		// before anything is generated.
+		const overrideKeys = Object.keys(options.rootAnnotations ?? {});
+		const refusedOverrides = overrideKeys.filter(
+			(key) => !STANDARD_ANNOTATION_KEYWORDS.has(key) && !KeywordFamilies.isDeclared(key),
+		);
+		if (refusedOverrides.length > 0) {
+			return Result.fail(UndeclaredAnnotationKeyError.make({ $id: options.$id, keys: [...refusedOverrides].sort() }));
+		}
+		const userIncludes = options.jsonSchema?.includeAnnotationKey;
+		// A predicate cannot be introspected, so the gate is enforced by
+		// wrapping it: every key it admits outside the declared families is
+		// recorded and then refused. Recorded keys are NOT admitted into the
+		// generated document — the build fails, so admitting them could only
+		// let core's own lowering throw first and bury the real cause.
+		const undeclared = new Set<string>();
+		// A published document is a contract, so objects are closed unless a
+		// caller reopens them: core's own default is "ignore" (open), and this
+		// package does not follow it.
+		const lower = options.toJsonSchemaDocument ?? Schema.toJsonSchemaDocument;
+		const document = lower(source, {
+			onExcessProperty: "error",
+			...options.jsonSchema,
+			includeAnnotationKey: (key) => {
+				if (KeywordFamilies.isDeclared(key)) {
+					return true;
+				}
+				if (userIncludes?.(key) === true) {
+					undeclared.add(key);
+				}
+				return false;
+			},
+		});
+		if (undeclared.size > 0) {
+			return Result.fail(UndeclaredAnnotationKeyError.make({ $id: options.$id, keys: [...undeclared].sort() }));
+		}
+		const lowered = JsonSchema.toDocumentDraft07(document);
+		const root = normalizeSchema(restoreDefsRefs(lowered.schema, 0), 0) as Record<string, unknown>;
+		// Null-prototype for the same `__proto__` hardening as the rewrite
+		// walk: a definition named `__proto__` must land as an own key.
+		const defs: Record<string, unknown> = Object.create(null);
+		for (const [name, definition] of Object.entries(lowered.definitions)) {
+			defs[name] = normalizeSchema(restoreDefsRefs(definition, 1), 1);
+		}
+		if (options.rootAnnotations !== undefined) {
+			applyRootAnnotations(root, defs, options.rootAnnotations);
+		}
+		return Result.succeed(StoreDocument.make({ $schema: DRAFT_07_META_SCHEMA, $id: options.$id, root, defs }));
+	} catch (cause) {
+		return Result.fail(SchemaConversionError.make({ $id: options.$id, cause }));
+	}
+}
+
+/**
+ * Effect form of {@link StoreDocument.fromSchemaResult}, adding only the
+ * `StoreDocument.fromSchema` span. Defined in terms of the `Result`
+ * primitive — synchronous callers can use that variant directly.
+ *
+ * @public
+ */
+export const fromSchema = Effect.fn("effected.schemastore.StoreDocument.fromSchema")(
+	(
+		source: Schema.Constraint,
+		options: Options,
+	): Effect.Effect<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> =>
+		Effect.fromResult(fromSchemaResult(source, options)),
+	SpanSeal.seal,
+);

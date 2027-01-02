@@ -4,13 +4,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 /**
- * Indicates that the validation engine behind the {@link SchemaValidator}
+ * Indicates that the validation engine behind the {@link SchemaValidator.SchemaValidator}
  * contract failed as a *mechanism* — it could not run at all.
  *
  * By convention the error channel is reserved for exactly that: a document
- * that fails the engine's gate is a {@link ValidationFinding} list (a
+ * that fails the engine's gate is a {@link SchemaValidator.Finding} list (a
  * value), never an error. Raised by implementations of
- * {@link SchemaValidatorShape.validate}.
+ * {@link SchemaValidator.Shape.validate}.
  *
  * @public
  */
@@ -30,7 +30,7 @@ export class SchemaValidatorError extends Schema.TaggedError<SchemaValidatorErro
  *
  * @public
  */
-export class ValidationFinding extends Schema.Class<ValidationFinding>("ValidationFinding")({
+export class Finding extends Schema.Class<Finding>("ValidationFinding")({
 	/** JSON pointer into the flat document (`""` is the root schema). */
 	path: Schema.String,
 	/** Human-readable explanation from the engine. */
@@ -40,11 +40,11 @@ export class ValidationFinding extends Schema.Class<ValidationFinding>("Validati
 }) {}
 
 /**
- * Options for {@link SchemaValidatorShape.validate}.
+ * Options for {@link SchemaValidator.Shape.validate}.
  *
  * @public
  */
-export interface SchemaValidatorOptions {
+export interface Options {
 	/**
 	 * Whether the engine runs its strictest mode (ajv `strict: true` — the
 	 * SchemaStore default gate). Defaults to `true`; implementations treat
@@ -54,24 +54,24 @@ export interface SchemaValidatorOptions {
 }
 
 /**
- * The shape of the {@link SchemaValidator} service — what an implementation
+ * The shape of the {@link SchemaValidator.SchemaValidator} service — what an implementation
  * provides.
  *
  * @public
  */
-export interface SchemaValidatorShape {
+export interface Shape {
 	/**
-	 * Validates a flat schema document (each `ValidationFinding.path`
+	 * Validates a flat schema document (each `Finding.path`
 	 * pointer addresses `StoreDocument.toJson()`'s shape) with a real JSON
 	 * Schema engine. An empty array is a clean pass; a document the engine
 	 * rejects — including an ajv strict-mode compile failure — answers
 	 * findings as values. The error channel is reserved for the engine
-	 * failing as a mechanism ({@link SchemaValidatorError}).
+	 * failing as a mechanism ({@link SchemaValidator.SchemaValidatorError}).
 	 */
 	readonly validate: (
 		document: Record<string, unknown>,
-		options?: SchemaValidatorOptions,
-	) => Effect.Effect<ReadonlyArray<ValidationFinding>, SchemaValidatorError>;
+		options?: Options,
+	) => Effect.Effect<ReadonlyArray<Finding>, SchemaValidatorError>;
 }
 
 /** The default for an unstubbed {@link SchemaValidator.makeTest} member. */
@@ -88,7 +88,7 @@ const notStubbed = (method: string) => () =>
  * `R` and never owns.
  *
  * This package ships the contract and its doubles only: skip validation
- * with {@link SchemaValidator.noop}, stub it with
+ * with {@link SchemaValidator.layerNoop}, stub it with
  * {@link SchemaValidator.layerTest}. The one real implementation is
  * `@effected/engine/schema`'s `AjvValidator.layer` — ajv strict mode over
  * the declared `KeywordFamilies` and the standard `ajv-formats`
@@ -106,44 +106,52 @@ const notStubbed = (method: string) => () =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const validator = yield* SchemaValidator;
+ *   const validator = yield* SchemaValidator.SchemaValidator;
  *   return yield* validator.validate({ type: "object" });
  * });
  *
  * // Provide the engine at the edge — the CLI does this for you:
  * //   Effect.provide(program, AjvValidator.layer)   (from @effected/engine/schema)
- * Effect.runPromise(Effect.provide(program, SchemaValidator.noop));
+ * Effect.runPromise(Effect.provide(program, SchemaValidator.layerNoop));
  * // => []
  * ```
  *
  * @public
  */
-export class SchemaValidator extends Context.Service<SchemaValidator, SchemaValidatorShape>()(
+export class SchemaValidator extends Context.Service<SchemaValidator, Shape>()(
 	"@effected/schemastore/SchemaValidator",
-) {
-	/**
-	 * No-op: `validate` always succeeds with no findings, never consulting an
-	 * engine. A pure `Layer.succeed`, bound to a const so the layer memoizes
-	 * by reference. Use it to switch validation off deliberately — for the
-	 * real engine, provide `AjvValidator.layer` from `@effected/engine/schema`.
-	 */
-	static readonly noop: Layer.Layer<SchemaValidator> = Layer.succeed(SchemaValidator, {
-		validate: () => Effect.succeed([]),
-	});
+) {}
 
-	/**
-	 * An in-memory double: stub only the members the test exercises; every
-	 * other member **dies** with a defect naming itself. No member has an
-	 * honest default — a fabricated clean pass would leak into consumer
-	 * logic as fact (use {@link SchemaValidator.noop} when a test genuinely
-	 * wants an always-clean validator).
-	 */
-	static readonly makeTest = (overrides: Partial<SchemaValidatorShape> = {}): SchemaValidatorShape => ({
-		validate: notStubbed("validate"),
-		...overrides,
-	});
+/**
+ * No-op: `validate` always succeeds with no findings, never consulting an
+ * engine. A pure `Layer.succeed`, bound to a const so the layer memoizes
+ * by reference. Use it to switch validation off deliberately — for the
+ * real engine, provide `AjvValidator.layer` from `@effected/engine/schema`.
+ *
+ * @public
+ */
+export const layerNoop: Layer.Layer<SchemaValidator> = Layer.succeed(SchemaValidator, {
+	validate: () => Effect.succeed([]),
+});
 
-	/** {@link SchemaValidator.makeTest} behind `Layer.succeed`. */
-	static readonly layerTest = (overrides: Partial<SchemaValidatorShape> = {}): Layer.Layer<SchemaValidator> =>
-		Layer.succeed(SchemaValidator, SchemaValidator.makeTest(overrides));
-}
+/**
+ * An in-memory double: stub only the members the test exercises; every
+ * other member **dies** with a defect naming itself. No member has an
+ * honest default — a fabricated clean pass would leak into consumer
+ * logic as fact (use {@link SchemaValidator.layerNoop} when a test genuinely
+ * wants an always-clean validator).
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	validate: notStubbed("validate"),
+	...overrides,
+});
+
+/**
+ * {@link SchemaValidator.makeTest} behind `Layer.succeed`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<SchemaValidator> =>
+	Layer.succeed(SchemaValidator, makeTest(overrides));

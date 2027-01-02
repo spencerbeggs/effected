@@ -1,21 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Result } from "effect";
 import { ChildProcess } from "effect/process";
-import { ExecContext, LocalExec } from "../src/LocalExec.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
-import { Tool, VersionFlag, VersionJson, VersionNone } from "../src/Tool.js";
-import {
-	ResolvedTool,
-	ToolDiscovery,
-	ToolNotFoundError,
-	ToolRefusedError,
-	ToolVersionMismatchError,
-} from "../src/ToolDiscovery.js";
+import * as LocalExec from "../src/LocalExec.js";
+import * as Tool from "../src/Tool.js";
+import * as ToolDiscovery from "../src/ToolDiscovery.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /** A local context: `pnpm exec <tool>` in /repo. */
-const pnpmLocal = LocalExec.layerContext(
-	ExecContext.make({
+const pnpmLocal = LocalExec.layerFromContext(
+	LocalExec.ExecContext.make({
 		label: "pnpm",
 		prefix: ["pnpm", "exec"],
 		dlxPrefix: ["pnpm", "dlx"],
@@ -29,7 +22,7 @@ const pnpmLocal = LocalExec.layerContext(
  * independently. `undefined` means "absent" (the spawn fails).
  */
 const world = (options: { readonly global?: string | undefined; readonly local?: string | undefined }) => {
-	return (command: string, _args: ReadonlyArray<string>): ScriptResult => {
+	return (command: string, _args: ReadonlyArray<string>): ScriptedSpawner.ScriptResult => {
 		if (command === "pnpm") {
 			return options.local === undefined ? ScriptedSpawner.notFound("pnpm") : { stdout: options.local, exit: 0 };
 		}
@@ -39,26 +32,26 @@ const world = (options: { readonly global?: string | undefined; readonly local?:
 
 /** Runs `program` against a scripted world plus a LocalExec layer. */
 const run = <A, E>(
-	program: Effect.Effect<A, E, ToolDiscovery>,
-	script: (command: string, args: ReadonlyArray<string>) => ScriptResult,
-	local: Layer.Layer<LocalExec> = pnpmLocal,
+	program: Effect.Effect<A, E, ToolDiscovery.ToolDiscovery>,
+	script: (command: string, args: ReadonlyArray<string>) => ScriptedSpawner.ScriptResult,
+	local: Layer.Layer<LocalExec.LocalExec> = pnpmLocal,
 ) => {
 	const spawner = ScriptedSpawner.make(script);
 	const layer = ToolDiscovery.layer.pipe(Layer.provide(Layer.mergeAll(spawner.layer, local)));
 	return { effect: Effect.provide(program, layer), spawner };
 };
 
-const resolve = (tool: Tool) =>
+const resolve = (tool: Tool.Tool) =>
 	Effect.gen(function* () {
-		const discovery = yield* ToolDiscovery;
+		const discovery = yield* ToolDiscovery.ToolDiscovery;
 		return yield* discovery.resolve(tool);
 	});
 
 describe("ToolDiscovery.resolve — source requirements", () => {
 	it.effect("prefers the local tool when both exist", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ global: "1.0.0", local: "2.0.0" })).effect;
-			assert.instanceOf(resolved, ResolvedTool);
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ global: "1.0.0", local: "2.0.0" })).effect;
+			assert.instanceOf(resolved, ToolDiscovery.ResolvedTool);
 			assert.strictEqual(resolved.source, "local");
 			assert.deepStrictEqual(resolved.version, Option.some("2.0.0"));
 			assert.deepStrictEqual(resolved.globalVersion, Option.some("1.0.0"));
@@ -69,7 +62,7 @@ describe("ToolDiscovery.resolve — source requirements", () => {
 
 	it.effect("falls back to the global tool when there is no local one", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ global: "1.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ global: "1.0.0" })).effect;
 			assert.strictEqual(resolved.source, "global");
 			assert.isFalse(resolved.mismatch);
 		}),
@@ -77,9 +70,9 @@ describe("ToolDiscovery.resolve — source requirements", () => {
 
 	it.effect("fails with ToolNotFoundError when the tool is nowhere", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(run(resolve(Tool.named("biome")), world({})).effect);
-			assert.instanceOf(error, ToolNotFoundError);
-			if (error instanceof ToolNotFoundError) {
+			const error = yield* Effect.flip(run(resolve(Tool.make("biome")), world({})).effect);
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
+			if (error instanceof ToolDiscovery.ToolNotFoundError) {
 				assert.strictEqual(error.tool, "biome");
 				assert.deepStrictEqual([...error.searched], ["global", "local"]);
 			}
@@ -89,10 +82,10 @@ describe("ToolDiscovery.resolve — source requirements", () => {
 	it.effect("source 'local' refuses a tool that exists only globally", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				run(resolve(Tool.named("biome", { source: "local" })), world({ global: "1.0.0" })).effect,
+				run(resolve(Tool.make("biome", { source: "local" })), world({ global: "1.0.0" })).effect,
 			);
-			assert.instanceOf(error, ToolNotFoundError);
-			if (error instanceof ToolNotFoundError) {
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
+			if (error instanceof ToolDiscovery.ToolNotFoundError) {
 				assert.deepStrictEqual([...error.searched], ["local"]);
 			}
 		}),
@@ -101,32 +94,30 @@ describe("ToolDiscovery.resolve — source requirements", () => {
 	it.effect("source 'global' refuses a tool that exists only locally", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				run(resolve(Tool.named("biome", { source: "global" })), world({ local: "2.0.0" })).effect,
+				run(resolve(Tool.make("biome", { source: "global" })), world({ local: "2.0.0" })).effect,
 			);
-			assert.instanceOf(error, ToolNotFoundError);
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
 		}),
 	);
 
 	it.effect("source 'both' requires both", () =>
 		Effect.gen(function* () {
-			const ok = yield* run(
-				resolve(Tool.named("biome", { source: "both" })),
-				world({ global: "1.0.0", local: "1.0.0" }),
-			).effect;
+			const ok = yield* run(resolve(Tool.make("biome", { source: "both" })), world({ global: "1.0.0", local: "1.0.0" }))
+				.effect;
 			assert.strictEqual(ok.source, "local");
 			const error = yield* Effect.flip(
-				run(resolve(Tool.named("biome", { source: "both" })), world({ global: "1.0.0" })).effect,
+				run(resolve(Tool.make("biome", { source: "both" })), world({ global: "1.0.0" })).effect,
 			);
-			assert.instanceOf(error, ToolNotFoundError);
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
 		}),
 	);
 
 	it.effect("with no LocalExec context, only the global tool is consulted", () =>
 		Effect.gen(function* () {
 			const resolved = yield* run(
-				resolve(Tool.named("biome")),
+				resolve(Tool.make("biome")),
 				world({ global: "1.0.0", local: "2.0.0" }),
-				LocalExec.layerNone,
+				LocalExec.layerNoop,
 			).effect;
 			assert.strictEqual(resolved.source, "global");
 			assert.isTrue(Option.isNone(resolved.localVersion));
@@ -139,7 +130,7 @@ describe("ToolDiscovery.resolve — mismatch policy", () => {
 
 	it.effect("preferLocal (the default) reports the mismatch and picks local", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), both).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), both).effect;
 			assert.strictEqual(resolved.source, "local");
 			assert.isTrue(resolved.mismatch);
 		}),
@@ -147,7 +138,7 @@ describe("ToolDiscovery.resolve — mismatch policy", () => {
 
 	it.effect("preferGlobal picks global", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome", { onMismatch: "preferGlobal" })), both).effect;
+			const resolved = yield* run(resolve(Tool.make("biome", { onMismatch: "preferGlobal" })), both).effect;
 			assert.strictEqual(resolved.source, "global");
 			assert.deepStrictEqual(resolved.version, Option.some("1.0.0"));
 		}),
@@ -155,9 +146,9 @@ describe("ToolDiscovery.resolve — mismatch policy", () => {
 
 	it.effect("fail refuses a mismatch with both versions on the error", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(run(resolve(Tool.named("biome", { onMismatch: "fail" })), both).effect);
-			assert.instanceOf(error, ToolVersionMismatchError);
-			if (error instanceof ToolVersionMismatchError) {
+			const error = yield* Effect.flip(run(resolve(Tool.make("biome", { onMismatch: "fail" })), both).effect);
+			assert.instanceOf(error, ToolDiscovery.ToolVersionMismatchError);
+			if (error instanceof ToolDiscovery.ToolVersionMismatchError) {
 				assert.strictEqual(error.globalVersion, "1.0.0");
 				assert.strictEqual(error.localVersion, "2.0.0");
 			}
@@ -167,7 +158,7 @@ describe("ToolDiscovery.resolve — mismatch policy", () => {
 	it.effect("matching versions are not a mismatch, whatever the policy", () =>
 		Effect.gen(function* () {
 			const resolved = yield* run(
-				resolve(Tool.named("biome", { onMismatch: "fail" })),
+				resolve(Tool.make("biome", { onMismatch: "fail" })),
 				world({ global: "1.0.0", local: "1.0.0" }),
 			).effect;
 			assert.isFalse(resolved.mismatch);
@@ -178,7 +169,7 @@ describe("ToolDiscovery.resolve — mismatch policy", () => {
 describe("ToolDiscovery.resolve — version extraction", () => {
 	it.effect("extracts a version from noisy --version output", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), () => ({
+			const resolved = yield* run(resolve(Tool.make("biome")), () => ({
 				stdout: "Version: 2.3.1 (build abc)",
 				exit: 0,
 			})).effect;
@@ -188,14 +179,14 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 
 	it.effect("extracts a prerelease version", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("node")), () => ({ stdout: "v22.1.0-nightly.3", exit: 0 })).effect;
+			const resolved = yield* run(resolve(Tool.make("node")), () => ({ stdout: "v22.1.0-nightly.3", exit: 0 })).effect;
 			assert.deepStrictEqual(resolved.version, Option.some("22.1.0-nightly.3"));
 		}),
 	);
 
 	it.effect("honours a caller-supplied capture pattern", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("weird", { version: VersionFlag.make({ flag: "-V", pattern: "build-(\\w+)" }) });
+			const tool = Tool.make("weird", { version: Tool.VersionFlag.make({ flag: "-V", pattern: "build-(\\w+)" }) });
 			const resolved = yield* run(resolve(tool), () => ({ stdout: "build-deadbeef", exit: 0 })).effect;
 			assert.deepStrictEqual(resolved.version, Option.some("deadbeef"));
 		}),
@@ -203,7 +194,7 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 
 	it.effect("extracts from JSON at a dotted path", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("deno", { version: VersionJson.make({ flag: "info --json", path: "deno.version" }) });
+			const tool = Tool.make("deno", { version: Tool.VersionJson.make({ flag: "info --json", path: "deno.version" }) });
 			const resolved = yield* run(resolve(tool), () => ({
 				stdout: JSON.stringify({ deno: { version: "1.44.0" } }),
 				exit: 0,
@@ -214,7 +205,7 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 
 	const jsonVersion = (path: string, stdout: string) =>
 		Effect.gen(function* () {
-			const tool = Tool.named("deno", { version: VersionJson.make({ flag: "info --json", path }) });
+			const tool = Tool.make("deno", { version: Tool.VersionJson.make({ flag: "info --json", path }) });
 			return yield* run(resolve(tool), () => ({ stdout, exit: 0 })).effect;
 		});
 
@@ -229,7 +220,7 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 		Effect.gen(function* () {
 			const resolved = yield* jsonVersion("deno.version", "deno 2.1.0 (not json)");
 			assert.isTrue(Option.isNone(resolved.version));
-			assert.instanceOf(resolved, ResolvedTool);
+			assert.instanceOf(resolved, ToolDiscovery.ResolvedTool);
 		}),
 	);
 
@@ -279,7 +270,7 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 
 	it.effect("a tool that reports no parseable version still resolves, with no version", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("tar")), () => ({ stdout: "bsdtar (unknown)", exit: 0 })).effect;
+			const resolved = yield* run(resolve(Tool.make("tar")), () => ({ stdout: "bsdtar (unknown)", exit: 0 })).effect;
 			assert.isTrue(Option.isNone(resolved.version));
 			assert.strictEqual(resolved.source, "local");
 		}),
@@ -287,7 +278,7 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 
 	it.effect("VersionNone skips extraction entirely but still proves presence", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("tar", { version: VersionNone.make({}) });
+			const tool = Tool.make("tar", { version: Tool.VersionNone.make({}) });
 			const resolved = yield* run(resolve(tool), () => ({ stdout: "", exit: 0 })).effect;
 			assert.isTrue(Option.isNone(resolved.version));
 		}),
@@ -297,8 +288,8 @@ describe("ToolDiscovery.resolve — version extraction", () => {
 		// `tool --version` exiting non-zero means the tool ran. Absence is a
 		// spawn failure, never an exit code.
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("weird")), () => ({ stderr: "usage", exit: 1 })).effect;
-			assert.instanceOf(resolved, ResolvedTool);
+			const resolved = yield* run(resolve(Tool.make("weird")), () => ({ stderr: "usage", exit: 1 })).effect;
+			assert.instanceOf(resolved, ToolDiscovery.ResolvedTool);
 		}),
 	);
 });
@@ -311,7 +302,7 @@ describe("ToolDiscovery.resolve — a launcher that runs but finds no tool", () 
 	// copy that is not there.
 	const launcherMiss =
 		(global: string | undefined) =>
-		(command: string): ScriptResult =>
+		(command: string): ScriptedSpawner.ScriptResult =>
 			command === "pnpm"
 				? { stderr: 'Command "biome" not found', exit: 1 }
 				: global === undefined
@@ -320,7 +311,7 @@ describe("ToolDiscovery.resolve — a launcher that runs but finds no tool", () 
 
 	it.effect("falls back to the global copy", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), launcherMiss("1.0.0")).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), launcherMiss("1.0.0")).effect;
 			assert.strictEqual(resolved.source, "global");
 			assert.isTrue(Option.isNone(resolved.localVersion));
 			assert.isFalse(resolved.mismatch);
@@ -330,15 +321,15 @@ describe("ToolDiscovery.resolve — a launcher that runs but finds no tool", () 
 	it.effect("a local requirement is not satisfied", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				run(resolve(Tool.named("biome", { source: "local" })), launcherMiss("1.0.0")).effect,
+				run(resolve(Tool.make("biome", { source: "local" })), launcherMiss("1.0.0")).effect,
 			);
-			assert.instanceOf(error, ToolNotFoundError);
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
 		}),
 	);
 
 	it.effect("a global tool's non-zero exit still proves it exists — the rule is per location", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), (command) =>
+			const resolved = yield* run(resolve(Tool.make("biome")), (command) =>
 				command === "pnpm" ? { exit: 1 } : { stdout: "1.0.0", exit: 2 },
 			).effect;
 			assert.strictEqual(resolved.source, "global");
@@ -351,7 +342,7 @@ describe("ToolDiscovery.resolve — a presence-only probe's flag", () => {
 	// with the same exit code, so a local presence probe must use arguments the
 	// tool accepts. This world: `legacy` is installed ONLY locally, rejects
 	// `--version` (exit 1) and accepts `--help` (exit 0).
-	const legacyWorld = (command: string, args: ReadonlyArray<string>): ScriptResult =>
+	const legacyWorld = (command: string, args: ReadonlyArray<string>): ScriptedSpawner.ScriptResult =>
 		command === "pnpm"
 			? args.includes("--help")
 				? { stdout: "usage: legacy", exit: 0 }
@@ -360,7 +351,7 @@ describe("ToolDiscovery.resolve — a presence-only probe's flag", () => {
 
 	it.effect("probes with --version by default", () =>
 		Effect.gen(function* () {
-			const harness = run(resolve(Tool.named("legacy", { version: VersionNone.make({}) })), legacyWorld);
+			const harness = run(resolve(Tool.make("legacy", { version: Tool.VersionNone.make({}) })), legacyWorld);
 			yield* Effect.flip(harness.effect);
 			assert.deepStrictEqual(
 				harness.spawner.spawns.map((spawn) => [spawn.command, ...spawn.args]),
@@ -375,15 +366,15 @@ describe("ToolDiscovery.resolve — a presence-only probe's flag", () => {
 	it.effect("a local tool rejecting --version reads as absent with the default flag", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				run(resolve(Tool.named("legacy", { version: VersionNone.make({}), source: "local" })), legacyWorld).effect,
+				run(resolve(Tool.make("legacy", { version: Tool.VersionNone.make({}), source: "local" })), legacyWorld).effect,
 			);
-			assert.instanceOf(error, ToolNotFoundError);
+			assert.instanceOf(error, ToolDiscovery.ToolNotFoundError);
 		}),
 	);
 
 	it.effect("a caller-chosen flag the tool accepts finds it locally", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("legacy", { version: VersionNone.make({ flag: "--help" }), source: "local" });
+			const tool = Tool.make("legacy", { version: Tool.VersionNone.make({ flag: "--help" }), source: "local" });
 			const harness = run(resolve(tool), legacyWorld);
 			const resolved = yield* harness.effect;
 			assert.strictEqual(resolved.source, "local");
@@ -396,12 +387,14 @@ describe("ToolDiscovery.resolve — a presence-only probe's flag", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
 					const byDefault = yield* Effect.result(
-						discovery.resolve(Tool.named("legacy", { version: VersionNone.make({}), source: "local" })),
+						discovery.resolve(Tool.make("legacy", { version: Tool.VersionNone.make({}), source: "local" })),
 					);
 					const byHelp = yield* Effect.result(
-						discovery.resolve(Tool.named("legacy", { version: VersionNone.make({ flag: "--help" }), source: "local" })),
+						discovery.resolve(
+							Tool.make("legacy", { version: Tool.VersionNone.make({ flag: "--help" }), source: "local" }),
+						),
 					);
 					return { byDefault, byHelp };
 				}),
@@ -417,7 +410,7 @@ describe("ToolDiscovery.resolve — a presence-only probe's flag", () => {
 describe("ToolDiscovery.resolve — prefer", () => {
 	it.effect("both copies agreeing: local by default", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ global: "1.0.0", local: "1.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ global: "1.0.0", local: "1.0.0" })).effect;
 			assert.strictEqual(resolved.source, "local");
 		}),
 	);
@@ -425,7 +418,7 @@ describe("ToolDiscovery.resolve — prefer", () => {
 	it.effect("both copies agreeing: prefer global picks the global copy", () =>
 		Effect.gen(function* () {
 			const resolved = yield* run(
-				resolve(Tool.named("biome", { prefer: "global" })),
+				resolve(Tool.make("biome", { prefer: "global" })),
 				world({ global: "1.0.0", local: "1.0.0" }),
 			).effect;
 			assert.strictEqual(resolved.source, "global");
@@ -435,15 +428,15 @@ describe("ToolDiscovery.resolve — prefer", () => {
 
 	it.effect("versions unknown: prefer still decides", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("tar", { version: VersionNone.make({}), prefer: "global" });
+			const tool = Tool.make("tar", { version: Tool.VersionNone.make({}), prefer: "global" });
 			const resolved = yield* run(resolve(tool), world({ global: "", local: "" })).effect;
 			assert.strictEqual(resolved.source, "global");
 		}),
 	);
 
-	it.effect("Tool.named with prefer global keeps the global copy on a mismatch too", () =>
+	it.effect("Tool.make with prefer global keeps the global copy on a mismatch too", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("biome", { prefer: "global" });
+			const tool = Tool.make("biome", { prefer: "global" });
 			assert.strictEqual(tool.onMismatch, "preferGlobal");
 			const resolved = yield* run(resolve(tool), world({ global: "1.0.0", local: "2.0.0" })).effect;
 			assert.strictEqual(resolved.source, "global");
@@ -453,7 +446,7 @@ describe("ToolDiscovery.resolve — prefer", () => {
 
 	it.effect("an explicit onMismatch still decides a mismatch over prefer", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("biome", { prefer: "global", onMismatch: "preferLocal" });
+			const tool = Tool.make("biome", { prefer: "global", onMismatch: "preferLocal" });
 			const resolved = yield* run(resolve(tool), world({ global: "1.0.0", local: "2.0.0" })).effect;
 			assert.strictEqual(resolved.source, "local");
 		}),
@@ -461,7 +454,7 @@ describe("ToolDiscovery.resolve — prefer", () => {
 
 	it.effect("prefer never overrides an explicit source", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("biome", { prefer: "global", source: "local" });
+			const tool = Tool.make("biome", { prefer: "global", source: "local" });
 			const resolved = yield* run(resolve(tool), world({ global: "1.0.0", local: "1.0.0" })).effect;
 			assert.strictEqual(resolved.source, "local");
 		}),
@@ -469,9 +462,9 @@ describe("ToolDiscovery.resolve — prefer", () => {
 
 	it.effect("a Tool built without prefer reads as local", () =>
 		Effect.gen(function* () {
-			const tool = Tool.make({
+			const tool = Tool.Tool.make({
 				name: "biome",
-				version: VersionFlag.make({ flag: "--version" }),
+				version: Tool.VersionFlag.make({ flag: "--version" }),
 				source: "any",
 				onMismatch: "preferLocal",
 			});
@@ -484,14 +477,14 @@ describe("ToolDiscovery.resolve — prefer", () => {
 describe("ResolvedTool.argv", () => {
 	it.effect("a global tool's argv is bare", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ global: "1.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ global: "1.0.0" })).effect;
 			assert.deepStrictEqual(resolved.argv("check", "--write"), ["biome", "check", "--write"]);
 		}),
 	);
 
 	it.effect("a local tool's argv carries the launcher prefix", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ local: "2.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ local: "2.0.0" })).effect;
 			assert.deepStrictEqual(resolved.argv("check"), ["pnpm", "exec", "biome", "check"]);
 		}),
 	);
@@ -500,7 +493,7 @@ describe("ResolvedTool.argv", () => {
 describe("ResolvedTool.command", () => {
 	it.effect("a global tool runs bare", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ global: "1.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ global: "1.0.0" })).effect;
 			const command = resolved.command("check", ".");
 			if (!ChildProcess.isStandardCommand(command)) assert.fail("expected a standard command");
 			assert.deepStrictEqual([command.command, ...command.args], ["biome", "check", "."]);
@@ -509,7 +502,7 @@ describe("ResolvedTool.command", () => {
 
 	it.effect("a local tool runs through the launcher prefix, in its directory", () =>
 		Effect.gen(function* () {
-			const resolved = yield* run(resolve(Tool.named("biome")), world({ local: "2.0.0" })).effect;
+			const resolved = yield* run(resolve(Tool.make("biome")), world({ local: "2.0.0" })).effect;
 			const command = resolved.command("check");
 			if (!ChildProcess.isStandardCommand(command)) assert.fail("expected a standard command");
 			assert.deepStrictEqual([command.command, ...command.args], ["pnpm", "exec", "biome", "check"]);
@@ -521,19 +514,19 @@ describe("ResolvedTool.command", () => {
 describe("ToolDiscovery — the option-injection guard", () => {
 	it.effect("refuses an option-like tool name BEFORE any spawn", () =>
 		Effect.gen(function* () {
-			const harness = run(resolve(Tool.named("--version")), () => {
+			const harness = run(resolve(Tool.make("--version")), () => {
 				throw new Error("the guard must refuse before any spawn");
 			});
 			const error = yield* Effect.flip(harness.effect);
-			assert.instanceOf(error, ToolRefusedError);
+			assert.instanceOf(error, ToolDiscovery.ToolRefusedError);
 			assert.lengthOf(harness.spawner.spawns, 0, "nothing may be spawned for a refused name");
 		}),
 	);
 
 	it.effect("refuses an empty tool name", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(run(resolve(Tool.named("")), () => ({ exit: 0 })).effect);
-			assert.instanceOf(error, ToolRefusedError);
+			const error = yield* Effect.flip(run(resolve(Tool.make("")), () => ({ exit: 0 })).effect);
+			assert.instanceOf(error, ToolDiscovery.ToolRefusedError);
 		}),
 	);
 });
@@ -543,9 +536,9 @@ describe("ToolDiscovery — caching", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					yield* discovery.resolve(Tool.named("biome"));
-					return yield* discovery.resolve(Tool.named("biome"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					yield* discovery.resolve(Tool.make("biome"));
+					return yield* discovery.resolve(Tool.make("biome"));
 				}),
 				world({ global: "1.0.0", local: "1.0.0" }),
 			);
@@ -558,8 +551,8 @@ describe("ToolDiscovery — caching", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					return yield* Effect.all([discovery.resolve(Tool.named("biome")), discovery.resolve(Tool.named("biome"))], {
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					return yield* Effect.all([discovery.resolve(Tool.make("biome")), discovery.resolve(Tool.make("biome"))], {
 						concurrency: "unbounded",
 					});
 				}),
@@ -574,10 +567,10 @@ describe("ToolDiscovery — caching", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					yield* discovery.resolve(Tool.named("biome"));
-					yield* discovery.invalidate(Tool.named("biome"));
-					return yield* discovery.resolve(Tool.named("biome"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					yield* discovery.resolve(Tool.make("biome"));
+					yield* discovery.invalidate(Tool.make("biome"));
+					return yield* discovery.resolve(Tool.make("biome"));
 				}),
 				world({ global: "1.0.0", local: "1.0.0" }),
 			);
@@ -590,10 +583,10 @@ describe("ToolDiscovery — caching", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					yield* discovery.resolve(Tool.named("biome"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					yield* discovery.resolve(Tool.make("biome"));
 					yield* discovery.invalidateAll;
-					return yield* discovery.resolve(Tool.named("biome"));
+					return yield* discovery.resolve(Tool.make("biome"));
 				}),
 				world({ global: "1.0.0", local: "1.0.0" }),
 			);
@@ -610,16 +603,16 @@ describe("ToolDiscovery — caching", () => {
 		Effect.gen(function* () {
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					const lenient = yield* discovery.resolve(Tool.named("biome"));
-					const strict = yield* Effect.flip(discovery.resolve(Tool.named("biome", { source: "both" })));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					const lenient = yield* discovery.resolve(Tool.make("biome"));
+					const strict = yield* Effect.flip(discovery.resolve(Tool.make("biome", { source: "both" })));
 					return { lenient, strict };
 				}),
 				world({ local: "2.0.0" }),
 			);
 			const { lenient, strict } = yield* harness.effect;
 			assert.strictEqual(lenient.source, "local");
-			assert.instanceOf(strict, ToolNotFoundError);
+			assert.instanceOf(strict, ToolDiscovery.ToolNotFoundError);
 			assert.lengthOf(harness.spawner.spawns, 2, "the second resolve reuses the cached evidence");
 		}),
 	);
@@ -634,17 +627,17 @@ describe("ToolDiscovery — caching", () => {
 			let alive = false;
 			const harness = run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					const first = yield* Effect.flip(discovery.resolve(Tool.named("biome")));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					const first = yield* Effect.flip(discovery.resolve(Tool.make("biome")));
 					alive = true;
-					const second = yield* discovery.resolve(Tool.named("biome"));
+					const second = yield* discovery.resolve(Tool.make("biome"));
 					return { first, second };
 				}),
 				(command) => (alive ? { stdout: "1.0.0", exit: 0 } : ScriptedSpawner.notFound(command)),
 			);
 			const { first, second } = yield* harness.effect;
-			assert.instanceOf(first, ToolNotFoundError);
-			assert.instanceOf(second, ResolvedTool);
+			assert.instanceOf(first, ToolDiscovery.ToolNotFoundError);
+			assert.instanceOf(second, ToolDiscovery.ResolvedTool);
 		}),
 	);
 });
@@ -654,8 +647,8 @@ describe("ToolDiscovery.isAvailable", () => {
 		Effect.gen(function* () {
 			const available = yield* run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					return yield* discovery.isAvailable(Tool.named("biome"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					return yield* discovery.isAvailable(Tool.make("biome"));
 				}),
 				world({ global: "1.0.0" }),
 			).effect;
@@ -667,8 +660,8 @@ describe("ToolDiscovery.isAvailable", () => {
 		Effect.gen(function* () {
 			const available = yield* run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					return yield* discovery.isAvailable(Tool.named("biome"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					return yield* discovery.isAvailable(Tool.make("biome"));
 				}),
 				world({}),
 			).effect;
@@ -680,8 +673,8 @@ describe("ToolDiscovery.isAvailable", () => {
 		Effect.gen(function* () {
 			const available = yield* run(
 				Effect.gen(function* () {
-					const discovery = yield* ToolDiscovery;
-					return yield* discovery.isAvailable(Tool.named("-rf"));
+					const discovery = yield* ToolDiscovery.ToolDiscovery;
+					return yield* discovery.isAvailable(Tool.make("-rf"));
 				}),
 				() => ({ exit: 0 }),
 			).effect;
@@ -693,15 +686,15 @@ describe("ToolDiscovery.isAvailable", () => {
 describe("ToolDiscovery test double", () => {
 	it.effect("layerTest answers stubbed members", () =>
 		Effect.gen(function* () {
-			const discovery = yield* ToolDiscovery;
-			const resolved = yield* discovery.resolve(Tool.named("biome"));
+			const discovery = yield* ToolDiscovery.ToolDiscovery;
+			const resolved = yield* discovery.resolve(Tool.make("biome"));
 			assert.strictEqual(resolved.name, "stubbed");
 		}).pipe(
 			Effect.provide(
 				ToolDiscovery.layerTest({
 					resolve: () =>
 						Effect.succeed(
-							ResolvedTool.make({
+							ToolDiscovery.ResolvedTool.make({
 								name: "stubbed",
 								source: "global",
 								version: Option.none(),
@@ -717,8 +710,8 @@ describe("ToolDiscovery test double", () => {
 
 	it.effect("an unstubbed member dies loudly rather than lying", () =>
 		Effect.gen(function* () {
-			const discovery = yield* ToolDiscovery;
-			const exit = yield* Effect.exit(discovery.resolve(Tool.named("biome")));
+			const discovery = yield* ToolDiscovery.ToolDiscovery;
+			const exit = yield* Effect.exit(discovery.resolve(Tool.make("biome")));
 			if (exit._tag !== "Failure") {
 				assert.fail("expected a defect from an unstubbed member");
 			}

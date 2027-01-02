@@ -4,7 +4,7 @@ import type * as Types from "effect/Types";
 import { undeclaredKeysPattern } from "./internal/additionalKeys.js";
 
 /**
- * One side of a {@link (StructWithAdditional:interface)}: the declared keys with their own types, and an index
+ * One side of a {@link StructWithAdditional.(StructWithAdditional:interface)}: the declared keys with their own types, and an index
  * signature for the others.
  *
  * @remarks
@@ -19,7 +19,7 @@ export type WithAdditional<Declared, Additional> = Types.Simplify<
 >;
 
 /**
- * The schema {@link (StructWithAdditional:function)} returns.
+ * The schema {@link StructWithAdditional.(StructWithAdditional:function)} returns.
  *
  * @public
  */
@@ -71,7 +71,7 @@ export interface StructWithAdditional<
  * import { Effect, Schema } from "effect";
  *
  * const Level = Schema.Literals(["off", "warn"]);
- * const Lint = StructWithAdditional(
+ * const Lint = StructWithAdditional.StructWithAdditional(
  *   Schema.Struct({ broken_links: Schema.optionalKey(Level) }),
  *   Schema.Record(Schema.String, Level),
  * );

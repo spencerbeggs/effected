@@ -7,8 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Depth } from "@effected/testing";
 import { Effect, Result } from "effect";
-import type { ConfineRegion, RegionEscapeError, RegionPath } from "../src/ConfineByRegion.js";
-import { confineByRegion, confineByRegionSync } from "../src/ConfineByRegion.js";
+import * as ConfineByRegion from "../src/ConfineByRegion.js";
 import type { Identify } from "./regionPorts.js";
 import { distinct, portsOver } from "./regionPorts.js";
 
@@ -176,7 +175,7 @@ const world = (r: Random) => {
 		}
 	};
 	const regions: Array<Region> = [];
-	const declared: Array<ConfineRegion> = [];
+	const declared: Array<ConfineByRegion.Region> = [];
 	for (let count = 0; count < 1 + r.below(4); count += 1) {
 		const name = `r${count}`;
 		if (r.chance(0.1)) {
@@ -202,7 +201,7 @@ const world = (r: Random) => {
 };
 
 /** An answer in the volume's own spelling, so the walked one does not count. */
-const plain = (result: Result.Result<RegionPath, RegionEscapeError>) =>
+const plain = (result: Result.Result<ConfineByRegion.RegionPath, ConfineByRegion.RegionEscapeError>) =>
 	Result.isSuccess(result)
 		? { ...result.success, real: lower(result.success.real) }
 		: { reason: result.failure.reason, region: result.failure.region, link: lower(result.failure.link) };
@@ -210,7 +209,7 @@ const plain = (result: Result.Result<RegionPath, RegionEscapeError>) =>
 const WORLDS = Depth.pick({ sample: 600, full: 20_000 });
 const TIMEOUT = { timeout: 120_000 };
 
-describe("confineByRegion against a second resolver", () => {
+describe("ConfineByRegion.confine against a second resolver", () => {
 	it.effect(
 		`agrees on every answer and every refusal, over ${WORLDS} trees`,
 		() =>
@@ -224,12 +223,12 @@ describe("confineByRegion against a second resolver", () => {
 						const expected = judge(root, target, regions);
 						const label = `seed ${seed}: ${target} with ${JSON.stringify(declared)}`;
 						assert.deepStrictEqual(
-							plain(confineByRegionSync(target, { regions: declared }, ports.ops)) as unknown,
+							plain(ConfineByRegion.confineSync(target, { regions: declared }, ports.ops)) as unknown,
 							expected,
 							label,
 						);
 						if (seed % 10 === 0) {
-							const effect = yield* Effect.result(confineByRegion(target, { regions: declared })).pipe(
+							const effect = yield* Effect.result(ConfineByRegion.confine(target, { regions: declared })).pipe(
 								Effect.provide(ports.layer),
 							);
 							assert.deepStrictEqual(plain(effect) as unknown, expected, label);
@@ -267,7 +266,7 @@ describe("confineByRegion against a second resolver", () => {
 				const { root, regions, declared, targets, portsAs } = world(r);
 				const ports = portsAs(identify(r));
 				for (const target of targets) {
-					const result = plain(confineByRegionSync(target, { regions: declared }, ports.ops));
+					const result = plain(ConfineByRegion.confineSync(target, { regions: declared }, ports.ops));
 					if ("reason" in result) continue;
 					answered += 1;
 					const expected = judge(root, target, regions);

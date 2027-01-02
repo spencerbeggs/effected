@@ -18,10 +18,10 @@ sources:
     last_modified: 2026-09-13T00:00:00Z
 generated:
   by: "claude-code/opus-5"
-  at: 2026-09-14T04:45:45Z
+  at: 2027-01-02T00:12:40Z
 x-okfit-integrity:
   generated:
-    body: 090ba28df190507b
+    body: 43e69bbac1442ebc
 ---
 
 # A bare-major version key enumerates ahead of every dotted one
@@ -41,7 +41,7 @@ labels[^versioning] — writes its `versions` map with `"2"` first:
 }
 ```
 
-The schemas were declared in ascending order, `CatalogEntry.assemble`
+The schemas were declared in ascending order, `CatalogEntry.make`
 hands them to `SchemaVersioning.catalogUrls`, which sorts them ascending
 before building the map,[^catalog-entry][^versioning] and the output
 still puts the newer label on top.
@@ -71,5 +71,5 @@ the map as an object, and the same enumeration rule reorders it again on
 the next parse.
 
 [^versioning]: `SchemaVersioning` — the one-to-three-component label grammar, its numeric ordering with missing components read as `0`, and `catalogUrls`, which sorts ascending and inserts in that order.
-[^catalog-entry]: `CatalogEntry.assemble` — derives `versions` from every versioned schema of one name through `SchemaVersioning.catalogUrls`.
+[^catalog-entry]: `CatalogEntry.make` — derives `versions` from every versioned schema of one name through `SchemaVersioning.catalogUrls`.
 [^owner]: The owner's design conversation of 2026-09-13: bare-major labels admitted, the enumeration quirk recorded as a gotcha rather than fought.

@@ -1,3 +1,22 @@
+/**
+ * Deterministic, canonical JSON text: the package's owned serializer, so a
+ * consumer never shells out to an external formatter to produce a stable
+ * committed schema file.
+ *
+ * The canonical form is fully specified: object keys in insertion order
+ * (document assembly owns meaningful ordering — keys are never sorted),
+ * every array element and object member on its own line, the configured
+ * indent (tab by default), `"` string escaping exactly as `JSON.stringify`
+ * produces it, LF line endings and a single trailing newline. Equal inputs
+ * serialize to equal bytes.
+ *
+ * Values that are not JSON fail typed rather than being silently rewritten
+ * (see {@link CanonicalJson.NonJsonValueError}); nesting past the hardening cap — which
+ * includes cyclic values — fails with {@link CanonicalJson.JsonDepthExceededError}.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as JsonPointer from "effect/JsonPointer";
@@ -60,7 +79,7 @@ export type CanonicalJsonError = NonJsonValueError | JsonDepthExceededError;
  *
  * @public
  */
-export interface CanonicalJsonOptions {
+export interface Options {
 	/**
 	 * Indentation unit: `"tab"` (the default, matching the formatter
 	 * convention of most JSON schema repos) or a
@@ -129,72 +148,56 @@ const contentEqual = (a: unknown, b: unknown, depth: number): boolean => {
 };
 
 /**
- * Deterministic, canonical JSON text: the package's owned serializer, so a
- * consumer never shells out to an external formatter to produce a stable
- * committed schema file.
- *
- * The canonical form is fully specified: object keys in insertion order
- * (document assembly owns meaningful ordering — keys are never sorted),
- * every array element and object member on its own line, the configured
- * indent (tab by default), `"` string escaping exactly as `JSON.stringify`
- * produces it, LF line endings and a single trailing newline. Equal inputs
- * serialize to equal bytes.
- *
- * Values that are not JSON fail typed rather than being silently rewritten
- * (see {@link NonJsonValueError}); nesting past the hardening cap — which
- * includes cyclic values — fails with {@link JsonDepthExceededError}.
+ * Serializes `value` to canonical JSON text. Pure and synchronous — the
+ * primitive form; {@link CanonicalJson.serialize} is the same engine
+ * behind a span.
  *
  * @public
  */
-export class CanonicalJson {
-	private constructor() {}
-
-	/**
-	 * Serializes `value` to canonical JSON text. Pure and synchronous — the
-	 * primitive form; {@link CanonicalJson.serialize} is the same engine
-	 * behind a span.
-	 */
-	static serializeResult(value: unknown, options?: CanonicalJsonOptions): Result.Result<string, CanonicalJsonError> {
-		const unit = options?.indent === undefined || options.indent === "tab" ? "\t" : indentUnit(options.indent);
-		try {
-			return Result.succeed(`${emit(value, "", 0, unit)}\n`);
-		} catch (cause) {
-			if (cause instanceof SerializeFailure) {
-				return Result.fail(cause.error);
-			}
-			throw cause;
+export function serializeResult(value: unknown, options?: Options): Result.Result<string, CanonicalJsonError> {
+	const unit = options?.indent === undefined || options.indent === "tab" ? "\t" : indentUnit(options.indent);
+	try {
+		return Result.succeed(`${emit(value, "", 0, unit)}\n`);
+	} catch (cause) {
+		if (cause instanceof SerializeFailure) {
+			return Result.fail(cause.error);
 		}
+		throw cause;
 	}
+}
 
-	/**
-	 * Effect form of {@link CanonicalJson.serializeResult}, adding only the
-	 * `CanonicalJson.serialize` span. Defined in terms of the `Result`
-	 * primitive — synchronous callers can use that variant directly.
-	 */
-	static readonly serialize = Effect.fn("effected.schemastore.CanonicalJson.serialize")(
-		(value: unknown, options?: CanonicalJsonOptions): Effect.Effect<string, CanonicalJsonError> =>
-			Effect.fromResult(CanonicalJson.serializeResult(value, options)),
-		SpanSeal.seal,
-	);
+/**
+ * Effect form of {@link CanonicalJson.serializeResult}, adding only the
+ * `CanonicalJson.serialize` span. Defined in terms of the `Result`
+ * primitive — synchronous callers can use that variant directly.
+ *
+ * @public
+ */
+export const serialize = Effect.fn("effected.schemastore.CanonicalJson.serialize")(
+	(value: unknown, options?: Options): Effect.Effect<string, CanonicalJsonError> =>
+		Effect.fromResult(serializeResult(value, options)),
+	SpanSeal.seal,
+);
 
-	/**
-	 * Content equality under the serializer's own semantics: two values are
-	 * equal when they would parse to the same JSON document — object key
-	 * order is a serialization detail and is ignored, array order is data
-	 * and is not. `NaN` is never equal to itself (it is not JSON). The same
-	 * reference compares `true` before any structural walk — so a cyclic
-	 * value equals itself — and the comparison is total: two distinct
-	 * cyclic or hostile-depth values report `false` at the stack guard
-	 * rather than overflowing.
-	 *
-	 * This is the comparison `SchemaFile`'s write-if-changed and
-	 * `DocumentDiff`'s leaf comparison already make, exported so a consumer
-	 * writing its own JSON artifact (a catalog entry) can decide "unchanged"
-	 * by the same rule instead of re-implementing it.
-	 */
-	static equals(left: unknown, right: unknown): boolean {
-		return contentEqual(left, right, 0);
-	}
+/**
+ * Content equality under the serializer's own semantics: two values are
+ * equal when they would parse to the same JSON document — object key
+ * order is a serialization detail and is ignored, array order is data
+ * and is not. `NaN` is never equal to itself (it is not JSON). The same
+ * reference compares `true` before any structural walk — so a cyclic
+ * value equals itself — and the comparison is total: two distinct
+ * cyclic or hostile-depth values report `false` at the stack guard
+ * rather than overflowing.
+ *
+ * This is the comparison `SchemaFile`'s write-if-changed and
+ * `DocumentDiff`'s leaf comparison already make, exported so a consumer
+ * writing its own JSON artifact (a catalog entry) can decide "unchanged"
+ * by the same rule instead of re-implementing it.
+ *
+ * @public
+ */
+export function equals(left: unknown, right: unknown): boolean {
+	return contentEqual(left, right, 0);
 }
 
 // A numeric indent must be a non-negative integer: `" ".repeat` throws a

@@ -1,7 +1,6 @@
 // packages/bundler/src/passes/strip-maps.ts
 import * as GlobPattern from "@effected/glob/GlobPattern";
-import type { DescendError } from "@effected/walker";
-import { descend } from "@effected/walker";
+import * as Descend from "@effected/walker/Descend";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -49,7 +48,7 @@ export const removeDeclarationMaps: (
 	options?: RemoveDeclarationMapsOptions,
 ) => Effect.Effect<
 	ReadonlyArray<string>,
-	DescendError | PlatformError.PlatformError,
+	Descend.DescendError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
 > = Effect.fnUntraced(function* (pkgDir, options) {
 	const fs = yield* FileSystem.FileSystem;
@@ -57,7 +56,7 @@ export const removeDeclarationMaps: (
 	// An absent dir walks to no matches, and an unreadable one is skipped, as the old walk's readdir catch did.
 	// Symlinked directories are not entered (the old Dirent walk never did).
 	const root = path.resolve(pkgDir);
-	const maps = yield* descend(STRIPPABLE_MAPS, { cwd: root, prune: ["node_modules"], onUnreadable: "skip" });
+	const maps = yield* Descend.descend(STRIPPABLE_MAPS, { cwd: root, prune: ["node_modules"], onUnreadable: "skip" });
 	const removed: Array<string> = [];
 	for (const rel of maps) {
 		// Removed through the resolved path, answered in the caller's spelling of the directory.

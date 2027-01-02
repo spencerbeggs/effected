@@ -39,7 +39,7 @@ export const esmResolve: ((specifier: string) => string) | undefined =
  * entry is resolved from here (`esm` first, Node's CommonJS resolution where it is missing or throws, as under Vite's
  * module runner, which evaluates a Vitest reporter loaded by path), `chalk` is resolved from that entry to its
  * realpath, and that file is imported: Node keys ES modules by realpath, so it is the very module Ink imports. The
- * resolution is `@effected/commands/node-sync`'s `ModuleResolver`, loaded only when this runs, so importing `./ui`
+ * resolution is `@effected/commands/node`'s `ModuleResolver`, loaded only when this runs, so importing `./ui`
  * loads none of it. A consumer that bundles Ink leaves nothing to resolve, and the answer is `None`; it never rejects.
  *
  * @param esm - an ESM resolver relative to this module; the runtime's `import.meta.resolve` by default, and a stand-in
@@ -51,7 +51,7 @@ export const inkChalk = async (
 	esm: ((specifier: string) => string) | undefined = esmResolve,
 ): Promise<Option.Option<InkChalk>> => {
 	try {
-		const { ModuleResolver } = await import("@effected/commands/node-sync");
+		const { ModuleResolver } = await import("@effected/commands/node");
 		const chalkPath = Option.flatMap(ModuleResolver.resolve("ink", { from: import.meta.url, esm }), (entry) =>
 			ModuleResolver.resolve("chalk", { from: entry, realPath: true }),
 		);

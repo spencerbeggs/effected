@@ -7,7 +7,7 @@
 
 import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

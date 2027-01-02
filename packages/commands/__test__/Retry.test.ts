@@ -2,14 +2,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Ref } from "effect";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Retry } from "../src/Retry.js";
-import { CommandFailedError, CommandOutput } from "../src/Run.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Retry from "../src/Retry.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const command = ChildProcess.make("npm", ["publish"]);
 
 const failedWith = (stderr: string, exitCode = 1) =>
-	CommandFailedError.nonZero(command, CommandOutput.make({ stdout: "", stderr, exitCode }));
+	CommandError.nonZero(command, Run.CommandOutput.make({ stdout: "", stderr, exitCode }));
 
 describe("Retry.isTransient", () => {
 	it("classifies network transport codes as transient", () => {
@@ -19,9 +20,9 @@ describe("Retry.isTransient", () => {
 	});
 
 	it("reads stdout too, because npm routes errors there", () => {
-		const error = CommandFailedError.nonZero(
+		const error = CommandError.nonZero(
 			command,
-			CommandOutput.make({ stdout: "npm error ECONNRESET", stderr: "", exitCode: 1 }),
+			Run.CommandOutput.make({ stdout: "npm error ECONNRESET", stderr: "", exitCode: 1 }),
 		);
 		assert.isTrue(Retry.isTransient(error));
 	});
@@ -31,23 +32,23 @@ describe("Retry.isTransient", () => {
 	});
 
 	it("a MISSING EXECUTABLE is never transient — retrying cannot install it", () => {
-		assert.isFalse(Retry.isTransient(CommandFailedError.spawn(command, ScriptedSpawner.notFound("npm"))));
+		assert.isFalse(Retry.isTransient(CommandError.spawn(command, ScriptedSpawner.notFound("npm"))));
 	});
 
 	it("a signal exit is judged by what the process wrote, like a non-zero exit", () => {
-		const ended = (stderr: string) => CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: "", stderr });
+		const ended = (stderr: string) => CommandError.signaled(command, { signal: "SIGKILL", stdout: "", stderr });
 		assert.isFalse(Retry.isTransient(ended("killed")));
 		assert.isTrue(Retry.isTransient(ended("npm error ECONNRESET")));
 	});
 
 	it("a non-NotFound spawn failure IS transient — a busy or locked binary can clear", () => {
-		assert.isTrue(Retry.isTransient(CommandFailedError.spawn(command, ScriptedSpawner.permissionDenied("npm"))));
+		assert.isTrue(Retry.isTransient(CommandError.spawn(command, ScriptedSpawner.permissionDenied("npm"))));
 	});
 
 	it("a timeout is NOT transient by default", () => {
 		// A deterministically hanging command would otherwise burn its whole
 		// ceiling on every attempt. Callers opt in explicitly.
-		assert.isFalse(Retry.isTransient(CommandFailedError.timedOut(command)));
+		assert.isFalse(Retry.isTransient(CommandError.timedOut(command)));
 	});
 
 	it("matches case-insensitively", () => {
@@ -105,7 +106,7 @@ describe("Retry.transient", () => {
 			const fiber = yield* Effect.forkChild(Effect.flip(Effect.retry(alwaysTransient, Retry.transient({ times: 2 }))));
 			yield* TestClock.adjust("1 minute");
 			const error = yield* Fiber.join(fiber);
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 			assert.strictEqual(yield* Ref.get(attempts), 3, "one initial attempt plus two retries");
 		}),
 	);

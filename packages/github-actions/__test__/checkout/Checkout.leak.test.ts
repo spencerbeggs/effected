@@ -12,7 +12,7 @@ import { inspect, stripVTControlCharacters } from "node:util";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import type { GitShape } from "@effected/git";
 import { Git, GitCommandError } from "@effected/git";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";

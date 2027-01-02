@@ -1,4 +1,4 @@
-import { nodeProcessLiveness } from "@effected/commands/node-sync";
+import { NodeRunOnce } from "@effected/commands/node";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
@@ -457,7 +457,7 @@ const fileStore = <R = never>(
 						Effect.andThen(
 							// With the caller's own services: these ones are for the lock.
 							AtomicFile.withLock(`${file}.lock`, Effect.provideContext(effect, caller), {
-								owner: nodeProcessLiveness,
+								owner: NodeRunOnce.liveness,
 								timeout: LOCK_TIMEOUT,
 								retry: LOCK_RETRY,
 								staleAfter: LOCK_AGE,

@@ -2,14 +2,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { SchemaProgress } from "@effected/engine/schema";
 import { CatalogReport, DocumentLineDiff, RunOverride, RunReport, SchemaReport } from "@effected/engine/schema";
-import type { SchemaVersion } from "@effected/schemastore";
-import { DriftPolicy, KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
+import * as DocumentDiff from "@effected/schemastore/DocumentDiff";
+import * as DriftPolicy from "@effected/schemastore/DriftPolicy";
+import * as SchemaPipeline from "@effected/schemastore/SchemaPipeline";
+import type * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../../src/render/from/schema.js";
 import type { RunView } from "../../../src/render/RunView.js";
 
 const CWD = "/repo";
 const STARTED = "2026-12-03T14:02:11.000Z";
-const version = (label: string): SchemaVersion => label as SchemaVersion;
+const version = (label: string): SchemaVersioning.SchemaVersion => label as SchemaVersioning.SchemaVersion;
 
 const schema = (name: string, overrides: Partial<ConstructorParameters<typeof SchemaReport>[0]> = {}) =>
 	SchemaReport.make({
@@ -47,14 +49,19 @@ const held = schema("held", { outcome: "held" });
 const gateFailed = schema("broken", {
 	outcome: "gate-failed",
 	findings: [
-		PipelineFinding.make({
+		SchemaPipeline.Finding.make({
 			source: "lint",
 			severity: "warning",
 			check: "UnresolvedRef",
 			path: "#/properties/x",
 			message: "ref not found",
 		}),
-		PipelineFinding.make({ source: "validator", severity: "advisory", path: "#/properties/y", message: "odd" }),
+		SchemaPipeline.Finding.make({
+			source: "validator",
+			severity: "advisory",
+			path: "#/properties/y",
+			message: "odd",
+		}),
 	],
 });
 
@@ -329,12 +336,12 @@ describe("fromSchemaRun", () => {
 	});
 
 	it("the blocks are the drift policy, each schema's rules and frozen versions, and each document's keyword changes", () => {
-		const changes = KeywordChanges.make({
+		const changes = DocumentDiff.KeywordChanges.make({
 			total: 12,
 			annotationEdits: ["removed"],
 			entries: [
-				KeywordChange.make({ path: "", keyword: "title", kind: "annotation", change: "removed" }),
-				KeywordChange.make({
+				DocumentDiff.KeywordChange.make({ path: "", keyword: "title", kind: "annotation", change: "removed" }),
+				DocumentDiff.KeywordChange.make({
 					path: "/properties/a",
 					keyword: "type",
 					kind: "contract",

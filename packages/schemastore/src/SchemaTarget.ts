@@ -1,9 +1,14 @@
+/**
+ * One schema publication target, and the constructor that builds it from a
+ * schema, its identity and its destination.
+ *
+ * @packageDocumentation
+ */
+
 import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
-import type { ChangeRules, DriftTolerance } from "./DriftPolicy.js";
-import { DriftPolicy } from "./DriftPolicy.js";
-import type { SchemaVersion } from "./SchemaVersioning.js";
-import { SchemaVersioning } from "./SchemaVersioning.js";
+import * as DriftPolicy from "./DriftPolicy.js";
+import * as SchemaVersioning from "./SchemaVersioning.js";
 
 /**
  * A single schema publication target: an Effect Schema source paired with
@@ -42,7 +47,7 @@ export interface SchemaTarget {
 	 * not move it. A prerelease label, like no label, has nothing to bump, so
 	 * a `"bump"` rule refuses it.
 	 */
-	readonly version?: SchemaVersion;
+	readonly version?: SchemaVersioning.SchemaVersion;
 	/**
 	 * The rules a change to this document is held to: what an annotation edit
 	 * and a contract change each do (write, bump or refuse).
@@ -55,23 +60,23 @@ export interface SchemaTarget {
 	 * contract change needs a version bump, and a document with no pinned
 	 * `version` has nothing to bump, so its contract change is refused.
 	 */
-	readonly changes: ChangeRules;
+	readonly changes: DriftPolicy.ChangeRules;
 	/**
-	 * Options passed through to {@link @effected/schemastore#StoreDocument.fromSchema | StoreDocument.fromSchema} (and, from
+	 * Options passed through to {@link StoreDocument.fromSchema} (and, from
 	 * there, core's `Schema.toJsonSchemaDocument`).
 	 *
 	 * A target-level field rather than a pipeline-wide default keeps each
 	 * document's generation contract self-describing, so
-	 * {@link @effected/schemastore#SchemaPipeline | SchemaPipeline} reproduces a document deterministically
+	 * {@link SchemaPipeline.run} reproduces a document deterministically
 	 * regardless of core's own default — for example, an `onExcessProperty`
 	 * setting of `"ignore"` reopens a document's objects, which
-	 * {@link @effected/schemastore#StoreDocument.fromSchema | StoreDocument.fromSchema} closes by default. See
-	 * {@link @effected/schemastore#StoreDocumentOptions.jsonSchema | StoreDocumentOptions.jsonSchema} for that default and the
+	 * {@link StoreDocument.fromSchema} closes by default. See
+	 * {@link StoreDocument.Options.jsonSchema} for that default and the
 	 * `includeAnnotationKey` gate this option is also subject to.
 	 */
 	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
 	/**
-	 * Forwarded to {@link @effected/schemastore#StoreDocumentOptions.rootAnnotations | StoreDocumentOptions.rootAnnotations}; a
+	 * Forwarded to {@link StoreDocument.Options.rootAnnotations}; a
 	 * target-level field for the same self-describing reason as
 	 * `jsonSchema`.
 	 */
@@ -79,92 +84,90 @@ export interface SchemaTarget {
 }
 
 /**
- * Constructors for `SchemaTarget` values.
+ * Builds an unversioned target. `name` is optional — only catalog
+ * naming reads it, so a target that merely emits a file needs none.
  *
  * @public
  */
-// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: deliberate — the class carries only statics and a private constructor, so it contributes no instance members to the merge; the interface (above) remains the sole shape of a SchemaTarget value.
-export class SchemaTarget {
-	private constructor() {}
+export function make(options: {
+	readonly schema: Schema.Constraint;
+	readonly $id: string;
+	readonly name?: string;
+	readonly path: string;
+	readonly changes?: DriftPolicy.Tolerance;
+	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
+	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
+}): SchemaTarget;
 
-	/**
-	 * Builds an unversioned target. `name` is optional — only catalog
-	 * naming reads it, so a target that merely emits a file needs none.
-	 */
-	static make(options: {
-		readonly schema: Schema.Constraint;
-		readonly $id: string;
-		readonly name?: string;
-		readonly path: string;
-		readonly changes?: DriftTolerance;
-		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
-		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
-	}): SchemaTarget;
-	/**
-	 * Builds a versioned target. `name` is **required** here: versioned
-	 * catalog naming is `name-<version>.json`, so a version without a name
-	 * cannot be resolved — the overload pair makes that unrepresentable
-	 * rather than a runtime throw. `version` also accepts a plain string
-	 * label, parsed via {@link SchemaVersioning.parseResult}.
-	 */
-	static make(options: {
-		readonly schema: Schema.Constraint;
-		readonly $id: string;
-		readonly name: string;
-		readonly path: string;
-		readonly version: SchemaVersion | string;
-		readonly changes?: DriftTolerance;
-		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
-		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
-	}): SchemaTarget;
-	/**
-	 * Builds a target. `$id` and `path` must be non-empty — an empty
-	 * identity is a wiring mistake and throws, as does an empty `name` when
-	 * one is given. The `name`-with-`version` invariant is enforced by the
-	 * overloads above; the runtime check remains for untyped callers. A
-	 * string `version` that fails {@link SchemaVersioning.parseResult} throws,
-	 * naming the invalid label.
-	 */
-	static make(options: {
-		readonly schema: Schema.Constraint;
-		readonly $id: string;
-		readonly name?: string;
-		readonly path: string;
-		readonly version?: SchemaVersion | string;
-		readonly changes?: DriftTolerance;
-		readonly jsonSchema?: Schema.ToJsonSchemaOptions;
-		readonly rootAnnotations?: Readonly<Record<string, unknown>>;
-	}): SchemaTarget {
-		for (const key of ["$id", "path"] as const) {
-			if (options[key].length === 0) {
-				throw new Error(`SchemaTarget.make requires a non-empty "${key}"`);
-			}
+/**
+ * Builds a versioned target. `name` is **required** here: versioned
+ * catalog naming is `name-<version>.json`, so a version without a name
+ * cannot be resolved — the overload pair makes that unrepresentable
+ * rather than a runtime throw. `version` also accepts a plain string
+ * label, parsed via {@link SchemaVersioning.parseResult}.
+ *
+ * @public
+ */
+export function make(options: {
+	readonly schema: Schema.Constraint;
+	readonly $id: string;
+	readonly name: string;
+	readonly path: string;
+	readonly version: SchemaVersioning.SchemaVersion | string;
+	readonly changes?: DriftPolicy.Tolerance;
+	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
+	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
+}): SchemaTarget;
+
+/**
+ * Builds a target. `$id` and `path` must be non-empty — an empty
+ * identity is a wiring mistake and throws, as does an empty `name` when
+ * one is given. The `name`-with-`version` invariant is enforced by the
+ * overloads above; the runtime check remains for untyped callers. A
+ * string `version` that fails {@link SchemaVersioning.parseResult} throws,
+ * naming the invalid label.
+ *
+ * @public
+ */
+export function make(options: {
+	readonly schema: Schema.Constraint;
+	readonly $id: string;
+	readonly name?: string;
+	readonly path: string;
+	readonly version?: SchemaVersioning.SchemaVersion | string;
+	readonly changes?: DriftPolicy.Tolerance;
+	readonly jsonSchema?: Schema.ToJsonSchemaOptions;
+	readonly rootAnnotations?: Readonly<Record<string, unknown>>;
+}): SchemaTarget {
+	for (const key of ["$id", "path"] as const) {
+		if (options[key].length === 0) {
+			throw new Error(`SchemaTarget.make requires a non-empty "${key}"`);
 		}
-		if (options.name !== undefined && options.name.length === 0) {
-			throw new Error('SchemaTarget.make requires a non-empty "name" when one is given');
-		}
-		if (options.version !== undefined && options.name === undefined) {
-			throw new Error(
-				'SchemaTarget.make requires a "name" when "version" is given (catalog naming is name-<version>.json)',
-			);
-		}
-		const version =
-			options.version === undefined
-				? undefined
-				: Result.getOrThrowWith(
-						SchemaVersioning.parseResult(options.version),
-						(error) =>
-							new Error(`SchemaTarget.make received an invalid version label "${options.version}": ${error.message}`),
-					);
-		return {
-			schema: options.schema,
-			$id: options.$id,
-			path: options.path,
-			changes: DriftPolicy.rules(options.changes),
-			...(options.name !== undefined ? { name: options.name } : {}),
-			...(version !== undefined ? { version } : {}),
-			...(options.jsonSchema !== undefined ? { jsonSchema: options.jsonSchema } : {}),
-			...(options.rootAnnotations !== undefined ? { rootAnnotations: options.rootAnnotations } : {}),
-		};
 	}
+	if (options.name !== undefined && options.name.length === 0) {
+		throw new Error('SchemaTarget.make requires a non-empty "name" when one is given');
+	}
+	if (options.version !== undefined && options.name === undefined) {
+		throw new Error(
+			'SchemaTarget.make requires a "name" when "version" is given (catalog naming is name-<version>.json)',
+		);
+	}
+	const version =
+		options.version === undefined
+			? undefined
+			: Result.getOrThrowWith(
+					SchemaVersioning.parseResult(options.version),
+					(error) =>
+						new Error(`SchemaTarget.make received an invalid version label "${options.version}": ${error.message}`),
+				);
+	return {
+		schema: options.schema,
+		$id: options.$id,
+		path: options.path,
+		changes: DriftPolicy.rules(options.changes),
+		...(options.name !== undefined ? { name: options.name } : {}),
+		...(version !== undefined ? { version } : {}),
+		...(options.jsonSchema !== undefined ? { jsonSchema: options.jsonSchema } : {}),
+		...(options.rootAnnotations !== undefined ? { rootAnnotations: options.rootAnnotations } : {}),
+	};
 }

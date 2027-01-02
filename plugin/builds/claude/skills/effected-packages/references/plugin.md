@@ -64,13 +64,16 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
   `@effected/schemastore`: `defineSchemastore` (`defineConfig` under the tool's
   name, the default export of `schemastore.config.ts`), `HostedSchema`,
   `SchemaTarget`, `SchemaVersion`, `SchemaVersioning`, `DriftPolicy`,
-  `KeywordFamilies`, `CatalogEntry`, `SchemastoreVersion` and their types. A
+  `KeywordFamilies`, `CatalogEntry`, `SchemastoreVersion` and their types. The
+  names are flat: `HostedSchema`, `CatalogEntry` and `SchemaTarget` are each a
+  type and a value, so `HostedSchema.github(...)` answers a `HostedSchema`, where
+  `@effected/schemastore` has a module of that name holding both. A
   value built from here carries the tool's version stamp, so it passes the
   version check; the check reads each schema's `hosted` value apart from the
   config, so one from a separately installed `@effected/schemastore` passes
   only at the same version, even inside a config built here. A repository with only
-  `@effected/mcp` installed imports `defineConfig` from `@effected/schemastore`
-  instead.
+  `@effected/mcp` installed imports `defineConfig` from
+  `@effected/schemastore/SchemastoreConfig` instead.
 - **`@effected/plugin/tsconfig/ecma.json`, `action.json` and `root.json`** — the tsconfig
   presets a package, an action or the workspace root extends: `"extends": "@effected/plugin/tsconfig/ecma.json"`.
   `action.json` is the one for a GitHub Action: `bundler` resolution and `noEmit`, no `incremental`
@@ -80,7 +83,7 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
   a program's spans and metrics, `OtlpCollector` for what a spawned child exports (below), and `assertSame` / `assertNotSame`, which pin
   a type exactly ([the effect-testing house conventions](../../effect-testing/references/house-conventions.md)).
 - **`@effected/plugin/testing/schema`** — `AjvInstanceValidator` and `InstanceValidator`, to validate a
-  value against a JSON Schema document inside a test instead of starting `effected schema validate`
+  value against a JSON Schema document inside a test instead of starting `effected schema validate`; `InstanceValidator.noop`, `makeTest` and `layerTest` are its doubles
   ([recipe](./schemastore.md#validate-an-instance-against-a-document-in-a-test)).
 
 Nothing else belongs here; shared logic lives in `@effected/engine`.

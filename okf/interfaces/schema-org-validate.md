@@ -16,13 +16,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:29Z
 x-okfit-integrity:
   generated:
     body: 47a019ccb1145a96
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 48ff1d2fee38a795
+    at: 2027-01-01T21:06:29Z
+    content: 63259bb1321588c1
 ---
 
 # @effected/schema-org conformance modules

@@ -1,6 +1,10 @@
 /**
- * The one owner of the declared non-standard keyword families, in two
- * groups.
+ * The declared non-standard keyword families as one predicate: the
+ * vscode-json-languageservice set by exact name, plus the `x-taplo`,
+ * `x-tombi-`, `x-intellij-` and `x-ai-` prefixes.
+ *
+ * @remarks
+ * The module is the one owner of those families, which are in two groups.
  *
  * **Upstream language-server families** — mirrored from SchemaStore's
  * CONTRIBUTING, the keyword sets legitimately consumed by editor
@@ -27,7 +31,7 @@
  *   `[A-Za-z0-9_$:-]` (ajv holds a keyword name to
  *   `/^[a-z_$][a-z0-9_$:-]*$/i`). A dot, a space, a slash, an `@`, a `+` or
  *   any non-ASCII character makes the engine gate reject the whole document
- *   — as a root-pathed `ValidationFinding`, not an error.
+ *   — as a root-pathed `SchemaValidator.Finding`, not an error.
  * - A value under a declared `x-ai-*` key must be JSON — `CanonicalJson`
  *   fails typed (`NonJsonValueError`) on anything else, the same as
  *   every other emitted value.
@@ -42,7 +46,7 @@
  *   `$anchor` — at ANY depth, not merely as its own top-level key: ajv's
  *   reference collection walks unknown keywords looking for them, so a
  *   colliding one buried anywhere inside an annotation payload fails the
- *   compile, surfacing as a blocking root-pathed `ValidationFinding` rather
+ *   compile, surfacing as a blocking root-pathed `SchemaValidator.Finding` rather
  *   than a silent no-op. An empty-string `$id` collides too — it resolves
  *   to the root id.
  * - No upstream tool sanctions `x-ai-`: a document carrying it that is
@@ -59,6 +63,8 @@
  * `StoreDocument.fromSchema`'s gate (a key outside the families fails the
  * build rather than being emitted). One predicate, so the lint and the gate
  * cannot drift.
+ *
+ * @packageDocumentation
  */
 
 import * as Option from "effect/Option";
@@ -81,47 +87,44 @@ const VSCODE_KEYWORDS = new Set([
  *
  * @public
  */
-export type KeywordFamily = typeof KeywordFamilies.Family.Type;
+export type Family = typeof Family.Type;
 
 /**
- * The declared non-standard keyword families as one predicate: the
- * vscode-json-languageservice set by exact name, plus the `x-taplo`,
- * `x-tombi-`, `x-intellij-` and `x-ai-` prefixes.
+ * The schema of a {@link KeywordFamilies.Family} name.
  *
  * @public
  */
-export class KeywordFamilies {
-	private constructor() {}
+export const Family = Schema.Literals(["vscode", "taplo", "tombi", "intellij", "ai"]);
 
-	/** The schema of a {@link KeywordFamily} name. */
-	static readonly Family = Schema.Literals(["vscode", "taplo", "tombi", "intellij", "ai"]);
+/**
+ * The declared family `key` belongs to, or `Option.none()` for any other
+ * key (Draft-07's own keywords included). {@link KeywordFamilies.isDeclared}
+ * answers from this lookup, so the two cannot disagree.
+ *
+ * @public
+ */
+export function familyOf(key: string): Option.Option<Family> {
+	return VSCODE_KEYWORDS.has(key)
+		? Option.some("vscode")
+		: key.startsWith("x-taplo")
+			? Option.some("taplo")
+			: key.startsWith("x-tombi-")
+				? Option.some("tombi")
+				: key.startsWith("x-intellij-")
+					? Option.some("intellij")
+					: key.startsWith("x-ai-")
+						? Option.some("ai")
+						: Option.none();
+}
 
-	/**
-	 * The declared family `key` belongs to, or `Option.none()` for any other
-	 * key (Draft-07's own keywords included). {@link KeywordFamilies.isDeclared}
-	 * answers from this lookup, so the two cannot disagree.
-	 */
-	static familyOf(key: string): Option.Option<KeywordFamily> {
-		return VSCODE_KEYWORDS.has(key)
-			? Option.some("vscode")
-			: key.startsWith("x-taplo")
-				? Option.some("taplo")
-				: key.startsWith("x-tombi-")
-					? Option.some("tombi")
-					: key.startsWith("x-intellij-")
-						? Option.some("intellij")
-						: key.startsWith("x-ai-")
-							? Option.some("ai")
-							: Option.none();
-	}
-
-	/**
-	 * Whether `key` belongs to a declared non-standard keyword family.
-	 * Draft-07's own keywords are a separate vocabulary — this predicate
-	 * answers only for the language-server extension families and the
-	 * house `x-ai-` machine-annotation namespace.
-	 */
-	static isDeclared(key: string): boolean {
-		return Option.isSome(KeywordFamilies.familyOf(key));
-	}
+/**
+ * Whether `key` belongs to a declared non-standard keyword family.
+ * Draft-07's own keywords are a separate vocabulary — this predicate
+ * answers only for the language-server extension families and the
+ * house `x-ai-` machine-annotation namespace.
+ *
+ * @public
+ */
+export function isDeclared(key: string): boolean {
+	return Option.isSome(familyOf(key));
 }

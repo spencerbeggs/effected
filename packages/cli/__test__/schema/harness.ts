@@ -1,8 +1,8 @@
 // The command as `bin.ts` runs it, under `CliRuntime.main`, over an in-memory `Command.Environment`: argv through
 // `Stdio.layerTest`, one pinned memfs volume to read back, and an environment that never reads the host's.
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { SchemastoreConfig } from "@effected/schemastore";
-import { StoreDocument, defineConfig } from "@effected/schemastore";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import type { FileSystem } from "effect";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Path, Result, Runtime, Schema, Stdio, Terminal } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -26,12 +26,12 @@ export const CONFIG_PATH = "/repo/schemastore.config.ts";
 
 export const basicConfig = (
 	options: {
-		readonly onDrift?: SchemastoreConfig["onDrift"];
+		readonly onDrift?: SchemastoreConfig.SchemastoreConfig["onDrift"];
 		readonly versions?: ReadonlyArray<string>;
 		readonly outputDir?: string;
 	} = {},
 ) =>
-	defineConfig({
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: options.outputDir ?? "/repo/schemas",
 		baseUrl: "https://example.com/schemas",

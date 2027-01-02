@@ -1,22 +1,22 @@
 ---
 type: Module
 title: "@effected/commands"
-description: The kit's tool-and-output layer over core's subprocess contract — structured running, CLI tool discovery, run-once serialization across processes, prebuilt-binary resolution, launcher argv parsing, and (behind ./node-sync) anchored module resolution.
+description: The kit's tool-and-output layer over core's subprocess contract — structured running, CLI tool discovery, run-once serialization across processes, prebuilt-binary resolution, launcher argv parsing, and (behind ./node) anchored module resolution.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/commands
 tags: [bundle, dx]
 sources:
   - id: scripted-spawner
-    resource: ../../packages/commands/src/ScriptedSpawner.ts
+    resource: ../../packages/commands/src/testing/ScriptedSpawner.ts
   - id: scripted-spawner-test
     resource: ../../packages/commands/__test__/ScriptedSpawner.test.ts
   - id: tool-resolution-ts
     resource: ../../packages/commands/src/internal/toolResolution.ts
   - id: tool-discovery-sync-ts
     resource: ../../packages/commands/src/ToolDiscoverySync.ts
-  - id: node-sync-ts
-    resource: ../../packages/commands/src/node-sync.ts
+  - id: node-ts
+    resource: ../../packages/commands/src/node.ts
   - id: node-bounded-ts
     resource: ../../packages/commands/src/node-bounded.ts
   - id: node-bounded-test
@@ -28,7 +28,7 @@ sources:
   - id: prebuilt-binary-ts
     resource: ../../packages/commands/src/PrebuiltBinary.ts
   - id: module-resolution-ts
-    resource: ../../packages/commands/src/ModuleResolver.ts
+    resource: ../../packages/commands/src/node/ModuleResolver.ts
   - id: executable-lookup-ts
     resource: ../../packages/commands/src/ExecutableLookup.ts
   - id: executable-lookup-test
@@ -39,14 +39,16 @@ sources:
     resource: ../../packages/commands/__test__/e2e/ModuleImport.e2e.test.ts
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
+  - id: effect-stream
+    resource: ../../.repos/effect/packages/effect/src/Stream.ts
   - id: veil-ts
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2027-01-02T01:33:10Z
 x-okfit-integrity:
   generated:
-    body: 7d080e16cb44146c
+    body: 5ca2d18224144a54
 ---
 
 # @effected/commands
@@ -73,7 +75,7 @@ fan-out installed), `LocalExec.parse` (read a launcher argv back),
 `ExecutableLookup` (which file does `PATH` name, leaving out files inside
 given directories), `ModuleImport` (import successive versions of a changing
 module, up to a cap), and,
-Node-only behind `./node-sync`, `ModuleResolver` (resolve and load
+Node-only behind `./node`, `ModuleResolver` (resolve and load
 someone else's copy of a package, and notice when it is reinstalled).
 
 One export stands outside all of that: `runBounded`, behind
@@ -107,7 +109,7 @@ still looks correct, because a package can speak core's types faithfully
 and be wrong by supplying them. Concretely, never add: a `Command` type, a
 service wrapping `ChildProcessSpawner`, a spawner backend, a platform
 layer, a `node:child_process` import on the main entry, or a shell helper.
-`nodeSpawnSync` under `./node-sync` is not a backend for core's contract:
+`NodeToolDiscoverySync.spawnSync` under `./node` is not a backend for core's contract:
 it binds the sync facade's own `SyncSpawn` port, the way
 `@effected/workspaces/node-sync` binds its sync file operations. `Run` is free
 functions, not a service, for exactly this reason — core's spawner *is*
@@ -129,13 +131,13 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
 - `effect` is the only peer, and there are two regular dependencies, both
   pure: [`@effected/source`](source.md), the line splitter behind
   `Run.stream`, and [`@effected/telemetry`](telemetry.md), the span veil and
-  the subprocess recording rule. Zero `node:` imports on the main entry. Four files
-  in `src/` import `node:`: `node-sync.ts` (the `./node-sync` entry),
-  `ModuleResolver.ts` and `internal/anchor.ts` (the one `createRequire`
-  call, shared by `ModuleResolver` and `nodePrebuiltHost`), and
-  `node-bounded.ts` (the `./node-bounded` entry). The first three are
-  reachable from `./node-sync` only, which `.` never reaches (see
-  [the sync facade](#the-sync-facade)); the fourth is an entry of its own
+  the subprocess recording rule. Zero `node:` imports on the main entry.
+  Under `src/`, only the four modules in `src/node/`, `src/node/internal/anchor.ts`
+  (the one `createRequire` call, shared by `ModuleResolver` and
+  `NodePrebuiltBinary.makeHost`) and `node-bounded.ts` (the `./node-bounded`
+  entry) import `node:`. Everything in `src/node/` is reachable from `./node`
+  only, which `.` never reaches (see
+  [the sync facade](#the-sync-facade)); `node-bounded.ts` is an entry of its own
   that imports no other module of the package.
 - `./node-bounded` loads without `effect`: its built module imports
   `node:child_process` and `node:process` and nothing else. `effect` is
@@ -151,7 +153,7 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
 ## The workspaces edge inverts
 
 `ToolDiscovery`'s local resolution needs to know how to run a
-project-local binary (`pnpm exec`, `npx --no --`, `yarn exec`, `bun x
+project-local binary (`pnpm exec`, `npx --no --`, `bun x
 --no-install`), which means knowing the workspace root and the package
 manager — both `@effected/workspaces`' knowledge, and `workspaces` is
 a much larger dependency tree. Taking that edge directly would give this package that tree
@@ -163,20 +165,20 @@ So the contract inverts: `commands` declares `LocalExec` in
 `packages/commands/src/LocalExec.ts` and requires it in `R`;
 `@effected/workspaces` ships the layer that implements it. The contract is
 deliberately smaller than "the workspaces surface" — it is an argv prefix
-and a directory (`ExecContext`), not a workspace model.
+and a directory (`LocalExec.ExecContext`), not a workspace model.
 
 - **`commands` never touches a path or an ambient `cwd`.** The whole
   question moves behind the contract.
 - **The prefix table lives here, once.** `LocalExec.prefixes(launcher)` is
-  the single home of the four package managers' argv; `LocalExec.contextFor(launcher,
-  { directory })` turns it into a plain `ExecContext` value, and `layerFor`
+  the single home of the argv of the three launchers, npm, pnpm and bun; `LocalExec.makeExecContext(launcher,
+  { directory })` turns it into a plain `LocalExec.ExecContext` value, and `layerFromLauncher`
   delegates to it — `exec`, `dlx` and
-  script-runner prefixes. `scriptPrefix` is a required `ExecContext`
+  script-runner prefixes. `scriptPrefix` is a required `LocalExec.ExecContext`
   field: an optional one would hand every implementation the question
   "what does absent mean?", which an execution context has no honest
   answer to. npm's script prefix carries a trailing `--`
   (`["npm", "run", "--"]`), live-probed: bare `npm run <script> --flag`
-  silently claims the flag for npm itself, while the other three managers
+  silently claims the flag for npm itself, while the other two managers
   forward post-script arguments without help — see
   [npm run eats a flag meant for the script](../gotchas/npm-run-eats-flags.md).
 - **`LocalExec.command(launcher, binary, args?, { kind?, cwd? })` is the
@@ -187,7 +189,7 @@ and a directory (`ExecContext`), not a workspace model.
   alias, and a binary that is empty or starts with `-` throws, the same
   rule `parse` and `ToolRefusedError` apply.
 - **A consumer with no monorepo pays nothing.** A single-package checkout
-  wires `LocalExec.layerNone` or `LocalExec.layerFor("npm")` and never
+  wires `LocalExec.layerNoop` or `LocalExec.layerFromLauncher("npm")` and never
   installs `@effected/workspaces`.
 
 The graph stays acyclic by construction: `workspaces` takes the edge on
@@ -196,43 +198,54 @@ The graph stays acyclic by construction: `workspaces` takes the edge on
 
 ## Module map
 
-Module-per-concept, no barrels; `src/index.ts` re-exports only. See
-`packages/commands/src/`:
+The package has [the module shape](../conventions/module-shape.md): each
+module in `src/` is a namespace on `.` and a subpath of its own, the modules in
+`src/node/` and `src/testing/` come from `./node` and `./testing` alone, and
+`./node-bounded` is the one flat entry. See `packages/commands/src/`:
 
 | Module | Owns |
 | --- | --- |
-| `Run.ts` | the structured run combinators, `CommandOutput`, `CommandFailedError`, `CommandOutputError` |
+| `Run.ts` | the structured run combinators, `Run.CommandOutput` and each member's error alias |
+| `CommandError.ts` | `CommandFailedError`, `CommandOutputError`, their narrowed types, and the functions that build a `CommandFailedError` (`nonZero`, `signaled`, `spawn`, `timedOut`) |
+| `OutputVeil.ts` | the veil for a span over a command run, and its stand-ins |
 | `Redaction.ts` | value-based secret scrubbing plus the secret-flag heuristic backstop |
 | `Retry.ts` | transience classification and the retry policy — vocabulary for `Effect.retry`, not a retrying runner |
-| `LocalExec.ts` | the inverted contract: `LocalExec`, `ExecContext`, `LocalExecError`, the prefix table, the layers, and `LocalExec.parse` with `ExecKind` and `ParsedInvocation` |
-| `Tool.ts` | `Tool`, the `VersionProbe` union, the `ToolSource` / `MismatchPolicy` literals |
-| `ToolDiscovery.ts` | the service and its layer, `ResolvedTool`, the tool errors, the evidence cache, `resolveFromEvidence` |
-| `ToolDiscoverySync.ts` | `makeToolDiscoverySync`, the `SyncSpawn` / `SyncSpawnResult` port |
-| `RunOnce.ts` | `RunOnce` (`runSync`, `commandSync`, the `Effect` `run`), its options, outcome and host ports, and the `ProcessLiveness` contract |
+| `LocalExec.ts` | the inverted contract: `LocalExec`, `LocalExec.ExecContext`, `LocalExecError`, the layers, and `LocalExec.parse` with `LocalExec.ExecKind` and `LocalExec.ParsedInvocation` |
+| `Tool.ts` | `Tool`, the `Tool.VersionProbe` union, the `Tool.Source` / `Tool.MismatchPolicy` literals |
+| `ToolDiscovery.ts` | the service and its layer, `ToolDiscovery.ResolvedTool`, the tool errors, the evidence cache |
+| `ToolDiscoverySync.ts` | `ToolDiscoverySync.make`, the `ToolDiscoverySync.SyncSpawn` / `ToolDiscoverySync.SyncSpawnResult` port |
+| `RunOnce.ts` | `runSync`, `commandSync`, the `Effect` `run`, its options, outcome and host ports, and the `RunOnce.ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
-| `PrebuiltBinary.ts` | `PrebuiltBinary` (`candidates`, `resolveSync`), `ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinaryReason`, and the `PrebuiltHost` / `PrebuiltTarget` / `PrebuiltBinarySpec` shapes |
-| `ModuleResolver.ts` | `./node-sync` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleLoadError` and `ModuleLoadReason` |
-| `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableSearch`, `FoundExecutable`, `RefusedExecutable`) and `ExecutableLookupError` |
+| `PrebuiltBinary.ts` | `candidates`, `resolveSync`,  `PrebuiltBinary.ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinary.Reason`, and the `PrebuiltBinary.Host` / `PrebuiltBinary.Target` / `PrebuiltBinary.Spec` shapes |
+| `node/ModuleResolver.ts` | `./node` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleResolver.ModuleLoadError` and `ModuleResolver.LoadReason` |
+| `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableLookup.ExecutableSearch`, `ExecutableLookup.FoundExecutable`, `ExecutableLookup.RefusedExecutable`) and `ExecutableLookupError` |
 | `ModuleImport.ts` | `ModuleImport.versioned`, the process-wide import table, `ModuleImportError` and `ModuleImportBudgetError` |
 | `internal/importer.ts` | the one computed `import()`, shared by `ModuleResolver` and `ModuleImport`; platform-free; not exported |
-| `node-sync.ts` | the `./node-sync` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolver` re-export |
+| `node/NodeRunOnce.ts` | `./node` only: `liveness`, `layerLiveness`, `fileSystem`, `runCommandSync` and `host` |
+| `node/NodePrebuiltBinary.ts` | `./node` only: `makeHost` |
+| `node/NodeToolDiscoverySync.ts` | `./node` only: `spawnSync` |
 | `node-bounded.ts` | the `./node-bounded` entry, one self-contained module: `runBounded`, `BoundedOptions`, `BoundedHost` and the `BoundedResult` variants |
-| `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
+| `node/internal/anchor.ts` | `./node` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
 | `internal/installed.ts` | whether a package is installed, over a `require.resolve`-shaped function, shared by `PrebuiltBinary` and `ModuleResolver`; platform-free; not exported |
-| `internal/nodeRunSync.ts` | `nodeRunSync` over injected Node operations, so its cleanup paths are testable; not exported |
+| `node/internal/nodeRunSync.ts` | `NodeRunOnce.runCommandSync` over injected Node operations, so its cleanup paths are testable; not exported |
+| `internal/commandError.ts` | the two command errors and the stand-in every span ends with; `CommandError` publishes the errors and `OutputVeil` the stand-in |
+| `internal/childSignaled.ts` | the carrier of a child a signal ended, and its streams, kept where nothing reaches them from the carrier; not exported |
+| `internal/describeCommand.ts` | what an error and a span may say about a command, pipelines included; not exported |
+| `internal/launcher.ts` | the prefix table, its aliases and the parse table; `LocalExec` publishes `Launcher`, `LocalExec.ExecKind` and `LocalExec.LauncherPrefixes` |
+| `internal/resolvedTool.ts` | `ToolDiscovery.ResolvedTool`, the two errors a policy ends in, the evidence key and `resolveFromEvidence`; `ToolDiscovery` publishes the classes |
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
-| `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
+| `testing/ScriptedSpawner.ts` | `./testing` only: the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
 | `internal/lines.ts` | `Run.stream`'s bounded lines: `@effected/source`'s `LineSplitter` over the raw bytes, an over-long line failing typed; not exported |
 
-`Run`, `Redaction` and `Retry` are static classes with a private
-constructor, not `as const` namespace objects: an object literal's member
-types are inferred in the built `.d.ts` and lose their TSDoc entirely,
-while a class's `static readonly` declarations keep it.
+`Run`, `Redaction`, `Retry`, `RunOnce`, `PrebuiltBinary`, `ExecutableLookup`,
+`ModuleImport`, `ModuleResolver` and `OutputVeil` are modules of free functions.
+A service sits in the module of its name (`ToolDiscovery.ToolDiscovery`,
+`LocalExec.LocalExec`) with its layers and doubles beside it as functions.
 
 ## What `Run` decides
 
-- **`RunOptions` carries only what a core `Command` cannot.** `cwd`,
+- **`Run.Options` carries only what a core `Command` cannot.** `cwd`,
   `env`, `extendEnv`, `stdin`, `shell`, kill signals and fd wiring are all
   `ChildProcess.CommandOptions` fields with core combinators; duplicating
   them here is exactly the re-declaration the one rule forbids. What is
@@ -248,7 +261,7 @@ while a class's `static readonly` declarations keep it.
   a pipe open cannot hold the run. The failure is `CommandFailedError { kind:
   "timeout" }` carrying the child's `exitCode` or `signal` as far as either
   could be read, and no child output. `killGrace` adds the forced kill. Under
-  a `timeout` it defaults to `DEFAULT_KILL_GRACE` (five seconds, the same as
+  a `timeout` it defaults to `Run.KILL_GRACE` (five seconds, the same as
   `@effected/git`'s forced kill) unless the command sets its own
   `forceKillAfter`; an explicit value wins, and `Duration.infinity` waits
   without limit: the child that outlives the grace after its first
@@ -256,7 +269,10 @@ while a class's `static readonly` declarations keep it.
   exit status. `escalated` on the error says whether `SIGKILL` was needed. The
   same stop, with the same grace, runs when captured output passes
   `maxOutputBytes`, so an overflow does not leave a child that ignores
-  `SIGTERM` running. That cap fails rather than truncates:
+  `SIGTERM` running. `Run.exitCode` and `Run.succeeds` are not stopped by the
+  cap, so there only the timeout starts the grace, and a child that may never
+  end needs a `timeout`. For every other member the
+  cap fails rather than truncates:
   `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes arrive,
   and a stream the command sends elsewhere (`inherit`, `ignore`) is never
   captured or counted. The stop is one Debug span,
@@ -279,9 +295,9 @@ while a class's `static readonly` declarations keep it.
   `SIGTERM` holds the run. `forceKillAfter` bounds that wait, on native time.
   The combinator is dual, merges over the command's own fields (an unset field
   keeps the command's value), applies through a pipeline like `extendEnv`, and
-  works on `ResolvedTool.command`'s output, so no caller rebuilds a
+  works on `ToolDiscovery.ResolvedTool.command`'s output, so no caller rebuilds a
   `StandardCommand` from its fields. It stays a command combinator rather
-  than a `RunOptions` field because the kill is the command's, not the
+  than a `Run.Options` field because the kill is the command's, not the
   run's: `Run.detach` takes no options, and it remains the bound for a child
   spawned any other way. An e2e test pins it against a
   child that ignores `SIGTERM`.
@@ -333,6 +349,18 @@ while a class's `static readonly` declarations keep it.
   `CommandOutputError` rather than dying. Genuinely large output is
   `Run.stream`'s job, which holds one bounded line at a time (see
   [`Run.stream` fails at its end](#runstream-fails-at-its-end-and-bounds-every-line)).
+- **The cap is the package's own, not core's `Stream.limitBytes`.** The two
+  agree at the cap, one byte under it and one over, on an empty stream, on a
+  single chunk larger than the cap and on invalid UTF-8 split across chunks. They
+  differ when the cap is not a non-negative safe integer: `limitBytes` reads it as
+  a `ByteSize` and dies with `Invalid ByteSize` on a fraction, `Infinity`, `NaN`
+  and a negative number.[^effect-stream] Here a fraction compares as a number,
+  `Infinity` and `NaN` mean no cap, and a negative cap lets an empty stream
+  through and fails on the first byte. `Infinity` decides it: it is the natural way to ask for
+  no cap, and it would become a defect. Probed against Effect 4.2.2 on
+  2027-01-01. `Stream.mkUint8Array` matched the chunk join in every case, so that
+  part could move to core alone. Probe again when core's `limitBytes` accepts an
+  unlimited size.
 - **`Run.collect` is the kit's one spawn-and-collect implementation, and
   it is public on purpose.** A consumer needing `@effected/git`-shaped
   discipline for a command `Git` does not model composes `Run.collect`
@@ -379,7 +407,7 @@ Three decisions follow, each taken from a precedent already in the module:
   stderr could open mid-secret, past what value redaction matches, so the
   output-veil rule holds with nothing to veil.
 - **Every line is bounded, and an over-long one fails typed.**
-  `RunStreamOptions.maxLineBytes` (default `DEFAULT_MAX_OUTPUT_BYTES`,
+  `Run.StreamOptions.maxLineBytes` (default `Run.MAX_OUTPUT_BYTES`,
   16 MiB) counts each line's raw bytes before decoding, as `maxOutputBytes`
   counts a captured stream's, and a line that passes it fails
   `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes
@@ -393,7 +421,7 @@ Three decisions follow, each taken from a precedent already in the module:
   never occur inside a UTF-8 sequence, so each line decodes whole, and
   only the stream's own leading BOM is dropped, as core's decoder drops it.
 - **The child never outlives the stream.** The stream takes
-  `RunStreamOptions`, which is `RunOptions` without `maxOutputBytes` plus
+  `Run.StreamOptions`, which is `Run.Options` without `maxOutputBytes` plus
   `includeStderr` and `maxLineBytes`, so `timeout`, `killGrace` and
   `redact` carry over with their meanings (`redact` also scrubs each
   emitted line). The child's end is settled once, by the first of: the
@@ -469,7 +497,7 @@ The platform's error for a process that could not start repeats the command
 line as it was given: core's `PlatformError` in its `pathOrDescriptor` and so
 its message, shell-quoted, and Node's error under it in `spawnargs`. So the
 `cause` a `"spawn"` error keeps is never that object. `internal/spawnCause.ts`
-rebuilds it at the two places that absorb one, `CommandFailedError.spawn` (every
+rebuilds it at the two places that absorb one, `CommandError.spawn` (every
 `Run` member) and `RunOnce.commandSync`, and the rule is that `cause` shows no
 more of the command than `command` and `args` do. An argument no rule matches is
 in all of them; the value of a `Redacted` argument, a `redact` match and the
@@ -493,10 +521,10 @@ stand-in keeps this `cause`.
   options, so a `Redacted` argument is their only declared secret.
 
 The runners that answer an error rather than fail with one keep the rule too.
-`nodeSpawnSync` and `nodeRunSync` put their `error` through the same
-`spawnCause.ts`, and `nodeSpawnSync` catches the throw for an argument Node
+`NodeToolDiscoverySync.spawnSync` and `NodeRunOnce.runCommandSync` put their `error` through the same
+`spawnCause.ts`, and `NodeToolDiscoverySync.spawnSync` catches the throw for an argument Node
 refuses. They take plain strings, so no secret is declared to them, and the
-`error` shows no argument at all. `makeToolDiscoverySync` drops the spawn's error
+`error` shows no argument at all. `ToolDiscoverySync.make` drops the spawn's error
 outright. `runBounded` loads no Effect and may import no module of this package,
 so it carries its own small form: it deletes `spawnargs` from Node's error and
 cuts the quoted `Received …` tail, in place, which keeps the error's class.
@@ -507,10 +535,11 @@ the errors that spawner does not raise.
 
 ## Errors
 
-Two, both structurally routable — see `packages/commands/src/Run.ts`.
+Two, both structurally routable. They are declared in
+`packages/commands/src/internal/commandError.ts` and published by the
+`CommandError` module.
 `CommandFailedError` carries `kind: "nonZero" | "signaled" | "spawn" | "timeout"` plus
-the command and its redacted argv, with ergonomic statics filling the rest
-from the `Command` value the caller already has. `CommandOutputError`
+the command and its redacted argv, with functions beside it (`CommandError.nonZero` and its siblings) filling the rest from the `Command` value the caller already has. `CommandOutputError`
 carries `kind: "notJson" | "schema" | "tooLarge"`, and the combinators that
 parse independently of the exit code also populate the run's exit code and
 both streams, stored redacted, so a bad payload is diagnosable without
@@ -573,9 +602,9 @@ its veil never sees an elected defect, which `OutputVeil`'s TSDoc spells out
 with the cause-based alternative.
 
 **The internal carriers are classified on the cause, and hold no output.** A
-drained run fails with module-private carriers (`ChildSignaled`, holding the
-signal; `DeadlineExceeded`, holding how the stopped child ended;
-`OutputTooLarge`, holding the byte limit) that `classify` maps to
+drained run fails with package-private carriers (`ChildSignaledError`, holding the
+signal; `DeadlineExceededError`, holding how the stopped child ended;
+`OutputTooLargeError`, holding the byte limit) that `classify` maps to
 `CommandFailedError` or `CommandOutputError`. None holds anything the child
 wrote: a signalled child's streams wait in a module-private `WeakMap` keyed by
 its carrier, and only `classify` reads them. So a carrier that leaves `Run`
@@ -682,20 +711,27 @@ parameters, so a generic member veils inside its body instead
 
 **Each `Run` member declares only the kinds it can raise.** The error channel
 is an exported alias per member, a union with one member per kind, built from
-`CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>`:
+`CommandError.CommandFailedErrorOf<K>` and `CommandError.CommandOutputErrorOf<K>`:
 
 | Member | Failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
 | --- | --- | --- | --- |
-| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
-| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
-| `json` | `RunJsonError` | all four | all three |
-| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
-| `stream` | `RunStreamError` | all four | `tooLarge` |
-| `detach` | `RunSpawnError` | `spawn` | none |
-| `detachSettled` | `RunDetachSettledError` | `nonZero`, `signaled`, `spawn` | none |
+| `collect`, `collectTee`, `exitCode` | `Run.CollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `Run.TextError` | all four | `tooLarge` |
+| `json` | `Run.JsonError` | all four | all three |
+| `jsonLine` | `Run.JsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream` | `Run.StreamError` | all four | `tooLarge` |
+| `detach` | `Run.SpawnError` | `spawn` | none |
+| `detachSettled` | `Run.DetachSettledError` | `nonZero`, `signaled`, `spawn` | none |
 
-`Run.succeeds` never fails, and the static factories narrow the same way
-(`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The
+`Run.exitCode` shares `Run.CollectError` and never raises its `tooLarge`: it
+and `Run.succeeds` answer how the child ended, so output past
+`maxOutputBytes` is read to the end and dropped. Up to the cap it is held, for
+the one error that carries it, a signalled child's, and a stream that passed
+the cap is empty there rather than cut, because a cut can end inside a secret
+that redaction by value would then miss. So a child that never stops printing
+needs a `timeout`.
+
+`Run.succeeds` never fails, and the functions that build one narrow the same way (`CommandError.nonZero` answers `CommandError.CommandFailedErrorOf<"nonZero">`). The
 values are ordinary `CommandFailedError` and `CommandOutputError` instances,
 so `catchTag`, `instanceof` and every field are unchanged. A `switch` on
 `kind` needs an arm for exactly its member's kinds, and its `default` writes
@@ -705,8 +741,7 @@ pins each member's channel.
 
 `"signaled"` is a child that ran and that a signal the run did not send ended
 (its own `kill -KILL $$`, the OOM killer, another process): `signal` is set,
-both captured streams are carried redacted, and `CommandFailedError.signaled`
-builds it. The run reads the exit from the spawner's exit status, so a
+both captured streams are carried redacted, and `CommandError.signaled` builds it. The run reads the exit from the spawner's exit status, so a
 signal exit is never mistaken for `"spawn"`, which stays a missing binary, a
 bad `cwd` or a platform refusal. A child the run's own `timeout` stops stays
 `"timeout"`, and an output overflow stays `CommandOutputError { kind:
@@ -715,8 +750,8 @@ judges it by the transient patterns over what the process wrote, as it does a
 `"nonZero"` exit, since a signal alone does not say another attempt would fare
 better. `Run.stream` reports one at its end, after every line, with no
 captured stream; `Run.detach` reads no exit, so it reports none.
-`RunOnce.commandSync` reports one the same way: `SyncRunResult` carries an
-optional `signal`, which `nodeRunSync` fills from `spawnSync`'s result, and a
+`RunOnce.commandSync` reports one the same way: `RunOnce.SyncRunResult` carries an
+optional `signal`, which `NodeRunOnce.runCommandSync` fills from `spawnSync`'s result, and a
 `null` status with a signal fails `"signaled"`. A runner `error` is checked
 first, so `spawnSync`'s own timeout kill, which reports `ETIMEDOUT` beside the
 signal it sent, stays `"spawn"`; a `null` status with no signal (a hand-written
@@ -732,7 +767,7 @@ message repeats what the child wrote.
 ## Redaction and retry
 
 `Redaction` is value-based first: the caller already holds its secrets as
-`Redacted`, passes them in `RunOptions.redact`, and `Run` scrubs them from
+`Redacted`, passes them in `Run.Options.redact`, and `Run` scrubs them from
 argv and from captured stdout/stderr before either reaches an error. The
 flag heuristic (`--token <v>` and friends) stays on by default as a
 backstop for secrets a caller forgot to declare — it is guesswork on its
@@ -747,7 +782,7 @@ reset is domain logic and does not belong in a retry policy.
 
 ## Tool discovery
 
-`ToolDiscovery.resolve(tool)` answers with a `ResolvedTool` naming the
+`ToolDiscovery.resolve(tool)` answers with a `ToolDiscovery.ResolvedTool` naming the
 source it chose, the versions it saw, and whether they disagree; the
 policy (`source`, `onMismatch`) is the caller's.
 
@@ -766,23 +801,23 @@ policy (`source`, `onMismatch`) is the caller's.
   launchers give a missing tool and a tool that rejects its arguments the
   same exit code (pnpm, npx and bun all exit 1 for both; only their
   launcher-specific stderr differs), so the probe's arguments must succeed
-  too: a presence-only `VersionNone` probe runs `--version` unless its
+  too: a presence-only `Tool.VersionNone` probe runs `--version` unless its
   `flag` names an argument the tool accepts. The
   launcher also falls through to `PATH`, which this rule cannot see past —
   see [a global-only tool probes as local](../limitations/commands-local-probe-fallthrough.md).
 - **Which copy runs.** An explicit `source` of `"global"` or `"local"`
   decides; otherwise, with both copies found and versions disagreeing,
   `onMismatch` decides; otherwise `Tool.prefer` (`"local" | "global"`, an
-  `optionalKey`, absent meaning `"local"`) decides. `Tool.named(n, {
+  `optionalKey`, absent meaning `"local"`) decides. `Tool.make(n, {
   prefer: "global" })` defaults `onMismatch` to `"preferGlobal"`, so the
   preference holds either way. The default stays local, so a `Tool`
   without `prefer` resolves exactly as before.
-- **`ResolvedTool.argv(...args)`** returns the launcher-prefixed argv as
+- **`ToolDiscovery.ResolvedTool.argv(...args)`** returns the launcher-prefixed argv as
   plain strings for a caller handing a command line to another runner (a
   lint-staged task). The working directory is not in it: a local
   resolution's `context.directory` says where it must run. Prefer
-  `ResolvedTool.command` whenever this package or core spawns the process.
-- **A local `ResolvedTool.command` runs in the discovery root.** Its cwd is
+  `ToolDiscovery.ResolvedTool.command` whenever this package or core spawns the process.
+- **A local `ToolDiscovery.ResolvedTool.command` runs in the discovery root.** Its cwd is
   the context's `directory`, so running it for a sibling worktree or a
   request's own cwd silently uses this root's launcher and `node_modules`.
   Build the command for the other directory with `LocalExec.command` and
@@ -808,46 +843,45 @@ policy (`source`, `onMismatch`) is the caller's.
 
 ### The sync facade
 
-`makeToolDiscoverySync({ spawn, context? })` returns `{ resolve,
-isAvailable, invalidate, invalidateAll }`, with `resolve` answering a
+`ToolDiscoverySync.make({ spawn, context? })` returns `{ resolveResult,
+isAvailable, invalidate, invalidateAll }`, with `resolveResult` answering a
 `Result` over `ToolNotFoundError | ToolVersionMismatchError |
 ToolRefusedError` — `ToolDiscovery`'s taxonomy minus `LocalExecError`,
 since the context is a value the caller already holds.[^tool-discovery-sync-ts]
 It exists for a caller with no Effect runtime, such as a lint-staged
 handler, and follows the kit's `*Sync` escape-hatch shape
 ([the escape-hatch decision](../decisions/workspaces-sync-facade-escape-hatch.md)):
-IO comes from the caller as a `SyncSpawn` (argv only, no shell, a process
+IO comes from the caller as a `ToolDiscoverySync.SyncSpawn` (argv only, no shell, a process
 that cannot start reported through `error`; a throw also reads as absence).
 
 - **Same answers from the same code.** The refusal, the probe args, the
   presence rule, version reading and the copy decision are
-  `internal/toolResolution.ts` plus `resolveFromEvidence`, shared with the
+  `internal/toolResolution.ts` and `internal/resolvedTool.ts`, shared with the
   Effect service; only the spawn and the cache are the facade's own. A
   parity matrix test pins identical answers across the two surfaces.
 - **Same caching rule.** Each instance memoizes positive evidence keyed by
   name and version probe, never absence; hold one instance per process.
 - **Context is optional.** Omitted, every tool resolves globally, like
-  `LocalExec.layerNone`. Build one with `LocalExec.contextFor`, or derive
+  `LocalExec.layerNoop`. Build one with `LocalExec.makeExecContext`, or derive
   it from a workspace with `@effected/workspaces`' `localExecContextSync`.
-- **`./node-sync` exports `nodeSpawnSync`** — `spawnSync` with utf8, stdin
+- **`./node` exports `NodeToolDiscoverySync.spawnSync`** — `spawnSync` with utf8, stdin
   ignored, stderr discarded, no shell and no timeout (matching
-  `ToolDiscovery`; a caller wanting one wraps `spawnSync` itself).[^node-sync-ts]
+  `ToolDiscovery`; a caller wanting one wraps `spawnSync` itself).[^node-ts]
   It also carries the Node bindings of the other sync surfaces:
-  `nodePrebuiltHost`, `nodeProcessLiveness` (`process.pid`, `os.hostname()`
+  `NodePrebuiltBinary.makeHost`, `NodeRunOnce.liveness` (`process.pid`, `os.hostname()`
   and a signal-0 probe in which `EPERM` counts as alive),
-  `nodeRunOnceFileSystem` (an `O_EXCL` create whose failed write never
-  removes the file by path), `nodeRunSync` (a `SyncRun` over `spawnSync`
+  `NodeRunOnce.fileSystem` (an `O_EXCL` create whose failed write never
+  removes the file by path), `NodeRunOnce.runCommandSync` (a `SyncRun` over `spawnSync`
   that captures each stream to a private temporary **file**, not a pipe, so
   no output volume trips `spawnSync`'s buffer limit; it reads back the
   trailing `maxOutputBytes`, removes the files, and passes
   `windowsVerbatimArguments` through for a `cmd.exe /d /s /c` argv),
-  `nodeRunOnceHost` (all of these, with `Date.now`, an `Atomics.wait`
-  sleep and a 96-bit `crypto.randomBytes` nonce), and `ModuleResolver`.
-  A type re-exported from both entries can `{@link}` a symbol only `.`
+  `NodeRunOnce.host` (all of these, with `Date.now`, an `Atomics.wait`
+  sleep and a 96-bit `crypto.randomBytes` nonce), `NodeRunOnce.layerLiveness`, and
+  `ModuleResolver`. A module behind `./node` can `{@link}` a symbol only `.`
   exports, because [the build checks links against one model of the whole
-  package](bundler.md#links-checked-against-the-finished-model). It is a subpath so its `node:` imports never reach `.`;
-  `__test__/entrypoints.test.ts` pins that `.` reaches neither `node-sync`
-  nor any `node:` import,[^entrypoints-test] per
+  package](bundler.md#links-checked-against-the-finished-model). It is an entry so its `node:` imports never reach `.`;
+  `__test__/entrypoints.test.ts` pins that `.` reaches no module behind `./node` or `./testing`, nor any `node:` import,[^entrypoints-test] per
   [the second-entrypoint decision](../decisions/second-published-entrypoint.md).
 
 ## Finding an executable without running it
@@ -860,7 +894,7 @@ supplies, and a bare name handed to `spawn` is resolved by operating-system
 rules a workspace can shape. `ToolDiscovery` stays the answer to "does this
 tool work, and which version is it".
 
-The answer is an `ExecutableSearch`: `found` (an `Option` of `path`, to
+The answer is an `ExecutableLookup.ExecutableSearch`: `found` (an `Option` of `path`, to
 spawn, and `realPath`), `refused` (each path with a `reason`) and
 `skippedEntries`. The only failure is `ExecutableLookupError`, for a name that
 is not a bare name or an `exclude` that is not absolute.
@@ -892,8 +926,8 @@ is not a bare name or an `exclude` that is not absolute.
   directory, is not recognised.
 
 The containment test is this module's own. `@effected/walker`'s
-`relativeWithin` answers `None` both for "outside" and for "could not tell",
-which an exclusion must keep apart; `confineReal` does tell them apart but
+`Confine.relativeWithin` answers `None` both for "outside" and for "could not tell",
+which an exclusion must keep apart; `Confine.real` does tell them apart but
 ignores the spelled path and opens a span per check, one for each location and
 root. The edge would also hand `glob`, walker's peer, to every consumer here.
 `@effected/files` has confinement for writes only.
@@ -910,7 +944,7 @@ protocol, and why each of its rules is there, is
 [its own Decision](../decisions/run-once-trust.md).
 
 - **Three drivers, one protocol.** `RunOnce.runSync(options, host, run)`
-  answers the protocol's IO from a `RunOnceSyncHost` (`fs`, `liveness`,
+  answers the protocol's IO from a `RunOnce.SyncHost` (`fs`, `liveness`,
   `now`, `sleep`, `nonce` — a nonce must be non-empty, hold no `.`, `/`
   or `\`, and not be `lock` or `done`, or `runSync` throws a wiring defect
   before any create, so the key's own file names (`K.lock`, `K.done`,
@@ -923,12 +957,12 @@ protocol, and why each of its rules is there, is
   `"nonZero"` for a non-zero exit) with redacted argv and, under `"capture"`, the redacted tail of
   both streams. `RunOnce.run(options, effect)` is the `Effect` form, over
   core's `FileSystem`, `Clock` (so `TestClock` drives the polling),
-  `Random` for the nonce, and `ProcessLiveness`; `effect`'s failure is
+  `Random` for the nonce, and `RunOnce.ProcessLiveness`; `effect`'s failure is
   re-raised after the lock is released.
-- **`RunOnceOutcome<A>`** is `Ran { value }`, `Trusted { owner,
+- **`RunOnce.Outcome<A>`** is `Ran { value }`, `Trusted { owner,
   finishedAt }` (the work did not run here) or `RanUnserialized { value,
   reason: "waitTimeout" | "lockUnavailable" }`.
-- **`RunOnceOptions`**: `key` (letters, digits, `.`, `_`, `-`, at most 128
+- **`RunOnce.Options`**: `key` (letters, digits, `.`, `_`, `-`, at most 128
   characters; hash anything else), `dir` (host-local runtime state, never a
   network filesystem), `staleMs` (60000), `pollMs` (200, at least 10),
   `waitTimeoutMs` (600000), the opt-in `trustSequentialMs` and `mode`
@@ -943,18 +977,17 @@ protocol, and why each of its rules is there, is
   inputs. `"serialize"` is for work every concurrent caller must run
   itself. Callers queue on one lock, so `waitTimeoutMs` bounds the whole
   queue ahead of a caller, not one turn.
-- **`RunOnceFileSystem`** is the sync port: `makeDirectory`, `readText`,
+- **`RunOnce.RunOnceFileSystem`** is the sync port: `makeDirectory`, `readText`,
   `createExclusive` (an `O_EXCL` create that answers `false` for
   "exists"), `writeText`, `remove`, `mtimeMs`, `rename` and
   `readDirectory`. A memfs-backed host satisfies it in tests.
-- **`ProcessLiveness` is a kit-declared contract.** Core declares no
+- **`RunOnce.ProcessLiveness` is a kit-declared contract.** Core declares no
   process-identity or liveness service, and the probe needs a platform, so
-  the package declares `ProcessLivenessShape` (`pid`, `host`,
+  the package declares `RunOnce.ProcessLivenessShape` (`pid`, `host`,
   `isAlive(pid)`) and a `Context.Service` around it. The caller wires it:
-  `ProcessLiveness.layerFrom(nodeProcessLiveness)`, the Node object being a
-  plain sync value in `./node-sync`, never a layer, and there is no `./node`
-  subpath. Bind the layer to a `const`; a parameterized layer memoizes by
-  reference.
+  `NodeRunOnce.layerLiveness` from `./node` on Node, or
+  `RunOnce.layerLiveness(shape)` over its own. Bind the second to a `const`; a
+  parameterized layer memoizes by reference.
 - **Testing.** The `Effect` driver runs over `@effected/memfs` and
   `TestClock`; the sync driver over an in-memory host whose `sleep` is
   where "another process" acts; a bounded model checker
@@ -977,7 +1010,7 @@ first: `${platform}-${arch}-${libc}` when the libc is known, then
 so a declared musl package that is not installed falls back to the generic
 one. `spec.binary` is a subpath, or a function of the target (`.exe` on
 win32); when it is absent, the package's own `"."` export is the binary.
-On success the result is a `ResolvedPrebuilt` (`path`, `packageName`,
+On success the result is a `PrebuiltBinary.ResolvedPrebuilt` (`path`, `packageName`,
 `key`, and `command(...args)`, a core `Command` with no shell and no
 launcher). When nothing resolves, `resolveSync` returns a
 `PrebuiltBinaryError` describing the most actionable failure:
@@ -990,7 +1023,7 @@ launcher). When nothing resolves, `resolveSync` returns a
 - `"unresolvable"`: any other failure, a packaging fault carried in
   `cause`.
 
-`nodePrebuiltHost(anchor)` is the Node host. `anchor` must be a module of
+`NodePrebuiltBinary.makeHost(anchor)` is the Node host. `anchor` must be a module of
 the package that *declares* the optional dependencies (its
 `import.meta.url`), because `require.resolve` finds an optional dependency
 only from inside its declaring package. The target is `process.platform`
@@ -999,7 +1032,7 @@ process report header, with the report's network section excluded so slow
 DNS cannot stall it.
 
 `LocalExec.parse(argv)` is the inverse of `LocalExec.prefixes`: it returns
-`Option<ParsedInvocation>` (`launcher`, `kind: ExecKind` (`exec`, `dlx` or
+`Option<LocalExec.ParsedInvocation>` (`launcher`, `kind: LocalExec.ExecKind` (`exec`, `dlx` or
 `script`), `binary`, `rest`).[^local-exec-ts] It is derived from the same
 prefix table plus a recognition-only alias table: `npm exec` with or
 without `--no --`, `npm x`, `npx -y` / `--yes`, `npx --no` /
@@ -1012,7 +1045,7 @@ alias. A binary that is empty or starts with `-` is no invocation (the
 
 ## Anchored module resolution
 
-`ModuleResolver`, exported from `./node-sync` only, is for a long-lived
+`ModuleResolver`, exported from `./node` only, is for a long-lived
 Node process that loads *someone else's* copy of a package (a project's
 own `vitest`, the `chalk` Ink itself imports) and has to notice when that
 copy is reinstalled underneath it.[^module-resolution-ts]
@@ -1066,7 +1099,7 @@ The rulings behind `loadOptional`:
   a cast the call site does not show.
 
 `@effected/cli-kit`'s `./ui` is the in-kit consumer: its Ink loader imports
-`@effected/commands/node-sync` lazily to resolve Ink's own chalk
+`@effected/commands/node` lazily to resolve Ink's own chalk
 ([why](../decisions/ink-colour-via-inks-own-chalk.md)).
 
 ## Versioned module imports
@@ -1123,19 +1156,20 @@ program already on Effect uses `Run` with a `timeout` instead.
 It does not break [the one rule](#the-one-rule). It is not a backend for
 core's `ChildProcessSpawner`, it adds no `Command` type and no service, and
 nothing in the package builds on it. It is a plain function over
-`node:child_process` on an entry of its own, the way `nodeSpawnSync` is,
+`node:child_process` on an entry of its own, the way `NodeToolDiscoverySync.spawnSync` is,
 for the one caller core's contract cannot serve: one with no Effect
-runtime to provide it.
+runtime to provide it. Why it is an entry of its own, beside `./node`, is
+[a decision](../decisions/commands-node-bounded-entry.md).
 
 - **The entry is one module with no relative import.** The built
   `node-bounded.js` imports `node:child_process` and `node:process` only,
   and its declarations import nothing. `__test__/entrypoints.test.ts`
-  walks the built graph, with the built `./node-sync` and `.` as the
+  walks the built graph, with the built `./node` and `.` as the
   control that the walk finds `effect`, then copies the built package to
   a directory where `effect` cannot be resolved and runs a child through
-  it there, with `./node-sync` failing to load as that
+  it there, with `./node` failing to load as that
   control.[^entrypoints-test] Never import another module of this package
-  from it: `ModuleResolver` already puts `effect` behind `./node-sync`.
+  from it: `ModuleResolver` already puts `effect` behind `./node`.
 - **`effect` stays a required peer of the package.** A consumer that
   imports only `./node-bounded` still installs `effect` (pnpm installs it
   automatically; npm does too) and never loads it. A bundled script
@@ -1183,7 +1217,7 @@ leaves the child running in its own group.
 ## Test doubles
 
 `ToolDiscovery.makeTest` / `layerTest` follow the kit convention: every
-unstubbed member dies naming itself, because a fabricated `ResolvedTool`
+unstubbed member dies naming itself, because a fabricated `ToolDiscovery.ResolvedTool`
 would leak into consumer logic as fact. `LocalExec.makeTest` deliberately
 does not, and that is a recorded exception: its one member has a correct
 real answer for the unstubbed case (`Option.none()` *is* the global-only
@@ -1191,15 +1225,15 @@ wiring, not a fabrication). The test for whether a default is admissible is
 "would a real implementation legitimately answer this?", never "is it
 convenient".
 
-`ScriptedSpawner` is a public scripted double of core's
+`ScriptedSpawner`, from `./testing`, is a public scripted double of core's
 `ChildProcessSpawner` — `make(script)` returns a layer plus the spawn log,
-with statics building the two common spawn-failure `PlatformError`s, and a
+with functions building the two common spawn-failure `PlatformError`s, and a
 `signal` field on a scripted result for a process a signal ended (`Signaled`
 from `exitStatus`, a failed `exitCode`, as a platform backend reports one). A `hang: true` process stays running (`isRunning` true, `exitCode` never
 resolving) until a kill ends it: a kill with a signal the result's `trap` does
 not list settles it as `Signaled` with that signal, a trapped signal is
 recorded and the process runs on (the shape of a child that ignores
-`SIGTERM`), and `SIGKILL` cannot be trapped. Each `SpawnRecord` lists the
+`SIGTERM`), and `SIGKILL` cannot be trapped. Each `ScriptedSpawner.SpawnRecord` lists the
 signals its handle's `kill` delivered to a running process in `kills`. A kill
 of a process that has already ended (one that does not hang, or a hanging one
 a kill already ended) fails with an `Unknown` `PlatformError` from `kill` and
@@ -1212,7 +1246,7 @@ test-double gap `Run.stream`'s bounds left). `Run.stream`'s finalizer reads
 failed kill. The scripted `kill` returns at
 once and ignores `forceKillAfter`, so a test of an escalation drives the grace
 from the run's side with a `TestClock`. `stdout` and `stderr` may be a list of
-`ScriptChunk`s, each emitted as its own chunk (a line, a CRLF or a UTF-8
+`ScriptedSpawner.ScriptChunk`s, each emitted as its own chunk (a line, a CRLF or a UTF-8
 sequence split across a boundary), and a `{ data, delay }` chunk arrives once
 its delay has passed on the `Clock`, counted from the chunk before it, so a
 `TestClock` stages output that keeps arriving while a timeout's stop waits.
@@ -1229,10 +1263,10 @@ a spawn is logged when the effect *runs*, never when it is merely
 constructed — an eager recorder would report calls that never happened,
 and the double's own suite pins the distinction along with the `unref`
 flag.[^scripted-spawner][^scripted-spawner-test] A record holds what was
-passed, not an unwrapped copy: `SpawnRecord.args` is
+passed, not an unwrapped copy: `ScriptedSpawner.SpawnRecord.args` is
 `ReadonlyArray<CommandLine.Word>` (`string | Redacted<string>`) and an `env`
 value may be `Redacted<string>`, so a record never holds a secret as text
-(`String` and `JSON.stringify` show `<redacted>`). A `SpawnScript` still
+(`String` and `JSON.stringify` show `<redacted>`). A `ScriptedSpawner.SpawnScript` still
 receives `ReadonlyArray<string>`, with a `Redacted` argument as
 `"<redacted>"`. Standard commands only —
 a piped command reaching it dies loudly naming the workaround, because
@@ -1242,7 +1276,7 @@ and dying beats a silently wrong answer.
 ## What this package deliberately does not do
 
 - **No `Command` type and no runner service.** Core declares both;
-  `ResolvedTool.command(...)` returns a core `Command` and `Run` is free
+  `ToolDiscovery.ResolvedTool.command(...)` returns a core `Command` and `Run` is free
   functions over it.
 - **No spawner backend, no platform layer, no shell helper.** A
   misbehaving backend is fixed upstream, not shimmed here; a consumer
@@ -1334,18 +1368,18 @@ spell the name in backticks.
   `ConfigDependencyHooks.layerSubprocess` runs its replay child through
   `Run.jsonLine`.
 - **`@effected/npm`** — `PackagePublish` runs `npm publish` through `Run`,
-  with the publish token in `RunOptions.redact`.
+  with the publish token in `Run.Options.redact`.
 - **`@effected/github-actions`** — the general-purpose runner behind
   action work, plus the owner of the two lifecycle halves this package
   declines.
 - **`@effected/cli-kit`** — a regular dependency; its `./ui` Ink loader
-  imports `./node-sync`'s `ModuleResolver` lazily, and nothing in cli
+  imports `./node`'s `ModuleResolver` lazily, and nothing in cli
   imports the main entry.
 - **[savvy-web/systems](../consumers/systems.md)** — `silk-effects`'
   lint-staged handlers (savvy-web/systems#471) run the sync facade, the
-  consumer `makeToolDiscoverySync` was built for (effected#1100).
+  consumer `ToolDiscoverySync.make` was built for (effected#1100).
 
-[^scripted-spawner]: `packages/commands/src/ScriptedSpawner.ts` — the
+[^scripted-spawner]: `packages/commands/src/testing/ScriptedSpawner.ts` — the
     module comment on lazy recorders, and the `unref: Effect.sync(...)`
     that flips the record's `unrefed` flag only when it runs.
 [^scripted-spawner-test]: `packages/commands/__test__/ScriptedSpawner.test.ts`
@@ -1354,22 +1388,21 @@ spell the name in backticks.
 [^tool-resolution-ts]: `packages/commands/src/internal/toolResolution.ts` —
     `probeFromRun`, which reads a non-zero local exit as absent.
 [^tool-discovery-sync-ts]: `packages/commands/src/ToolDiscoverySync.ts` —
-    `makeToolDiscoverySync`, `SyncSpawn`, `ToolSyncResolutionFailure`.
+    `ToolDiscoverySync.make`, `SyncSpawn`, `ResolutionFailure`.
 [^node-bounded-ts]: `packages/commands/src/node-bounded.ts` — `runBounded`
     and its option and result types; the only imports are
     `node:child_process` and `node:process`.
 [^node-bounded-test]: `packages/commands/__test__/node-bounded.test.ts` —
     exit, deadline, escalation, process group, output cap, spawn failure,
     abort and parent-signal cases over real `node -e` children.
-[^node-sync-ts]: `packages/commands/src/node-sync.ts` — `nodeSpawnSync`.
+[^node-ts]: `packages/commands/src/node.ts`, over the modules in `packages/commands/src/node/`.
 [^entrypoints-test]: `packages/commands/__test__/entrypoints.test.ts` — the
-    main entry's module graph excludes `node-sync` and every `node:` import,
-    with a positive control that `./node-sync` does import `node:`.
-[^run-once-ts]: `packages/commands/src/RunOnce.ts` — `RunOnce`,
-    `RunOnceOptions`, `RunOnceOutcome`, `ProcessLiveness`.
+    main entry's module graph excludes the modules behind `./node` and every
+    `node:` import, with a positive control that `./node` does import `node:`.
+[^run-once-ts]: `packages/commands/src/RunOnce.ts` — `RunOnce.Options`, `RunOnce.Outcome`, `RunOnce.ProcessLiveness`.
 [^prebuilt-binary-ts]: `packages/commands/src/PrebuiltBinary.ts` —
     `PrebuiltBinary.resolveSync` and `PrebuiltBinaryError`.
-[^module-resolution-ts]: `packages/commands/src/ModuleResolver.ts` —
+[^module-resolution-ts]: `packages/commands/src/node/ModuleResolver.ts` —
     `ModuleResolver.resolve`, `isStale`, `load`,
     `loadOptional`.
 [^executable-lookup-ts]: `packages/commands/src/ExecutableLookup.ts` —
@@ -1380,7 +1413,9 @@ spell the name in backticks.
     `ModuleImport.versioned` and the `TABLE` key.
 [^module-import-e2e]: `packages/commands/__test__/e2e/ModuleImport.e2e.test.ts`
     — each documented limit, over Node's own loader.
-[^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
-    and the alias table.
+[^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`. Its
+    alias table is in `packages/commands/src/internal/launcher.ts`.
+[^effect-stream]: `.repos/effect/packages/effect/src/Stream.ts` — `limitBytes`,
+    which converts the limit with `ByteSize.fromInputUnsafe`.
 [^veil-ts]: `packages/telemetry/src/SpanVeil.ts` — `SpanVeil.veil`, `SpanVeil.unveil` and
     the `WeakMap` holding the real values.

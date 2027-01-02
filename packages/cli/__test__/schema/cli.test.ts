@@ -1,19 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { RunReport } from "@effected/engine/schema";
 import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { HostedSchema, SchemastoreConfig } from "@effected/schemastore";
-import {
-	CatalogEntry,
-	InstanceFinding,
-	InstanceValidator,
-	InstanceValidatorError,
-	SchemaValidator,
-	SchemaValidatorError,
-	SchemastoreVersion,
-	StoreDocument,
-	ValidationFinding,
-	defineConfig,
-} from "@effected/schemastore";
+import * as CatalogEntry from "@effected/schemastore/CatalogEntry";
+import type * as HostedSchema from "@effected/schemastore/HostedSchema";
+import * as InstanceValidator from "@effected/schemastore/InstanceValidator";
+import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
+import * as SchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
+import * as SchemaValidator from "@effected/schemastore/SchemaValidator";
+import * as StoreDocument from "@effected/schemastore/StoreDocument";
 import { Effect, PlatformError, Result, Schema } from "effect";
 import { CLI_VERSION } from "../../src/version.js";
 import {
@@ -35,10 +29,11 @@ import {
 const driftedSeed: MemoryFileSystem.Seed = { [CONFIG_PATH]: "", [BASIC_PATH]: emitted(Wider, BASIC_ID) };
 
 const rejectEverything = SchemaValidator.layerTest({
-	validate: () => Effect.succeed([ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]),
+	validate: () =>
+		Effect.succeed([SchemaValidator.Finding.make({ path: "/type", message: "rejected", keyword: "type" })]),
 });
 
-const catalogEntryOf = (config: SchemastoreConfig): CatalogEntry => {
+const catalogEntryOf = (config: SchemastoreConfig.SchemastoreConfig): CatalogEntry.CatalogEntry => {
 	const entry = config.schemas[0]?.catalog;
 	assert.isDefined(entry, "the basic config always declares a catalog entry");
 	return entry;
@@ -48,8 +43,8 @@ const catalogEntryOf = (config: SchemastoreConfig): CatalogEntry => {
 const builtSeed: MemoryFileSystem.Seed = {
 	[CONFIG_PATH]: "",
 	[BASIC_PATH]: emitted(Config, BASIC_ID),
-	[SLICE_PATH]: `${JSON.stringify([Schema.encodeSync(CatalogEntry)(catalogEntryOf(basicConfig()))])}\n`,
-	[CATALOG_PATH]: `${JSON.stringify([Schema.encodeSync(CatalogEntry)(catalogEntryOf(basicConfig()))])}\n`,
+	[SLICE_PATH]: `${JSON.stringify([Schema.encodeSync(CatalogEntry.CatalogEntry)(catalogEntryOf(basicConfig()))])}\n`,
+	[CATALOG_PATH]: `${JSON.stringify([Schema.encodeSync(CatalogEntry.CatalogEntry)(catalogEntryOf(basicConfig()))])}\n`,
 };
 
 const deps = depsFor(basicConfig());
@@ -72,9 +67,9 @@ const foreignHosted = (version: string) =>
 			[Symbol.for("@effected/schemastore/HostedSchema")]: { value: true },
 			[Symbol.for("@effected/schemastore/version")]: { value: version },
 		},
-	) as HostedSchema;
+	) as HostedSchema.HostedSchema;
 
-const foreignConfig = defineConfig({
+const foreignConfig = SchemastoreConfig.defineConfig({
 	name: "test",
 	outputDir: "schemas",
 	schemas: { app: { schema: Config, hosted: foreignHosted("0.0.1") } },
@@ -275,7 +270,8 @@ describe("effected schema", () => {
 			const { code, err } = yield* runCli(schema("build", "--ignore-version-mismatch"), {
 				deps: depsFor(foreignConfig, {
 					validator: SchemaValidator.layerTest({
-						validate: () => Effect.fail(new SchemaValidatorError({ cause: new Error("engine exploded") })),
+						validate: () =>
+							Effect.fail(new SchemaValidator.SchemaValidatorError({ cause: new Error("engine exploded") })),
 					}),
 				}),
 				seed: { [CONFIG_PATH]: "" },
@@ -698,7 +694,7 @@ describe("effected schema", () => {
 	it.effect("an orphaned slice is stale under check, and reported but kept under build", () =>
 		Effect.gen(function* () {
 			const uncataloged = depsFor(
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "/repo/schemas",
 					baseUrl: "https://example.com/schemas",
@@ -764,7 +760,7 @@ describe("effected schema", () => {
 		Effect.gen(function* () {
 			let deep: Schema.Constraint = Schema.String;
 			for (let index = 0; index < 200; index++) deep = Schema.Struct({ inner: deep });
-			const config = defineConfig({
+			const config = SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "/repo/schemas",
 				baseUrl: "https://example.com/schemas",
@@ -813,7 +809,8 @@ describe("effected schema", () => {
 			const { code, err } = yield* runCli(schema("build"), {
 				deps: depsFor(basicConfig(), {
 					validator: SchemaValidator.layerTest({
-						validate: () => Effect.fail(new SchemaValidatorError({ cause: new Error("engine exploded") })),
+						validate: () =>
+							Effect.fail(new SchemaValidator.SchemaValidatorError({ cause: new Error("engine exploded") })),
 					}),
 				}),
 				seed: { [CONFIG_PATH]: "" },
@@ -1141,7 +1138,8 @@ describe("effected schema", () => {
 				const { code, err } = yield* runCli(schema("validate", "payload.json"), {
 					deps: depsFor(basicConfig(), {
 						instanceValidator: InstanceValidator.layerTest({
-							validate: () => Effect.fail(new InstanceValidatorError({ cause: new Error("engine exploded") })),
+							validate: () =>
+								Effect.fail(new InstanceValidator.InstanceValidatorError({ cause: new Error("engine exploded") })),
 						}),
 					}),
 					seed: payloadSeed({ $schema: BASIC_ID, name: "x" }),
@@ -1159,7 +1157,8 @@ describe("effected schema", () => {
 				const { code, out } = yield* runCli(schema("validate", "payload.json"), {
 					deps: depsFor(basicConfig(), {
 						instanceValidator: InstanceValidator.layerTest({
-							validate: () => Effect.succeed([InstanceFinding.make({ path: "/stubbed", message: "from the double" })]),
+							validate: () =>
+								Effect.succeed([InstanceValidator.Finding.make({ path: "/stubbed", message: "from the double" })]),
 						}),
 					}),
 					seed: payloadSeed({ $schema: BASIC_ID, name: "x" }),

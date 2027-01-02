@@ -5,16 +5,16 @@
 import * as LineSplitter from "@effected/source/LineSplitter";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { OutputTooLarge } from "./capture.js";
+import { OutputTooLargeError } from "./capture.js";
 
 /**
- * Split a byte stream into decoded lines, failing with `OutputTooLarge` the moment a line passes `limit` bytes, before
+ * Split a byte stream into decoded lines, failing with `OutputTooLargeError` the moment a line passes `limit` bytes, before
  * those bytes are kept, so the bytes held for one line never outgrow the limit whatever the child writes. The lines
  * completed before the over-long one are emitted first.
  */
 export const boundedLines =
 	(limit: number) =>
-	<E, R>(self: Stream.Stream<Uint8Array, E, R>): Stream.Stream<string, E | OutputTooLarge, R> =>
+	<E, R>(self: Stream.Stream<Uint8Array, E, R>): Stream.Stream<string, E | OutputTooLargeError, R> =>
 		Stream.mapAccum(
 			self,
 			// No `head`: the error holds none of what the child wrote.
@@ -23,6 +23,8 @@ export const boundedLines =
 			{ onHalt: (splitter) => splitter.flush() },
 		).pipe(
 			Stream.mapEffect((element) =>
-				typeof element === "string" ? Effect.succeed(element) : Effect.fail(new OutputTooLarge({ limit, line: true })),
+				typeof element === "string"
+					? Effect.succeed(element)
+					: Effect.fail(new OutputTooLargeError({ limit, line: true })),
 			),
 		);

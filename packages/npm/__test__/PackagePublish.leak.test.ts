@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { LocalExec, ScriptedSpawner } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpawnFaults } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Option, Tracer } from "effect";
@@ -63,7 +63,7 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
 const record = (
 	name: string,
 	program: Effect.Effect<unknown, unknown, PackagePublish>,
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 	dying = false,
 ) =>
 	Effect.gen(function* () {
@@ -84,7 +84,7 @@ const record = (
 						: ScriptedSpawner.make(() => result).layer,
 					fs.layer,
 					fakeDigest,
-					LocalExec.layerNone,
+					LocalExec.layerNoop,
 				),
 			),
 		);
@@ -131,7 +131,7 @@ const publish = Effect.gen(function* () {
 describe("no effected.npm.PackagePublish span receives what npm printed", () => {
 	// The last field: whether the caller's result holds what npm printed.
 	const cases: ReadonlyArray<
-		readonly [string, string, Effect.Effect<unknown, unknown, PackagePublish>, ScriptResult, boolean]
+		readonly [string, string, Effect.Effect<unknown, unknown, PackagePublish>, ScriptedSpawner.ScriptResult, boolean]
 	> = [
 		["pack, a non-zero npm", "effected.npm.PackagePublish.pack", pack, { stdout: MARK, stderr: MARK, exit: 1 }, true],
 		[
@@ -190,7 +190,7 @@ describe("no effected.npm.PackagePublish span receives what npm printed", () => 
 
 describe("no effected.npm.PackagePublish span receives what npm printed when a finalizer of the spawn dies", () => {
 	// The command error reaches the span as a defect beside the finalizer's: no PublishError is built around it.
-	const signalled: ScriptResult = { stdout: MARK, stderr: MARK, signal: "SIGKILL" };
+	const signalled: ScriptedSpawner.ScriptResult = { stdout: MARK, stderr: MARK, signal: "SIGKILL" };
 	const cases: ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown, PackagePublish>]> = [
 		["effected.npm.PackagePublish.pack", pack],
 		["effected.npm.PackagePublish.publishTarball", publish],

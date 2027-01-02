@@ -13,7 +13,7 @@ import * as Stream from "effect/Stream";
  * is an in-process signal, not a contract. It holds the limit and none of the
  * captured bytes, so one that leaves `Run` unclassified is inert.
  */
-export class OutputTooLarge extends Data.TaggedError("OutputTooLarge")<{
+export class OutputTooLargeError extends Data.TaggedError("OutputTooLargeError")<{
 	readonly limit: number;
 	/** Set when the limit is `Run.stream`'s per-line `maxLineBytes` rather than a captured stream's `maxOutputBytes`. */
 	readonly line?: boolean;
@@ -38,7 +38,7 @@ export class OutputTooLarge extends Data.TaggedError("OutputTooLarge")<{
 export const collectBounded = (
 	stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 	limit: number,
-): Effect.Effect<string, PlatformError.PlatformError | OutputTooLarge> =>
+): Effect.Effect<string, PlatformError.PlatformError | OutputTooLargeError> =>
 	Effect.flatMap(bounded(stream, limit), (checked) => Stream.mkString(Stream.decodeText(checked)));
 
 /**
@@ -49,7 +49,7 @@ export const collectBounded = (
 export const collectBoundedBytes = (
 	stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 	limit: number,
-): Effect.Effect<Uint8Array, PlatformError.PlatformError | OutputTooLarge> =>
+): Effect.Effect<Uint8Array, PlatformError.PlatformError | OutputTooLargeError> =>
 	Effect.gen(function* () {
 		const chunks = yield* Stream.runCollect(yield* bounded(stream, limit));
 		const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
@@ -61,16 +61,43 @@ export const collectBoundedBytes = (
 		return joined;
 	});
 
-/** `stream`, failing with `OutputTooLarge` the moment more than `limit` bytes have passed through it. */
+/**
+ * Reads a byte stream to its end and answers its text when it held at most `limit` bytes, or `""` when it held more.
+ *
+ * @remarks
+ * For a run whose answer is how the child ended: output past the budget is no failure, and is never kept. What had been
+ * kept goes too, rather than staying as a head: a head cut at a byte count can end inside a secret, which redaction by
+ * value would then miss.
+ */
+export const collectOrDrop = <E, R>(
+	stream: Stream.Stream<Uint8Array, E, R>,
+	limit: number,
+): Effect.Effect<string, E, R> =>
+	Effect.suspend(() => {
+		let kept: Array<Uint8Array> = [];
+		let seen = 0;
+		return Effect.flatMap(
+			Stream.runForEach(stream, (chunk) =>
+				Effect.sync(() => {
+					seen += chunk.length;
+					if (seen > limit) kept = [];
+					else kept.push(chunk);
+				}),
+			),
+			() => Stream.mkString(Stream.decodeText(Stream.fromIterable(kept))),
+		);
+	});
+
+/** `stream`, failing with `OutputTooLargeError` the moment more than `limit` bytes have passed through it. */
 const bounded = (
 	stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 	limit: number,
-): Effect.Effect<Stream.Stream<Uint8Array, PlatformError.PlatformError | OutputTooLarge>> =>
+): Effect.Effect<Stream.Stream<Uint8Array, PlatformError.PlatformError | OutputTooLargeError>> =>
 	Effect.map(Ref.make(0), (seen) =>
 		Stream.mapEffect(stream, (chunk) =>
 			Effect.flatMap(
 				Ref.updateAndGet(seen, (total) => total + chunk.length),
-				(total) => (total > limit ? Effect.fail(new OutputTooLarge({ limit })) : Effect.succeed(chunk)),
+				(total) => (total > limit ? Effect.fail(new OutputTooLargeError({ limit })) : Effect.succeed(chunk)),
 			),
 		),
 	);

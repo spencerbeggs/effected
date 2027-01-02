@@ -1,0 +1,5 @@
+{
+	"name": "commands-consumer-fixture",
+	"private": true,
+	"type": "module"
+}

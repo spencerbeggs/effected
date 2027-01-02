@@ -42,7 +42,7 @@ describe("the built module graph", () => {
 		assert.deepStrictEqual(kitPackages(reached), [
 			"@effected/files/AtomicFile",
 			"@effected/telemetry/SpanSeal",
-			"@effected/walker",
+			"@effected/walker/Walker",
 		]);
 		for (const engine of ENGINES) assert.deepStrictEqual(engineReached(reached, engine), [], engine);
 	});

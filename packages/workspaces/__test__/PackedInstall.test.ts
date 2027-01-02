@@ -1,6 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import type { SpawnScript } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Duration, Effect, FileSystem, Layer, Path, PlatformError, Redacted } from "effect";
 import { WorkspaceDiscovery, WorkspaceInfo, WorkspacePackage } from "../src/index.js";
@@ -42,7 +41,7 @@ const versions: Readonly<Record<string, string>> = { npm: "11.19.1\n", pnpm: "12
 
 /** Answers `--version` from `versions` (absent = not installed); everything else from `rest`. */
 const script =
-	(rest: SpawnScript = () => ({})): SpawnScript =>
+	(rest: ScriptedSpawner.SpawnScript = () => ({})): ScriptedSpawner.SpawnScript =>
 	(command, args) => {
 		if (args[0] === "--version") {
 			const out = versions[command];
@@ -51,7 +50,7 @@ const script =
 		return rest(command, args);
 	};
 
-const suite = (spawner: ScriptedSpawner, seed: Record<string, string> = {}) =>
+const suite = (spawner: ScriptedSpawner.ScriptedSpawner, seed: Record<string, string> = {}) =>
 	layer(Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer, spawner.layer, Discovery));
 
 describe("PackedInstall.run", () => {
@@ -139,7 +138,7 @@ describe("PackedInstall.run", () => {
 	});
 
 	// bun prints a perfectly good version and exits 1 (a corepack refusal looks like this): only the exit code rules it out.
-	const refusing: SpawnScript = (command, args) =>
+	const refusing: ScriptedSpawner.SpawnScript = (command, args) =>
 		command === "bun" && args[0] === "--version" ? { exit: 1, stdout: "1.4.2\n" } : script()(command, args);
 	suite(ScriptedSpawner.make(refusing))((it) => {
 		it.effect("a manager whose --version exits non-zero is unavailable", () =>
@@ -290,7 +289,7 @@ describe("PackedInstall.run past the pack", () => {
 		[LIB_TGZ]: "",
 		...extra,
 	});
-	const manifests = (carrierDeps: Record<string, string> = { "@x/lib": "^1.0.0" }): SpawnScript =>
+	const manifests = (carrierDeps: Record<string, string> = { "@x/lib": "^1.0.0" }): ScriptedSpawner.SpawnScript =>
 		script((command, args) => {
 			if (command === "tar") {
 				const name = args[1] === CARRIER_TGZ ? "@x/carrier" : "@x/lib";
@@ -300,7 +299,7 @@ describe("PackedInstall.run past the pack", () => {
 			return {};
 		});
 	const installSuite = (
-		spawner: ScriptedSpawner,
+		spawner: ScriptedSpawner.ScriptedSpawner,
 		seed: MemoryFileSystem.Seed,
 		options?: { excludeTestServices: true },
 	) =>
@@ -623,7 +622,7 @@ describe("PackedInstall.run past the pack", () => {
 			...extra,
 		});
 	/** Each tarball's packed manifest; the carrier declares the bin x. */
-	const packedManifests = (overrides: Record<string, unknown> = {}): SpawnScript =>
+	const packedManifests = (overrides: Record<string, unknown> = {}): ScriptedSpawner.SpawnScript =>
 		script((command, args) => {
 			if (command !== "tar") return {};
 			const manifests: Record<string, unknown> = {
@@ -640,7 +639,7 @@ describe("PackedInstall.run past the pack", () => {
 			listPackages: () => Effect.succeed([carrier, lib]),
 			info: () => Effect.succeed(WorkspaceInfo.make({ root, patterns: ["packages/*"] })),
 		});
-	const rootedSuite = (spawner: ScriptedSpawner, seed: MemoryFileSystem.Seed, root = "/repo") =>
+	const rootedSuite = (spawner: ScriptedSpawner.ScriptedSpawner, seed: MemoryFileSystem.Seed, root = "/repo") =>
 		layer(
 			Layer.mergeAll(
 				MemoryFileSystem.layerWith(seed, { faults: { makeTempDirectoryScoped: () => Effect.succeed(SCRATCH) } }),

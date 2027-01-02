@@ -1,5 +1,38 @@
 # Log
 
+## 2027-01-02
+
+* Updated @effected/files
+* Updated @effected/plugin
+* Updated @effected/schemastore
+* Updated A bare-major version key enumerates ahead of every dotted one
+* Updated Convert a package to one namespace per module
+* Updated Generated objects are closed by default, departing from core's open default
+* Updated No SchemaVersioning.plan surface
+* Updated The ajv engine lives in the effected tool, and the library returns to boundary tier
+* Updated The effected schema command writes tab-indented, fully expanded JSON only
+* Updated The validation gate ships a real ajv engine, closed by default
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated @effected/commands
+* Added @effected/commands keeps ./node-bounded beside ./node, because it must load without importing Effect
+* Updated A converted package publishes one namespace per module
+* Added A namespace export disappears from a rolled-up declaration file when the entry also exports a type of its name
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Added Converting walker, commands and schemastore took the kit from 28 converted packages to 31 and cut their one-member bundles by 38 to 54 percent under rolldown
+* Updated One name per concept across the kit
+* Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
+* Updated CliLinks finds the project root with @effected/walker
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Only ./ui may bind Node's process streams, and only in three named files
+* Updated RunOnce trusts a done marker only from an owner it observed, and breaks a lock through per-contender tickets and a rename-based compare-and-delete
+* Updated The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location
+* Updated WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form
+* Updated actions-runtime
+* Updated actions-storage
+* Updated commands' workspaces edge inverts rather than dragging four packages integrated
+* Updated walker
+* Updated A declared-family key must be a name ajv can register, and its payload cannot carry an $id
+
 ## 2027-01-01
 
 * Updated @effected/shell
@@ -30,6 +63,25 @@
 * Updated Convert a package to one namespace per module
 * Added Converting five more leaf packages took the kit from 23 converted packages to 28 and kept two light consumers light without their own entries
 * Updated One name per concept across the kit
+* Updated CliLinks finds the project root with @effected/walker
+* Updated walker
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/memfs
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated glob
+* Updated @effected/commands does not supervise or archive processes
+* Updated @effected/workspaces: monorepo tooling
+* Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
+* Updated Only ./ui may bind Node's process streams, and only in three named files
+* Updated RunOnce trusts a done marker only from an owner it observed, and breaks a lock through per-contender tickets and a rename-based compare-and-delete
+* Updated The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location
+* Updated WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form
+* Updated actions-runtime
+* Updated commands' workspaces edge inverts rather than dragging four packages integrated
+* Updated npm run silently claims flags meant for the script
+* Updated savvy-web/systems
+* Updated Contract inversion is the default answer to a tier-dragging edge
 
 ## 2026-12-31
 

@@ -1,9 +1,37 @@
+/**
+ * Owned structural checks over an assembled {@link StoreDocument.StoreDocument} — the
+ * always-available half of the validation story (a real-engine gate like
+ * ajv strict mode stays at the consumer's edge):
+ *
+ * - `UnresolvedRef` — every `$ref` resolves against the `$defs` pool
+ *   (`#` self-refs allowed; anything else, including a surviving
+ *   `#/definitions/...` pointer, is a warning).
+ * - `UnknownKeyword` — no keyword outside Draft-07 plus the declared
+ *   non-standard families ({@link KeywordFamilies.isDeclared}: `x-taplo*`, `x-tombi-*`,
+ *   `x-intellij-*`, `x-ai-*` and the vscode set), which ajv strict mode would reject.
+ * - `DescriptionWithoutUrl` — advisory: SchemaStore's description
+ *   convention ends the root description with a docs URL line. Read from
+ *   the root, or from the `$defs` entry a bare local `$ref` root names —
+ *   where assembly places a root annotation.
+ *
+ * Tractable because the input is the bounded {@link StoreDocument.StoreDocument} shape,
+ * not because assembly built it: the warning checks earn their keep on a
+ * document the pipeline did not build — hand-assembled through
+ * `StoreDocument.draft07`, or read back off disk. A local `$defs` pointer
+ * is decoded the way ajv decodes it, so no `$ref` into the pool that the
+ * engine gate resolves is reported `UnresolvedRef`; a `#/definitions/...`
+ * pointer stays a warning on purpose, since the pool lives under `$defs`.
+ * This is not a general JSON Schema validator.
+ *
+ * @packageDocumentation
+ */
+
 import * as JsonPointer from "effect/JsonPointer";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { KeywordFamilies } from "./KeywordFamilies.js";
-import type { StoreDocument } from "./StoreDocument.js";
+import * as KeywordFamilies from "./KeywordFamilies.js";
+import type * as StoreDocument from "./StoreDocument.js";
 
 /**
  * A structural lint finding over an assembled document: a value in a
@@ -12,7 +40,7 @@ import type { StoreDocument } from "./StoreDocument.js";
  *
  * @public
  */
-export class DocumentLintFinding extends Schema.Class<DocumentLintFinding>("DocumentLintFinding")({
+export class Finding extends Schema.Class<Finding>("DocumentLintFinding")({
 	/** Which check fired. */
 	check: Schema.Literals(["UnresolvedRef", "UnknownKeyword", "DescriptionWithoutUrl", "DepthExceeded"]),
 	/** `"warning"` for structural defects, `"advisory"` for best practices. */
@@ -79,7 +107,7 @@ const URL_LINE = /^https?:\/\/\S+$/;
 
 interface LintContext {
 	readonly defs: Readonly<Record<string, unknown>>;
-	readonly findings: Array<DocumentLintFinding>;
+	readonly findings: Array<Finding>;
 }
 
 // The pointer a local `$ref` names, decoded exactly the way ajv resolves
@@ -125,7 +153,7 @@ const checkRef = (value: unknown, path: string, context: LintContext): void => {
 		return;
 	}
 	context.findings.push(
-		DocumentLintFinding.make({
+		Finding.make({
 			check: "UnresolvedRef",
 			severity: "warning",
 			path,
@@ -137,11 +165,11 @@ const checkRef = (value: unknown, path: string, context: LintContext): void => {
 // The node whose `description` is the document's: the root, or — when the
 // root is exactly a bare local `$ref` into the pool (the `Schema.Class`
 // shape) — the `$defs` entry it names, because that is where assembly
-// places a root annotation (`StoreDocumentOptions.rootAnnotations`). The
+// places a root annotation (`StoreDocument.Options.rootAnnotations`). The
 // `$ref` token is decoded the same way `checkRef` resolves it, so a
 // pointer-escaped, percent-encoded or unencoded name resolves.
 const describedNode = (
-	document: StoreDocument,
+	document: StoreDocument.StoreDocument,
 ): { readonly node: Readonly<Record<string, unknown>>; readonly path: string } | undefined => {
 	const keys = Object.keys(document.root);
 	if (keys.length !== 1 || keys[0] !== "$ref" || typeof document.root.$ref !== "string") {
@@ -167,7 +195,7 @@ const lintSchema = (node: unknown, path: string, depth: number, context: LintCon
 	}
 	if (depth >= MAX_NESTING_DEPTH) {
 		context.findings.push(
-			DocumentLintFinding.make({
+			Finding.make({
 				check: "DepthExceeded",
 				severity: "warning",
 				path,
@@ -180,7 +208,7 @@ const lintSchema = (node: unknown, path: string, depth: number, context: LintCon
 		const keyPath = `${path}/${JsonPointer.escapeToken(key)}`;
 		if (!DRAFT_07_KEYWORDS.has(key) && !KeywordFamilies.isDeclared(key)) {
 			context.findings.push(
-				DocumentLintFinding.make({
+				Finding.make({
 					check: "UnknownKeyword",
 					severity: "warning",
 					path: keyPath,
@@ -254,62 +282,33 @@ const lintSchema = (node: unknown, path: string, depth: number, context: LintCon
 };
 
 /**
- * Owned structural checks over an assembled {@link StoreDocument} — the
- * always-available half of the validation story (a real-engine gate like
- * ajv strict mode stays at the consumer's edge):
- *
- * - `UnresolvedRef` — every `$ref` resolves against the `$defs` pool
- *   (`#` self-refs allowed; anything else, including a surviving
- *   `#/definitions/...` pointer, is a warning).
- * - `UnknownKeyword` — no keyword outside Draft-07 plus the declared
- *   non-standard families ({@link KeywordFamilies}: `x-taplo*`, `x-tombi-*`,
- *   `x-intellij-*`, `x-ai-*` and the vscode set), which ajv strict mode would reject.
- * - `DescriptionWithoutUrl` — advisory: SchemaStore's description
- *   convention ends the root description with a docs URL line. Read from
- *   the root, or from the `$defs` entry a bare local `$ref` root names —
- *   where assembly places a root annotation.
- *
- * Tractable because the input is the bounded {@link StoreDocument} shape,
- * not because assembly built it: the warning checks earn their keep on a
- * document the pipeline did not build — hand-assembled through
- * `StoreDocument.draft07`, or read back off disk. A local `$defs` pointer
- * is decoded the way ajv decodes it, so no `$ref` into the pool that the
- * engine gate resolves is reported `UnresolvedRef`; a `#/definitions/...`
- * pointer stays a warning on purpose, since the pool lives under `$defs`.
- * This is not a general JSON Schema validator.
+ * Runs every check; total — hostile nesting degrades to a
+ * `DepthExceeded` finding rather than an error.
  *
  * @public
  */
-export class DocumentLint {
-	private constructor() {}
-
-	/**
-	 * Runs every check; total — hostile nesting degrades to a
-	 * `DepthExceeded` finding rather than an error.
-	 */
-	static lint(document: StoreDocument): ReadonlyArray<DocumentLintFinding> {
-		const context: LintContext = { defs: document.defs, findings: [] };
-		lintSchema(document.root, "", 0, context);
-		for (const [name, definition] of Object.entries(document.defs)) {
-			lintSchema(definition, `/$defs/${JsonPointer.escapeToken(name)}`, 1, context);
-		}
-		const described = describedNode(document);
-		const description = described?.node.description;
-		if (typeof description === "string") {
-			const lines = description.split("\n");
-			const last = lines[lines.length - 1] ?? "";
-			if (!URL_LINE.test(last.trim())) {
-				context.findings.push(
-					DocumentLintFinding.make({
-						check: "DescriptionWithoutUrl",
-						severity: "advisory",
-						path: `${described?.path ?? ""}/description`,
-						message:
-							"SchemaStore's description convention ends with a documentation URL on its own line (<description>\\n<docs-url>)",
-					}),
-				);
-			}
-		}
-		return context.findings;
+export function lint(document: StoreDocument.StoreDocument): ReadonlyArray<Finding> {
+	const context: LintContext = { defs: document.defs, findings: [] };
+	lintSchema(document.root, "", 0, context);
+	for (const [name, definition] of Object.entries(document.defs)) {
+		lintSchema(definition, `/$defs/${JsonPointer.escapeToken(name)}`, 1, context);
 	}
+	const described = describedNode(document);
+	const description = described?.node.description;
+	if (typeof description === "string") {
+		const lines = description.split("\n");
+		const last = lines[lines.length - 1] ?? "";
+		if (!URL_LINE.test(last.trim())) {
+			context.findings.push(
+				Finding.make({
+					check: "DescriptionWithoutUrl",
+					severity: "advisory",
+					path: `${described?.path ?? ""}/description`,
+					message:
+						"SchemaStore's description convention ends with a documentation URL on its own line (<description>\\n<docs-url>)",
+				}),
+			);
+		}
+	}
+	return context.findings;
 }

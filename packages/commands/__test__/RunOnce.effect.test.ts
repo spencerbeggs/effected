@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
-import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";
+import * as RunOnce from "../src/RunOnce.js";
 
 const DIR = "/locks";
 const LOCK = `${DIR}/k.lock`;
@@ -10,7 +10,7 @@ const DONE = `${DIR}/k.done`;
 const OPTIONS = { key: "k", dir: DIR } as const;
 
 const liveness = (isAlive: (pid: number) => boolean = () => true) =>
-	ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive });
+	RunOnce.layerLiveness({ pid: 7, host: "here", isAlive });
 
 const platform = (isAlive?: (pid: number) => boolean) => Layer.mergeAll(MemoryFileSystem.layer, liveness(isAlive));
 

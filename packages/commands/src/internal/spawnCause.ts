@@ -1,6 +1,6 @@
 import * as PlatformError from "effect/PlatformError";
 import * as Redacted from "effect/Redacted";
-import { REDACTED, Redaction } from "../Redaction.js";
+import * as Redaction from "../Redaction.js";
 import { errorCodeField, readField } from "./errorCode.js";
 
 /**
@@ -39,7 +39,7 @@ export const describe = (
 ): Described => {
 	const program = Redaction.apply(command, secrets);
 	// A `Redacted` argument is already a declared secret: its value never enters the described argv.
-	const given = args.map((arg) => (Redacted.isRedacted(arg) ? REDACTED : arg));
+	const given = args.map((arg) => (Redacted.isRedacted(arg) ? Redaction.REDACTED : arg));
 	const safe = Redaction.scrubArgs(Redaction.applyArgs(given, secrets));
 	const cause = (error: unknown): unknown => {
 		const hidden = [

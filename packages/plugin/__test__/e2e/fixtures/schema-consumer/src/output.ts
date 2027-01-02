@@ -1,5 +1,5 @@
 // What a consumer's runtime code holds: its identity from its own @effected/schemastore, written into every payload.
-import { HostedSchema } from "@effected/schemastore";
+import * as HostedSchema from "@effected/schemastore/HostedSchema";
 import { Effect, Schema } from "effect";
 
 export const OutputSchema = HostedSchema.github({

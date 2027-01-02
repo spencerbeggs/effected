@@ -17,13 +17,13 @@
  * import { Effect, Layer } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const discovery = yield* ToolDiscovery;
- *   const biome = yield* discovery.resolve(Tool.named("biome"));
+ *   const discovery = yield* ToolDiscovery.ToolDiscovery;
+ *   const biome = yield* discovery.resolve(Tool.make("biome"));
  *   return yield* Run.text(biome.command("check", "."));
  * });
  *
  * const AppLayer = ToolDiscovery.layer.pipe(
- *   Layer.provide(LocalExec.layerFor("pnpm", { directory: "/repo" })),
+ *   Layer.provide(LocalExec.layerFromLauncher("pnpm", { directory: "/repo" })),
  *   Layer.provide(NodeServices.layer),
  * );
  *
@@ -33,83 +33,29 @@
  * @packageDocumentation
  */
 
-export type { ExecutableLookupOptions } from "./ExecutableLookup.js";
-export {
-	ExecutableLookup,
-	ExecutableLookupError,
-	ExecutableSearch,
-	FoundExecutable,
-	RefusedExecutable,
-} from "./ExecutableLookup.js";
-export type { LauncherPrefixes, LocalExecShape, ParsedInvocation } from "./LocalExec.js";
-export { ExecContext, ExecKind, Launcher, LocalExec, LocalExecError } from "./LocalExec.js";
-export type { ModuleImportOptions } from "./ModuleImport.js";
-export { ModuleImport, ModuleImportBudgetError, ModuleImportError } from "./ModuleImport.js";
-export { OutputVeil } from "./OutputVeil.js";
-export type { PrebuiltBinarySpec, PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
-export { PrebuiltBinary, PrebuiltBinaryError, PrebuiltBinaryReason, ResolvedPrebuilt } from "./PrebuiltBinary.js";
-export { REDACTED, Redaction, SECRET_FLAGS } from "./Redaction.js";
-export { Retry, TRANSIENT_PATTERNS } from "./Retry.js";
-export type {
-	CommandFailedErrorOf,
-	CommandOutputErrorOf,
-	RunCollectError,
-	RunDetachSettledError,
-	RunDetachSettledOptions,
-	RunJsonError,
-	RunJsonLineError,
-	RunOptions,
-	RunSpawnError,
-	RunStreamError,
-	RunStreamOptions,
-	RunTextError,
-} from "./Run.js";
-export {
-	CommandFailedError,
-	CommandOutput,
-	CommandOutputError,
-	DEFAULT_KILL_GRACE,
-	DEFAULT_MAX_OUTPUT_BYTES,
-	Run,
-} from "./Run.js";
-export type {
-	ProcessLivenessShape,
-	RunOnceCommand,
-	RunOnceCommandHost,
-	RunOnceFileSystem,
-	RunOnceOptions,
-	RunOnceOutcome,
-	RunOnceSyncHost,
-	SyncRun,
-	SyncRunResult,
-} from "./RunOnce.js";
-export { ProcessLiveness, RunOnce } from "./RunOnce.js";
-export type { ScriptChunk, ScriptResult, SpawnRecord, SpawnScript } from "./ScriptedSpawner.js";
-export { ScriptedSpawner } from "./ScriptedSpawner.js";
-export {
-	MismatchPolicy,
-	Tool,
-	ToolPreference,
-	ToolSource,
-	VersionFlag,
-	VersionJson,
-	VersionNone,
-	VersionProbe,
-} from "./Tool.js";
-export type { ToolDiscoveryShape, ToolResolutionFailure } from "./ToolDiscovery.js";
-export {
-	ResolvedSource,
-	ResolvedTool,
-	ToolDiscovery,
-	ToolNotFoundError,
-	ToolRefusedError,
-	ToolVersionMismatchError,
-} from "./ToolDiscovery.js";
-export type {
-	SyncSpawn,
-	SyncSpawnResult,
-	ToolDiscoverySync,
-	ToolDiscoverySyncOptions,
-	ToolSyncResolutionFailure,
-} from "./ToolDiscoverySync.js";
-export { makeToolDiscoverySync } from "./ToolDiscoverySync.js";
+/** The two ways a command can fail, with the functions that build the first. */
+export * as CommandError from "./CommandError.js";
+/** The executable `PATH` names, found by reading the filesystem and never by running it. */
+export * as ExecutableLookup from "./ExecutableLookup.js";
+/** How to run a project-local binary here: the launcher prefixes, and the contract tool discovery asks. */
+export * as LocalExec from "./LocalExec.js";
+/** Successive versions of one module file imported into a running process, up to a cap. */
+export * as ModuleImport from "./ModuleImport.js";
+/** What keeps a child's output out of a span that encloses a run. */
+export * as OutputVeil from "./OutputVeil.js";
+/** The platform-specific binary that an `optionalDependencies` fan-out ships. */
+export * as PrebuiltBinary from "./PrebuiltBinary.js";
+/** Secret scrubbing for command arguments and captured output. */
+export * as Redaction from "./Redaction.js";
+/** Which command failures are worth another attempt, and a policy for `Effect.retry` built on it. */
+export * as Retry from "./Retry.js";
+/** Structured running of core `ChildProcess.Command` values, with a typed result. */
+export * as Run from "./Run.js";
+/** A piece of work done once across concurrent processes. */
+export * as RunOnce from "./RunOnce.js";
+/** The description of a CLI tool: its name, how to ask its version, and which copy to use. */
+export * as Tool from "./Tool.js";
+/** The service that resolves a tool, globally or through the project's launcher. */
+export * as ToolDiscovery from "./ToolDiscovery.js";
+/** Tool discovery for a caller with no Effect runtime, over a spawn the caller supplies. */
+export * as ToolDiscoverySync from "./ToolDiscoverySync.js";

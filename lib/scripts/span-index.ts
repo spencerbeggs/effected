@@ -18,11 +18,12 @@
  * `@effected/telemetry` (or `OutputVeil.veil` of `@effected/commands`) among the pipeables of
  * `Effect.fn("name")(body, ...)`, or before `Effect.withSpan("name")` in its pipeline. A veil may be a `const` of the
  * file or one another file of the package exports. The functions are recognised by where they are imported from, never
- * by name alone: `SpanSeal.seal` and `SpanVeil.veil` of a namespace that is `import * as` the module subpath
- * (`@effected/telemetry/SpanSeal`) or imported by name from the package root, under any local name. Not recognised,
- * so reported as bare: any name imported by itself from the package or a module subpath, and a member reached through
- * a namespace of the whole package (`Telemetry.SpanSeal.seal`). A site whose body is applied somewhere the scanner cannot follow (an `Effect.fn("name")` passed as a
- * value, `Effect.useSpan`, `Effect.makeSpan`) needs a `// span-seal-allow: <reason>` line comment directly above it,
+ * by name alone: `SpanSeal.seal`, `SpanVeil.veil` and `OutputVeil.veil` of a namespace that is `import * as` the
+ * module subpath (`@effected/telemetry/SpanSeal`) or imported by name from the package root, under any local name. Not
+ * recognised, so reported as bare: any name imported by itself from the package or a module subpath, and a member
+ * reached through a namespace of the whole package (`Telemetry.SpanSeal.seal`). A site whose body is applied somewhere
+ * the scanner cannot follow (an `Effect.fn("name")` passed as a value, `Effect.useSpan`, `Effect.makeSpan`) needs a
+ * `// span-seal-allow: <reason>` line comment directly above it,
  * saying where the seal is; the comment is refused anywhere else, so it cannot excuse a bare site.
  *
  * It also indexes the metric instruments a library declares (`Metric.counter`, `Metric.gauge`, `Metric.histogram`,
@@ -761,28 +762,32 @@ type SpanStep = "seal" | "veil" | "reparent" | undefined;
 /** The key {@link scanExportedVeils} files a veil under: the path of its module without an extension, then its name. */
 const veilKey = (path: string, name: string): string => `${path.replace(/\.[cm]?[jt]sx?$/, "")}#${name}`;
 
+/** What a kit function that protects a span does to it. */
+type KitStep = "seal" | "veil";
+
 /**
- * The member of each `@effected/telemetry` module namespace that protects a span. `unveiled` wraps a function around
- * its span, so it is no step of one.
+ * The member of each kit module namespace that protects a span, by the module's subpath. `unveiled` wraps a function
+ * around its span, so it is no step of one.
  */
-const TELEMETRY_MEMBERS: ReadonlyMap<string, "seal" | "veil"> = new Map([
-	["SpanSeal", "seal"],
-	["SpanVeil", "veil"],
+const KIT_MEMBERS: ReadonlyMap<string, KitStep> = new Map([
+	["@effected/telemetry/SpanSeal", "seal"],
+	["@effected/telemetry/SpanVeil", "veil"],
+	["@effected/commands/OutputVeil", "veil"],
 ]);
 
 /**
- * The local names a text binds to a telemetry module namespace, each with the module's name: `import * as S from` the
- * module subpath, or `import { SpanSeal as S } from` the package root. Type-only imports bind no value.
+ * The local names a text binds to one of those namespaces, each with the member that protects a span: `import * as S
+ * from` the module subpath, or `import { SpanSeal as S } from` the package root. Type-only imports bind no value.
  */
-const telemetryNamespaces = (code: string): ReadonlyMap<string, string> => {
-	const out = new Map<string, string>();
-	for (const spec of importedNames(code))
-		if (spec.source === "@effected/telemetry" && TELEMETRY_MEMBERS.has(spec.imported))
-			out.set(spec.local, spec.imported);
-	for (const match of code.matchAll(
-		/\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']@effected\/telemetry\/(\w+)["']/g,
-	))
-		if (TELEMETRY_MEMBERS.has(match[2] as string)) out.set(match[1] as string, match[2] as string);
+const kitNamespaces = (code: string): ReadonlyMap<string, KitStep> => {
+	const out = new Map<string, KitStep>();
+	const bind = (local: string, module: string) => {
+		const member = KIT_MEMBERS.get(module);
+		if (member !== undefined) out.set(local, member);
+	};
+	for (const spec of importedNames(code)) bind(spec.local, `${spec.source}/${spec.imported}`);
+	for (const match of code.matchAll(/\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']([^"']+)["']/g))
+		bind(match[1] as string, match[2] as string);
 	return out;
 };
 
@@ -793,18 +798,13 @@ const stepReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<s
 	const { declarationOf } = resolver(text, lex);
 	const effects = moduleNames(text, "Effect").namespaces;
 	const imports = new Map(importedNames(code).map((spec) => [spec.local, spec]));
-	const telemetry = telemetryNamespaces(code);
+	const kit = kitNamespaces(code);
 
 	/** How the kit function a callee names protects a span; `undefined` when it names none, or a local shadows it. */
-	const kitStep = (name: string, member: string | undefined, at: number): "seal" | "veil" | undefined => {
-		const spec = imports.get(name);
-		const namespace = telemetry.get(name);
-		if (member === undefined || (spec === undefined && namespace === undefined)) return undefined;
-		if (declarationOf(name, at) !== undefined) return undefined;
-		if (namespace !== undefined) return TELEMETRY_MEMBERS.get(namespace) === member ? member : undefined;
-		return spec?.source === "@effected/commands" && spec.imported === "OutputVeil" && member === "veil"
-			? "veil"
-			: undefined;
+	const kitStep = (name: string, member: string | undefined, at: number): KitStep | undefined => {
+		const protects = kit.get(name);
+		if (protects === undefined || protects !== member) return undefined;
+		return declarationOf(name, at) === undefined ? protects : undefined;
 	};
 
 	const stepOf = (range: Range): SpanStep => {

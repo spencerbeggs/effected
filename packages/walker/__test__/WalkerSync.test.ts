@@ -12,8 +12,8 @@ import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
-import { Walker } from "../src/Walker.js";
+import type * as SyncPort from "../src/SyncPort.js";
+import * as Walker from "../src/Walker.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	// A repository with a `.git` directory, a nested worktree whose `.git` is a FILE.
@@ -53,7 +53,7 @@ const handle = MemoryFileSystem.makeSync(TREE, {
 	},
 });
 
-const syncFs: WalkerSyncFileSystem = handle.withFaults({
+const syncFs: SyncPort.FileSystem = handle.withFaults({
 	sync: {
 		stat: (path: string) => {
 			if (path === DENIED_PROBE) throw MemoryFileSystem.errno("EACCES", "stat", path);
@@ -68,7 +68,7 @@ const syncFs: WalkerSyncFileSystem = handle.withFaults({
 
 /** Every path the sync walk probed for existence, in order — reset before each assertion. */
 const syncProbes: Array<string> = [];
-const ops: WalkerSyncOps = {
+const ops: SyncPort.Ops = {
 	fileSystem: {
 		...syncFs,
 		stat: (path: string) => {
@@ -216,7 +216,7 @@ describe("Walker.ascendToMarker", () => {
 		}).pipe(Effect.provide(platform)),
 	);
 
-	// The consumer's complaint: findRoot over a full ascend stats the marker to the
+	// The consumer's complaint: firstMatch over a full ascend stats the marker to the
 	// filesystem root before choosing. The hit here is the start directory itself,
 	// so exactly one probe may happen.
 	it.effect("probes nothing above the directory that holds the marker", () =>

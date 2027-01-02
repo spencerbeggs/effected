@@ -8,10 +8,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Path, Result } from "effect";
-import type { DescendOptions } from "../src/Descend.js";
-import { descend, descendEntries } from "../src/Descend.js";
-import type { DescendSyncOptions } from "../src/DescendSync.js";
-import { descendEntriesSync, descendSync } from "../src/DescendSync.js";
+import * as Descend from "../src/Descend.js";
+import * as DescendSync from "../src/DescendSync.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": "{}",
@@ -39,10 +37,10 @@ const compile = (source: string): GlobPattern.GlobPattern =>
 
 type Outcome = { readonly ok: unknown } | { readonly defect: string };
 
-const viaEffect = (source: string, options: Partial<DescendOptions>) =>
+const viaEffect = (source: string, options: Partial<Descend.Options>) =>
 	Effect.map(
 		Effect.exit(
-			descend(compile(source), { cwd: "/repo", ...options } as DescendOptions).pipe(Effect.provide(platform)),
+			Descend.descend(compile(source), { cwd: "/repo", ...options } as Descend.Options).pipe(Effect.provide(platform)),
 		),
 		(exit): Outcome => {
 			if (Exit.isSuccess(exit)) return { ok: exit.value };
@@ -51,16 +49,20 @@ const viaEffect = (source: string, options: Partial<DescendOptions>) =>
 		},
 	);
 
-const viaSync = (source: string, options: Partial<DescendSyncOptions>): Outcome => {
+const viaSync = (source: string, options: Partial<DescendSync.Options>): Outcome => {
 	try {
-		const result = descendSync(compile(source), { cwd: "/repo", ...ops, ...options } as DescendSyncOptions);
+		const result = DescendSync.descendSync(compile(source), {
+			cwd: "/repo",
+			...ops,
+			...options,
+		} as DescendSync.Options);
 		return Result.isSuccess(result) ? { ok: result.success } : { defect: `failed: ${result.failure.message}` };
 	} catch (error) {
 		return { defect: error instanceof Error ? error.message : String(error) };
 	}
 };
 
-const both = (source: string, options: Partial<DescendOptions>, expected: Outcome) =>
+const both = (source: string, options: Partial<Descend.Options>, expected: Outcome) =>
 	Effect.gen(function* () {
 		assert.deepStrictEqual(yield* viaEffect(source, options), expected, `descend(${source})`);
 		assert.deepStrictEqual(viaSync(source, options), expected, `descendSync(${source})`);
@@ -166,9 +168,11 @@ describe("descend match", () => {
 	it.effect("carries each directory's stat in descendEntries, in both forms", () =>
 		Effect.gen(function* () {
 			const pattern = compile("*");
-			const entries = yield* descendEntries(pattern, { cwd: "/repo", match: "directory" });
+			const entries = yield* Descend.descendEntries(pattern, { cwd: "/repo", match: "directory" });
 			assert.isTrue(entries.every((entry) => entry.info.type === "Directory"));
-			const sync = Result.getOrThrow(descendEntriesSync(pattern, { cwd: "/repo", match: "directory", ...ops }));
+			const sync = Result.getOrThrow(
+				DescendSync.descendEntriesSync(pattern, { cwd: "/repo", match: "directory", ...ops }),
+			);
 			assert.deepStrictEqual(
 				sync.map((entry) => [entry.path, entry.info.isDirectory()]),
 				entries.map((entry) => [entry.path, true]),
@@ -224,7 +228,7 @@ describe("descend cwd contract", () => {
 	it("judges a win32 cwd by the win32 path implementation", () => {
 		const run = (cwd: string) => {
 			try {
-				return descendSync(compile("C:/x"), { cwd, fileSystem: handle.sync, path: win32 });
+				return DescendSync.descendSync(compile("C:/x"), { cwd, fileSystem: handle.sync, path: win32 });
 			} catch (error) {
 				return error instanceof Error ? error.message : String(error);
 			}

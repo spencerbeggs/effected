@@ -6,7 +6,7 @@
 // there fails here until someone decides which.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, FileSystem, Logger, PlatformError, References, Scope } from "effect";
 import { ChildProcess } from "effect/process";

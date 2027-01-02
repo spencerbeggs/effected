@@ -12,12 +12,12 @@ copy should I run?" For both, `effect` is the only peer,
 | --- | --- | --- |
 | `Run.collect`, `.collectTee`, `.text`, `.lines`, `.json`, `.exitCode`, `.succeeds`, `.stream`, `.detach`, `.detachSettled` | `import { Run } from "@effected/commands"` | Running a core `ChildProcess.Command` and capturing typed output |
 | `Run.jsonLine` | `@effected/commands` | Framing ONE schema-decoded JSON payload line out of a child's otherwise noisy stdout (a subprocess protocol envelope) |
-| `ToolDiscovery`, `Tool.named` | `@effected/commands` | Checking whether a CLI tool is installed, and which copy (local vs global) to run |
-| `LocalExec`, `ExecContext` | `@effected/commands` | Prefixing a command through the project's local launcher (`npx`/`pnpm exec`/`bun x`) |
+| `ToolDiscovery`, `Tool.make` | `@effected/commands` | Checking whether a CLI tool is installed, and which copy (local vs global) to run |
+| `LocalExec`, `LocalExec.ExecContext` | `@effected/commands` | Prefixing a command through the project's local launcher (`npx`/`pnpm exec`/`bun x`) |
 | `Redaction` | `@effected/commands` | Scrubbing a secret from argv or captured stdout/stderr |
 | `Retry` | `@effected/commands` | Classifying a `CommandFailedError` as transient and retrying it |
-| `ScriptedSpawner` | `@effected/commands` | A shipped scripted `ChildProcessSpawner` double for tests |
-| `CommandFailedError`, `CommandOutputError`, `RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`, `RunSpawnError` | `@effected/commands` | Handling "couldn't run/ran and failed" vs "ran, but output is unusable", and typing a mapping function against what one `Run` member raises |
+| `ScriptedSpawner` | `import { ScriptedSpawner } from "@effected/commands/testing"` | A shipped scripted `ChildProcessSpawner` double for tests |
+| `CommandError.CommandFailedError`, `CommandError.CommandOutputError`, `Run.CollectError`, `Run.TextError`, `Run.JsonError`, `Run.JsonLineError`, `Run.SpawnError` | `@effected/commands` | Handling "couldn't run/ran and failed" vs "ran, but output is unusable", and typing a mapping function against what one `Run` member raises |
 
 ## Standards
 
@@ -37,7 +37,7 @@ copy should I run?" For both, `effect` is the only peer,
   `exitStatus` succeeds with `{ _tag: "Signaled", signal }` instead. Read it
   to learn which signal. `Run` does, and fails `CommandFailedError` of kind
   `"signaled"`, not `"spawn"`. `RunOnce.commandSync` does the same from the
-  `signal` that `nodeRunSync` reads off `spawnSync`'s result.
+  `signal` that `NodeRunOnce.runCommandSync` reads off `spawnSync`'s result.
 - **A command error's `message` carries none of the child's output; read
   `error.stderr` and `error.stdout`.** Every `Run` member is a span, so a
   message that repeated the output would reach an exporter. For your own log
@@ -47,8 +47,8 @@ copy should I run?" For both, `effect` is the only peer,
   is yours to guard
   ([run combinators](./run-combinators.md)).
 - **Each `Run` member declares only the failure kinds it can raise**
-  (`RunCollectError`, `RunTextError`, `RunJsonError`, `RunJsonLineError`,
-  `RunSpawnError`, each a union with one member per kind). A `switch` on
+  (`Run.CollectError`, `Run.TextError`, `Run.JsonError`, `Run.JsonLineError`,
+  `Run.SpawnError`, each a union with one member per kind). A `switch` on
   `kind` handles those kinds and ends `error satisfies never`, not
   `error.kind satisfies never`. The table is in
   [run combinators](run-combinators.md#what-each-member-fails-with).
@@ -78,8 +78,8 @@ copy should I run?" For both, `effect` is the only peer,
   Windows.
 - **`commands` declares `LocalExec`; `@effected/workspaces` implements
   it.** Never add a direct `@effected/workspaces` edge to this package — a
-  single-package consumer wires `LocalExec.layerFor("npm")` or
-  `.layerNone` instead of pulling in workspace discovery at all.
+  single-package consumer wires `LocalExec.layerFromLauncher("npm")` or
+  `.layerNoop` instead of pulling in workspace discovery at all.
 - **Redact by value first, then apply the flag-name backstop.** Value-based
   redaction catches a secret wherever it appears, including embedded in a
   larger string; the heuristic backstop only covers what a caller forgot
@@ -111,13 +111,13 @@ copy should I run?" For both, `effect` is the only peer,
 ## Additional resources
 
 - [references/run-combinators.md](run-combinators.md) — the
-  full `Run` combinator table, `RunOptions`, and all seven subprocess traps
+  full `Run` combinator table, `Run.Options`, and all seven subprocess traps
   (deadlocking collection, `collectTee`'s `R` split, detach/unref ordering,
   env-extension, text-trim corruption, double-execution) with the error
-  taxonomy, the per-member failure table and the bounded-stdout recipe. Load when: choosing a combinator, tuning `RunOptions`, or
+  taxonomy, the per-member failure table and the bounded-stdout recipe. Load when: choosing a combinator, tuning `Run.Options`, or
   classifying a command failure.
 - [references/tool-discovery.md](tool-discovery.md) —
-  `ToolDiscovery`'s presence semantics, `VersionProbe` variants, the
+  `ToolDiscovery`'s presence semantics, `Tool.VersionProbe` variants, the
   evidence-cache TTL rules, and `LocalExec`'s full contract-inversion story
   including the four package managers' argv prefixes. Load when: resolving
   tool presence/version, or wiring a project-local launcher.

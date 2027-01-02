@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:03:22Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 5b0c8f86af01dcf3
+    body: cf51cb1d5067edf4
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -466,13 +466,13 @@ as given, with no ascent. The decision itself lives once in
 and a marker-presence predicate, shared by `PackageManagerDetector` and the
 facade; a 21-tree parity table pins that the two agree.[^package-manager-decision-ts]
 
-`localExecContextSync(cwd, ops)` returns `Result<Option<ExecContext>,
+`localExecContextSync(cwd, ops)` returns `Result<Option<LocalExec.ExecContext>,
 LocalExecError>`, the sync twin of `localExecLayer` row for row: the root
 comes from `findWorkspaceRootSync` (honouring `stopAt`), no root or a
 detection refusal is `none`, and a corrupt root manifest is a
 `LocalExecError`. It finds a *workspace* root only, so a single-package
 repository with just a lockfile gets `none`. Its context feeds
-`@effected/commands`' `makeToolDiscoverySync`.
+`@effected/commands`' `ToolDiscoverySync.make`.
 
 The design rule binding every sync escape hatch in the kit is that the
 package never imports `node:*` on its main path and never assumes POSIX — a

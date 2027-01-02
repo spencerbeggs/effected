@@ -34,7 +34,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, describe, it, layer } from "@effect/vitest";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import { Duration, Effect, Layer } from "effect";
 import { ChildProcess } from "effect/process";
 import type { PackageManagerName } from "../../src/index.js";

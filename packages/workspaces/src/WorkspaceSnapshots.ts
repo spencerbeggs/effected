@@ -12,7 +12,7 @@
 // `worktree()` reuses `WorkspaceDiscovery` and `WorkspaceCatalogs` — the ONE
 // shared read path, never a second manifest/lockfile read.
 
-import { OutputVeil } from "@effected/commands";
+import * as OutputVeil from "@effected/commands/OutputVeil";
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
 import { Lockfile as LockfileModel, filenameFor } from "@effected/lockfiles";

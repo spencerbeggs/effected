@@ -1,5 +1,5 @@
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
-import { PathEscapeReason } from "@effected/walker";
+import * as Confine from "@effected/walker/Confine";
 import * as Schema from "effect/Schema";
 
 /**
@@ -167,8 +167,9 @@ export class NoOutput extends Schema.TaggedError<NoOutput>()("NoOutput", {
  * @remarks
  * `reason` is `@effected/walker`'s refusal: `outside` when the path, links followed, lands outside the workspace
  * root, `unresolvable` when it cannot be resolved (a dangling link, a link loop, a permission error), `empty` when it
- * names the workspace root itself, and the rest as {@link @effected/walker#PathEscapeReason} documents them. `cause`
- * is the walker's `PathEscapeError`.
+ * names the workspace root itself, and the rest as
+ * {@link @effected/walker#Confine.(PathEscapeReason:variable)} documents them. `cause` is the walker's
+ * `PathEscapeError`.
  *
  * @public
  */
@@ -178,7 +179,7 @@ export class ManifestPathError extends Schema.TaggedError<ManifestPathError>()("
 	/** The workspace root it had to stay inside. */
 	root: Schema.String,
 	/** Why it was refused. */
-	reason: PathEscapeReason,
+	reason: Confine.PathEscapeReason,
 	/** The walker's `PathEscapeError`. */
 	cause: Schema.Defect(),
 }) {

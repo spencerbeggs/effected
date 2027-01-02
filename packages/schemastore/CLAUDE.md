@@ -13,7 +13,11 @@ each is `@effected/engine/schema`'s `AjvValidator` and
 The runtime dependencies are `@effected/semver`,
 `@effected/files` and `@effected/telemetry`; `effect` is the peer. All IO lives in `src/SchemaFile.ts` over core
 `FileSystem`/`Path` required in `R`; every other module is pure — keep it
-that way. **No ajv here, ever** — an application that imports this package
+that way. Each module of `src/` is a namespace on the root and a subpath of the
+same name; a service, schema or class sits in the module of its name
+(`SchemaFile.SchemaFile`, `HostedSchema.HostedSchema`). `@effected/plugin`
+re-exports part of it under flat names that must not change, so a rename here
+edits an alias there. **No ajv here, ever** — an application that imports this package
 at runtime (for `HostedSchema`) must never pull an engine into its install.
 
 ## Knowledge bundle
@@ -71,9 +75,8 @@ pnpm build --filter @effected/schemastore
 
 The bundler's default config carries one narrow suppression
 (`{ messageId: "ae-forgotten-export", pattern: "_base" }`) for the heritage
-symbols; `SchemaTarget`'s class/interface merge carries the house
-`biome-ignore lint/suspicious/noUnsafeDeclarationMerging` with the
-statics-only justification. `internal/limits.ts`'s `MAX_NESTING_DEPTH` is
+symbols. `__test__/surface.test.ts` pins each module's members, and
+`__test__/integration/built-package.int.test.ts` reads the built package. `internal/limits.ts`'s `MAX_NESTING_DEPTH` is
 mirrored by the engine's `schema/internal/ajv.ts` — the shared `makeAjv` both
 engines (`AjvValidator`, `AjvInstanceValidator`) build through carries the
 same limit as `MAX_KEYWORD_WALK_DEPTH` — change both together.

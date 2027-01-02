@@ -1,23 +1,20 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
-import type { SchemaVersion } from "../src/index.js";
-import {
-	CatalogEntry,
-	DriftPolicy,
-	HostedSchema,
-	SchemaVersioning,
-	defineConfig,
-	isSchemastoreConfig,
-} from "../src/index.js";
+import * as CatalogEntry from "../src/CatalogEntry.js";
+import * as DriftPolicy from "../src/DriftPolicy.js";
+import * as HostedSchema from "../src/HostedSchema.js";
+import * as SchemastoreConfig from "../src/SchemastoreConfig.js";
+import * as SchemaVersioning from "../src/SchemaVersioning.js";
 
-const version = (label: string): SchemaVersion => Result.getOrThrow(SchemaVersioning.parseResult(label));
+const version = (label: string): SchemaVersioning.SchemaVersion =>
+	Result.getOrThrow(SchemaVersioning.parseResult(label));
 
 const Config = Schema.Struct({ name: Schema.String });
 const catalog = { description: "okfit config", fileMatch: ["okfit.toml"] };
 const CUSTOM = "https://raw.githubusercontent.com/o/r/main/schemas";
 
 const one = (entry: Record<string, unknown>, top: Record<string, unknown> = {}) =>
-	defineConfig({
+	SchemastoreConfig.defineConfig({
 		name: "test",
 		outputDir: "schemas",
 		baseUrl: "schemastore",
@@ -28,7 +25,7 @@ const one = (entry: Record<string, unknown>, top: Record<string, unknown> = {}) 
 const refusedBy = (entry: Record<string, unknown>, top: Record<string, unknown>, pattern: RegExp) =>
 	assert.throws(() => one(entry, top), pattern);
 
-const only = (config: ReturnType<typeof defineConfig>) => {
+const only = (config: ReturnType<typeof SchemastoreConfig.defineConfig>) => {
 	const [schema] = config.schemas;
 	assert.isDefined(schema);
 	return schema;
@@ -110,7 +107,7 @@ describe("defineConfig derivation", () => {
 	});
 
 	it("catalog is optional on a custom host and absent from the resolved schema when omitted", () => {
-		const config = defineConfig({
+		const config = SchemastoreConfig.defineConfig({
 			name: "test",
 			outputDir: "schemas",
 			schemas: { okfit: { schema: Config, baseUrl: CUSTOM } },
@@ -125,7 +122,7 @@ describe("defineConfig derivation", () => {
 		assert.strictEqual(config.onDrift, "error");
 		assert.strictEqual(config.catalogDir, "schemas/catalogs");
 		assert.deepStrictEqual(only(config).target.changes, DriftPolicy.presets.semantic);
-		assert.isTrue(isSchemastoreConfig(config));
+		assert.isTrue(SchemastoreConfig.isSchemastoreConfig(config));
 	});
 
 	it("per-entry drift and baseUrl override the top level; onDrift and catalogDir are top-level", () => {
@@ -181,7 +178,11 @@ describe("defineConfig with a HostedSchema", () => {
 
 	it("derives target, frozen and catalog from the hosted identity, so $id equals hosted.$id", () => {
 		const schema = only(
-			defineConfig({ name: "test", outputDir: "schemas", schemas: { okfit: { schema: Config, hosted, catalog } } }),
+			SchemastoreConfig.defineConfig({
+				name: "test",
+				outputDir: "schemas",
+				schemas: { okfit: { schema: Config, hosted, catalog } },
+			}),
 		);
 		assert.strictEqual(schema.target.$id, hosted.$id);
 		assert.strictEqual(schema.target.$id, `${CUSTOM}/1.1/okfit-1.1.json`);
@@ -200,7 +201,7 @@ describe("defineConfig with a HostedSchema", () => {
 
 	it("ignores the config-level baseUrl default when hosted is given", () => {
 		const schema = only(
-			defineConfig({
+			SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "s",
 				baseUrl: "schemastore",
@@ -219,7 +220,7 @@ describe("defineConfig with a HostedSchema", () => {
 			appendVersion: false,
 		});
 		const schema = only(
-			defineConfig({
+			SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				schemas: { output: { schema: Config, hosted: bare, catalog } },
@@ -244,7 +245,7 @@ describe("defineConfig with a HostedSchema", () => {
 		);
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "s",
 					schemas: { okfit: { schema: Config, hosted, appendVersion: false } },
@@ -255,7 +256,12 @@ describe("defineConfig with a HostedSchema", () => {
 
 	it("rejects a key that differs from hosted.name", () => {
 		assert.throws(
-			() => defineConfig({ name: "test", outputDir: "s", schemas: { other: { schema: Config, hosted } } }),
+			() =>
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "s",
+					schemas: { other: { schema: Config, hosted } },
+				}),
 			/schema "other".*hosted.*"okfit"/,
 		);
 	});
@@ -263,7 +269,12 @@ describe("defineConfig with a HostedSchema", () => {
 	it("rejects an entry that spells baseUrl, versions, current or layout beside hosted", () => {
 		for (const extra of [{ baseUrl: CUSTOM }, { versions: ["1.0"] }, { current: "1.0" }, { layout: "flat" as const }]) {
 			assert.throws(
-				() => defineConfig({ name: "test", outputDir: "s", schemas: { okfit: { schema: Config, hosted, ...extra } } }),
+				() =>
+					SchemastoreConfig.defineConfig({
+						name: "test",
+						outputDir: "s",
+						schemas: { okfit: { schema: Config, hosted, ...extra } },
+					}),
 				/schema "okfit".*hosted/,
 			);
 		}
@@ -272,7 +283,7 @@ describe("defineConfig with a HostedSchema", () => {
 	it("rejects a hosted that is not a HostedSchema", () => {
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "s",
 					schemas: { okfit: { schema: Config, hosted: { name: "okfit" } as never } },
@@ -287,26 +298,40 @@ describe("defineConfig validation", () => {
 		assert.throws(() => one(entry, top), pattern);
 
 	it("rejects an empty schemas record", () => {
-		assert.throws(() => defineConfig({ name: "test", outputDir: "schemas", schemas: {} }), /at least one schema/);
+		assert.throws(
+			() => SchemastoreConfig.defineConfig({ name: "test", outputDir: "schemas", schemas: {} }),
+			/at least one schema/,
+		);
 	});
 
 	it("rejects a missing or empty outputDir", () => {
 		assert.throws(
-			() => defineConfig({ name: "test", outputDir: "", schemas: { okfit: { schema: Config, baseUrl: CUSTOM } } }),
+			() =>
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "",
+					schemas: { okfit: { schema: Config, baseUrl: CUSTOM } },
+				}),
 			/outputDir/,
 		);
 	});
 
 	it("rejects a key that is not a simple file base name", () => {
 		assert.throws(
-			() => defineConfig({ name: "test", outputDir: "s", baseUrl: CUSTOM, schemas: { "a/b": { schema: Config } } }),
+			() =>
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "s",
+					baseUrl: CUSTOM,
+					schemas: { "a/b": { schema: Config } },
+				}),
 			/schema "a\/b".*simple file base name/,
 		);
 	});
 
 	it("rejects an entry with no baseUrl anywhere", () => {
 		assert.throws(
-			() => defineConfig({ name: "test", outputDir: "s", schemas: { okfit: { schema: Config } } }),
+			() => SchemastoreConfig.defineConfig({ name: "test", outputDir: "s", schemas: { okfit: { schema: Config } } }),
 			/"okfit".*baseUrl/,
 		);
 	});
@@ -334,7 +359,12 @@ describe("defineConfig validation", () => {
 	it("requires catalog under schemastore and a non-empty fileMatch", () => {
 		assert.throws(
 			() =>
-				defineConfig({ name: "test", outputDir: "s", baseUrl: "schemastore", schemas: { okfit: { schema: Config } } }),
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "s",
+					baseUrl: "schemastore",
+					schemas: { okfit: { schema: Config } },
+				}),
 			/"okfit".*catalog.*schemastore/,
 		);
 		rejects({ catalog: { description: "d", fileMatch: [] } }, {}, /"okfit".*fileMatch/);
@@ -373,7 +403,12 @@ describe("defineConfig validation", () => {
 
 	it("requires a name", () => {
 		assert.throws(
-			() => defineConfig({ outputDir: "s", baseUrl: CUSTOM, schemas: { okfit: { schema: Config } } } as never),
+			() =>
+				SchemastoreConfig.defineConfig({
+					outputDir: "s",
+					baseUrl: CUSTOM,
+					schemas: { okfit: { schema: Config } },
+				} as never),
 			/^defineConfig: name is required — the base name of this config's catalog slice \(<catalogDir>\/<name>\.json\)$/,
 		);
 	});
@@ -407,7 +442,13 @@ describe("defineConfig validation", () => {
 
 	it("rejects an untyped schema entry", () => {
 		assert.throws(
-			() => defineConfig({ name: "test", outputDir: "s", baseUrl: CUSTOM, schemas: { okfit: null as never } }),
+			() =>
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "s",
+					baseUrl: CUSTOM,
+					schemas: { okfit: null as never },
+				}),
 			/"okfit" Expected object/,
 		);
 	});
@@ -421,7 +462,12 @@ describe("defineConfig validation", () => {
 		// which is exactly where the merged catalog lands under the default catalogDir.
 		assert.throws(
 			() =>
-				defineConfig({ name: "test", outputDir: "schemas", baseUrl: CUSTOM, schemas: { catalog: { schema: Config } } }),
+				SchemastoreConfig.defineConfig({
+					name: "test",
+					outputDir: "schemas",
+					baseUrl: CUSTOM,
+					schemas: { catalog: { schema: Config } },
+				}),
 			/output path "schemas\/catalogs\/\.\.\/catalog\.json" is declared twice/,
 		);
 	});
@@ -429,7 +475,7 @@ describe("defineConfig validation", () => {
 	it("rejects two entries deriving one file (mixed layouts)", () => {
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "s",
 					baseUrl: CUSTOM,
@@ -445,7 +491,7 @@ describe("defineConfig validation", () => {
 	it("rejects a baseUrl that is not a string", () => {
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "s",
 					baseUrl: null as never,
@@ -489,7 +535,7 @@ describe("defineConfig validation", () => {
 	});
 
 	it("rejects a non-object defineConfig input", () => {
-		assert.throws(() => defineConfig(null as never), /^defineConfig: Expected object/);
+		assert.throws(() => SchemastoreConfig.defineConfig(null as never), /^defineConfig: Expected object/);
 	});
 
 	it("treats an explicitly undefined optional key as absent, at the top level and on an entry", () => {
@@ -497,7 +543,7 @@ describe("defineConfig validation", () => {
 		// computes optionals conditionally; `x: cond ? v : undefined` must read
 		// as omitted, as the hand guards this decode replaced treated it.
 		const schema = only(
-			defineConfig({
+			SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				baseUrl: CUSTOM,
@@ -520,7 +566,7 @@ describe("defineConfig validation", () => {
 	it("never throws a raw TypeError on malformed input", () => {
 		const cases: ReadonlyArray<() => unknown> = [
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "s",
 					baseUrl: null as never,
@@ -533,7 +579,7 @@ describe("defineConfig validation", () => {
 			() => one({ published: "yes" as never }),
 			() => one({ drift: { contract: 5 } as never }),
 			() => one({ schema: {} as never }),
-			() => defineConfig(null as never),
+			() => SchemastoreConfig.defineConfig(null as never),
 		];
 		for (const run of cases) {
 			assert.throws(run, Error, /^defineConfig: /);
@@ -558,7 +604,7 @@ describe("defineConfig catalog display name", () => {
 
 	it("names the catalog entry by catalog.name while the key keeps naming the file, $id and URLs", () => {
 		const schema = only(
-			defineConfig({
+			SchemastoreConfig.defineConfig({
 				name: "test",
 				outputDir: "schemas",
 				schemas: {
@@ -581,7 +627,7 @@ describe("defineConfig catalog display name", () => {
 	it("defaults the catalog name to the key, leaving an existing config's entry unchanged", () => {
 		const schema = only(one({ versions: ["1.0"] }));
 		assert.isDefined(schema.catalog);
-		assert.deepStrictEqual(Schema.encodeSync(CatalogEntry)(schema.catalog), {
+		assert.deepStrictEqual(Schema.encodeSync(CatalogEntry.CatalogEntry)(schema.catalog), {
 			name: "okfit",
 			description: "okfit config",
 			fileMatch: ["okfit.toml"],
@@ -601,7 +647,7 @@ describe("defineConfig catalog display name", () => {
 	it("rejects two schemas resolving to one catalog name, naming both keys", () => {
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "schemas",
 					baseUrl: CUSTOM,
@@ -617,7 +663,7 @@ describe("defineConfig catalog display name", () => {
 	it("rejects a catalog name equal to another schema's key-derived default", () => {
 		assert.throws(
 			() =>
-				defineConfig({
+				SchemastoreConfig.defineConfig({
 					name: "test",
 					outputDir: "schemas",
 					baseUrl: CUSTOM,
@@ -631,7 +677,7 @@ describe("defineConfig catalog display name", () => {
 	});
 
 	it("allows a schema's catalog name to equal its own key, and an uncataloged key to be reused as a name", () => {
-		const config = defineConfig({
+		const config = SchemastoreConfig.defineConfig({
 			name: "test",
 			outputDir: "schemas",
 			baseUrl: CUSTOM,
@@ -650,7 +696,7 @@ describe("defineConfig catalog display name", () => {
 
 describe("isSchemastoreConfig", () => {
 	it("rejects unbranded values", () => {
-		assert.isFalse(isSchemastoreConfig({ schemas: [] }));
-		assert.isFalse(isSchemastoreConfig(null));
+		assert.isFalse(SchemastoreConfig.isSchemastoreConfig({ schemas: [] }));
+		assert.isFalse(SchemastoreConfig.isSchemastoreConfig(null));
 	});
 });

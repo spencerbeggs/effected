@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { LocalExec, ScriptedSpawner } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
@@ -83,7 +83,7 @@ describe("PublishError.messageWithOutput", () => {
 });
 
 describe("PackagePublish failures keep what npm printed off their text", () => {
-	const run = (program: Effect.Effect<unknown, unknown, PackagePublish>, result: ScriptResult) =>
+	const run = (program: Effect.Effect<unknown, unknown, PackagePublish>, result: ScriptedSpawner.ScriptResult) =>
 		SpanCapture.run(
 			Effect.provide(
 				program,
@@ -93,7 +93,7 @@ describe("PackagePublish failures keep what npm printed off their text", () => {
 							ScriptedSpawner.make(() => result).layer,
 							MemoryFileSystem.makeSync({ "/pkg": MemoryFileSystem.directory() }).layer,
 							fakeDigest,
-							LocalExec.layerNone,
+							LocalExec.layerNoop,
 						),
 					),
 				),
@@ -105,7 +105,12 @@ describe("PackagePublish failures keep what npm printed off their text", () => {
 		service.publishTarball("/pkg/pkg.tgz", { registry: "https://r.example/" }),
 	);
 	const cases: ReadonlyArray<
-		readonly [string, Effect.Effect<unknown, unknown, PackagePublish>, ScriptResult, PublishError["kind"]]
+		readonly [
+			string,
+			Effect.Effect<unknown, unknown, PackagePublish>,
+			ScriptedSpawner.ScriptResult,
+			PublishError["kind"],
+		]
 	> = [
 		["a refused publish", publish, { stderr: `npm error 403 ${SECRET}`, exit: 1 }, "publish"],
 		["a killed publish", publish, { stderr: `npm error 403 ${SECRET}`, signal: "SIGKILL" }, "publish"],

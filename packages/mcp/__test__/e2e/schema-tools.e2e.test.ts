@@ -24,7 +24,7 @@ symlinkSync(MODULES, join(scratch, "node_modules"));
 writeFileSync(join(scratch, "pnpm-workspace.yaml"), "");
 writeFileSync(
 	join(scratch, "schemastore.config.ts"),
-	`import { defineConfig } from "@effected/schemastore";
+	`import { defineConfig } from "@effected/schemastore/SchemastoreConfig";
 import { Schema } from "effect";
 console.log("noise from the config");
 export default defineConfig({

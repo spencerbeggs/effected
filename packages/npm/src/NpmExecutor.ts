@@ -1,4 +1,4 @@
-import type { LocalExec } from "@effected/commands";
+import type * as LocalExec from "@effected/commands/LocalExec";
 import type * as Effect from "effect/Effect";
 import type { ChildProcess } from "effect/process";
 import * as Schema from "effect/Schema";
@@ -125,7 +125,7 @@ export class NpmExecutor extends Schema.Class<NpmExecutor>("NpmExecutor")({
 	 * exactly the OIDC failure the pinned spec exists to avoid, and would do it
 	 * invisibly.
 	 */
-	command(args: ReadonlyArray<string>): Effect.Effect<ChildProcess.StandardCommand, PublishError, LocalExec> {
+	command(args: ReadonlyArray<string>): Effect.Effect<ChildProcess.StandardCommand, PublishError, LocalExec.LocalExec> {
 		return launch("npm", this.spec, this.#allArgs(args));
 	}
 }
