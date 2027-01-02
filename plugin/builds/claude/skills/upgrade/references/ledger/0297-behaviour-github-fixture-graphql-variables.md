@@ -5,7 +5,7 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/github": ">=0.48.0"
-detect: ["(^|[^A-Za-z0-9_])kind:[[:space:]]*[\"']graphql[\"']", "[.]kind[[:space:]]*[!=]==?[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])unstubbed:[[:space:]]*[\"'](fail|empty)[\"']", "no graphql fixture for"]
+detect: ["(^|[^A-Za-z0-9_])kind[\"']?[[:space:]]*:[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])kind[[:space:]]*[!=]==?[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])requested[^A-Za-z0-9_;][^;]*[.]params([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])unstubbed:[[:space:]]*[\"'](fail|empty)[\"']", "no graphql fixture for"]
 ---
 
 This applies to tests that use the fixture client, `GitHubFixtures.layer` from `@effected/github/testing`, which was `GitHubClient.layerFixture`. Two things changed for a GraphQL call.
@@ -21,6 +21,7 @@ assert.deepStrictEqual(requested[0]?.params, { login: "octocat", since: "2026-12
 ```
 
 - Variables whose schema encodes each value to itself, such as strings and numbers, record as before.
+- The search also finds the `params` of a REST call, which did not change. Skip those.
 - A key the document's `variables` schema does not declare is absent from `params`, as it is from the request.
 
 **A document with no fixture follows `unstubbed`.** It died under every setting:
