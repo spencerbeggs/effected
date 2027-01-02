@@ -17,11 +17,12 @@ import { Repo } from "./Repo.js";
 import { PageOptions } from "./Rest.js";
 
 /**
- * The run a dispatch started had not finished when the wait for it ran out.
+ * The wait for a dispatched run ran out before the run was seen to finish.
  *
  * @remarks
- * The workflow was dispatched, and its run may still be going: nothing cancels
- * it. Dispatching again starts a second run.
+ * The workflow was dispatched. Its run may still be going, and nothing cancels
+ * it, or it may have finished: the last check can go unanswered, or fail in a
+ * way a retry might have cured. Dispatching again starts a second run.
  *
  * @public
  */

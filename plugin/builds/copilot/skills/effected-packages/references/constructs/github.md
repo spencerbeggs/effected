@@ -218,7 +218,7 @@
 | `RulesetInfo` | Interface | A ruleset, as listing returns it. | |
 | `RulesetPayload` | Interface | What a ruleset write sends. | |
 | `RulesetShape` | Interface | Create or update, list and delete repository rulesets, and look up the team and role ids their bypass actors need. | |
-| `RunTimeoutError` | Class | The run a dispatch started had not finished when the wait for it ran out. | a dispatched workflow run had not finished when dispatchAndWait ran out of time, workflow_dispatch timeout |
+| `RunTimeoutError` | Class | The wait for a dispatched run ran out before the run was seen to finish. | a dispatched workflow run had not finished when dispatchAndWait ran out of time, workflow_dispatch timeout |
 | `SECURITY_ANALYSIS_STATUS_FIELDS` | Variable | Fields in the user-facing `security_and_analysis` block that GitHub accepts as `{ status: "enabled" \| "disabled" }`. | which security_and_analysis fields github accepts as an enabled/disabled status object |
 | `SecretInfo` | Interface | A secret, as listing returns it. | |
 | `SecretScope` | TypeAlias | Which secret store an operation acts on. | |

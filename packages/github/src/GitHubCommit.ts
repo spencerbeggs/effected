@@ -79,9 +79,6 @@ export class CommitFile extends Schema.Class<CommitFile>("CommitFile")({
 	previousPath: Schema.optionalKey(Schema.String),
 }) {}
 
-const ComparisonStatus = Schema.Literals(["diverged", "ahead", "behind", "identical"]);
-const isComparisonStatus = Schema.is(ComparisonStatus);
-
 /**
  * The result of comparing two refs.
  *
@@ -99,6 +96,8 @@ export class CommitComparison extends Schema.Class<CommitComparison>("CommitComp
 	/** The files that differ, subject to GitHub's own 300-file cap on this endpoint. */
 	files: Schema.Array(CommitFile),
 }) {}
+
+const isComparisonStatus = Schema.is(CommitComparison.fields.status);
 
 /**
  * Read commits, list them, compare two refs and list the files a commit touched.

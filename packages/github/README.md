@@ -553,7 +553,7 @@ const TestArtifacts = WorkflowArtifact.layer.pipe(
 - `GitHubRelease` — releases and asset uploads, including the one route (`uploadAsset`, with the endpoint's optional display label) outside GitHub's generated endpoint map.
 - `RepositorySecret` / `RepositoryVariable` — repository and environment secrets and variables, with the sealed-box encryption GitHub's secrets API demands kept in one module nothing else imports.
 - `Ruleset` / `DeploymentEnvironment` / `RepositorySecurity` / `CodeScanning` — the rest of the configuration tier: rulesets matched by name and scope, idempotent environment writes, the three security toggles GitHub keeps off the repository endpoint, and CodeQL default setup with the language detection that gates it.
-- `WorkflowDispatch` — fire a `workflow_dispatch` event, `list` the repository's workflows with the state string GitHub reports, dispatch and wait for the run it created (`RunTimeoutError` when it has not finished in time), or cancel or re-run a run.
+- `WorkflowDispatch` — fire a `workflow_dispatch` event, `list` the repository's workflows with the state string GitHub reports, dispatch and wait for the run it created (`RunTimeoutError` when it was not seen to finish in time), or cancel or re-run a run.
 - `WorkflowArtifact` — download an artifact by id as the bytes of its zip, up to a size you choose, with the storage host's signed address kept out of errors, logs and spans and your token kept away from that host.
 - `GitCommit` — read a tree with its file modes, build trees and commits, and commit files onto a branch without a checkout.
 - `BotIdentity` — the author and committer a bot commits as, with `signoff` rendering the DCO trailer that a commit made through the Git Data API never gets from `git commit -s`.
