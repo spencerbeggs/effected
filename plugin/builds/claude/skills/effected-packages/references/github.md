@@ -81,7 +81,8 @@ tempted to reach for `as`.
   request to another GitHub host is a second client configured for it; a
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
-  the same error, held to github.com's API host. **Interrupting any call
+  the same error, held to github.com's API host, and refuse a body or GraphQL
+  variables JSON cannot hold (a `bigint`, a cycle) as the live client does. **Interrupting any call
   (`request`, `paginate`, `paginateStream`, `graphql`) interrupts its request on
   the application's `HttpClient`, body read included, and is not retried, so
   `Effect.timeout` around a call is safe**. `RestData<R>`,

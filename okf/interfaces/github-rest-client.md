@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:58:36Z
+  at: 2027-01-02T06:15:23Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 34550c50226c104f
+    body: 6176e6b9aa8facbb
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -224,7 +224,11 @@ stopped early would return a truncated collection as if it were complete.
 The shipped doubles, `GitHubClient.makeTest` (and `layerTest`) and
 `GitHubClient.layerFixture`, apply the same functions in front of their four
 raw members, so a consumer's suite on a double sees the refusal production
-would raise. A double has no configured base, so it is held to github.com's
+would raise. They also run `internal/wireBody.ts`, the one place a method and a
+body become what is sent: a body JSON cannot hold (a `bigint`, a cycle) and a
+method that is not HTTP's are `refused` on a double as on the live client, and
+so are such variables of a double's `graphql`. A page carries no body, so a
+paged route is checked for its method alone. A double has no configured base, so it is held to github.com's
 REST root (`expandOnDotcom` in `internal/transport.ts`, the route expansion
 over github.com's defaults, which never sends): an absolute-URL route on a double must name
 `api.github.com`. A refused call never reaches the override, the fixture or

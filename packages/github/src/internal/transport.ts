@@ -5,7 +5,7 @@ import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
-import { Headers, HttpMethod } from "effect/http";
+import { Headers } from "effect/http";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
@@ -16,7 +16,7 @@ import { RateLimitSnapshot } from "../Resilience.js";
 import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
-import { DEFAULT_ACCEPT, asRecord, endpoint, isPlainObject } from "./endpoint.js";
+import { DEFAULT_ACCEPT, asRecord, endpoint } from "./endpoint.js";
 import type { GitHubTransportError, WireResponse } from "./http.js";
 import { getOnce, sendOver } from "./http.js";
 import { outbound, routeMethod } from "./metrics.js";
@@ -24,6 +24,7 @@ import type { PageSource } from "./paginate.js";
 import { SingleAttempt } from "./singleAttempt.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
+import { graphqlBody, wireRequest } from "./wireBody.js";
 
 /**
  * The REST and GraphQL transport: route expansion, the request call, and the
@@ -135,7 +136,8 @@ const DOTCOM_DEFAULTS = defaultsFor(undefined, undefined);
  * which have no transport of their own but must refuse exactly what an
  * unconfigured live client refuses.
  */
-export const expandOnDotcom: ExpandRoute = (route, params) => endpoint(DOTCOM_DEFAULTS, route, params);
+export const expandOnDotcom = (route: string, params: Record<string, unknown>): EndpointRequest =>
+	endpoint(DOTCOM_DEFAULTS, route, params);
 
 /**
  * The `authorization` header a token sends, or `undefined` for none.
@@ -215,17 +217,6 @@ type Failure =
 	| { readonly _tag: "Transport"; readonly failure: GitHubTransportError | PageUrlError }
 	| { readonly _tag: "Refused"; readonly reason: string };
 
-/** The request body as text or bytes: a plain object or array as JSON, text and bytes as they are. */
-const serializeBody = (body: unknown): string | Uint8Array | undefined => {
-	if (body === undefined) return undefined;
-	if (isPlainObject(body) || Array.isArray(body)) return JSON.stringify(body);
-	if (typeof body === "string") return body;
-	if (body instanceof Uint8Array) return body;
-	if (body instanceof ArrayBuffer) return new Uint8Array(body);
-	if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-	throw new TypeError(`unsupported request body (${Object.prototype.toString.call(body)})`);
-};
-
 /**
  * Build a transport over the application's client.
  *
@@ -267,19 +258,9 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		const exchange = (request: EndpointRequest): Effect.Effect<Answer, Failure> =>
 			Effect.suspend(() => {
 				const headers = headersOf(request);
-				let body: string | Uint8Array | undefined;
-				try {
-					body = serializeBody(request.body);
-				} catch (error) {
-					return Effect.fail<Failure>({ _tag: "Refused", reason: String((error as Error).message) });
-				}
-				const method = request.method;
-				if (!HttpMethod.isHttpMethod(method)) {
-					return Effect.fail<Failure>({
-						_tag: "Refused",
-						reason: `unsupported request method ${JSON.stringify(method)}`,
-					});
-				}
+				const wire = wireRequest(request);
+				if (wire._tag === "Refused") return Effect.fail<Failure>(wire);
+				const { method, body } = wire;
 				return send({ method, url: request.url, headers, body }).pipe(
 					Effect.mapError((failure): Failure => ({ _tag: "Transport", failure })),
 					Effect.flatMap((response) => {
@@ -541,7 +522,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							// nowhere else: no variable is ever read as a request option. (A
 							// variable named `baseUrl` once sent the authenticated call, token
 							// attached, to that host, through octokit's own `graphql`.)
-							data: Object.keys(variables).length > 0 ? { query: document, variables } : { query: document },
+							data: graphqlBody(document, variables),
 						}),
 					),
 				).pipe(

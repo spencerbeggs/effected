@@ -44,7 +44,9 @@ channel the built client carries, derived from the configured base.
 `layerTest` and `layerFixture` apply the live client's checks before an
 override or a fixture answers, and fail with the same `kind: "refused"`
 error. A double has no configured base, so it is held to github.com: an
-absolute-URL route on a double must name `api.github.com`. A refused call is
+absolute-URL route on a double must name `api.github.com`. A body or GraphQL
+variables that JSON cannot hold (a `bigint`, a cycle) fail the same way on a
+double, `graphql` with its own error. A refused call is
 not recorded in `fixtures.requested`.
 
 **Interrupting a walk aborts its in-flight page.** `paginate` and

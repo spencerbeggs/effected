@@ -20,6 +20,7 @@ import { Attr } from "./internal/telemetry.js";
 import { expandOnDotcom, makeTransport } from "./internal/transport.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
+import { graphqlBody, wireRefusal } from "./internal/wireBody.js";
 import type { RateLimitSnapshot } from "./Resilience.js";
 import { RetryPolicy } from "./Resilience.js";
 import type * as Rest from "./Rest.js";
@@ -400,28 +401,31 @@ const dies = unstubbed(
 const DOTCOM_API_ORIGIN = originOf(DOTCOM_API_BASE_URL);
 
 // Why a double must refuse this call, under the live client's own rules
-// (`internal/confinement.ts`). A double has no configured base, so it is held
-// to github.com's REST root, exactly as an unconfigured live client is.
-const doubleRefusal = (route: string, params: unknown): string | undefined =>
-	rawRequestRefusal(
-		expandOnDotcom,
-		route,
-		typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {},
-		DOTCOM_API_ORIGIN,
-	);
+// (`internal/confinement.ts`, then `internal/wireBody.ts`). A double has no
+// configured base, so it is held to github.com's REST root, exactly as an
+// unconfigured live client is. A page is sent with no body, so only the method
+// of a paged route can refuse it on the wire.
+const doubleRefusal = (surface: "call" | "page", route: string, params: unknown): string | undefined => {
+	const record = typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
+	const confined = rawRequestRefusal(expandOnDotcom, route, record, DOTCOM_API_ORIGIN);
+	if (confined !== undefined) return confined;
+	const request = expandOnDotcom(route, record);
+	return wireRefusal(surface === "call" ? request : { method: request.method });
+};
 
 /**
- * `shape` with the live client's token-confinement refusals applied in front of
- * its four raw members, so a suite on a double sees the `refused` failure
- * production would raise. A refused call never reaches the double's handler,
- * stub, fixture or `requested` log, as a refused live call never reaches the
- * wire.
+ * `shape` with the live client's refusals applied in front of its four raw
+ * members and of `graphql`: the token-confinement rules, and the check that the
+ * request can be written for the wire. So a suite on a double sees the
+ * `refused` failure production would raise. A refused call never reaches the
+ * double's handler, stub, fixture or `requested` log, as a refused live call
+ * never reaches the wire.
  */
 const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 	...shape,
 	request: <R extends Rest.Route>(route: R, params: Rest.Params<R>) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("call", route, params);
 			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.request(route, params);
 		}),
 	requestDecoded: <A, I>(
@@ -430,22 +434,30 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
 		schema: Schema.Codec<A, I>,
 	) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("call", route, params);
 			return reason !== undefined
 				? Effect.fail(refusedRequest(route, reason))
 				: shape.requestDecoded(route, params, schema);
 		}),
 	paginate: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
 		Effect.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("page", route, params);
 			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.paginate(route, params, options);
 		}),
 	paginateStream: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
 		Stream.suspend(() => {
-			const reason = doubleRefusal(route, params);
+			const reason = doubleRefusal("page", route, params);
 			return reason !== undefined
 				? Stream.fail(refusedRequest(route, reason))
 				: shape.paginateStream(route, params, options);
+		}),
+	graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) =>
+		Effect.suspend(() => {
+			const body = graphqlBody(document.document, document.encodeVariables(variables));
+			const reason = wireRefusal({ method: "POST", body });
+			return reason !== undefined
+				? Effect.fail(GitHubGraphQLError.refused(document.name, reason))
+				: shape.graphql(document, variables);
 		}),
 });
 
@@ -567,7 +579,10 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * It refuses what the live client refuses, before any override runs: a
 	 * `baseUrl`, `url`, `request` or `method` parameter (a body field called
 	 * `url` goes inside `data`), or a route that resolves off github.com's REST
-	 * root, fails `kind: "refused"` with no status. A double has no
+	 * root, fails `kind: "refused"` with no status. So does a body JSON cannot
+	 * hold, such as a `bigint` or a value that holds itself, and a method that is
+	 * not an HTTP method; `graphql` refuses such variables with a
+	 * {@link GitHubGraphQLError} of the same kind. A double has no
 	 * configured base, so an absolute-URL route must name `api.github.com`.
 	 *
 	 * For recorded responses that page for real, use

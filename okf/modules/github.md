@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:12:25Z
+  at: 2027-01-02T06:15:23Z
 x-okfit-integrity:
   generated:
-    body: 1ae812b72e02e493
+    body: 732bfd882c7c611e
 ---
 
 # @effected/github
@@ -674,8 +674,9 @@ once.
 - `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
-  github.com's REST root) with the same `kind: "refused"` error, through
-  the shared `src/internal/confinement.ts`; a refused call is not recorded
+  github.com's REST root, a body or GraphQL variables JSON cannot hold) with
+  the same `kind: "refused"` error, through the shared
+  `src/internal/confinement.ts` and `src/internal/wireBody.ts`; a refused call is not recorded
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).
 - `TestArtifactServer` is an `HttpClient` for `WorkflowArtifact.download`
   alone: the API route and the storage host it redirects to, in memory, with
