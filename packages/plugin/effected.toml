@@ -23,8 +23,10 @@ suppressWarnings = [
 	# it. The class itself then goes by `HostedSchema_2` or `HostedSchema$1`, and a reader reaches it as `HostedSchema`.
 	{ messageId = "ae-forgotten-export", pattern = '"(CatalogEntry|HostedSchema|SchemaTarget|InstanceValidator)(_2|\$1)"' },
 	# The next three rules cover links in schemastore's comments, which are right in schemastore and cannot resolve in this
-	# flat declaration file. Each names what it covers, so a link in this package's own comments to a name it does not
-	# have is still reported, and `__test__/re-exports.test.ts` fails on any report.
+	# flat declaration file. A rule matches the message and not the file, so the same broken link in this package's own
+	# comments is hidden too: to `DocumentDiff`, to one of the six names below or a wrong member under one, or to a missing
+	# member named `FrozenVersion`, `ResolvedSchema` or `SchemaEntryInput`. Every other broken link is a warning in
+	# `issues.json`, which does not fail the build; `__test__/re-exports.test.ts` fails on it.
 	# A link to a name this file holds twice, as a value and as a type: TSDoc asks for a selector, and schemastore declares
 	# a namespace there, which takes none.
 	{ messageId = "ae-unresolved-link", pattern = 'ambiguous because "(DriftPolicy|HostedSchema|InstanceValidator|KeywordFamilies|SchemaTarget|SchemaVersioning)" has more than one declaration' },
