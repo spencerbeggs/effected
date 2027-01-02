@@ -955,6 +955,28 @@ describe("GitHubFixtures.layer", () => {
 		}),
 	);
 
+	it.effect("a recorded GitHubGraphQLError IS the document's answer, and the call is recorded", () =>
+		Effect.gen(function* () {
+			// A schema that takes anything, so the failure is not one of decoding.
+			const doc = GraphQL.makeDocument({ name: "Probe", document: "query Probe { x }", response: Schema.Unknown });
+			const recorded = new GraphQL.GitHubGraphQLError({
+				kind: "unauthorized",
+				operation: "Probe",
+				reason: "Resource not accessible",
+				errors: [GraphQL.ErrorEntry.make({ type: "FORBIDDEN", message: "Resource not accessible" })],
+			});
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
+			const error = yield* Effect.flip(
+				Effect.provide(
+					Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(doc, {})),
+					GitHubFixtures.layer({ graphql: { Probe: recorded }, requested }),
+				),
+			);
+			assert.strictEqual(error, recorded);
+			assert.deepStrictEqual(requested, [{ kind: "graphql", route: "Probe", params: {} }]);
+		}),
+	);
+
 	it.effect("records a paginated read that FAILS, so a suite can tell it apart from one never made", () =>
 		Effect.gen(function* () {
 			// Every other surface records before its checks; paginate used to record

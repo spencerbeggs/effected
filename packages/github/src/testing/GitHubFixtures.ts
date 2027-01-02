@@ -162,7 +162,31 @@ export interface GitHubFixtures {
 	readonly paginate?:
 		| Readonly<Record<string, ReadonlyArray<unknown> | GitHubError.GitHubError | RawFailure>>
 		| undefined;
-	/** Keyed by document name; the value is the raw payload to decode. */
+	/**
+	 * Keyed by document name; the value is the raw payload to decode, or a
+	 * `GraphQL.GitHubGraphQLError` the call fails with.
+	 *
+	 * @remarks
+	 * A recorded error is the answer, as a `GitHubError` is under `request`:
+	 *
+	 * ```ts
+	 * import { GraphQL } from "@effected/github";
+	 * import { GitHubFixtures } from "@effected/github/testing";
+	 *
+	 * const layer = GitHubFixtures.layer({
+	 *   graphql: {
+	 *     ownerLogin: new GraphQL.GitHubGraphQLError({
+	 *       kind: "notFound",
+	 *       operation: "ownerLogin",
+	 *       reason: "no such owner",
+	 *       errors: [],
+	 *     }),
+	 *   },
+	 * });
+	 * ```
+	 *
+	 * A {@link GitHubFixtures.RawFailure} is a REST answer and fails no document.
+	 */
 	readonly graphql?: Readonly<Record<string, unknown>> | undefined;
 	/**
 	 * What a route or a `graphql` document with **no fixture entry** does. Defaults to `"die"`.
@@ -233,7 +257,7 @@ export interface GitHubFixtures {
  * which routes were walked, with what params and at what page size.
  *
  * **It records every call it serves, including one that fails.** A call
- * answered by a recorded `GitHubError` or a
+ * answered by a recorded `GitHubError`, `GraphQL.GitHubGraphQLError` or
  * {@link GitHubFixtures.RawFailure} is recorded before it fails, so
  * one fixture both records the calls and classifies a raw failure the way
  * the live client would; there is no need to classify by hand inside a
@@ -347,6 +371,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 			requested?.push({ kind: "graphql", route: document.name, params });
 			const raw = fixtures.graphql?.[document.name];
 			if (raw === undefined) return missingDocument<A>(document.name);
+			if (raw instanceof GraphQL.GitHubGraphQLError) return Effect.fail(raw);
 			return document
 				.decode(raw)
 				.pipe(
