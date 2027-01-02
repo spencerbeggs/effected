@@ -35,7 +35,7 @@ export class RunTimeoutError extends Schema.TaggedError<RunTimeoutError>()("RunT
 	timeout: Schema.DurationFromMillis,
 }) {
 	override get message(): string {
-		return `workflow ${this.workflow} did not finish within ${Duration.format(this.timeout)}`;
+		return `workflow ${this.workflow} was not seen to finish within ${Duration.format(this.timeout)}`;
 	}
 }
 

@@ -9,7 +9,7 @@ detect: ["(^|[^A-Za-z0-9_])(completeRef|updateRef)([^A-Za-z0-9_]|$)", "(^|[^A-Za
 ---
 
 - `completeRef(...)` is `complete(...)` and `updateRef(...)` is `update(...)`, with the same arguments. Both answer a `CheckRunRef`, the run as GitHub reports it after the write.
-- The typecheck finds both removed names, a place that declares `Effect<void>` for `complete` or `update` (add `Effect.asVoid`), and a test double that stubs one with `Effect.void` (answer `CheckRunRef.make({ id, name, url, status })`).
+- The typecheck finds both removed names, and a test double that stubs `complete` or `update` with `Effect.void` (answer `CheckRunRef.make({ id, name, url, status })`). A place that declares the result as `Effect<void, ...>` still compiles and needs no change.
 - **The typecheck does not find the new failure.** `complete` and `update` now fail with a `GitHubError` of kind `"decode"` when GitHub's answer cannot be read. They used to succeed on it. The write has landed by then: the run is concluded or updated. Where the write is all you need, catch that kind: `Effect.catchIf((error) => error.kind === "decode", () => Effect.void)`. Do not send the write again because of it.
 - A fixture or recorded reply for the PATCH must hold a whole run: at least `id`, `name` and a `status` GitHub documents. An empty body used to be enough.
 - `withCheckRun` does not read the answer to its conclusion and never fails on one, as before.

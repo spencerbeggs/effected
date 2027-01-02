@@ -1,11 +1,11 @@
 ---
 id: "0282"
-title: "github: the options of PullRequest, GitCommit and GitHubRelease writes have names, and MergeMethod is a type"
+title: "github: the options of PullRequest, GitCommit and GitHubRelease writes have names"
 kind: adopt
 shows: none
 applies:
   "@effected/github": ">=0.48.0"
-detect: ["(Parameters|ReturnType)<[^>]*(PullRequest|GitCommit|GitHubRelease)", "typeof[[:space:]]+MergeMethod[.]Type", "[\"']merge[\"'][[:space:]]*[|][[:space:]]*[\"']squash[\"'][[:space:]]*[|][[:space:]]*[\"']rebase[\"']"]
+detect: ["(Parameters|ReturnType)<[^>]*(PullRequest|GitCommit|GitHubRelease)"]
 ---
 
 - Nothing has to change: the types are the same, and they have names now. Use a name where you wrote the type out or took it from the method with `Parameters<...>`.
@@ -19,5 +19,4 @@ detect: ["(Parameters|ReturnType)<[^>]*(PullRequest|GitCommit|GitHubRelease)", "
 | `GitCommit.createCommit`, `commitFiles` | `CreateCommitOptions`, `CommitFilesOptions` |
 | `GitHubRelease.create` | `CreateReleaseOptions` |
 
-- `MergeMethod` is a type as well as a schema: `"merge" | "squash" | "rebase"`. Write it in place of `typeof MergeMethod.Type` or the three words.
 - A value typed `UpdatePullRequestOptions` may hold `mergeCommits: true`, so `update` with it can fail with `GitHubGraphQLError`. Pass the options inline to keep the narrower error.

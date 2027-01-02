@@ -955,7 +955,7 @@
 		"ReviewDecision": "github's pull request review decision enum, approved changes requested review required",
 		"RuleOrigin": "which ruleset a branch rule came from, id source and repository or organization",
 		"Ruleset": "create update list delete a repository ruleset, bypass actor lookup, read a branch's effective rules",
-		"RunTimeoutError": "a dispatched workflow run had not finished when dispatchAndWait ran out of time, workflow_dispatch timeout",
+		"RunTimeoutError": "a dispatched workflow run was not seen to finish before dispatchAndWait ran out of time, workflow_dispatch timeout",
 		"SECURITY_ANALYSIS_STATUS_FIELDS": "which security_and_analysis fields github accepts as an enabled/disabled status object",
 		"SemverTag": "a tag whose name carries a parsed semantic version, tag sha and version together",
 		"StorageRecordInput": "what to record about a published artifact's location, name digest registry and repository",

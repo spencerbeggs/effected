@@ -156,7 +156,7 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 				assert.strictEqual(error.workflow, "ci.yml");
 				assert.strictEqual(error.ref, "main");
 				assert.deepStrictEqual(error.timeout, Duration.seconds(10));
-				assert.strictEqual(error.message, "workflow ci.yml did not finish within 10s");
+				assert.strictEqual(error.message, "workflow ci.yml was not seen to finish within 10s");
 				assert.isFalse("status" in error);
 			}),
 		);
