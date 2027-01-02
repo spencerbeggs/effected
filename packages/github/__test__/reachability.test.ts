@@ -313,12 +313,18 @@ describe("bundle reachability", () => {
 
 	it("the pure classes reach nothing but effect", () => {
 		assert.deepStrictEqual([...reachableBareImports("Resilience.ts")].sort(), ["effect"], "Resilience.ts");
-		assert.deepStrictEqual([...reachableBareImports("GitHubError.ts")].sort(), ["effect"], "GitHubError.ts");
+		// `effect/http/Headers` reads a `retry-after` date. Core's own `Schema`
+		// imports it, so a module that declares a schema carries it already.
+		assert.deepStrictEqual(
+			[...reachableBareImports("GitHubError.ts")].sort(),
+			["effect", "effect/http/Headers"],
+			"GitHubError.ts",
+		);
 		// `@effected/crypto` for `HttpRedaction`, which the kept-cause scrubber
 		// builds on; it is pure, with an `effect` peer and nothing else.
 		assert.deepStrictEqual(
 			[...reachableBareImports("GraphQL.ts")].sort(),
-			["@effected/crypto/HttpRedaction", "effect"],
+			["@effected/crypto/HttpRedaction", "effect", "effect/http/Headers"],
 			"GraphQL.ts",
 		);
 	});

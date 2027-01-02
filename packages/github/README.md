@@ -473,7 +473,7 @@ const program = createRelease.pipe(
 );
 ```
 
-Retrying is handled once, in the client: `RetryPolicy.default` retries a `transport` or `rateLimited` failure with full-jitter backoff, honoring GitHub's `retry-after` header up to a configurable ceiling. `RetryPolicy.none` disables it. A `notFound`, `rejected`, `refused` or `unauthorized` failure never retries — it cannot change its mind between attempts.
+Retrying is handled once, in the client: `RetryPolicy.default` retries a `transport` or `rateLimited` failure with full-jitter backoff, honoring GitHub's `retry-after` header, seconds or a date, up to a configurable ceiling. `RetryPolicy.none` disables it. A `notFound`, `rejected`, `refused` or `unauthorized` failure never retries — it cannot change its mind between attempts.
 
 ## Testing
 

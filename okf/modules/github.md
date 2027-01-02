@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:22:35Z
+  at: 2027-01-02T04:27:24Z
 x-okfit-integrity:
   generated:
-    body: 96cd466d0021691b
+    body: 3b2767becf486cc2
 ---
 
 # @effected/github
@@ -134,7 +134,7 @@ The tree-shakability invariant is measured:
 | the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) `@effected/crypto` (for `HttpRedaction`), `@effected/http` and `@effected/telemetry` | the REST transport, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
 | the [issue-reference grammar](#issue-references) | nothing but `effect` | everything else in the package |
-| the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
+| the pure classes | nothing but `effect`, `effect/http/Headers` included (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
 
 Measured as a one-import rolldown bundle of `GitHubClient.layerFromToken`
 (2026-12-14): 938,715 B with octokit's runtime (8 `@octokit/*` modules,

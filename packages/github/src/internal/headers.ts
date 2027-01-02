@@ -5,6 +5,11 @@
 // transport's), so every read here is defensive about both. The transport
 // lowercases header names; `fromResponse` lowercases a caller's.
 
+import * as Duration from "effect/Duration";
+import * as Headers from "effect/http/Headers";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+
 /** A header's value as a string, when it is present and non-empty. */
 export const headerString = (
 	headers: Readonly<Record<string, unknown>> | undefined,
@@ -34,8 +39,9 @@ export const headerNumber = (
  * @remarks
  * Two mechanisms, checked in GitHub's own order of specificity:
  *
- * 1. `retry-after` — whole seconds, sent for secondary rate limits and abuse
- *    detection. Authoritative when present.
+ * 1. `retry-after` — seconds, or the HTTP date to wait for, sent for secondary
+ *    rate limits and abuse detection. Authoritative when present. A date
+ *    already past is a wait of zero.
  * 2. `x-ratelimit-remaining: 0` plus `x-ratelimit-reset` — the primary rate
  *    limit, where the reset is an absolute epoch **second**. Only meaningful
  *    when the budget is actually exhausted: every successful response carries a
@@ -52,6 +58,11 @@ export const retryAfterMillisFrom = (
 	const retryAfterSeconds = headerNumber(headers, "retry-after");
 	if (retryAfterSeconds !== undefined && retryAfterSeconds >= 0) {
 		return retryAfterSeconds * 1000;
+	}
+	// Core's parser reads the date alone: of numbers it takes whole seconds only, and the ones it refuses are read above.
+	const retryAfter = Result.getSuccess(Headers.parseRetryAfter(headerString(headers, "retry-after") ?? ""));
+	if (Option.isSome(retryAfter)) {
+		return Duration.toMillis(Headers.retryAfterDelay(retryAfter.value, nowMillis));
 	}
 	const remaining = headerNumber(headers, "x-ratelimit-remaining");
 	const reset = headerNumber(headers, "x-ratelimit-reset");

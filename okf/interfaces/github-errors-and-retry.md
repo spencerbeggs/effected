@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:11:10Z
+  at: 2027-01-02T04:27:24Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 8d82a2d80897cbd5
+    body: 4a57b8f36c0cd967
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -141,6 +141,11 @@ nobody provides it.
   inherits it and no resource retries on its own.
 - **Only transport and rate-limited failures retry.** There is no path on
   which a permission denial is retried.
+- **`retry-after` is seconds or an HTTP date.** `internal/headers.ts` reads a
+  number itself, because core's `Headers.parseRetryAfter` refuses forms the kit
+  takes (a fraction, an exponent), and hands everything else to core. A date is
+  measured from the Effect `Clock`, and one already past is a wait of zero. A
+  403 with either form is rate-limited, not unauthorized.
 - **A server-advised delay wins over the computed backoff**, unless it
   exceeds a ceiling — in which case the error is re-failed rather than
   slept through, because a long rate-limit reset must surface as a failure
