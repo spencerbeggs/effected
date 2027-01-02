@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { originOf, uploadChannelOf, uploadsBaseUrlFor } from "./internal/uploads.js";
@@ -190,7 +191,7 @@ export class GitHubRelease extends Context.Service<GitHubRelease, GitHubReleaseS
 const dies = unstubbed("GitHubRelease.makeTest");
 
 interface RawRelease {
-	readonly id: number;
+	readonly id: number | bigint;
 	readonly tag_name: string;
 	readonly name?: string | null | undefined;
 	readonly body?: string | null | undefined;
@@ -202,7 +203,7 @@ interface RawRelease {
 
 const project = (raw: RawRelease): ReleaseInfo =>
 	ReleaseInfo.make({
-		id: raw.id,
+		id: numericId(raw.id),
 		tag: raw.tag_name,
 		// GitHub sends null for an unset name or body; the empty string is what
 		// every caller does with it anyway.
@@ -221,8 +222,13 @@ const AssetResponse = Schema.Struct({
 	size: Schema.Int,
 });
 
-const assetOf = (raw: { id: number; name: string; browser_download_url: string; size: number }): ReleaseAsset =>
-	ReleaseAsset.make({ id: raw.id, name: raw.name, url: raw.browser_download_url, size: raw.size });
+const assetOf = (raw: {
+	id: number | bigint;
+	name: string;
+	browser_download_url: string;
+	size: number;
+}): ReleaseAsset =>
+	ReleaseAsset.make({ id: numericId(raw.id), name: raw.name, url: raw.browser_download_url, size: raw.size });
 
 const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	const getByTag = Effect.fn("effected.github.GitHubRelease.getByTag")(function* (tag: string) {
