@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T08:02:23Z
+  at: 2027-01-02T08:17:14Z
 x-okfit-integrity:
   generated:
-    body: e4fd6b5f6dd611a8
+    body: 1a64e47871f2ce09
 ---
 
 # @effected/github resource services
@@ -288,6 +288,15 @@ Secrets, variables, rulesets, deployment environments, security features and
 CodeQL default setup write a repository's configuration, repeatedly, across
 a fleet — a different kind of surface from the read-and-report services.
 
+- **A read that takes no argument is an effect, not a function**, on every
+  service of the package: here `DeploymentEnvironment.list`,
+  `RepositoryVariable.list`, `Ruleset.list`, `CodeScanning.languages` and the
+  three `RepositorySecurity` reads, and elsewhere `AuthenticatedApp.get`,
+  `WorkflowDispatch.list` and the reads of `GitHubRepository`. Each run sends
+  its own request in its own span and reads `Repo` afresh, so a scoped
+  `Repo.provide` still applies; `packages/github/__test__/readValues.test.ts`
+  pins that. A read with an optional argument, such as
+  `RepositorySecret.list(scope?)`, stays a function.
 - **A repository-scoped write must never be able to reach an organization's
   object.** `GET /repos/{owner}/{repo}/rulesets` returns rulesets inherited
   from the organization alongside the repository's own, indistinguishable

@@ -8,7 +8,7 @@ import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import type { PageOptions } from "./Rest.js";
 
 /**
@@ -114,7 +114,7 @@ export interface DeliveriesOptions {
  */
 export interface AuthenticatedAppShape {
 	/** The app itself (`GET /app`). */
-	readonly get: () => Effect.Effect<AppInfo, GitHubError>;
+	readonly get: Effect.Effect<AppInfo, GitHubError>;
 	/**
 	 * The app's webhook deliveries, newest first (`GET /app/hook/deliveries`).
 	 *
@@ -169,6 +169,8 @@ export interface AuthenticatedAppShape {
  * {@link GitHubApp.appClientLayer}. This module imports no JWT signer: the
  * credential is the client's business, so a test drives it with any client.
  *
+ * `get` is an `Effect` value, not a function.
+ *
  * @example
  * ```ts
  * import { AuthenticatedApp, GitHubApp } from "@effected/github";
@@ -209,7 +211,7 @@ export class AuthenticatedApp extends Context.Service<AuthenticatedApp, Authenti
 
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
 	static readonly makeTest = (overrides: Partial<AuthenticatedAppShape> = {}): AuthenticatedAppShape => ({
-		get: overrides.get ?? (() => dies("get")),
+		get: overrides.get ?? unread("get"),
 		deliveries: overrides.deliveries ?? (() => Stream.fromEffect(dies("deliveries"))),
 		delivery: overrides.delivery ?? (() => dies("delivery")),
 		redeliver: overrides.redeliver ?? (() => dies("redeliver")),
@@ -222,6 +224,7 @@ export class AuthenticatedApp extends Context.Service<AuthenticatedApp, Authenti
 }
 
 const dies = unstubbed("AuthenticatedApp.makeTest");
+const unread = unstubbedRead("AuthenticatedApp.makeTest");
 
 /** The fields of GitHub's delivery payload this package projects. */
 interface RawDelivery {
@@ -272,7 +275,7 @@ const deliveryOf = (operation: string, raw: RawDelivery): Effect.Effect<Delivery
 	);
 
 const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
-	get: Effect.fn("effected.github.AuthenticatedApp.get")(function* () {
+	get: Effect.gen(function* () {
 		const app = yield* client.request("GET /app", {});
 		if (app === null) {
 			return yield* GitHubError.decode("AuthenticatedApp.get", "GET /app returned no app");
@@ -289,7 +292,7 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 				Effect.fail(GitHubError.decode("AuthenticatedApp.get", "GitHub returned an unexpected app", error)),
 			),
 		);
-	}, SpanSeal.seal),
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.AuthenticatedApp.get")),
 
 	deliveries: (options) =>
 		client

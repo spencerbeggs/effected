@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:02:23Z
+  at: 2027-01-02T08:17:14Z
 x-okfit-integrity:
   generated:
-    body: 5c453f0d8f951806
+    body: c585a979eab861b0
 ---
 
 # @effected/github
@@ -252,7 +252,8 @@ decoded `CheckRunRef` on the same terms: a reply that cannot be read fails
 `decode` after the write has landed. The concluding write of `withCheckRun`
 does not read the reply.
 
-The three `RepositorySecurity` setters take `{ enabled }`.
+A service read that takes no argument is an `Effect` the shape holds, never a
+function. The three `RepositorySecurity` setters take `{ enabled }`.
 `GitHubIssue.label(name)` reads one label as an `Option`, `none` when the
 repository has none of that name. The `retry` option of the client and of the
 App layers takes a `RetryPolicy`, and `RetryPolicy.none` turns retries off.

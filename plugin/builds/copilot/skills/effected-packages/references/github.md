@@ -193,7 +193,7 @@ tempted to reach for `as`.
     each signature, so a changed key needs no new layer. It reaches only `/app`, `/app/*`
     and the three JWT-only `…/installation` lookups — a webhook redelivery
     sweep is the motivating use, typed by the `AuthenticatedApp` service:
-    `layer` over this client gives `get()` → `AppInfo` (`id`, `slug?`,
+    `layer` over this client gives `get`, an effect → `AppInfo` (`id`, `slug?`,
     `name`), `deliveries({ status?, page? })` → a lazy
     `Stream<DeliveryAttempt>` (stop it early with `Stream.takeWhile`),
     `delivery(id)`, `redeliver(id)` and `uninstall(installationId)`. Ids are
@@ -454,12 +454,16 @@ tempted to reach for `as`.
 - **The configuration-write six** — `RepositorySecret` (`set`/`list`/`delete`
   over `SecretScope` = `actions | dependabot | codespaces`, plus the
   `*ForEnvironment` trio; values are `Redacted`), `RepositoryVariable` (same
-  shape, plain strings), `Ruleset` (`upsert`/`list`/`delete`, plus `teamId` and
+  shape without a scope, plain strings), `Ruleset` (`upsert`/`list`/`delete`, plus `teamId` and
   `roleId` lookups), `DeploymentEnvironment` (`upsert(name, config)` sends the
   open `config` as the `PUT`'s `data` body, and dies with a `RangeError` on an
   request option name, `owner`, `repo`, `environment_name` or `__proto__`),
   `RepositorySecurity` (three
-  getter/setter pairs; a setter takes `{ enabled }`) and `CodeScanning` (`configure`, `languages`). Two rules
+  getter/setter pairs; a setter takes `{ enabled }`) and `CodeScanning` (`configure`, `languages`). A read
+  that takes no argument is an `Effect` value, not a function: the `list` of
+  `RepositoryVariable`, `Ruleset` and `DeploymentEnvironment`, the three
+  `RepositorySecurity` getters and `CodeScanning.languages`, so
+  `yield* rulesets.list`. `RepositorySecret.list(scope?)` is a function. Two rules
   that cost real damage: **filter rulesets on `source_type` before matching by
   name** — the list mixes organization-inherited rulesets with the repository's
   own, and matching by name alone let a repository-scoped upsert `PUT` the

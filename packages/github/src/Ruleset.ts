@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
@@ -408,7 +408,7 @@ export interface RulesetShape {
 	 */
 	readonly upsert: (payload: RulesetPayload) => Effect.Effect<void, GitHubError, Repo>;
 	/** Every ruleset the repository sees, its own and the organization's. */
-	readonly list: () => Effect.Effect<ReadonlyArray<RulesetInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<RulesetInfo>, GitHubError, Repo>;
 	/** Remove one ruleset by id. */
 	readonly delete: (rulesetId: number) => Effect.Effect<void, GitHubError, Repo>;
 
@@ -507,7 +507,7 @@ interface OrganizationRoles {
  * inherited ruleset can never be the target of a write.
  *
  * Provide it with {@link Ruleset.layer}, which needs a `GitHubClient`; each
- * method also needs a `Repo` in `R`.
+ * member also needs a `Repo` in `R`. `list` is an `Effect` value, not a function.
  *
  * @example
  * ```ts
@@ -545,7 +545,7 @@ export class Ruleset extends Context.Service<Ruleset, RulesetShape>()("@effected
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
 	static readonly makeTest = (overrides: Partial<RulesetShape> = {}): RulesetShape => ({
 		upsert: overrides.upsert ?? (() => dies("upsert")),
-		list: overrides.list ?? (() => dies("list")),
+		list: overrides.list ?? unread("list"),
 		delete: overrides.delete ?? (() => dies("delete")),
 		teamId: overrides.teamId ?? (() => dies("teamId")),
 		roleId: overrides.roleId ?? (() => dies("roleId")),
@@ -558,6 +558,7 @@ export class Ruleset extends Context.Service<Ruleset, RulesetShape>()("@effected
 }
 
 const dies = unstubbed("Ruleset.makeTest");
+const unread = unstubbedRead("Ruleset.makeTest");
 
 /** An inherited ruleset belongs to the organization and is not this repository's to write. */
 const isOwnedByRepository = (ruleset: { readonly source_type?: string | undefined }): boolean =>
@@ -760,7 +761,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		} as Rest.Params<"POST /repos/{owner}/{repo}/rulesets">);
 	}, SpanSeal.seal);
 
-	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
+	const list = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
@@ -768,7 +769,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		return rulesets.map(
 			(ruleset): RulesetInfo => ({ id: ruleset.id, name: ruleset.name, source_type: ruleset.source_type }),
 		);
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.Ruleset.list"));
 
 	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;

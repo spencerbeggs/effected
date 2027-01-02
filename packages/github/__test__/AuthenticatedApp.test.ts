@@ -62,7 +62,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp.get", (it) => {
 						},
 					},
 				],
-				(app) => app.get(),
+				(app) => app.get,
 			);
 			assert.deepStrictEqual(
 				value,
@@ -81,7 +81,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp.get", (it) => {
 
 	it.effect("fails with a typed decode error on a malformed app", () =>
 		Effect.gen(function* () {
-			const { value } = yield* drive([{ status: 200, body: { id: 1, slug: "x" } }], (app) => Effect.flip(app.get()));
+			const { value } = yield* drive([{ status: 200, body: { id: 1, slug: "x" } }], (app) => Effect.flip(app.get));
 			assert.deepStrictEqual([value.kind, value.operation], ["decode", "AuthenticatedApp.get"]);
 		}),
 	);

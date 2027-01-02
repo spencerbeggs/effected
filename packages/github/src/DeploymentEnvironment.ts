@@ -6,7 +6,7 @@ import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { ENVIRONMENT_PUT_ROUTE_PARAMS, reservedBodyKey } from "./internal/requestOptions.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
 
@@ -48,7 +48,7 @@ export interface DeploymentEnvironmentShape {
 	readonly upsert: (name: string, config?: Record<string, unknown>) => Effect.Effect<void, GitHubError, Repo>;
 
 	/** The repository's deployment environments. */
-	readonly list: () => Effect.Effect<ReadonlyArray<DeploymentEnvironmentInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<DeploymentEnvironmentInfo>, GitHubError, Repo>;
 
 	/**
 	 * Remove one deployment environment.
@@ -67,7 +67,8 @@ export interface DeploymentEnvironmentShape {
  *
  * @remarks
  * Provide it with {@link DeploymentEnvironment.layer}, which needs a
- * `GitHubClient`; each method also needs a `Repo` in `R`.
+ * `GitHubClient`; each member also needs a `Repo` in `R`. `list` is an
+ * `Effect` value, not a function.
  *
  * @example
  * ```ts
@@ -77,7 +78,7 @@ export interface DeploymentEnvironmentShape {
  * const program = Effect.gen(function* () {
  *   const environments = yield* DeploymentEnvironment;
  *   yield* environments.upsert("production", { wait_timer: 10 });
- *   return yield* environments.list();
+ *   return yield* environments.list;
  * });
  * ```
  *
@@ -102,7 +103,7 @@ export class DeploymentEnvironment extends Context.Service<DeploymentEnvironment
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
 	static readonly makeTest = (overrides: Partial<DeploymentEnvironmentShape> = {}): DeploymentEnvironmentShape => ({
 		upsert: overrides.upsert ?? (() => dies("upsert")),
-		list: overrides.list ?? (() => dies("list")),
+		list: overrides.list ?? unread("list"),
 		delete: overrides.delete ?? (() => dies("delete")),
 	});
 
@@ -114,6 +115,7 @@ export class DeploymentEnvironment extends Context.Service<DeploymentEnvironment
 }
 
 const dies = unstubbed("DeploymentEnvironment.makeTest");
+const unread = unstubbedRead("DeploymentEnvironment.makeTest");
 
 const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 	const upsert = Effect.fn("effected.github.DeploymentEnvironment.upsert")(function* (
@@ -149,7 +151,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		} as unknown as Rest.Params<"PUT /repos/{owner}/{repo}/environments/{environment_name}">);
 	}, SpanSeal.seal);
 
-	const list = Effect.fn("effected.github.DeploymentEnvironment.list")(function* () {
+	const list = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
@@ -158,7 +160,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		// the envelope, including the case where a repository with none answers
 		// without the key at all.
 		return environments.map((environment): DeploymentEnvironmentInfo => ({ name: environment.name }));
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.DeploymentEnvironment.list"));
 
 	const delete_ = Effect.fn("effected.github.DeploymentEnvironment.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;

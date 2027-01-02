@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unstubbed } from "./internal/unstubbed.js";
+import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 
 /**
@@ -61,7 +61,7 @@ export interface RepositoryVariableShape {
 	 */
 	readonly set: (name: string, value: string) => Effect.Effect<void, GitHubError, Repo>;
 	/** The repository's variables, with their values. */
-	readonly list: () => Effect.Effect<ReadonlyArray<VariableInfo>, GitHubError, Repo>;
+	readonly list: Effect.Effect<ReadonlyArray<VariableInfo>, GitHubError, Repo>;
 	/** Remove one repository variable. */
 	readonly delete: (name: string) => Effect.Effect<void, GitHubError, Repo>;
 
@@ -88,7 +88,8 @@ export interface RepositoryVariableShape {
  * neither tolerates the other's case.
  *
  * Provide it with {@link RepositoryVariable.layer}, which needs a
- * `GitHubClient`; each method also needs a `Repo` in `R`.
+ * `GitHubClient`; each member also needs a `Repo` in `R`. `list` is an
+ * `Effect` value, not a function.
  *
  * @example
  * ```ts
@@ -98,7 +99,7 @@ export interface RepositoryVariableShape {
  * const program = Effect.gen(function* () {
  *   const variables = yield* RepositoryVariable;
  *   yield* variables.set("DEPLOY_REGION", "eu-west-1"); // creates or updates
- *   return yield* variables.list();
+ *   return yield* variables.list;
  * });
  * ```
  *
@@ -123,7 +124,7 @@ export class RepositoryVariable extends Context.Service<RepositoryVariable, Repo
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
 	static readonly makeTest = (overrides: Partial<RepositoryVariableShape> = {}): RepositoryVariableShape => ({
 		set: overrides.set ?? (() => dies("set")),
-		list: overrides.list ?? (() => dies("list")),
+		list: overrides.list ?? unread("list"),
 		delete: overrides.delete ?? (() => dies("delete")),
 		setForEnvironment: overrides.setForEnvironment ?? (() => dies("setForEnvironment")),
 		listForEnvironment: overrides.listForEnvironment ?? (() => dies("listForEnvironment")),
@@ -136,6 +137,7 @@ export class RepositoryVariable extends Context.Service<RepositoryVariable, Repo
 }
 
 const dies = unstubbed("RepositoryVariable.makeTest");
+const unread = unstubbedRead("RepositoryVariable.makeTest");
 
 const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 	/**
@@ -170,13 +172,13 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		yield* client.request("POST /repos/{owner}/{repo}/actions/variables", { owner, repo, name, value });
 	}, SpanSeal.seal);
 
-	const list = Effect.fn("effected.github.RepositoryVariable.list")(function* () {
+	const list = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const variables = yield* client.paginate("GET /repos/{owner}/{repo}/actions/variables", { owner, repo });
 		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
-	}, SpanSeal.seal);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.github.RepositoryVariable.list"));
 
 	const delete_ = Effect.fn("effected.github.RepositoryVariable.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
