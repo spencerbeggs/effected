@@ -19,15 +19,14 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { BotIdentity } from "./BotIdentity.js";
-import type { GitHubClientShape } from "./GitHubClient.js";
-import { GitHubClient } from "./GitHubClient.js";
+import * as BotIdentity from "./BotIdentity.js";
+import * as GitHubClient from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
-import { GitHubGraphQLError } from "./GraphQL.js";
 import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import { makeClientShape, resolveApiVersion } from "./internal/clientShape.js";
 import type { Download } from "./internal/downloads.js";
 import { downloadOf, withDownload } from "./internal/downloads.js";
+import { GitHubGraphQLError } from "./internal/graphqlError.js";
 import { numericId } from "./internal/ids.js";
 import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
@@ -79,17 +78,16 @@ export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHub
 	override get message(): string {
 		return `GitHub App ${this.kind} failed: ${this.reason}`;
 	}
-
-	/** @internal */
-	static of(kind: GitHubAppError["kind"], reason: string, cause?: unknown): GitHubAppError {
-		return new GitHubAppError({
-			kind,
-			reason,
-			...(cause instanceof GitHubError && cause.status !== undefined ? { status: cause.status } : {}),
-			...(cause !== undefined ? { cause } : {}),
-		});
-	}
 }
+
+/** The error for a step that failed, with GitHub's status when `cause` is its answer. */
+const makeError = (kind: GitHubAppError["kind"], reason: string, cause?: unknown): GitHubAppError =>
+	new GitHubAppError({
+		kind,
+		reason,
+		...(cause instanceof GitHubError && cause.status !== undefined ? { status: cause.status } : {}),
+		...(cause !== undefined ? { cause } : {}),
+	});
 
 /**
  * The credentials that identify a GitHub App.
@@ -101,7 +99,7 @@ export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHub
  *
  * @public
  */
-export interface AppCredentials {
+export interface Credentials {
 	/** The client id (`Iv…`) or the numeric app id, as a string. Sent as the App JWT's issuer. */
 	readonly appId: string;
 	/**
@@ -124,12 +122,12 @@ export interface AppCredentials {
  *
  * @remarks
  * A request is copied, its lists and its permissions included, each time a call that takes it runs, and
- * {@link GitHubApp.clientLayer} copies it when the layer builds. A later change to the object reaches the next run,
+ * {@link GitHubApp.layerClient} copies it when the layer builds. A later change to the object reaches the next run,
  * never one under way and never a client's rotation.
  *
  * @public
  */
-export interface TokenRequest extends AppCredentials {
+export interface TokenRequest extends Credentials {
 	/**
 	 * The installation. Discovered from `owner` when omitted. An id that is not a positive safe integer is refused
 	 * with a `GitHubAppError` of kind `"token"`, before anything is sent.
@@ -152,7 +150,7 @@ export interface TokenRequest extends AppCredentials {
 	 * @remarks
 	 * A permission the installation lacks, or has at a lower level, fails with a `GitHubAppError` of kind `"permission"`. An empty
 	 * map is refused with kind `"token"`, before anything is sent. GitHub adds `metadata: read` by itself;
-	 * the `permissions` of {@link InstallationToken} are what it granted.
+	 * the `permissions` of {@link GitHubApp.InstallationToken} are what it granted.
 	 */
 	readonly permissions?: Readonly<Record<string, PermissionLevel>> | undefined;
 	/**
@@ -259,10 +257,10 @@ export class InstallationToken extends Schema.Class<InstallationToken>("Installa
 	}
 
 	/** The committer identity a commit made with this token should carry. */
-	botIdentity(): BotIdentity {
+	botIdentity(): BotIdentity.BotIdentity {
 		return this.appSlug === undefined
 			? BotIdentity.githubActions
-			: BotIdentity.forApp({
+			: BotIdentity.fromApp({
 					appSlug: this.appSlug,
 					...(this.appUserId !== undefined ? { appUserId: this.appUserId } : {}),
 				});
@@ -281,7 +279,7 @@ const isSpent = (expiresAtMillis: number, nowMillis: number, skew: Duration.Dura
  *
  * @public
  */
-export class AppIdentity extends Schema.Class<AppIdentity>("AppIdentity")({
+export class Identity extends Schema.Class<Identity>("AppIdentity")({
 	/** The URL slug, e.g. `"my-app"`. */
 	slug: Schema.String,
 	/** The display name. */
@@ -290,8 +288,8 @@ export class AppIdentity extends Schema.Class<AppIdentity>("AppIdentity")({
 	userId: Schema.optionalKey(Schema.Int),
 }) {
 	/** The committer identity for this app. */
-	botIdentity(): BotIdentity {
-		return BotIdentity.forApp({
+	botIdentity(): BotIdentity.BotIdentity {
+		return BotIdentity.fromApp({
 			appSlug: this.slug,
 			...(this.userId !== undefined ? { appUserId: this.userId } : {}),
 		});
@@ -315,7 +313,7 @@ export class BotUser extends Schema.Class<BotUser>("BotUser")({
 }) {}
 
 /**
- * What {@link GitHubAppShape.botUser} looks up.
+ * What {@link GitHubApp.Shape.botUser} looks up.
  *
  * @public
  */
@@ -389,18 +387,18 @@ export class Installation extends Schema.Class<Installation>("Installation")({
  *
  * @public
  */
-export interface GitHubAppOptions {
+export interface Options {
 	/** A GitHub Enterprise API root. */
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
-	/** Retry behavior for the app's own calls. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	/** Retry behavior for the app's own calls. Defaults to {@link RetryPolicy.standard}; {@link RetryPolicy.none} disables it. */
 	readonly retry?: RetryPolicy | undefined;
 	/**
 	 * The REST api-version the app's clients pin; defaults to `"2026-03-10"`.
 	 *
 	 * @remarks
-	 * The same option as `GitHubClientOptions.apiVersion`, applied to every
+	 * The same option as `GitHubClient.Options.apiVersion`, applied to every
 	 * client this module builds: as the app, as an installation, and
 	 * unauthenticated.
 	 */
@@ -417,9 +415,8 @@ export interface GitHubAppOptions {
  * `GitHubClient` and never reaches this module or its dependency.
  *
  * That constraint is also why the App-authenticated **client** layer lives here
- * as {@link GitHubApp.clientLayer} rather than as a third static on
- * `GitHubClient`: statics on one class share one module, and putting it there
- * would make every token-only consumer link the signer. The kit has this shape
+ * as {@link GitHubApp.layerClient} rather than in the `GitHubClient` module:
+ * putting it there would make every token-only consumer link the signer. The kit has this shape
  * already — `@effected/workspaces` ships `localExecLayer`, which builds
  * `@effected/commands`' service, for the same reason.
  *
@@ -439,7 +436,7 @@ export interface GitHubAppOptions {
  * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const accessible = yield* client.request("GET /installation/repositories", { per_page: 1 });
  *   return accessible.total_count;
  * });
@@ -448,7 +445,7 @@ export interface GitHubAppOptions {
  * const Edge = Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer);
  *
  * // Mints an installation token on build, re-mints before expiry, revokes on release.
- * const layer = GitHubApp.clientLayer({
+ * const layer = GitHubApp.layerClient({
  *   appId: "Iv23liExample", // the client id, or the numeric app id as a string
  *   privateKey: Redacted.make("-----BEGIN PRIVATE KEY-----\n..."),
  *   owner: "my-org",
@@ -476,299 +473,319 @@ export interface GitHubAppOptions {
  *
  * @public
  */
-export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@effected/github/GitHubApp") {
-	/**
-	 * The default transport. Bind it once; layers are memoized by reference.
-	 *
-	 * @remarks
-	 * Requires the application's `HttpClient`, read once when the layer builds,
-	 * on the same terms as `GitHubClient.layerFromToken`: a plain client with no
-	 * base URL, no credential of its own and no retries. `Signature` signs the
-	 * App JWT: provide `NodeCrypto.layerSignature` from `@effect/platform-node`,
-	 * or `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` from
-	 * `effect/crypto` on any runtime with WebCrypto.
-	 */
-	static readonly layer: Layer.Layer<GitHubApp, never, Signature.Signature | HttpClient.HttpClient> = Layer.effect(
-		this,
-		makeApp({}),
+export class GitHubApp extends Context.Service<GitHubApp, Shape>()("@effected/github/GitHubApp") {}
+
+/**
+ * The default transport. Bind it once; layers are memoized by reference.
+ *
+ * @remarks
+ * Requires the application's `HttpClient`, read once when the layer builds,
+ * on the same terms as `GitHubClient.layerFromToken`: a plain client with no
+ * base URL, no credential of its own and no retries. `Signature` signs the
+ * App JWT: provide `NodeCrypto.layerSignature` from `@effect/platform-node`,
+ * or `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` from
+ * `effect/crypto` on any runtime with WebCrypto.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubApp, never, Signature.Signature | HttpClient.HttpClient> = Layer.effect(
+	GitHubApp,
+	makeApp({}),
+);
+
+/**
+ * A transport with custom settings.
+ *
+ * @remarks
+ * Parameterized, so **bind the result to a `const`** and reuse it. Calling
+ * this at two provide sites builds two instances, because layers are
+ * memoized by reference.
+ *
+ * Requires the application's `HttpClient` and `Signature`, as
+ * {@link GitHubApp.layer} does.
+ *
+ * @public
+ */
+export const layerWith = (
+	options: Options,
+): Layer.Layer<GitHubApp, never, Signature.Signature | HttpClient.HttpClient> =>
+	Layer.effect(GitHubApp, makeApp(options));
+
+/**
+ * A {@link GitHubClient.GitHubClient} authenticated as an app installation.
+ *
+ * @remarks
+ * The token's lifetime is the layer's scope: it is minted on build and
+ * **revoked on release**, best-effort, so a workflow does not leave live
+ * credentials behind. It is also **re-minted automatically** a minute before
+ * it expires, so a long-running program does not start answering 401 when
+ * the hour ends.
+ *
+ * Building the layer mints the first token, so a misconfigured app fails
+ * construction with `GitHubAppError`. After that, a failure to obtain
+ * credentials surfaces to the caller as a `GitHubError` (a
+ * `GitHubGraphQLError` from `graphql`) carrying the `GitHubAppError` as its
+ * cause. It is `kind: "unauthorized"`, unless the mint failed in a way a
+ * retry may cure: a network failure or a 5xx is `kind: "transport"`, and a
+ * rate limit is `kind: "rateLimited"` with the delay GitHub advised. The
+ * mint is retried by the layer's `RetryPolicy` before that, and the request
+ * that needed it does not retry it again.
+ *
+ * A spent token is renewed before the client looks at the request, so a
+ * request it refuses still costs a revoke and a mint, and if that renewal
+ * fails the caller sees the renewal's kind, not `refused`.
+ *
+ * The layer copies the whole request when it builds, `appId` and
+ * `privateKey` included, and every rotation uses that copy: to use a changed
+ * key, build a new layer.
+ *
+ * Requires the application's `HttpClient`, on the same terms as
+ * `GitHubClient.layerFromToken`; the mint, every rotation and the revoke go
+ * through it too.
+ *
+ * @public
+ */
+export const layerClient = (
+	request: TokenRequest,
+	options: Options = {},
+): Layer.Layer<GitHubClient.GitHubClient, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
+	Layer.effect(
+		GitHubClient.GitHubClient,
+		Effect.gen(function* () {
+			// Pinned once for the layer, so every rotation mints with the same scope.
+			const pinned = yield* Effect.fromResult(pinRequest(request));
+			const app = yield* GitHubApp;
+			return yield* makeRotatingClient(
+				Effect.map(app.token(pinned.request), (minted) => ({
+					token: minted.token,
+					expiresAtMillis: DateTime.toEpochMillis(minted.expiresAt),
+				})),
+				app.revoke,
+				options,
+				"GitHubApp.clientLayer",
+			);
+		}),
+	).pipe(Layer.provide(layerWith(options)));
+
+/**
+ * A {@link GitHubClient.GitHubClient} authenticated as the app itself, with an App JWT.
+ *
+ * @remarks
+ * An App JWT authenticates only the app-level routes: `/app` and everything
+ * under `/app/*` (the app's installations and their token mint, its webhook
+ * configuration and deliveries), plus the three installation lookups that
+ * require a JWT: `GET /repos/{owner}/{repo}/installation`,
+ * `GET /orgs/{org}/installation` and `GET /users/{username}/installation`.
+ * Installation-scoped routes (a repository's contents, issues, pulls and the
+ * rest) answer 401 to it; reach those through {@link GitHubApp.layerClient}
+ * with an installation token instead.
+ *
+ * The motivating use is a webhook redelivery sweep, which lists recent
+ * deliveries with `GET /app/hook/deliveries` and redelivers a failed one
+ * with `POST /app/hook/deliveries/{delivery_id}/attempts`.
+ *
+ * The JWT is signed locally, never fetched, so building the layer makes no
+ * request; a key that will not sign fails construction with
+ * `GitHubAppError { kind: "jwt" }`. A JWT lives nine minutes and is
+ * re-signed a minute before it expires, so a long-running sweep keeps
+ * authenticating; calls in between reuse it. It cannot be revoked, so
+ * release does nothing. A later signing failure surfaces to the caller as
+ * `GitHubError { kind: "unauthorized" }` carrying the `GitHubAppError` as
+ * its cause, as with {@link GitHubApp.layerClient}.
+ *
+ * The layer reads `appId` and `privateKey` from `credentials` again for
+ * each signature, so a key can be rotated without a new layer: give an
+ * object whose `privateKey` is a getter, or assign to it. The JWT in use
+ * is kept until it is due to be re-signed, so keep the old key valid for
+ * nine minutes after the change. {@link GitHubApp.layerClient} copies its
+ * request instead.
+ *
+ * @example
+ * ```ts
+ * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+ * import { GitHubApp, GitHubClient } from "@effected/github";
+ * import { Effect, Layer, Redacted } from "effect";
+ * import { FetchHttpClient } from "effect/http";
+ *
+ * const sweep = Effect.gen(function* () {
+ *   const client = yield* GitHubClient.GitHubClient;
+ *   const deliveries = yield* client.request("GET /app/hook/deliveries", { per_page: 100 });
+ *   for (const delivery of deliveries) {
+ *     if (delivery.status_code >= 400) {
+ *       yield* client.request("POST /app/hook/deliveries/{delivery_id}/attempts", {
+ *         // octokit types a delivery id as number | bigint; the route takes a number.
+ *         delivery_id: Number(delivery.id),
+ *       });
+ *     }
+ *   }
+ * });
+ *
+ * const layer = GitHubApp.layerAppClient({
+ *   appId: "12345",
+ *   privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
+ * }).pipe(Layer.provide(Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer)));
+ *
+ * Effect.runPromise(Effect.provide(sweep, layer));
+ * ```
+ *
+ * @public
+ */
+export const layerAppClient = (
+	credentials: Credentials,
+	options: Options = {},
+): Layer.Layer<GitHubClient.GitHubClient, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
+	Layer.effect(
+		GitHubClient.GitHubClient,
+		Effect.flatMap(Effect.service(Signature.Signature), (signature) =>
+			makeRotatingClient(
+				Effect.provideService(mintJwt(credentials), Signature.Signature, signature),
+				() => Effect.void,
+				options,
+				"GitHubApp.appClientLayer",
+			),
+		),
 	);
 
-	/**
-	 * A transport with custom settings.
-	 *
-	 * @remarks
-	 * Parameterized, so **bind the result to a `const`** and reuse it. Calling
-	 * this at two provide sites builds two instances, because layers are
-	 * memoized by reference.
-	 *
-	 * Requires the application's `HttpClient` and `Signature`, as
-	 * {@link GitHubApp.layer} does.
-	 */
-	static readonly layerWith = (
-		options: GitHubAppOptions,
-	): Layer.Layer<GitHubApp, never, Signature.Signature | HttpClient.HttpClient> =>
-		Layer.effect(GitHubApp, makeApp(options));
+/**
+ * An installation token, reused from an {@link InstallationTokenStore.InstallationTokenStore}
+ * while it has `margin` (five minutes by default) left to live.
+ *
+ * @remarks
+ * For a program that authenticates per request scope (a Worker handling a
+ * webhook, say) and would otherwise mint a fresh token every time.
+ *
+ * Tokens are cached per installation and scope. A request narrowed with
+ * `permissions`, `repositories` or `repositoryIds` is answered only with a
+ * token that was asked for with that same scope, never a wider or a narrower
+ * one, whatever the store does with its keys. The order of a list, a
+ * duplicate and the case of a repository name do not make another scope.
+ *
+ * A stored value that will not decode, or a token within `margin` of
+ * expiry, is a miss: the token is minted with
+ * {@link GitHubApp.Shape.token} and written back with a TTL of its expiry
+ * minus `margin`. A token minted with less than `margin` to live is returned
+ * but not stored.
+ *
+ * The store never fails this call: a `get` that fails or dies is a miss and
+ * a `set` that fails or dies is ignored. Only interruption propagates.
+ *
+ * **A cached token is never revoked**: another scope or isolate may be using
+ * it. It expires on its own, within the hour.
+ *
+ * Within one process, concurrent misses for one installation and scope are
+ * **single-flight**: the first caller mints and the others wait for that
+ * mint and return the same token with `source: "joined"`, so a batch that
+ * fans out over one scope on a cold store costs one mint, not one
+ * per fiber. The in-flight record lives with the `GitHubApp` service and is
+ * released when the mint settles, however it settles: a failed mint fails
+ * every waiter with the same `GitHubAppError`, and the next call mints
+ * again. Interrupting the leader does not strand the waiters: the mint runs
+ * in its own fiber and completes for them. Across isolates, two misses
+ * still both mint and the later write wins. That is expected: the store may
+ * span isolates, so the kit cannot lock it, and an extra token costs one
+ * call and expires on its own.
+ *
+ * The encoded value written to the store contains the raw token, so
+ * encrypting it at rest is the store's job.
+ *
+ * @public
+ */
+export const cachedToken = (
+	request: CachedTokenRequest,
+): Effect.Effect<CachedToken, GitHubAppError, GitHubApp | InstallationTokenStore> =>
+	Effect.flatMap(GitHubApp, (app) => app.cachedToken(request));
 
-	/**
-	 * A {@link GitHubClient} authenticated as an app installation.
-	 *
-	 * @remarks
-	 * The token's lifetime is the layer's scope: it is minted on build and
-	 * **revoked on release**, best-effort, so a workflow does not leave live
-	 * credentials behind. It is also **re-minted automatically** a minute before
-	 * it expires, so a long-running program does not start answering 401 when
-	 * the hour ends.
-	 *
-	 * Building the layer mints the first token, so a misconfigured app fails
-	 * construction with `GitHubAppError`. After that, a failure to obtain
-	 * credentials surfaces to the caller as a `GitHubError` (a
-	 * `GitHubGraphQLError` from `graphql`) carrying the `GitHubAppError` as its
-	 * cause. It is `kind: "unauthorized"`, unless the mint failed in a way a
-	 * retry may cure: a network failure or a 5xx is `kind: "transport"`, and a
-	 * rate limit is `kind: "rateLimited"` with the delay GitHub advised. The
-	 * mint is retried by the layer's `RetryPolicy` before that, and the request
-	 * that needed it does not retry it again.
-	 *
-	 * A spent token is renewed before the client looks at the request, so a
-	 * request it refuses still costs a revoke and a mint, and if that renewal
-	 * fails the caller sees the renewal's kind, not `refused`.
-	 *
-	 * The layer copies the whole request when it builds, `appId` and
-	 * `privateKey` included, and every rotation uses that copy: to use a changed
-	 * key, build a new layer.
-	 *
-	 * Requires the application's `HttpClient`, on the same terms as
-	 * `GitHubClient.layerFromToken`; the mint, every rotation and the revoke go
-	 * through it too.
-	 */
-	static readonly clientLayer = (
-		request: TokenRequest,
-		options: GitHubAppOptions = {},
-	): Layer.Layer<GitHubClient, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
-		Layer.effect(
-			GitHubClient,
-			Effect.gen(function* () {
-				// Pinned once for the layer, so every rotation mints with the same scope.
-				const pinned = yield* Effect.fromResult(pinRequest(request));
-				const app = yield* GitHubApp;
-				return yield* makeRotatingClient(
-					Effect.map(app.token(pinned.request), (minted) => ({
-						token: minted.token,
-						expiresAtMillis: DateTime.toEpochMillis(minted.expiresAt),
-					})),
-					app.revoke,
-					options,
-					"GitHubApp.clientLayer",
-				);
-			}),
-		).pipe(Layer.provide(GitHubApp.layerWith(options)));
+/**
+ * A {@link GitHubClient.GitHubClient} authenticated with {@link GitHubApp.cachedToken}.
+ *
+ * @remarks
+ * Built per request scope: provide it where the request is handled, over a
+ * `GitHubApp` and an `InstallationTokenStore` provided once at the edge.
+ * Unlike {@link GitHubApp.layerClient} it **never revokes** the token, not
+ * even on release, because the token is shared through the store, and it
+ * does not rotate, so set `margin` longer than the scope's work can take;
+ * the token is good for at least `margin` unless GitHub issued it with less
+ * (see {@link GitHubApp.CachedTokenRequest.margin}).
+ *
+ * `options` configures this client's transport only, not the mint: the
+ * token is minted by whichever `GitHubApp` the edge provides. On GitHub
+ * Enterprise, build that with the same API root, for example
+ * `GitHubApp.layerWith({ baseUrl })`, or the mint goes to github.com.
+ *
+ * Requires the application's `HttpClient` for this client's own requests,
+ * on the same terms as `GitHubClient.layerFromToken`.
+ *
+ * @example
+ * ```ts
+ * import { GitHubApp, GitHubClient, InstallationTokenStore } from "@effected/github";
+ * import { Effect, Layer, Redacted } from "effect";
+ * import { SecureRandom, Signature } from "effect/crypto";
+ * import { FetchHttpClient } from "effect/http";
+ *
+ * const handle = (installationId: number) =>
+ *   Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+ *     client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widgets" }),
+ *   ).pipe(
+ *     Effect.provide(
+ *       GitHubApp.layerCachedClient({
+ *         appId: "12345",
+ *         privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
+ *         installationId,
+ *       }),
+ *     ),
+ *   );
+ *
+ * const Edge = Layer.mergeAll(
+ *   Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+ *   FetchHttpClient.layer,
+ * );
+ *
+ * // Once, at the edge. On GitHub Enterprise, use layerWith({ baseUrl }).
+ * // provideMerge, because the cached client sends through the same HttpClient.
+ * const Live = Layer.mergeAll(GitHubApp.layer, InstallationTokenStore.layerMemory).pipe(Layer.provideMerge(Edge));
+ *
+ * Effect.runPromise(Effect.provide(handle(42), Live));
+ * ```
+ *
+ * @public
+ */
+export const layerCachedClient = (
+	request: CachedTokenRequest,
+	options: Options = {},
+): Layer.Layer<GitHubClient.GitHubClient, GitHubAppError, GitHubApp | InstallationTokenStore | HttpClient.HttpClient> =>
+	Layer.unwrap(
+		Effect.map(cachedToken(request), (cached) =>
+			GitHubClient.layerFromToken({ ...options, token: cached.token.token }),
+		),
+	);
 
-	/**
-	 * A {@link GitHubClient} authenticated as the app itself, with an App JWT.
-	 *
-	 * @remarks
-	 * An App JWT authenticates only the app-level routes: `/app` and everything
-	 * under `/app/*` (the app's installations and their token mint, its webhook
-	 * configuration and deliveries), plus the three installation lookups that
-	 * require a JWT: `GET /repos/{owner}/{repo}/installation`,
-	 * `GET /orgs/{org}/installation` and `GET /users/{username}/installation`.
-	 * Installation-scoped routes (a repository's contents, issues, pulls and the
-	 * rest) answer 401 to it; reach those through {@link GitHubApp.clientLayer}
-	 * with an installation token instead.
-	 *
-	 * The motivating use is a webhook redelivery sweep, which lists recent
-	 * deliveries with `GET /app/hook/deliveries` and redelivers a failed one
-	 * with `POST /app/hook/deliveries/{delivery_id}/attempts`.
-	 *
-	 * The JWT is signed locally, never fetched, so building the layer makes no
-	 * request; a key that will not sign fails construction with
-	 * `GitHubAppError { kind: "jwt" }`. A JWT lives nine minutes and is
-	 * re-signed a minute before it expires, so a long-running sweep keeps
-	 * authenticating; calls in between reuse it. It cannot be revoked, so
-	 * release does nothing. A later signing failure surfaces to the caller as
-	 * `GitHubError { kind: "unauthorized" }` carrying the `GitHubAppError` as
-	 * its cause, as with {@link GitHubApp.clientLayer}.
-	 *
-	 * The layer reads `appId` and `privateKey` from `credentials` again for
-	 * each signature, so a key can be rotated without a new layer: give an
-	 * object whose `privateKey` is a getter, or assign to it. The JWT in use
-	 * is kept until it is due to be re-signed, so keep the old key valid for
-	 * nine minutes after the change. {@link GitHubApp.clientLayer} copies its
-	 * request instead.
-	 *
-	 * @example
-	 * ```ts
-	 * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-	 * import { GitHubApp, GitHubClient } from "@effected/github";
-	 * import { Effect, Layer, Redacted } from "effect";
-	 * import { FetchHttpClient } from "effect/http";
-	 *
-	 * const sweep = Effect.gen(function* () {
-	 *   const client = yield* GitHubClient;
-	 *   const deliveries = yield* client.request("GET /app/hook/deliveries", { per_page: 100 });
-	 *   for (const delivery of deliveries) {
-	 *     if (delivery.status_code >= 400) {
-	 *       yield* client.request("POST /app/hook/deliveries/{delivery_id}/attempts", {
-	 *         // octokit types a delivery id as number | bigint; the route takes a number.
-	 *         delivery_id: Number(delivery.id),
-	 *       });
-	 *     }
-	 *   }
-	 * });
-	 *
-	 * const layer = GitHubApp.appClientLayer({
-	 *   appId: "12345",
-	 *   privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
-	 * }).pipe(Layer.provide(Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer)));
-	 *
-	 * Effect.runPromise(Effect.provide(sweep, layer));
-	 * ```
-	 */
-	static readonly appClientLayer = (
-		credentials: AppCredentials,
-		options: GitHubAppOptions = {},
-	): Layer.Layer<GitHubClient, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
-		Layer.effect(
-			GitHubClient,
-			Effect.flatMap(Effect.service(Signature.Signature), (signature) =>
-				makeRotatingClient(
-					Effect.provideService(mintJwt(credentials), Signature.Signature, signature),
-					() => Effect.void,
-					options,
-					"GitHubApp.appClientLayer",
-				),
-			),
-		);
-
-	/**
-	 * An installation token, reused from an {@link InstallationTokenStore.InstallationTokenStore}
-	 * while it has `margin` (five minutes by default) left to live.
-	 *
-	 * @remarks
-	 * For a program that authenticates per request scope (a Worker handling a
-	 * webhook, say) and would otherwise mint a fresh token every time.
-	 *
-	 * Tokens are cached per installation and scope. A request narrowed with
-	 * `permissions`, `repositories` or `repositoryIds` is answered only with a
-	 * token that was asked for with that same scope, never a wider or a narrower
-	 * one, whatever the store does with its keys. The order of a list, a
-	 * duplicate and the case of a repository name do not make another scope.
-	 *
-	 * A stored value that will not decode, or a token within `margin` of
-	 * expiry, is a miss: the token is minted with
-	 * {@link GitHubAppShape.token} and written back with a TTL of its expiry
-	 * minus `margin`. A token minted with less than `margin` to live is returned
-	 * but not stored.
-	 *
-	 * The store never fails this call: a `get` that fails or dies is a miss and
-	 * a `set` that fails or dies is ignored. Only interruption propagates.
-	 *
-	 * **A cached token is never revoked**: another scope or isolate may be using
-	 * it. It expires on its own, within the hour.
-	 *
-	 * Within one process, concurrent misses for one installation and scope are
-	 * **single-flight**: the first caller mints and the others wait for that
-	 * mint and return the same token with `source: "joined"`, so a batch that
-	 * fans out over one scope on a cold store costs one mint, not one
-	 * per fiber. The in-flight record lives with the `GitHubApp` service and is
-	 * released when the mint settles, however it settles: a failed mint fails
-	 * every waiter with the same `GitHubAppError`, and the next call mints
-	 * again. Interrupting the leader does not strand the waiters: the mint runs
-	 * in its own fiber and completes for them. Across isolates, two misses
-	 * still both mint and the later write wins. That is expected: the store may
-	 * span isolates, so the kit cannot lock it, and an extra token costs one
-	 * call and expires on its own.
-	 *
-	 * The encoded value written to the store contains the raw token, so
-	 * encrypting it at rest is the store's job.
-	 */
-	static readonly cachedToken = (
-		request: CachedTokenRequest,
-	): Effect.Effect<CachedToken, GitHubAppError, GitHubApp | InstallationTokenStore> =>
-		Effect.flatMap(GitHubApp, (app) => app.cachedToken(request));
-
-	/**
-	 * A {@link GitHubClient} authenticated with {@link GitHubApp.cachedToken}.
-	 *
-	 * @remarks
-	 * Built per request scope: provide it where the request is handled, over a
-	 * `GitHubApp` and an `InstallationTokenStore` provided once at the edge.
-	 * Unlike {@link GitHubApp.clientLayer} it **never revokes** the token, not
-	 * even on release, because the token is shared through the store, and it
-	 * does not rotate, so set `margin` longer than the scope's work can take;
-	 * the token is good for at least `margin` unless GitHub issued it with less
-	 * (see {@link CachedTokenRequest.margin}).
-	 *
-	 * `options` configures this client's transport only, not the mint: the
-	 * token is minted by whichever `GitHubApp` the edge provides. On GitHub
-	 * Enterprise, build that with the same API root, for example
-	 * `GitHubApp.layerWith({ baseUrl })`, or the mint goes to github.com.
-	 *
-	 * Requires the application's `HttpClient` for this client's own requests,
-	 * on the same terms as `GitHubClient.layerFromToken`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { GitHubApp, GitHubClient, InstallationTokenStore } from "@effected/github";
-	 * import { Effect, Layer, Redacted } from "effect";
-	 * import { SecureRandom, Signature } from "effect/crypto";
-	 * import { FetchHttpClient } from "effect/http";
-	 *
-	 * const handle = (installationId: number) =>
-	 *   Effect.flatMap(GitHubClient, (client) =>
-	 *     client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widgets" }),
-	 *   ).pipe(
-	 *     Effect.provide(
-	 *       GitHubApp.cachedClientLayer({
-	 *         appId: "12345",
-	 *         privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
-	 *         installationId,
-	 *       }),
-	 *     ),
-	 *   );
-	 *
-	 * const Edge = Layer.mergeAll(
-	 *   Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-	 *   FetchHttpClient.layer,
-	 * );
-	 *
-	 * // Once, at the edge. On GitHub Enterprise, use GitHubApp.layerWith({ baseUrl }).
-	 * // provideMerge, because the cached client sends through the same HttpClient.
-	 * const Live = Layer.mergeAll(GitHubApp.layer, InstallationTokenStore.layerMemory).pipe(Layer.provideMerge(Edge));
-	 *
-	 * Effect.runPromise(Effect.provide(handle(42), Live));
-	 * ```
-	 */
-	static readonly cachedClientLayer = (
-		request: CachedTokenRequest,
-		options: GitHubAppOptions = {},
-	): Layer.Layer<GitHubClient, GitHubAppError, GitHubApp | InstallationTokenStore | HttpClient.HttpClient> =>
-		Layer.unwrap(
-			Effect.map(GitHubApp.cachedToken(request), (cached) =>
-				GitHubClient.layerFromToken({ ...options, token: cached.token.token }),
-			),
-		);
-
-	/** An in-memory double; an unstubbed member dies when run, naming itself. */
-	static readonly makeTest = (overrides: Partial<GitHubAppShape> = {}): GitHubAppShape => {
-		const token = overrides.token ?? (() => dies("token"));
-		return {
-			token,
-			scopedToken: overrides.scopedToken ?? (() => dies("scopedToken")),
-			revoke: overrides.revoke ?? (() => dies("revoke")),
-			identity: overrides.identity ?? (() => dies("identity")),
-			botUser: overrides.botUser ?? (() => dies("botUser")),
-			installations: overrides.installations ?? (() => dies("installations")),
-			// The real caching over the double's `token`, so a test that stubs
-			// `token` exercises the store and the single-flight path for real.
-			cachedToken: overrides.cachedToken ?? makeCachedToken(token),
-		};
+/**
+ * An in-memory double; an unstubbed member dies when run, naming itself.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => {
+	const token = overrides.token ?? (() => dies("token"));
+	return {
+		token,
+		scopedToken: overrides.scopedToken ?? (() => dies("scopedToken")),
+		revoke: overrides.revoke ?? (() => dies("revoke")),
+		identity: overrides.identity ?? (() => dies("identity")),
+		botUser: overrides.botUser ?? (() => dies("botUser")),
+		installations: overrides.installations ?? (() => dies("installations")),
+		// The real caching over the double's `token`, so a test that stubs
+		// `token` exercises the store and the single-flight path for real.
+		cachedToken: overrides.cachedToken ?? makeCachedToken(token),
 	};
+};
 
-	/** {@link GitHubApp.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubAppShape> = {}): Layer.Layer<GitHubApp> =>
-		Layer.succeed(GitHubApp, GitHubApp.makeTest(overrides));
-}
+/**
+ * {@link GitHubApp.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubApp> =>
+	Layer.succeed(GitHubApp, makeTest(overrides));
 
 /**
  * The app-authentication surface.
@@ -780,7 +797,7 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
  *
  * @public
  */
-export interface GitHubAppShape {
+export interface Shape {
 	/**
 	 * Mint an installation token.
 	 *
@@ -816,13 +833,13 @@ export interface GitHubAppShape {
 	 * `"identity"`. A bot user that cannot be read is left out of the answer.
 	 */
 	readonly identity: (
-		request: AppCredentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
-	) => Effect.Effect<AppIdentity, GitHubAppError>;
+		request: Credentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
+	) => Effect.Effect<Identity, GitHubAppError>;
 	/**
 	 * The app's bot user, `GET /users/{slug}[bot]`.
 	 *
 	 * @remarks
-	 * Unlike {@link GitHubAppShape.identity}, which treats the bot user as
+	 * Unlike {@link GitHubApp.Shape.identity}, which treats the bot user as
 	 * optional enrichment and omits it when the lookup fails, this fails with
 	 * `kind: "identity"` — for a caller that authorizes on the bot's id, a
 	 * missing id is an error, not a degraded answer. Get the slug from
@@ -830,7 +847,7 @@ export interface GitHubAppShape {
 	 */
 	readonly botUser: (request: BotUserRequest) => Effect.Effect<BotUser, GitHubAppError>;
 	/** Every installation of the app. */
-	readonly installations: (credentials: AppCredentials) => Effect.Effect<ReadonlyArray<Installation>, GitHubAppError>;
+	readonly installations: (credentials: Credentials) => Effect.Effect<ReadonlyArray<Installation>, GitHubAppError>;
 	/**
 	 * An installation token, reused from the {@link InstallationTokenStore.InstallationTokenStore}
 	 * while it has `margin` left to live; {@link GitHubApp.cachedToken} is this
@@ -892,7 +909,7 @@ const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubA
 	const { appId, privateKey, installationId, owner } = request;
 	if (installationId !== undefined && !isId(installationId)) return Result.fail(malformedInstallationId());
 	return Result.mapBoth(scopeBody(request), {
-		onFailure: (reason) => GitHubAppError.of("token", reason),
+		onFailure: (reason) => makeError("token", reason),
 		onSuccess: (scope): PinnedRequest => {
 			const { permissions, repositories, repository_ids: repositoryIds } = scope;
 			return {
@@ -911,7 +928,7 @@ const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubA
 	});
 };
 
-const malformedInstallationId = () => GitHubAppError.of("token", "installationId must be a positive integer");
+const malformedInstallationId = () => makeError("token", "installationId must be a positive integer");
 
 /** A store call that can never fail its caller: failures and defects become `fallback`; interruption propagates. */
 const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A> =>
@@ -934,7 +951,7 @@ const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A
  * whole canonical scope, not the short form the store's key has: two scopes
  * that share a store key must not share a token.
  */
-const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cachedToken"] => {
+const makeCachedToken = (token: Shape["token"]): Shape["cachedToken"] => {
 	const inFlight = new Map<string, Deferred.Deferred<InstallationToken, GitHubAppError>>();
 	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (input: CachedTokenRequest) {
 		const pinned = yield* Effect.fromResult(pinRequest(input));
@@ -953,7 +970,7 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 						(duration) => Duration.isFinite(duration) && !Duration.isNegative(duration),
 					);
 		if (Option.isNone(margin)) {
-			return yield* GitHubAppError.of("token", "the cache margin must be a finite, non-negative duration");
+			return yield* makeError("token", "the cache margin must be a finite, non-negative duration");
 		}
 		const scope = canonicalScope(pinned.scope);
 		const key = storeKey(installationId, scope);
@@ -1018,33 +1035,33 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 const dies = unstubbed("GitHubApp.makeTest");
 
 /** Mint an app JWT: iat 60 s in the past (clock drift), exp 9 minutes after now (GitHub caps at 10). */
-const mintJwt = (credentials: AppCredentials): Effect.Effect<RotatingCredential, GitHubAppError, Signature.Signature> =>
+const mintJwt = (credentials: Credentials): Effect.Effect<RotatingCredential, GitHubAppError, Signature.Signature> =>
 	Effect.gen(function* () {
-		// Read together: `appClientLayer` signs with whatever the caller's object holds now, and a wait comes next.
+		// Read together: `layerAppClient` signs with whatever the caller's object holds now, and a wait comes next.
 		const { appId, privateKey } = credentials;
 		const key = yield* JwtKey.fromPkcs8Pem(privateKey, { alg: "RS256" });
 		const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
 		const exp = now + 9 * 60;
 		const token = yield* Jwt.sign({ iat: now - 60, exp, iss: appId }, key);
 		return { token: Redacted.make(token), expiresAtMillis: exp * 1000 };
-	}).pipe(Effect.catchTag("JwtError", (error) => Effect.fail(GitHubAppError.of("jwt", error.detail, error))));
+	}).pipe(Effect.catchTag("JwtError", (error) => Effect.fail(makeError("jwt", error.detail, error))));
 
 /** A client speaking as the app itself. */
 const appClientOf = (
-	credentials: AppCredentials,
-	options: GitHubAppOptions,
-): Effect.Effect<GitHubClientShape, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
+	credentials: Credentials,
+	options: Options,
+): Effect.Effect<GitHubClient.Shape, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
 	Effect.flatMap(mintJwt(credentials), ({ token }) => makeClientShape({ ...options, token }));
 
 /** A client speaking as a holder of `token`, or as nobody when there is none. */
 const asBearer = (
 	token: Redacted.Redacted<string> | undefined,
-	options: GitHubAppOptions,
-): Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient> =>
+	options: Options,
+): Effect.Effect<GitHubClient.Shape, never, HttpClient.HttpClient> =>
 	makeClientShape({ ...options, token: token ?? Redacted.make("") });
 
 const appFailure = (kind: GitHubAppError["kind"]) => (error: GitHubError) =>
-	Effect.fail(GitHubAppError.of(kind, error.reason, error));
+	Effect.fail(makeError(kind, error.reason, error));
 
 /** The permissions the token route takes, as octokit types them. */
 type AppPermissions = NonNullable<
@@ -1062,9 +1079,7 @@ const NOT_GRANTED = /permissions requested are not granted to this installation\
 const mintFailure = (error: GitHubError) =>
 	appFailure(error.status === 422 && NOT_GRANTED.test(error.reason) ? "permission" : "token")(error);
 
-function makeApp(
-	options: GitHubAppOptions,
-): Effect.Effect<GitHubAppShape, never, Signature.Signature | HttpClient.HttpClient> {
+function makeApp(options: Options): Effect.Effect<Shape, never, Signature.Signature | HttpClient.HttpClient> {
 	// Validated here, eagerly, so a malformed version fails at layer
 	// construction rather than on the first token mint.
 	return Effect.gen(function* () {
@@ -1077,19 +1092,15 @@ function makeApp(
 
 // The layer's `Signature` and `HttpClient` are captured once, so the service's
 // methods sign the App JWT and send without widening their own requirements.
-function makeAppWith(
-	options: GitHubAppOptions,
-	signature: Signature.Signature["Service"],
-	http: HttpClient.HttpClient,
-): GitHubAppShape {
-	const asApp = (credentials: AppCredentials, clientOptions: GitHubAppOptions) =>
+function makeAppWith(options: Options, signature: Signature.Signature["Service"], http: HttpClient.HttpClient): Shape {
+	const asApp = (credentials: Credentials, clientOptions: Options) =>
 		appClientOf(credentials, clientOptions).pipe(
 			Effect.provideService(Signature.Signature, signature),
 			Effect.provideService(HttpClient.HttpClient, http),
 		);
 	const asBearerHere = (token: Redacted.Redacted<string> | undefined) =>
 		Effect.provideService(asBearer(token, options), HttpClient.HttpClient, http);
-	const installations = Effect.fn("effected.github.GitHubApp.installations")(function* (credentials: AppCredentials) {
+	const installations = Effect.fn("effected.github.GitHubApp.installations")(function* (credentials: Credentials) {
 		const client = yield* asApp(credentials, options);
 		const raw = yield* client.paginate("GET /app/installations", {}).pipe(Effect.catch(appFailure("installation")));
 		return yield* Effect.forEach(raw, (reply) => {
@@ -1107,7 +1118,7 @@ function makeAppWith(
 							...readField("updatedAt", Schema.DateTimeUtcFromString, entry.updated_at),
 						}),
 					)
-				: GitHubAppError.of("installation", "GitHub returned an installation without a usable id");
+				: makeError("installation", "GitHub returned an installation without a usable id");
 		});
 	}, SpanSeal.seal);
 
@@ -1121,7 +1132,7 @@ function makeAppWith(
 						const match = all.find((entry) => entry.account?.toLowerCase() === wanted);
 						if (match !== undefined) return match.id;
 						return yield* Effect.fail(
-							GitHubAppError.of(
+							makeError(
 								"installation",
 								`the app is not installed on ${request.owner} (installed on: ${all.map((entry) => entry.account ?? entry.id).join(", ") || "nothing"})`,
 							),
@@ -1130,7 +1141,7 @@ function makeAppWith(
 					const only = all[0];
 					if (all.length === 1 && only !== undefined) return only.id;
 					return yield* Effect.fail(
-						GitHubAppError.of(
+						makeError(
 							"installation",
 							all.length === 0
 								? "the app has no installations"
@@ -1166,7 +1177,7 @@ function makeAppWith(
 			permissions: normalizePermissions(reply.permissions),
 		}).pipe(
 			Effect.catchTag("SchemaError", (error) =>
-				Effect.fail(GitHubAppError.of("token", "GitHub returned an unexpected token payload", error)),
+				Effect.fail(makeError("token", "GitHub returned an unexpected token payload", error)),
 			),
 		);
 	}, SpanSeal.seal);
@@ -1184,21 +1195,21 @@ function makeAppWith(
 		Effect.acquireRelease(token(request), (minted) => Effect.ignore(revoke(minted.token)));
 
 	const identity = Effect.fn("effected.github.GitHubApp.identity")(function* (
-		request: AppCredentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
+		request: Credentials & { readonly installationToken?: Redacted.Redacted<string> | undefined },
 	) {
 		const appClient = yield* asApp(request, options);
 		const app = yield* appClient.request("GET /app", {}).pipe(Effect.catch(appFailure("identity")));
 		const { slug, name } = fieldsOf(app);
 		// An empty slug would look up the user `[bot]`, which is no app's.
 		if (typeof slug !== "string" || slug === "" || typeof name !== "string") {
-			return yield* GitHubAppError.of("identity", "GitHub returned an unexpected app");
+			return yield* makeError("identity", "GitHub returned an unexpected app");
 		}
 		// `GET /users/{slug}[bot]` rejects an app JWT, so this bears the
 		// installation token when one was supplied and otherwise runs
 		// unauthenticated — 60 requests per hour per IP.
 		const userClient = yield* asBearerHere(request.installationToken);
 		const user = yield* userClient.request("GET /users/{username}", { username: `${slug}[bot]` }).pipe(Effect.option);
-		return AppIdentity.make({
+		return Identity.make({
 			slug,
 			name,
 			...readField("userId", Schema.Int, readId(fieldsOf(Option.getOrUndefined(user)).id)),
@@ -1214,7 +1225,7 @@ function makeAppWith(
 		const { id, login } = fieldsOf(user);
 		return yield* Schema.decodeUnknownEffect(BotUser)({ id: readId(id), login }).pipe(
 			Effect.catchTag("SchemaError", (error) =>
-				Effect.fail(GitHubAppError.of("identity", "GitHub returned an unexpected bot user", error)),
+				Effect.fail(makeError("identity", "GitHub returned an unexpected bot user", error)),
 			),
 		);
 	}, SpanSeal.seal);
@@ -1265,7 +1276,7 @@ const mintOutcome = ({ cause }: GitHubAppError) =>
  * @remarks
  * The rotation is invisible to a caller: each member resolves the current
  * client first, and "current" means "minted, and not within a minute of
- * expiry" (the same skew as {@link InstallationToken.isExpired}). Rotating
+ * expiry" (the same skew as {@link GitHubApp.InstallationToken.isExpired}). Rotating
  * releases the credential it replaces, so at most one live credential exists
  * at a time and the scope's release releases the last of them. An
  * installation token is released by revoking it; an App JWT has nothing to
@@ -1274,16 +1285,16 @@ const mintOutcome = ({ cause }: GitHubAppError) =>
 const makeRotatingClient = (
 	mint: Effect.Effect<RotatingCredential, GitHubAppError>,
 	release: (token: Redacted.Redacted<string>) => Effect.Effect<void, GitHubAppError>,
-	options: GitHubAppOptions,
+	options: Options,
 	operation: string,
-): Effect.Effect<GitHubClientShape, GitHubAppError, Scope.Scope | HttpClient.HttpClient> =>
+): Effect.Effect<GitHubClient.Shape, GitHubAppError, Scope.Scope | HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		// Read once: every client this rotates through sends through it.
 		const http = yield* HttpClient.HttpClient;
 		// Every client this rotates through pins the same version, so it is
 		// resolved once, before the first mint.
 		const apiVersion = yield* resolveApiVersion(options.apiVersion);
-		const held = yield* Ref.make(Option.none<{ credential: RotatingCredential; client: GitHubClientShape }>());
+		const held = yield* Ref.make(Option.none<{ credential: RotatingCredential; client: GitHubClient.Shape }>());
 
 		const revokeHeld = Effect.flatMap(Ref.get(held), (current) =>
 			Option.isSome(current) ? Effect.ignore(release(current.value.credential.token)) : Effect.void,
@@ -1307,7 +1318,7 @@ const makeRotatingClient = (
 		yield* rotate;
 		yield* Effect.addFinalizer(() => revokeHeld);
 
-		const live: Effect.Effect<Option.Option<GitHubClientShape>> = Effect.gen(function* () {
+		const live: Effect.Effect<Option.Option<GitHubClient.Shape>> = Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis;
 			const state = yield* Ref.get(held);
 			return Option.isSome(state) && !isSpent(state.value.credential.expiresAtMillis, now)
@@ -1323,7 +1334,7 @@ const makeRotatingClient = (
 		const lock = yield* Semaphore.make(1);
 
 		/** The live client, re-minting first if the held credential is spent. */
-		const fresh: Effect.Effect<GitHubClientShape, GitHubAppError> = Effect.flatMap(live, (current) =>
+		const fresh: Effect.Effect<GitHubClient.Shape, GitHubAppError> = Effect.flatMap(live, (current) =>
 			Option.isSome(current)
 				? Effect.succeed(current.value)
 				: lock.withPermit(
@@ -1341,7 +1352,7 @@ const makeRotatingClient = (
 		// handling: widening every method's error type to add a GitHubAppError
 		// would tax every caller for a case only this layer can produce. Nothing
 		// here retries it: the mint has had its own retries by now.
-		const current: Effect.Effect<GitHubClientShape, GitHubError> = fresh.pipe(
+		const current: Effect.Effect<GitHubClient.Shape, GitHubError> = fresh.pipe(
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubError({
@@ -1354,7 +1365,7 @@ const makeRotatingClient = (
 			),
 		);
 
-		const currentForGraphQL: Effect.Effect<GitHubClientShape, GitHubGraphQLError> = fresh.pipe(
+		const currentForGraphQL: Effect.Effect<GitHubClient.Shape, GitHubGraphQLError> = fresh.pipe(
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubGraphQLError({
@@ -1404,6 +1415,6 @@ const makeRotatingClient = (
 				Option.isSome(state) ? state.value.client.rateLimit : Effect.succeed(Option.none()),
 			),
 			apiVersion,
-		} satisfies GitHubClientShape;
+		} satisfies GitHubClient.Shape;
 		return withDownload(withUploadChannel(shape, { baseUrl: options.baseUrl, upload }), download);
 	});

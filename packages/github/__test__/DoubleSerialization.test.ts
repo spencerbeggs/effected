@@ -3,7 +3,7 @@ import type { Layer } from "effect";
 import { Cause, Effect, Exit, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layers from "effect/Layer";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
 import { GitHubFixtures } from "../src/testing.js";
@@ -24,7 +24,7 @@ const ByOwner = GraphQL.makeDocument({
 
 interface Client {
 	readonly name: string;
-	readonly layer: Layer.Layer<GitHubClient>;
+	readonly layer: Layer.Layer<GitHubClient.GitHubClient>;
 	/** Calls that reached the handler, the fixture or the wire. */
 	readonly reached: () => number;
 }
@@ -77,8 +77,8 @@ const UNSERIALIZABLE: ReadonlyArray<readonly [string, unknown]> = [
 	["a cycle", cyclic],
 ];
 
-const run = <A, E>(client: Client, call: (github: GitHubClient["Service"]) => Effect.Effect<A, E>) =>
-	Effect.exit(Effect.flatMap(GitHubClient, call)).pipe(Effect.provide(client.layer));
+const run = <A, E>(client: Client, call: (github: GitHubClient.GitHubClient["Service"]) => Effect.Effect<A, E>) =>
+	Effect.exit(Effect.flatMap(GitHubClient.GitHubClient, call)).pipe(Effect.provide(client.layer));
 
 const failureOf = (exit: Exit.Exit<unknown, unknown>, label: string): unknown =>
 	Exit.isFailure(exit) ? Cause.squash(exit.cause) : assert.fail(`${label}: the call succeeded`);
@@ -92,7 +92,7 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 					{ ...COORDS, data: { title: value } },
 				]) {
 					for (const member of ["request", "requestDecoded"] as const) {
-						const call = (github: GitHubClient["Service"]) =>
+						const call = (github: GitHubClient.GitHubClient["Service"]) =>
 							member === "request"
 								? github.request(ISSUES, params as never)
 								: github.requestDecoded(ISSUES, params, Anything);
@@ -121,7 +121,7 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 	it.effect("a GraphQL variable JSON cannot hold", () =>
 		Effect.gen(function* () {
 			for (const [what, owner] of UNSERIALIZABLE) {
-				const call = (github: GitHubClient["Service"]) => github.graphql(ByOwner, { owner });
+				const call = (github: GitHubClient.GitHubClient["Service"]) => github.graphql(ByOwner, { owner });
 				const expected = failureOf(yield* run(live(), call), `live ${what}`);
 				assert.instanceOf(expected, GraphQL.GitHubGraphQLError);
 				for (const make of [stubbed, fixture]) {
@@ -146,7 +146,7 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 				[ISSUES, { ...COORDS, data: new Date(0) }],
 				["FETCH /repos/{owner}/{repo}", COORDS],
 			] as const) {
-				const call = (github: GitHubClient["Service"]) => github.requestDecoded(route, params, Anything);
+				const call = (github: GitHubClient.GitHubClient["Service"]) => github.requestDecoded(route, params, Anything);
 				const expected = failureOf(yield* run(live(), call), `live ${route}`) as GitHubError.GitHubError;
 				assert.strictEqual(expected.kind, "refused");
 				for (const make of [stubbed, fixture]) {
@@ -163,7 +163,7 @@ describe("the shipped doubles refuse what the live client cannot serialize", () 
 
 	it.effect("control: what the live client sends, each double serves", () =>
 		Effect.gen(function* () {
-			const calls: ReadonlyArray<(github: GitHubClient["Service"]) => Effect.Effect<unknown, unknown>> = [
+			const calls: ReadonlyArray<(github: GitHubClient.GitHubClient["Service"]) => Effect.Effect<unknown, unknown>> = [
 				// A bigint in a path or a query string is text, not JSON.
 				(github) => github.requestDecoded("GET /repos/{owner}/{repo}/issues", { ...COORDS, page: 10n }, Anything),
 				(github) => github.requestDecoded(ISSUES, { ...COORDS, data: new Uint8Array([1]) }, Anything),

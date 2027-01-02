@@ -2,11 +2,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import type { Effect, Stream } from "effect";
 import { Schema } from "effect";
-import type { GitHubClientShape } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import type { Document, GitHubGraphQLError } from "../src/GraphQL.js";
 import { PageInfo, makeDocument, paginateConnection, paginateConnectionStream } from "../src/GraphQL.js";
 
-declare const client: GitHubClientShape;
+declare const client: GitHubClient.Shape;
 
 interface Answer {
 	readonly viewer: string;

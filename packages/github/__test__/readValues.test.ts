@@ -4,7 +4,7 @@ import { Effect, Exit } from "effect";
 import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
 import * as CodeScanning from "../src/CodeScanning.js";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositorySecurity from "../src/RepositorySecurity.js";
@@ -21,7 +21,11 @@ interface ReadCase {
 	/** `<Service>.<member>`, which is also the end of the span's name. */
 	readonly name: string;
 	/** The member, taken off the live service and not run. */
-	readonly held: Effect.Effect<Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>, never, GitHubClient>;
+	readonly held: Effect.Effect<
+		Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>,
+		never,
+		GitHubClient.GitHubClient
+	>;
 	/** The same member of a double with no overrides. */
 	readonly unstubbed: () => Effect.Effect<unknown, GitHubError.GitHubError, Repo.Repo>;
 	readonly path: string;

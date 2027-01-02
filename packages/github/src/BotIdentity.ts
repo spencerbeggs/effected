@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
  * A **pure class**, not a `GitHubApp` service member: a synchronous method on
  * the service shape would be required in every `Layer.mock` and would silently
  * degrade every partial double to a full implementation. Get one from
- * `InstallationToken.botIdentity` or `AppIdentity.botIdentity`.
+ * `GitHubApp.InstallationToken.botIdentity` or `GitHubApp.Identity.botIdentity`.
  *
  * @public
  */
@@ -17,24 +17,6 @@ export class BotIdentity extends Schema.Class<BotIdentity>("BotIdentity")({
 	/** The no-reply address GitHub attributes to that account. */
 	email: Schema.String,
 }) {
-	/** The identity for an app, given whatever of its identity is known. */
-	static forApp(source: { readonly appSlug: string; readonly appUserId?: number | undefined }): BotIdentity {
-		const name = `${source.appSlug}[bot]`;
-		return BotIdentity.make({
-			name,
-			email:
-				source.appUserId === undefined
-					? `${name}@users.noreply.github.com`
-					: `${source.appUserId}+${name}@users.noreply.github.com`,
-		});
-	}
-
-	/** The well-known identity of the `github-actions` bot. */
-	static readonly githubActions: BotIdentity = BotIdentity.make({
-		name: "github-actions[bot]",
-		email: "41898282+github-actions[bot]@users.noreply.github.com",
-	});
-
 	/**
 	 * The DCO sign-off trailer for this identity.
 	 *
@@ -52,3 +34,29 @@ export class BotIdentity extends Schema.Class<BotIdentity>("BotIdentity")({
 		return `Signed-off-by: ${this.name} <${this.email}>`;
 	}
 }
+
+/**
+ * The identity for an app, given whatever of its identity is known.
+ *
+ * @public
+ */
+export const fromApp = (source: { readonly appSlug: string; readonly appUserId?: number | undefined }): BotIdentity => {
+	const name = `${source.appSlug}[bot]`;
+	return BotIdentity.make({
+		name,
+		email:
+			source.appUserId === undefined
+				? `${name}@users.noreply.github.com`
+				: `${source.appUserId}+${name}@users.noreply.github.com`,
+	});
+};
+
+/**
+ * The well-known identity of the `github-actions` bot.
+ *
+ * @public
+ */
+export const githubActions: BotIdentity = BotIdentity.make({
+	name: "github-actions[bot]",
+	email: "41898282+github-actions[bot]@users.noreply.github.com",
+});

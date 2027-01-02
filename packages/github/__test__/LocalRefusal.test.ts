@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
 import * as GitBranch from "../src/GitBranch.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubContent from "../src/GitHubContent.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GitTag from "../src/GitTag.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO } from "./harness.js";
@@ -77,6 +77,6 @@ describe("a check in the package that refuses", () => {
 		const error = GitHubError.refused("GitBranch.create", "a branch name is required");
 		assert.strictEqual(error.kind, "refused");
 		assert.isFalse(error.retryable);
-		assert.isFalse(RetryPolicy.default.retries(error));
+		assert.isFalse(RetryPolicy.standard.retries(error));
 	});
 });

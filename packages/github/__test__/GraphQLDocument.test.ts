@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import { Effect, Schema } from "effect";
-import type { GitHubClientShape } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GraphQL from "../src/GraphQL.js";
 import { GitHubFixtures } from "../src/testing.js";
 import { harness } from "./harness.js";
@@ -36,7 +35,7 @@ const NoCursor = GraphQL.makeDocument({
 
 const SINCE = new Date("2026-12-01T10:00:00.000Z");
 
-declare const client: GitHubClientShape;
+declare const client: GitHubClient.Shape;
 
 describe("GraphQL.makeDocument types both sides in one call", () => {
 	it("infers the answer from response and the variables from variables", () => {
@@ -94,7 +93,7 @@ describe("a document's variables are encoded by its schema", () => {
 			const { script, base } = harness([
 				{ status: 200, body: { data: { user: { createdAt: "2020-01-01T00:00:00.000Z" } } } },
 			]);
-			const answer = yield* Effect.flatMap(GitHubClient, (github) =>
+			const answer = yield* Effect.flatMap(GitHubClient.GitHubClient, (github) =>
 				github.graphql(Commits, { login: "octocat", since: SINCE }),
 			).pipe(Effect.provide(base));
 			assert.deepStrictEqual(answer.user.createdAt, new Date("2020-01-01T00:00:00.000Z"));
@@ -111,7 +110,9 @@ describe("a document's variables are encoded by its schema", () => {
 				{ status: 200, body: { data: { user: { createdAt: "2020-01-01T00:00:00.000Z" } } } },
 			]);
 			const variables = { login: "octocat", since: SINCE, stray: 1 };
-			yield* Effect.flatMap(GitHubClient, (github) => github.graphql(Commits, variables)).pipe(Effect.provide(base));
+			yield* Effect.flatMap(GitHubClient.GitHubClient, (github) => github.graphql(Commits, variables)).pipe(
+				Effect.provide(base),
+			);
 			assert.deepStrictEqual(Object.keys(JSON.parse(script.calls[0]?.body ?? "null").variables), ["login", "since"]);
 		}),
 	);
@@ -124,7 +125,7 @@ describe("a document's variables are encoded by its schema", () => {
 				[Commits, { login: SECRET, since: SINCE }, '["login"]'],
 				[Viewer, { login: SECRET }, '["login"]'],
 			] as const) {
-				const call = Effect.flatMap(GitHubClient, (github) =>
+				const call = Effect.flatMap(GitHubClient.GitHubClient, (github) =>
 					github.graphql(document as unknown as GraphQL.Document<unknown, Record<string, unknown>>, variables),
 				);
 				const { script, base } = harness([{ status: 200, body: { data: {} } }]);
@@ -159,7 +160,7 @@ describe("a document's variables are encoded by its schema", () => {
 	it.effect("a connection walk refuses before its first page", () =>
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: { data: {} } }]);
-			const error = yield* Effect.flatMap(GitHubClient, (github) =>
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (github) =>
 				Effect.flip(GraphQL.paginateConnection(github, Labels, { owner: 1 as unknown as string }, (page) => page)),
 			).pipe(Effect.provide(base));
 			assert.deepStrictEqual([error.kind, error.operation, script.count()], ["refused", "labels", 0]);

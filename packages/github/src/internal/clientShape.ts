@@ -5,11 +5,11 @@ import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitHubClientOptions, GitHubClientShape } from "../GitHubClient.js";
+import type * as GitHubClient from "../GitHubClient.js";
 import type * as GraphQL from "../GraphQL.js";
 import type { PageOptions } from "../PageOptions.js";
 import type * as Rest from "../Rest.js";
-import { RetryPolicy } from "../RetryPolicy.js";
+import * as RetryPolicy from "../RetryPolicy.js";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./apiVersion.js";
 import { withDownload } from "./downloads.js";
 import * as GitHubError from "./githubError.js";
@@ -65,13 +65,13 @@ export const resolveApiVersion = (option: string | undefined): Effect.Effect<str
  * @internal
  */
 export const makeClientShape = (
-	options: Omit<GitHubClientOptions, "token"> & { readonly token?: Redacted.Redacted<string> | undefined },
-): Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient> =>
+	options: Omit<GitHubClient.Options, "token"> & { readonly token?: Redacted.Redacted<string> | undefined },
+): Effect.Effect<GitHubClient.Shape, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		const apiVersion = yield* resolveApiVersion(options.apiVersion);
 		const transport = yield* makeTransport({
 			token: options.token,
-			retry: options.retry ?? RetryPolicy.default,
+			retry: options.retry ?? RetryPolicy.standard,
 			baseUrl: options.baseUrl,
 			userAgent: options.userAgent,
 			client: yield* HttpClient.HttpClient,

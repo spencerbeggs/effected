@@ -73,6 +73,9 @@ const walk = (entry: string): { readonly files: ReadonlySet<string>; readonly ba
 	return { files: seen, bare };
 };
 
+/** Whether `name` is `@effected/github` or a module of it. `@effected/github-commands` is another package. */
+const isGitHub = (name: string): boolean => name === "@effected/github" || name.startsWith("@effected/github/");
+
 const reachesAzure = (entry: string): boolean =>
 	[...reachableBareImports(entry)].some((specifier) => specifier.startsWith("@azure/"));
 
@@ -453,16 +456,16 @@ describe("bundle reachability", () => {
 
 	it("the OIDC modules reach @effected/jwt and @effected/github's claims, not a JWT codec of their own", () => {
 		// The token issuer reads claims through `Oidc.decodeUnverified` and
-		// `ActionsOidcClaims`' wire codec; the identity adapter closes jwt's
+		// `ActionsOidc.Claims`' wire codec; the identity adapter closes jwt's
 		// `IdentityToken`. The first assertion is the control: it proves the
 		// walker sees these modules' package edges at all. `@effected/github-commands`
 		// arrives through `Secret` -> `ActionOutputs`, because the issuer masks
 		// every token at issuance; it is the pure grammar, whose own graph is `@effected/source` alone.
 		assert.deepStrictEqual([...reachableBareImports("OidcTokenIssuer.ts")].sort(), [
 			"@effected/crypto/HttpRedaction",
-			"@effected/github",
 			"@effected/github-commands/CommandNeutralizer",
 			"@effected/github-commands/WorkflowCommand",
+			"@effected/github/ActionsOidc",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
 			"@effected/jwt/Oidc",
@@ -534,13 +537,16 @@ describe("bundle reachability", () => {
 		// The control first: the token bridge is the module that does take the API client, so a walker that
 		// cannot see a package edge fails here rather than passing the confinement below.
 		assert.isTrue(
-			reachableBareImports("GitHubToken.ts").has("@effected/github"),
+			[...reachableBareImports("GitHubToken.ts")].some(isGitHub),
 			"GitHubToken does not reach @effected/github — the walker is blind",
 		);
+		// And the match is of this package alone: the grammar every module may use has a name that starts the same.
+		assert.isTrue(isGitHub("@effected/github/GitHubClient") && isGitHub("@effected/github"));
+		assert.isFalse(isGitHub("@effected/github-commands/WorkflowCommand") || isGitHub("@effected/github-actions"));
 		assert.isTrue(CHECKOUT_INTERNALS.includes("internal/checkout/source.ts"), "the checkout internals were found");
 		for (const entry of ["Checkout.ts", ...CHECKOUT_INTERNALS]) {
 			assert.isFalse(
-				[...reachableBareImports(entry)].some((name) => name === "@effected/github" || name.startsWith("@octokit/")),
+				[...reachableBareImports(entry)].some((name) => isGitHub(name) || name.startsWith("@octokit/")),
 				`${entry} reaches @effected/github — every checkout would bundle the API client`,
 			);
 		}

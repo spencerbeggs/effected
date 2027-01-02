@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import * as CodeScanning from "../src/CodeScanning.js";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, CodeScanning.CodeScanning | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, CodeScanning.CodeScanning | GitHubClient.GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {

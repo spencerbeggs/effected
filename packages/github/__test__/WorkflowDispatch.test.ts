@@ -2,9 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { Clock, Duration, Effect, Exit, Fiber, Layer, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, harness } from "./harness.js";
@@ -152,7 +152,7 @@ const onTheClock = (options: {
 	readonly finishedAfter?: number;
 	readonly finishesAt?: Duration.Duration;
 	readonly failsFrom?: Duration.Duration;
-	readonly retry?: RetryPolicy;
+	readonly retry?: RetryPolicy.RetryPolicy;
 	readonly poll?: WorkflowDispatch.PollOptions;
 }) => {
 	const sent: Array<string> = [];
@@ -254,7 +254,7 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 			const { sent, wait } = onTheClock({
 				readTakes: Duration.zero,
 				failsFrom: Duration.seconds(10),
-				retry: RetryPolicy.default,
+				retry: RetryPolicy.standard,
 				poll: { interval: Duration.seconds(10), timeout: Duration.seconds(10) },
 			});
 			const fiber = yield* Effect.forkChild(wait);

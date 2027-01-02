@@ -24,7 +24,7 @@
  * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const repo = yield* client.request("GET /repos/{owner}/{repo}", { owner: "effect-ts", repo: "effect" });
  *   return repo.default_branch;
  * });
@@ -37,41 +37,20 @@
  * @packageDocumentation
  */
 
-export {
-	ActionsOidc,
-	ActionsOidcClaims,
-	ActionsOidcClaimsFromWire,
-	type ActionsOidcVerifyOptions,
-} from "./ActionsOidc.js";
+/** Verifying the OIDC token a GitHub Actions run mints, and the claims it carries. */
+export * as ActionsOidc from "./ActionsOidc.js";
 /** Where published artifacts are stored, recorded at the organization level. */
 export * as ArtifactMetadata from "./ArtifactMetadata.js";
 /** Signed attestation bundles stored against a repository, and what is attested about a digest. */
 export * as Attestation from "./Attestation.js";
 /** The GitHub App itself, its webhook deliveries and removing an installation. */
 export * as AuthenticatedApp from "./AuthenticatedApp.js";
-export { BotIdentity } from "./BotIdentity.js";
+/** The git identity a bot commits as, and its sign-off trailer. */
+export * as BotIdentity from "./BotIdentity.js";
 /** The commit and pull request facts a changelog line credits. */
 export * as ChangelogInfo from "./ChangelogInfo.js";
-export {
-	Annotation,
-	AnnotationLevel,
-	CheckConclusion,
-	CheckRun,
-	CheckRunAction,
-	CheckRunActions,
-	CheckRunOutput,
-	CheckRunRef,
-	type CheckRunShape,
-	CheckRunStatus,
-	type CompleteCheckRunOptions,
-	type ConcludeCheckRun,
-	type CreateCheckRunOptions,
-	type GuardedCheckRunUpdate,
-	type ListCheckRunsOptions,
-	ReportedCheckConclusion,
-	ReportedCheckRunOutput,
-	type UpdateCheckRunOptions,
-} from "./CheckRun.js";
+/** Check runs: what a job reports on a commit. */
+export * as CheckRun from "./CheckRun.js";
 /** CodeQL default setup, and the languages GitHub detects in a repository. */
 export * as CodeScanning from "./CodeScanning.js";
 /** A repository's deployment environments. */
@@ -80,27 +59,10 @@ export * as DeploymentEnvironment from "./DeploymentEnvironment.js";
 export * as GitBranch from "./GitBranch.js";
 /** Commits and trees as Git Database objects, including one call that commits files onto a branch. */
 export * as GitCommit from "./GitCommit.js";
-export {
-	type AppCredentials,
-	AppIdentity,
-	BotUser,
-	type BotUserRequest,
-	type CachedToken,
-	type CachedTokenRequest,
-	GitHubApp,
-	GitHubAppError,
-	type GitHubAppOptions,
-	type GitHubAppShape,
-	Installation,
-	InstallationToken,
-	type TokenRequest,
-} from "./GitHubApp.js";
-export {
-	GitHubClient,
-	type GitHubClientOptions,
-	type GitHubClientShape,
-	RateLimitSnapshot,
-} from "./GitHubClient.js";
+/** GitHub App authentication: installation tokens, their cache, and clients that hold them. */
+export * as GitHubApp from "./GitHubApp.js";
+/** The typed client every resource service runs on, for REST and GraphQL. */
+export * as GitHubClient from "./GitHubClient.js";
 /** Reading, listing and comparing commits, and the files a commit touched. */
 export * as GitHubCommit from "./GitHubCommit.js";
 /** A text file read out of a repository at a ref. */
@@ -143,21 +105,12 @@ export * as RepositorySecurity from "./RepositorySecurity.js";
 export * as RepositoryVariable from "./RepositoryVariable.js";
 /** The types a REST route literal carries: its parameters, its response and the payload it answers. */
 export * as Rest from "./Rest.js";
-export { RetryPolicy, type RetryableFailure } from "./RetryPolicy.js";
+/** How the client retries a failed request. */
+export * as RetryPolicy from "./RetryPolicy.js";
 /** Repository rulesets, and the rules in force on a branch. */
 export * as Ruleset from "./Ruleset.js";
-export {
-	ExtraPermission,
-	PermissionGap,
-	PermissionLevel,
-	PermissionResult,
-	TokenPermissionError,
-	TokenPermissions,
-} from "./TokenPermissions.js";
-/** A `GitHubClient` over recorded responses, which pages them and records each call. */
-export * as GitHubFixtures from "./testing/GitHubFixtures.js";
-/** GitHub's API and artifact storage in memory, for a program that downloads workflow artifacts. */
-export * as TestArtifactServer from "./testing/TestArtifactServer.js";
+/** The permissions a token was granted, compared with the ones a task needs. */
+export * as TokenPermissions from "./TokenPermissions.js";
 /** The artifacts workflow runs uploaded, read from outside a run. */
 export * as WorkflowArtifact from "./WorkflowArtifact.js";
 /** Dispatching workflows and following the runs they start. */

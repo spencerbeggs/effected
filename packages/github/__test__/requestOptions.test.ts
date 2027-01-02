@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
 
@@ -10,7 +10,7 @@ describe("the refusal of a request option", () => {
 	const raw = (params: Record<string, unknown>) =>
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: {} }]);
-			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r", ...params } as never)),
 			).pipe(Effect.provide(base));
 			assert.strictEqual(script.count(), 0);

@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Effect, Option } from "effect";
 import * as ChangelogInfo from "../src/ChangelogInfo.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubIssue from "../src/GitHubIssue.js";
 import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";

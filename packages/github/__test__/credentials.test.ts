@@ -1,11 +1,11 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Result, Schema } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
 import { GitHubTransportError } from "../src/internal/http.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -45,11 +45,11 @@ const VARIABLE = "SECRET_graphql_variable_6f6f";
 /** The client under test, over the real transport and a scripted `fetch`. */
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (client: GitHubClient["Service"]) => Effect.Effect<A, E>,
+	use: (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<A, E>,
 	script: ScriptedFetch = scriptedFetch(replies),
 ): Effect.Effect<A, E> =>
 	Effect.provide(
-		Effect.flatMap(GitHubClient, use),
+		Effect.flatMap(GitHubClient.GitHubClient, use),
 		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 			Layer.provide(fetchClient(script.fetch)),
 		),
@@ -65,7 +65,7 @@ const REFUSED: Reply = {
 	},
 };
 
-const createHook = (client: GitHubClient["Service"]) =>
+const createHook = (client: GitHubClient.GitHubClient["Service"]) =>
 	client.request("POST /repos/{owner}/{repo}/hooks", {
 		owner: "o",
 		repo: "r",
@@ -115,7 +115,7 @@ describe("a failed REST call carries no credential", () => {
 			const fetch: typeof globalThis.fetch = () => Promise.reject(new Error(`socket closed holding ${TOKEN}`));
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubClient, createHook),
+					Effect.flatMap(GitHubClient.GitHubClient, createHook),
 					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(fetch)),
 					),

@@ -4,9 +4,8 @@ import { assert, layer } from "@effect/vitest";
 import type { Cause, Tracer as TracerTypes } from "effect";
 import { Effect, Exit, Layer, Redacted, Tracer } from "effect";
 import type { HttpClientResponse } from "effect/http";
-import type { GitHubAppShape } from "../src/GitHubApp.js";
-import { GitHubApp, GitHubAppError } from "../src/GitHubApp.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -21,8 +20,8 @@ const CREDENTIALS = { appId: "Iv1.replies", privateKey: Redacted.make(privateKey
 const MINTED = "ghs_minted-do-not-record";
 const GOOD = { token: MINTED, expires_at: "2099-01-01T00:00:00Z", permissions: { contents: "read" } };
 
-const withApp = <A, E>(replies: ReadonlyArray<Reply>, use: (app: GitHubAppShape) => Effect.Effect<A, E>) =>
-	Effect.flatMap(GitHubApp, use).pipe(
+const withApp = <A, E>(replies: ReadonlyArray<Reply>, use: (app: GitHubApp.Shape) => Effect.Effect<A, E>) =>
+	Effect.flatMap(GitHubApp.GitHubApp, use).pipe(
 		Effect.provide(
 			GitHubApp.layerWith({ retry: RetryPolicy.none }).pipe(Layer.provide(fetchClient(scriptedFetch(replies).fetch))),
 		),
@@ -97,11 +96,11 @@ layer(CryptoLive)("GitHubApp and a minted token in the trace", (it) => {
 	);
 });
 
-const failureOf = <A>(exit: Exit.Exit<A, GitHubAppError>): GitHubAppError => {
+const failureOf = <A>(exit: Exit.Exit<A, GitHubApp.GitHubAppError>): GitHubApp.GitHubAppError => {
 	if (Exit.isSuccess(exit)) return assert.fail(`expected a failure, got ${inspect(exit.value)}`);
-	const [reason] = (exit.cause as Cause.Cause<GitHubAppError>).reasons;
+	const [reason] = (exit.cause as Cause.Cause<GitHubApp.GitHubAppError>).reasons;
 	if (reason?._tag !== "Fail") return assert.fail(`expected a typed failure, got ${everything(reason).slice(0, 300)}`);
-	assert.instanceOf(reason.error, GitHubAppError);
+	assert.instanceOf(reason.error, GitHubApp.GitHubAppError);
 	return reason.error;
 };
 
@@ -167,7 +166,7 @@ layer(CryptoLive)("GitHubApp and a reply GitHub should not send", (it) => {
 					{ status: 200, body },
 					{ status: 200, body: { id: 7, login: "[bot]" } },
 				]);
-				const exit = yield* Effect.flatMap(GitHubApp, (app) => app.identity(CREDENTIALS)).pipe(
+				const exit = yield* Effect.flatMap(GitHubApp.GitHubApp, (app) => app.identity(CREDENTIALS)).pipe(
 					Effect.provide(
 						GitHubApp.layerWith({ retry: RetryPolicy.none }).pipe(Layer.provide(fetchClient(script.fetch))),
 					),

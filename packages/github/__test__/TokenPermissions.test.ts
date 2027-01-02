@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import * as ArtifactMetadata from "../src/ArtifactMetadata.js";
 import * as GitBranch from "../src/GitBranch.js";
-import { TokenPermissions } from "../src/TokenPermissions.js";
+import * as TokenPermissions from "../src/TokenPermissions.js";
 import { harness } from "./harness.js";
 
 describe("TokenPermissions", () => {

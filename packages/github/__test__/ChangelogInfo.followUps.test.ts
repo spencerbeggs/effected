@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import * as ChangelogInfo from "../src/ChangelogInfo.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as Repo from "../src/Repo.js";
 import { REPO } from "./harness.js";

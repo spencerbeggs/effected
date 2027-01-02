@@ -112,22 +112,6 @@ export class TokenPermissions extends Schema.Class<TokenPermissions>("TokenPermi
 	/** Permission name to level. */
 	granted: Schema.Record(Schema.String, PermissionLevel),
 }) {
-	/**
-	 * Read GitHub's permission map, ignoring anything unrecognized.
-	 *
-	 * @remarks
-	 * GitHub adds permission levels over time; a token carrying one this package
-	 * does not know about is not a reason to fail a comparison about a different
-	 * permission entirely.
-	 */
-	static fromGitHub(permissions: Readonly<Record<string, string>>): TokenPermissions {
-		const granted: Record<string, PermissionLevel> = {};
-		for (const [name, level] of Object.entries(permissions)) {
-			if (level === "read" || level === "write" || level === "admin") granted[name] = level;
-		}
-		return TokenPermissions.make({ granted });
-	}
-
 	/** Compare against a requirement. Pure and total. */
 	compare(required: Readonly<Record<string, PermissionLevel>>): PermissionResult {
 		const missing: Array<PermissionGap> = [];
@@ -170,3 +154,21 @@ export class TokenPermissions extends Schema.Class<TokenPermissions>("TokenPermi
 		return result.extra.length === 0 ? Effect.void : Effect.fail(new TokenPermissionError({ kind: "excess", result }));
 	}
 }
+
+/**
+ * Read GitHub's permission map, ignoring anything unrecognized.
+ *
+ * @remarks
+ * GitHub adds permission levels over time; a token carrying one this package
+ * does not know about is not a reason to fail a comparison about a different
+ * permission entirely.
+ *
+ * @public
+ */
+export const fromGitHub = (permissions: Readonly<Record<string, string>>): TokenPermissions => {
+	const granted: Record<string, PermissionLevel> = {};
+	for (const [name, level] of Object.entries(permissions)) {
+		if (level === "read" || level === "write" || level === "admin") granted[name] = level;
+	}
+	return TokenPermissions.make({ granted });
+};

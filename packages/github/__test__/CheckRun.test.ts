@@ -1,15 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import {
-	Annotation,
-	CheckRun,
-	CheckRunAction,
-	CheckRunActions,
-	CheckRunOutput,
-	CheckRunRef,
-	ReportedCheckRunOutput,
-} from "../src/CheckRun.js";
+import * as CheckRun from "../src/CheckRun.js";
 import * as PageOptions from "../src/PageOptions.js";
 import type * as Repo from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
@@ -18,11 +10,14 @@ import { defectMessage, harness } from "./harness.js";
 
 const drive = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+	use: (check: CheckRun.CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
-		const value = yield* Effect.provide(Effect.flatMap(CheckRun, use), CheckRun.layer.pipe(Layer.provideMerge(base)));
+		const value = yield* Effect.provide(
+			Effect.flatMap(CheckRun.CheckRun, use),
+			CheckRun.layer.pipe(Layer.provideMerge(base)),
+		);
 		return { value, script };
 	});
 
@@ -59,7 +54,7 @@ describe("CheckRunRef projection", () => {
 			const { value } = yield* drive([{ status: 200, body: wireRun() }], (check) => check.get(4));
 			assert.deepStrictEqual(
 				value,
-				CheckRunRef.make({
+				CheckRun.CheckRunRef.make({
 					id: 4,
 					name: "mighty_readme",
 					url: "https://github.com/acme/widget/runs/4",
@@ -74,7 +69,7 @@ describe("CheckRunRef projection", () => {
 					htmlUrl: "https://github.com/acme/widget/runs/4",
 					apiUrl: "https://api.github.com/repos/acme/widget/check-runs/4",
 					checkSuiteId: 5,
-					output: ReportedCheckRunOutput.make({
+					output: CheckRun.ReportedOutput.make({
 						title: "Mighty Readme report",
 						summary: "There are 0 failures.",
 						annotationsCount: 2,
@@ -113,7 +108,7 @@ describe("CheckRunRef projection", () => {
 			assert.isNull(value.completedAt);
 			assert.deepStrictEqual(
 				value.output,
-				ReportedCheckRunOutput.make({ title: null, summary: null, annotationsCount: 0 }),
+				CheckRun.ReportedOutput.make({ title: null, summary: null, annotationsCount: 0 }),
 			);
 		}),
 	);
@@ -195,9 +190,9 @@ describe("CheckRun.update and complete answer the run", () => {
 			const { value, script } = yield* drive(
 				[{ status: 200, body: wireRun({ status: "in_progress", conclusion: null }) }],
 				(check) =>
-					check.update(4, CheckRunOutput.make({ title: "t", summary: "s" }), { detailsUrl: "https://example.com/d" }),
+					check.update(4, CheckRun.Output.make({ title: "t", summary: "s" }), { detailsUrl: "https://example.com/d" }),
 			);
-			assert.instanceOf(value, CheckRunRef);
+			assert.instanceOf(value, CheckRun.CheckRunRef);
 			assert.deepStrictEqual([value.id, value.status], [4, "in_progress"]);
 			assert.lengthOf(script.calls, 1);
 			assert.strictEqual(script.calls[0]?.method, "PATCH");
@@ -212,7 +207,7 @@ describe("CheckRun.update and complete answer the run", () => {
 				[{ status: 200, body: wireRun({ conclusion: "success", status: "completed" }) }],
 				(check) => check.complete(4, "success"),
 			);
-			assert.instanceOf(value, CheckRunRef);
+			assert.instanceOf(value, CheckRun.CheckRunRef);
 			assert.deepStrictEqual([value.conclusion, value.status], ["success", "completed"]);
 			assert.lengthOf(script.calls, 1);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
@@ -269,7 +264,7 @@ describe("CheckRun PATCH after a fresh create", () => {
 	/** Runs `use` on a fork and walks `TestClock` past the whole retry budget. */
 	const driveTimed = <A, E>(
 		replies: ReadonlyArray<Reply>,
-		use: (check: CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
+		use: (check: CheckRun.CheckRun["Service"]) => Effect.Effect<A, E, Repo.Repo>,
 	) =>
 		Effect.gen(function* () {
 			const fiber = yield* Effect.forkChild(Effect.exit(drive(replies, use)));
@@ -306,7 +301,7 @@ describe("CheckRun PATCH after a fresh create", () => {
 			const { script, base } = harness([notFound, { status: 200, body: wireRun() }]);
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) => check.update(4)),
+					Effect.flatMap(CheckRun.CheckRun, (check) => check.update(4)),
 					CheckRun.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -404,12 +399,19 @@ describe("CheckRun.makeTest", () => {
 describe("CheckRun.create with an output", () => {
 	it.effect("sends the output in the creating POST, encoded and capped as update encodes it", () =>
 		Effect.gen(function* () {
-			const output = CheckRunOutput.make({
+			const output = CheckRun.Output.make({
 				title: "plan",
 				summary: "✅".repeat(20_000),
 				text: "details",
 				annotations: [
-					Annotation.make({ path: "a.ts", startLine: 1, endLine: 2, level: "warning", message: "m", title: "t" }),
+					CheckRun.Annotation.make({
+						path: "a.ts",
+						startLine: 1,
+						endLine: 2,
+						level: "warning",
+						message: "m",
+						title: "t",
+					}),
 				],
 			});
 			const reply: Reply = { status: 201, body: wireRun({ status: "queued", conclusion: null }) };
@@ -423,7 +425,7 @@ describe("CheckRun.create with an output", () => {
 			assert.deepStrictEqual([body.status, body.external_id, body.started_at], ["queued", "op-1", undefined]);
 			// The same wire output update sends, byte cap and annotation renames included.
 			assert.deepStrictEqual(body.output, JSON.parse(updated.script.calls[0]?.body ?? "{}").output);
-			assert.isAtMost(new TextEncoder().encode(body.output.summary).length, CheckRunOutput.LIMIT_BYTES);
+			assert.isAtMost(new TextEncoder().encode(body.output.summary).length, CheckRun.LIMIT_BYTES);
 			assert.deepStrictEqual(body.output.annotations, [
 				{ path: "a.ts", start_line: 1, end_line: 2, annotation_level: "warning", message: "m", title: "t" },
 			]);
@@ -506,7 +508,7 @@ describe("CheckRun.findAllByExternalId", () => {
 });
 
 describe("CheckRun.updateIfOpen", () => {
-	const output = CheckRunOutput.make({ title: "t", summary: "s" });
+	const output = CheckRun.Output.make({ title: "t", summary: "s" });
 
 	it.effect("skips the PATCH when the run has already completed, answering the run it read", () =>
 		Effect.gen(function* () {
@@ -565,7 +567,13 @@ describe("CheckRun.updateIfOpen", () => {
 
 	it("reopened is true only for an open run that carries a conclusion", () => {
 		const run = (status: "queued" | "in_progress" | "completed", conclusion?: "success" | null) =>
-			CheckRunRef.make({ id: 1, name: "n", url: "", status, ...(conclusion === undefined ? {} : { conclusion }) });
+			CheckRun.CheckRunRef.make({
+				id: 1,
+				name: "n",
+				url: "",
+				status,
+				...(conclusion === undefined ? {} : { conclusion }),
+			});
 		assert.isTrue(run("in_progress", "success").reopened);
 		assert.isTrue(run("queued", "success").reopened);
 		assert.isFalse(run("completed", "success").reopened);
@@ -598,10 +606,10 @@ describe("CheckRun.updateIfOpen", () => {
 
 describe("CheckRunAction", () => {
 	const fits = { label: "l".repeat(20), description: "d".repeat(40), identifier: "i".repeat(20) };
-	const decode = Schema.decodeUnknownExit(CheckRunAction);
+	const decode = Schema.decodeUnknownExit(CheckRun.Action);
 
 	it("accepts every field at its limit", () => {
-		assert.deepStrictEqual({ ...CheckRunAction.make(fits) }, fits);
+		assert.deepStrictEqual({ ...CheckRun.Action.make(fits) }, fits);
 		assert.isTrue(Exit.isSuccess(decode(fits)));
 	});
 
@@ -612,13 +620,13 @@ describe("CheckRunAction", () => {
 	] as const) {
 		it(`refuses a ${field} of ${limit + 1} characters`, () => {
 			const long = { ...fits, [field]: "x".repeat(limit + 1) };
-			assert.throws(() => CheckRunAction.make(long));
+			assert.throws(() => CheckRun.Action.make(long));
 			assert.isTrue(Exit.isFailure(decode(long)));
 		});
 	}
 
 	it("CheckRunActions accepts up to three and refuses four", () => {
-		const list = Schema.decodeUnknownExit(CheckRunActions);
+		const list = Schema.decodeUnknownExit(CheckRun.Actions);
 		for (const count of [0, 1, 2, 3]) assert.isTrue(Exit.isSuccess(list(Array(count).fill(fits))), `${count}`);
 		assert.isTrue(Exit.isFailure(list(Array(4).fill(fits))));
 	});
@@ -631,15 +639,15 @@ describe("CheckRun actions", () => {
 		identifier,
 	});
 	const [a, b, c] = [wire("a"), wire("b"), wire("c")];
-	const three = [CheckRunAction.make(a), CheckRunAction.make(b), CheckRunAction.make(c)] as const;
+	const three = [CheckRun.Action.make(a), CheckRun.Action.make(b), CheckRun.Action.make(c)] as const;
 	const open = { status: 200, body: wireRun({ status: "in_progress", conclusion: null }) };
 
 	/** Every member that takes the option, called with it or without. */
 	const members: Record<
 		string,
 		(
-			check: CheckRun["Service"],
-			options?: { readonly actions: CheckRunActions },
+			check: CheckRun.CheckRun["Service"],
+			options?: { readonly actions: CheckRun.Actions },
 		) => Effect.Effect<unknown, unknown, Repo.Repo>
 	> = {
 		create: (check, options) => check.create("lint", "abc", options),
@@ -652,7 +660,7 @@ describe("CheckRun actions", () => {
 
 	for (const [name, call] of Object.entries(members)) {
 		/** The body of the last request: the write, for the members that send another first. */
-		const sent = (options?: { readonly actions: CheckRunActions }) =>
+		const sent = (options?: { readonly actions: CheckRun.Actions }) =>
 			Effect.map(
 				drive(name === "updateIfOpen" || name === "withCheckRun" ? [open, open] : [open], (check) =>
 					call(check, options),

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitHubClientShape } from "../GitHubClient.js";
+import type * as GitHubClient from "../GitHubClient.js";
 import type * as GraphQL from "../GraphQL.js";
 import type { PageOptions } from "../PageOptions.js";
 import type * as Rest from "../Rest.js";
@@ -37,7 +37,7 @@ const doubleRefusal = (surface: "call" | "page", route: string, params: unknown)
  *
  * @internal
  */
-export const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
+export const confineDouble = (shape: GitHubClient.Shape): GitHubClient.Shape => ({
 	...shape,
 	request: <R extends Rest.Route>(route: R, params: Rest.Params<R>) =>
 		Effect.suspend(() => {

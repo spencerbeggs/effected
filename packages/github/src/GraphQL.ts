@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitHubClientShape } from "./GitHubClient.js";
+import type * as GitHubClient from "./GitHubClient.js";
 import type { GitHubGraphQLError } from "./internal/graphqlError.js";
 import { decodeFailed } from "./internal/graphqlError.js";
 import type { PageSource } from "./internal/paginate.js";
@@ -52,7 +52,7 @@ let newDocument: <A, V extends Record<string, unknown>>(
  * });
  *
  * const login = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const data = yield* client.graphql(OwnerLogin, { owner: "effect-ts" });
  *   return data.repositoryOwner?.login;
  * });
@@ -285,7 +285,7 @@ export interface ConnectionVariables {
  * });
  *
  * const names = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const labels = yield* GraphQL.paginateConnection(client, Labels, { owner: "effect-ts", repo: "effect" }, (data) => data.repository.labels);
  *   return labels.map((label) => label.name);
  * });
@@ -294,7 +294,7 @@ export interface ConnectionVariables {
  * @public
  */
 export const paginateConnectionStream = <A, V extends Record<string, unknown> & ConnectionVariables, N>(
-	client: Pick<GitHubClientShape, "graphql">,
+	client: Pick<GitHubClient.Shape, "graphql">,
 	document: Document<A, V> & {
 		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & ConnectionVariables) => unknown;
 	},
@@ -346,7 +346,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
  * @public
  */
 export const paginateConnection = <A, V extends Record<string, unknown> & ConnectionVariables, N>(
-	client: Pick<GitHubClientShape, "graphql">,
+	client: Pick<GitHubClient.Shape, "graphql">,
 	document: Document<A, V> & {
 		readonly encodeVariables: (variables: Omit<V, "first" | "after"> & ConnectionVariables) => unknown;
 	},

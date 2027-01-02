@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubRepository from "../src/GitHubRepository.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
@@ -12,7 +12,7 @@ import { defectMessage, harness } from "./harness.js";
  * it hits AND the parameters it sends.
  */
 const run = <A, E>(
-	effect: Effect.Effect<A, E, GitHubRepository.GitHubRepository | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, GitHubRepository.GitHubRepository | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown> = {},
 	graphql: Record<string, unknown> = {},
 	apiVersion?: string,

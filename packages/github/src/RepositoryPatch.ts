@@ -249,6 +249,8 @@ export const makeResult = (draft: Draft, options?: Options): Result.Result<Repos
  * ```ts
  * import { RepositoryPatch } from "@effected/github";
  *
+ * declare const config: { has_issues: boolean | undefined; has_wiki?: boolean; description?: string };
+ *
  * // `config.has_issues` is `boolean | undefined`; absent fields drop out.
  * const patch = RepositoryPatch.makeUnsafe(
  *   {

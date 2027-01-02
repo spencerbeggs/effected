@@ -1,5 +1,8 @@
-import type { BotIdentity, GitHubAppShape, PermissionLevel, RetryPolicy } from "@effected/github";
-import { GitHubApp, GitHubClient, InstallationToken, TokenPermissions } from "@effected/github";
+import type * as BotIdentity from "@effected/github/BotIdentity";
+import * as GitHubApp from "@effected/github/GitHubApp";
+import * as GitHubClient from "@effected/github/GitHubClient";
+import type * as RetryPolicy from "@effected/github/RetryPolicy";
+import * as TokenPermissions from "@effected/github/TokenPermissions";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -62,7 +65,7 @@ export interface ProvisionOptions {
 	 * naming the missing permission rather than in the middle of `main` with a
 	 * `403` on one request.
 	 */
-	readonly required?: Readonly<Record<string, PermissionLevel>> | undefined;
+	readonly required?: Readonly<Record<string, TokenPermissions.PermissionLevel>> | undefined;
 	/** The `GITHUB_STATE` key. One default, so `pre` and `post` agree without saying so. */
 	readonly stateKey?: string | undefined;
 }
@@ -84,7 +87,7 @@ export interface ReadOptions {
 /** How to build a client from a persisted token. @public */
 export interface ClientLayerOptions extends ReadOptions {
 	/** Retry behavior. Defaults to the client's own policy; `RetryPolicy.none` of `@effected/github` disables it. */
-	readonly retry?: RetryPolicy | undefined;
+	readonly retry?: RetryPolicy.RetryPolicy | undefined;
 	/** A GitHub Enterprise API root. */
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
@@ -106,10 +109,10 @@ export interface ClientLayerOptions extends ReadOptions {
  * unauthenticated against GitHub's sixty-per-hour-per-IP limit.
  */
 const identified = (
-	app: GitHubAppShape,
+	app: GitHubApp.Shape,
 	options: ProvisionOptions,
-	minted: InstallationToken,
-): Effect.Effect<InstallationToken> =>
+	minted: GitHubApp.InstallationToken,
+): Effect.Effect<GitHubApp.InstallationToken> =>
 	Effect.gen(function* () {
 		const resolved = yield* Effect.result(
 			app.identity({
@@ -125,7 +128,7 @@ const identified = (
 			return minted;
 		}
 		const identity = resolved.success;
-		return InstallationToken.make({
+		return GitHubApp.InstallationToken.make({
 			token: minted.token,
 			expiresAt: minted.expiresAt,
 			installationId: minted.installationId,
@@ -148,7 +151,7 @@ const identified = (
  * why this is a persistence problem rather than a `Scope`.
  *
  * That is also why `GitHubApp.scopedToken` is the wrong primitive here and
- * `GitHubApp.clientLayer` is a different thing entirely: both revoke when their
+ * `GitHubApp.layerClient` is a different thing entirely: both revoke when their
  * scope closes, and the scope closes at the end of `pre` — before `main` has
  * run a single request.
  *
@@ -210,7 +213,7 @@ export class GitHubToken {
 	static readonly provision = Effect.fn("effected.github_actions.GitHubToken.provision")(function* (
 		options: ProvisionOptions,
 	) {
-		const app = yield* GitHubApp;
+		const app = yield* GitHubApp.GitHubApp;
 		const state = yield* ActionState;
 		const key = options.stateKey ?? DEFAULT_KEY;
 		return yield* Effect.acquireUseRelease(
@@ -229,7 +232,7 @@ export class GitHubToken {
 					}
 					yield* Secret.forRunnerFile(minted.token);
 					const enriched = yield* identified(app, options, minted);
-					yield* state.save(key, enriched, InstallationToken);
+					yield* state.save(key, enriched, GitHubApp.InstallationToken);
 					return enriched;
 				}),
 			(minted, exit) =>
@@ -254,7 +257,7 @@ export class GitHubToken {
 	 */
 	static readonly read = Effect.fn("effected.github_actions.GitHubToken.read")(function* (options: ReadOptions = {}) {
 		const state = yield* ActionState;
-		const token = yield* state.get(options.stateKey ?? DEFAULT_KEY, InstallationToken);
+		const token = yield* state.get(options.stateKey ?? DEFAULT_KEY, GitHubApp.InstallationToken);
 		const now = yield* DateTime.now;
 		if (token.isExpired(DateTime.toEpochMillis(now), options.skew)) {
 			return yield* Effect.fail(
@@ -274,7 +277,7 @@ export class GitHubToken {
 	static readonly botIdentity = Effect.fn("effected.github_actions.GitHubToken.botIdentity")(function* (
 		options: ReadOptions = {},
 	) {
-		return (yield* GitHubToken.read(options)).botIdentity() satisfies BotIdentity;
+		return (yield* GitHubToken.read(options)).botIdentity() satisfies BotIdentity.BotIdentity;
 	}, SpanSeal.seal);
 
 	/**
@@ -296,7 +299,7 @@ export class GitHubToken {
 	 */
 	static readonly clientLayer = (
 		options: ClientLayerOptions = {},
-	): Layer.Layer<GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient.HttpClient> =>
+	): Layer.Layer<GitHubClient.GitHubClient, ActionStateError | GitHubTokenError, ActionState | HttpClient.HttpClient> =>
 		Layer.unwrap(
 			Effect.map(GitHubToken.read(options), (token) =>
 				GitHubClient.layerFromToken({
@@ -324,9 +327,9 @@ export class GitHubToken {
 	static readonly dispose = Effect.fn("effected.github_actions.GitHubToken.dispose")(function* (
 		options: ReadOptions = {},
 	) {
-		const app = yield* GitHubApp;
+		const app = yield* GitHubApp.GitHubApp;
 		const state = yield* ActionState;
-		const found = yield* state.getOptional(options.stateKey ?? DEFAULT_KEY, InstallationToken);
+		const found = yield* state.getOptional(options.stateKey ?? DEFAULT_KEY, GitHubApp.InstallationToken);
 		if (Option.isNone(found)) {
 			return;
 		}

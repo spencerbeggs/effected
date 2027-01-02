@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
-import { GitHubClient, RateLimitSnapshot } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
@@ -24,7 +24,7 @@ describe("the classes the internals build", () => {
 		assert.strictEqual(GitHubError.ValidationEntry, githubError.ValidationEntry);
 		assert.strictEqual(GraphQL.GitHubGraphQLError, graphqlError.GitHubGraphQLError);
 		assert.strictEqual(GraphQL.ErrorEntry, graphqlError.ErrorEntry);
-		assert.strictEqual(RateLimitSnapshot, rateLimitSnapshot.RateLimitSnapshot);
+		assert.strictEqual(GitHubClient.RateLimitSnapshot, rateLimitSnapshot.RateLimitSnapshot);
 		assert.strictEqual(GitHubCommit.CommitFile, commitFile.CommitFile);
 		assert.strictEqual(GitHubCommit.FileStatus, commitFile.FileStatus);
 	});
@@ -36,7 +36,7 @@ describe("the classes the internals build", () => {
 		assert.strictEqual(GraphQL.GitHubGraphQLError.identifier, "GitHubGraphQLError");
 		assert.strictEqual(GraphQL.refused("op", "x")._tag, "GitHubGraphQLError");
 		assert.strictEqual(GraphQL.ErrorEntry.identifier, "GraphQLErrorEntry");
-		assert.strictEqual(RateLimitSnapshot.identifier, "RateLimitSnapshot");
+		assert.strictEqual(GitHubClient.RateLimitSnapshot.identifier, "RateLimitSnapshot");
 		assert.strictEqual(GitHubCommit.CommitFile.identifier, "CommitFile");
 	});
 
@@ -45,7 +45,7 @@ describe("the classes the internals build", () => {
 			const { base } = harness([
 				{ status: 422, body: { message: "Validation Failed", errors: [{ code: "missing", field: "sha" }] } },
 			]);
-			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" })),
 			).pipe(Effect.provide(base));
 			assert.strictEqual(error.constructor, GitHubError.GitHubError);
@@ -61,9 +61,9 @@ describe("the classes the internals build", () => {
 				document: "{ viewer { login } }",
 				response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
 			});
-			const error = yield* Effect.flatMap(GitHubClient, (client) => Effect.flip(client.graphql(document, {}))).pipe(
-				Effect.provide(base),
-			);
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+				Effect.flip(client.graphql(document, {})),
+			).pipe(Effect.provide(base));
 			assert.strictEqual(error.constructor, GraphQL.GitHubGraphQLError);
 			assert.strictEqual(error.errors[0]?.constructor, GraphQL.ErrorEntry);
 		}),
@@ -78,10 +78,10 @@ describe("the classes the internals build", () => {
 					headers: { "x-ratelimit-remaining": "9", "x-ratelimit-limit": "10", "x-ratelimit-reset": "100" },
 				},
 			]);
-			const snapshot = yield* Effect.flatMap(GitHubClient, (client) =>
+			const snapshot = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				Effect.andThen(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }), client.rateLimit),
 			).pipe(Effect.provide(base));
-			assert.strictEqual(Option.getOrThrow(snapshot).constructor, RateLimitSnapshot);
+			assert.strictEqual(Option.getOrThrow(snapshot).constructor, GitHubClient.RateLimitSnapshot);
 		}),
 	);
 

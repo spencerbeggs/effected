@@ -3,9 +3,9 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
-import { GitHubApp } from "../src/GitHubApp.js";
+import * as GitHubApp from "../src/GitHubApp.js";
 import * as PageOptions from "../src/PageOptions.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
@@ -232,7 +232,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp writes and single re
 	);
 });
 
-layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp over GitHubApp.appClientLayer", (it) => {
+layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp over GitHubApp.layerAppClient", (it) => {
 	it.effect("authenticates with an App JWT", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1_800_000_000_000);
@@ -246,7 +246,7 @@ layer(CryptoLive, { buildPerTest: true })("AuthenticatedApp over GitHubApp.appCl
 				Effect.flatMap(AuthenticatedApp.AuthenticatedApp, (app) => app.redeliver(1)),
 				AuthenticatedApp.layer.pipe(
 					Layer.provide(
-						GitHubApp.appClientLayer(
+						GitHubApp.layerAppClient(
 							{ appId: "Iv1.app", privateKey: Redacted.make(privateKey) },
 							{ retry: RetryPolicy.none },
 						).pipe(Layer.provide(fetchClient(script.fetch))),

@@ -201,7 +201,7 @@ export interface Shape {
 	 * dispatched, the server just did not say which run it created.
 	 *
 	 * Older api-versions report the run only when asked, so a client pinned
-	 * before `2026-03-10` (`GitHubClientShape.apiVersion`) sends
+	 * before `2026-03-10` (`GitHubClient.Shape.apiVersion`) sends
 	 * `return_run_details: true`; from `2026-03-10` on the flag is removed from
 	 * the request and is not sent.
 	 *

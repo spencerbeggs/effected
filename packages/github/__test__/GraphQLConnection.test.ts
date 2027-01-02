@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema, Stream } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as PageOptions from "../src/PageOptions.js";
 import type { Reply } from "./fixtures.js";
@@ -44,7 +44,7 @@ const walk = (replies: ReadonlyArray<Reply>, options?: PageOptions.PageOptions) 
 	Effect.gen(function* () {
 		const { script, base } = harness(replies);
 		const value = yield* Effect.provide(
-			Effect.flatMap(GitHubClient, (client) =>
+			Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf, options),
 			),
 			base,
@@ -58,7 +58,7 @@ const walkFailure = (replies: ReadonlyArray<Reply>) =>
 		const { base } = harness(replies);
 		return yield* Effect.flip(
 			Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 					GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 				),
 				base,
@@ -113,7 +113,7 @@ describe("paginateConnection", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([page(["a"], "c1", true), page(["b"], "c2", false)]);
 			const stream = Stream.unwrap(
-				Effect.map(GitHubClient, (client) =>
+				Effect.map(GitHubClient.GitHubClient, (client) =>
 					GraphQL.paginateConnectionStream(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 				),
 			);
@@ -154,7 +154,7 @@ describe("paginateConnection", () => {
 			const { script, base } = harness(pages);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubClient, (client) =>
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 						GraphQL.paginateConnection(client, Labels, { owner: "acme", repo: "widget" }, labelsOf),
 					),
 					base,
@@ -217,7 +217,7 @@ describe("a document's headers", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([{ status: 200, body: { data: { viewer: { login: "octo" } } } }]);
 			const value = yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) => client.graphql(Preview, {})),
+				Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(Preview, {})),
 				base,
 			);
 			assert.strictEqual(value.viewer.login, "octo");
@@ -237,7 +237,7 @@ describe("a document's headers", () => {
 		Effect.gen(function* () {
 			const { script, base } = harness([page([], null, false)]);
 			yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 					client.graphql(Labels, { owner: "acme", repo: "widget", first: 1, after: null }),
 				),
 				base,

@@ -1,5 +1,5 @@
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
-import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
+import * as ActionsOidc from "@effected/github/ActionsOidc";
 import * as Oidc from "@effected/jwt/Oidc";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
@@ -65,9 +65,10 @@ export class OidcTokenFailedError extends Schema.TaggedError<OidcTokenFailedErro
 	{
 		/**
 		 * `unavailable` — the runner did not publish the token-service variables,
-		 * which almost always means the workflow is missing `permissions: id-token:
-		 * write`. `unreachable` — the request got no answer: the token service
-		 * could not be reached, or the connection failed (`cause` says how).
+		 * which almost always means the workflow is missing
+		 * `permissions: id-token: write`. `unreachable` — the request got no
+		 * answer: the token service could not be reached, or the connection
+		 * failed (`cause` says how).
 		 * `malformedResponse` — it answered 2xx with something that is not a token
 		 * envelope. `malformedToken` — the token is not a decodable JWT.
 		 * `missingClaims` — it decoded, but without the claims a provenance
@@ -241,8 +242,8 @@ const REQUEST_URL = "ACTIONS_ID_TOKEN_REQUEST_URL";
  * The absence of verification is deliberate and is documented on
  * {@link OidcTokenIssuerShape.claims}; do not "fix" it here.
  */
-const readClaims = (token: string): Effect.Effect<ActionsOidcClaims, OidcTokenError> =>
-	Oidc.decodeUnverified(token, ActionsOidcClaimsFromWire).pipe(
+const readClaims = (token: string): Effect.Effect<ActionsOidc.Claims, OidcTokenError> =>
+	Oidc.decodeUnverified(token, ActionsOidc.ClaimsFromWire).pipe(
 		Effect.mapError((error) =>
 			// `claims` is the one reason that means the token decoded and its
 			// payload did not; every other reason is a token that is not a JWS.
@@ -297,7 +298,7 @@ export interface OidcTokenIssuerShape {
 	 */
 	readonly token: (audience?: string) => Effect.Effect<Redacted.Redacted<string>, OidcTokenError>;
 	/**
-	 * The token's claims, decoded into `@effected/github`'s `ActionsOidcClaims`,
+	 * The token's claims, decoded into `@effected/github`'s `ActionsOidc.Claims`,
 	 * the same class `ActionsOidc.verify` returns.
 	 *
 	 * @remarks
@@ -330,7 +331,7 @@ export interface OidcTokenIssuerShape {
 	 * path. There is one mask site, where the token is issued, for both members,
 	 * and {@link OidcTokenIssuer.layerUnmasked} masks neither.
 	 */
-	readonly claims: (audience?: string) => Effect.Effect<ActionsOidcClaims, OidcTokenError>;
+	readonly claims: (audience?: string) => Effect.Effect<ActionsOidc.Claims, OidcTokenError>;
 }
 
 /**
@@ -422,8 +423,8 @@ const dies = unstubbed("OidcTokenIssuer.makeTest");
  * asked for (the repository owner's URL, as on the runner, for a call naming
  * none). For a test that asserts on the audience and on nothing in the token.
  */
-const placeholderClaims = (audience: string | undefined): ActionsOidcClaims =>
-	ActionsOidcClaims.make({
+const placeholderClaims = (audience: string | undefined): ActionsOidc.Claims =>
+	ActionsOidc.Claims.make({
 		iss: "https://token.actions.githubusercontent.com",
 		sub: "repo:acme/example:ref:refs/heads/main",
 		aud: audience ?? "https://github.com/acme",
@@ -560,8 +561,8 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 * double returning a synthetic non-JWT would make the provenance path
 	 * structurally unreachable in a test.
 	 */
-	static readonly unsignedTokenFor = (claims: ActionsOidcClaims): Redacted.Redacted<string> =>
-		Redacted.make(unsignedJwt({ alg: "RS256", typ: "JWT" }, Schema.encodeSync(ActionsOidcClaimsFromWire)(claims)));
+	static readonly unsignedTokenFor = (claims: ActionsOidc.Claims): Redacted.Redacted<string> =>
+		Redacted.make(unsignedJwt({ alg: "RS256", typ: "JWT" }, Schema.encodeSync(ActionsOidc.ClaimsFromWire)(claims)));
 
 	/** A test double. Unstubbed members die rather than answering with a non-token. */
 	static readonly makeTest = (overrides: Partial<OidcTokenIssuerShape> = {}): OidcTokenIssuerShape => ({
@@ -584,7 +585,7 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 * members can disagree is how a test proves a path works while production
 	 * takes the other one.
 	 */
-	static readonly layerFor = (claims: ActionsOidcClaims): Layer.Layer<OidcTokenIssuer> =>
+	static readonly layerFor = (claims: ActionsOidc.Claims): Layer.Layer<OidcTokenIssuer> =>
 		Layer.succeed(OidcTokenIssuer, {
 			token: () => Effect.succeed(OidcTokenIssuer.unsignedTokenFor(claims)),
 			claims: () => Effect.succeed(claims),
@@ -613,11 +614,11 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 *
 	 * @example
 	 * ```ts
-	 * import type { ActionsOidcClaims } from "@effected/github";
+	 * import type { ActionsOidc } from "@effected/github";
 	 * import { OidcTokenIssuer } from "@effected/github-actions";
 	 * import { Effect } from "effect";
 	 *
-	 * declare const claims: ActionsOidcClaims;
+	 * declare const claims: ActionsOidc.Claims;
 	 * const recorder = OidcTokenIssuer.recording(claims); // or recording() when the claims do not matter
 	 * const program = Effect.gen(function* () {
 	 *   const issuer = yield* OidcTokenIssuer;
@@ -628,7 +629,7 @@ export class OidcTokenIssuer extends Context.Service<OidcTokenIssuer, OidcTokenI
 	 * // => ["https://registry.example"]
 	 * ```
 	 */
-	static readonly recording = (claims?: ActionsOidcClaims): RecordingOidcTokenIssuer => {
+	static readonly recording = (claims?: ActionsOidc.Claims): RecordingOidcTokenIssuer => {
 		const audiences: Array<string | undefined> = [];
 		const record = (audience: string | undefined): Effect.Effect<void> =>
 			Effect.sync(() => {

@@ -16,7 +16,7 @@ import { RegisteredClaims } from "./Jwt.js";
  * the schema is open: claims it does not name survive the decode. A
  * provider's own claims belong in a caller-supplied schema passed to
  * `Oidc.verify` or `Oidc.decodeUnverified`,
- * not in a subclass here. `@effected/github`'s `ActionsOidcClaims` is one.
+ * not in a subclass here. `@effected/github`'s `ActionsOidc.Claims` is one.
  *
  * Optional here does not mean optional in a verified token:
  * `Oidc.verify` still requires `exp` and checks `iss`, `aud`,

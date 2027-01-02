@@ -33,7 +33,7 @@ export { RateLimitSnapshot } from "./internal/rateLimitSnapshot.js";
  *
  * @public
  */
-export interface GitHubClientShape {
+export interface Shape {
 	/**
 	 * One request. The route types both the parameters and the returned `data`.
 	 *
@@ -54,7 +54,7 @@ export interface GitHubClientShape {
 	 * import { Effect } from "effect";
 	 *
 	 * const defaultBranch = Effect.gen(function* () {
-	 *   const client = yield* GitHubClient;
+	 *   const client = yield* GitHubClient.GitHubClient;
 	 *   const repo = yield* client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" });
 	 *   return repo.default_branch; // string — no cast, no hand-written interface
 	 * });
@@ -123,7 +123,7 @@ export interface GitHubClientShape {
 	 * Lazy in requests: a downstream `Stream.take` stops the walk rather than
 	 * filtering pages that were already fetched. Confined to the configured
 	 * host, and reading a first-page 409, exactly as
-	 * {@link GitHubClientShape.paginate} does.
+	 * {@link GitHubClient.Shape.paginate} does.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
 	 * cancelled caller) interrupts the request on the application's
@@ -179,10 +179,10 @@ export interface GitHubClientShape {
  *
  * @public
  */
-export interface GitHubClientOptions {
+export interface Options {
 	/** The token every request authenticates with. */
 	readonly token: Redacted.Redacted<string>;
-	/** Retry behavior. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	/** Retry behavior. Defaults to {@link RetryPolicy.standard}; {@link RetryPolicy.none} disables it. */
 	readonly retry?: RetryPolicy | undefined;
 	/** A GitHub Enterprise API root, e.g. `https://github.acme.com/api/v3`. */
 	readonly baseUrl?: string | undefined;
@@ -211,7 +211,7 @@ export interface GitHubClientOptions {
 
 const dies = unstubbed(
 	"GitHubClient.makeTest",
-	"pass an override, or use GitHubClient.layerFixture for recorded responses.",
+	"pass an override, or use GitHubFixtures.layer from @effected/github/testing for recorded responses.",
 );
 
 /**
@@ -235,7 +235,7 @@ const dies = unstubbed(
  * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* GitHubClient;
+ *   const client = yield* GitHubClient.GitHubClient;
  *   const release = yield* client.request("GET /repos/{owner}/{repo}/releases/latest", {
  *     owner: "effect-ts",
  *     repo: "effect",
@@ -252,108 +252,116 @@ const dies = unstubbed(
  *
  * @public
  */
-export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShape>()("@effected/github/GitHubClient") {
-	/**
-	 * A client authenticated with a token you already hold.
-	 *
-	 * @remarks
-	 * This module imports the package's own REST transport and nothing heavier;
-	 * no `@octokit/*` package ships at runtime (`@octokit/types` is types only).
-	 * A consumer that
-	 * only ever authenticates with a token never links the GitHub App JWT signer,
-	 * because the App-authenticated layer lives in `GitHubApp` — a different
-	 * module — rather than as a third static here.
-	 *
-	 * **Requires the application's `HttpClient`**, read once when the layer
-	 * builds; every request, page and GraphQL call goes through it. Provide a
-	 * plain client, such as `FetchHttpClient.layer`:
-	 *
-	 * - **no base URL and no credential of its own** — the client sends absolute
-	 *   URLs and its own `authorization` header, and a client that rewrites
-	 *   either sends the token somewhere else or replaces it;
-	 * - **no retries** — this client retries by its own {@link RetryPolicy},
-	 *   driven by GitHub's rate-limit headers, so a retrying client multiplies
-	 *   the attempts.
-	 *
-	 * The client sends no trace context to GitHub and follows redirects
-	 * (dropping the credential on a hop to another origin). A client that fails
-	 * on a status (`HttpClient.filterStatusOk`) is tolerated: the refusal is read
-	 * back as the response it carried, so classification is unchanged. Tracing
-	 * and timeouts on the client are the application's own.
-	 *
-	 * Each request also produces core's HTTP client span, under this client's
-	 * own span; an application turns it off with core's
-	 * `HttpClient.TracerDisabledWhen`. A fetch-backed client follows redirects
-	 * itself, so one request is one counted attempt; with a client that does not,
-	 * this client follows them, and each hop counts as an attempt in the HTTP
-	 * metrics.
-	 */
-	static readonly layerFromToken = (
-		options: GitHubClientOptions,
-	): Layer.Layer<GitHubClient, never, HttpClient.HttpClient> => Layer.effect(this, makeClientShape(options));
+export class GitHubClient extends Context.Service<GitHubClient, Shape>()("@effected/github/GitHubClient") {}
 
-	/**
-	 * A client authenticated from configuration, `GITHUB_TOKEN` by default.
-	 *
-	 * @remarks
-	 * Reads through the ambient `ConfigProvider`, not `process.env`, so a test
-	 * provides a provider instead of mutating the environment and a non-Actions
-	 * consumer can source the token however it likes.
-	 *
-	 * Construction fails with core's `ConfigError` when no token is configured.
-	 *
-	 * Requires the application's `HttpClient`, on the same terms as
-	 * {@link GitHubClient.layerFromToken}.
-	 */
-	static readonly layerFromConfig = (
-		options: Omit<GitHubClientOptions, "token"> & { readonly name?: string | undefined } = {},
-	): Layer.Layer<GitHubClient, Config.ConfigError, HttpClient.HttpClient> =>
-		Layer.effect(
-			this,
-			Effect.gen(function* () {
-				const token = yield* Config.Redacted(options.name ?? "GITHUB_TOKEN");
-				return yield* makeClientShape({ ...options, token });
-			}),
-		);
+/**
+ * A client authenticated with a token you already hold.
+ *
+ * @remarks
+ * This module imports the package's own REST transport and nothing heavier;
+ * no `@octokit/*` package ships at runtime (`@octokit/types` is types only).
+ * A consumer that only ever authenticates with a token never links the GitHub
+ * App JWT signer, because the App-authenticated layer lives in `GitHubApp`, a
+ * different module.
+ *
+ * **Requires the application's `HttpClient`**, read once when the layer
+ * builds; every request, page and GraphQL call goes through it. Provide a
+ * plain client, such as `FetchHttpClient.layer`:
+ *
+ * - **no base URL and no credential of its own** — the client sends absolute
+ *   URLs and its own `authorization` header, and a client that rewrites
+ *   either sends the token somewhere else or replaces it;
+ * - **no retries** — this client retries by its own {@link RetryPolicy.RetryPolicy},
+ *   driven by GitHub's rate-limit headers, so a retrying client multiplies
+ *   the attempts.
+ *
+ * The client sends no trace context to GitHub and follows redirects
+ * (dropping the credential on a hop to another origin). A client that fails
+ * on a status (`HttpClient.filterStatusOk`) is tolerated: the refusal is read
+ * back as the response it carried, so classification is unchanged. Tracing
+ * and timeouts on the client are the application's own.
+ *
+ * Each request also produces core's HTTP client span, under this client's
+ * own span; an application turns it off with core's
+ * `HttpClient.TracerDisabledWhen`. A fetch-backed client follows redirects
+ * itself, so one request is one counted attempt; with a client that does not,
+ * this client follows them, and each hop counts as an attempt in the HTTP
+ * metrics.
+ *
+ * @public
+ */
+export const layerFromToken = (options: Options): Layer.Layer<GitHubClient, never, HttpClient.HttpClient> =>
+	Layer.effect(GitHubClient, makeClientShape(options));
 
-	/**
-	 * An in-memory double: stub the members a test exercises, and every other
-	 * member **dies** naming itself.
-	 *
-	 * @remarks
-	 * No request member has an honest default. A fabricated response — an empty list, a
-	 * made-up sha — would leak into the code under test as fact, so the double
-	 * fails loudly instead, which also makes it proof that a test touches nothing
-	 * but what it stubbed.
-	 *
-	 * `rateLimit` answers `Option.none()` and `apiVersion` the live default,
-	 * because a real client legitimately answers both without a request.
-	 *
-	 * It refuses what the live client refuses, before any override runs: a
-	 * `baseUrl`, `url`, `request` or `method` parameter (a body field called
-	 * `url` goes inside `data`), or a route that resolves off github.com's REST
-	 * root, fails `kind: "refused"` with no status. So does a body JSON cannot
-	 * hold, such as a `bigint` or a value that holds itself, and a method that is
-	 * not an HTTP method; `graphql` refuses such variables with a
-	 * {@link GraphQL.GitHubGraphQLError} of the same kind. A double has no
-	 * configured base, so an absolute-URL route must name `api.github.com`.
-	 *
-	 * For recorded responses that page for real, use `GitHubFixtures.layer` from
-	 * `@effected/github/testing`.
-	 */
-	static readonly makeTest = (overrides: Partial<GitHubClientShape> = {}): GitHubClientShape =>
-		confineDouble({
-			request: overrides.request ?? (() => dies("request")),
-			requestDecoded: overrides.requestDecoded ?? (() => dies("requestDecoded")),
-			paginate: overrides.paginate ?? (() => dies("paginate")),
-			paginateStream: overrides.paginateStream ?? (() => Stream.fromEffect(dies("paginateStream"))),
-			graphql: overrides.graphql ?? (() => dies("graphql")),
-			rateLimit: overrides.rateLimit ?? Effect.succeed(Option.none()),
-			// Every real client has one, and the default is what it would answer.
-			apiVersion: overrides.apiVersion ?? DEFAULT_API_VERSION,
-		});
+/**
+ * A client authenticated from configuration, `GITHUB_TOKEN` by default.
+ *
+ * @remarks
+ * Reads through the ambient `ConfigProvider`, not `process.env`, so a test
+ * provides a provider instead of mutating the environment and a non-Actions
+ * consumer can source the token however it likes.
+ *
+ * Construction fails with core's `ConfigError` when no token is configured.
+ *
+ * Requires the application's `HttpClient`, on the same terms as
+ * {@link GitHubClient.layerFromToken}.
+ *
+ * @public
+ */
+export const layerFromConfig = (
+	options: Omit<Options, "token"> & { readonly name?: string | undefined } = {},
+): Layer.Layer<GitHubClient, Config.ConfigError, HttpClient.HttpClient> =>
+	Layer.effect(
+		GitHubClient,
+		Effect.gen(function* () {
+			const token = yield* Config.Redacted(options.name ?? "GITHUB_TOKEN");
+			return yield* makeClientShape({ ...options, token });
+		}),
+	);
 
-	/** {@link GitHubClient.makeTest} behind a `Layer`. */
-	static readonly layerTest = (overrides: Partial<GitHubClientShape> = {}): Layer.Layer<GitHubClient> =>
-		Layer.succeed(GitHubClient, GitHubClient.makeTest(overrides));
-}
+/**
+ * An in-memory double: stub the members a test exercises, and every other
+ * member **dies** naming itself.
+ *
+ * @remarks
+ * No request member has an honest default. A fabricated response — an empty list, a
+ * made-up sha — would leak into the code under test as fact, so the double
+ * fails loudly instead, which also makes it proof that a test touches nothing
+ * but what it stubbed.
+ *
+ * `rateLimit` answers `Option.none()` and `apiVersion` the live default,
+ * because a real client legitimately answers both without a request.
+ *
+ * It refuses what the live client refuses, before any override runs: a
+ * `baseUrl`, `url`, `request` or `method` parameter (a body field called
+ * `url` goes inside `data`), or a route that resolves off github.com's REST
+ * root, fails `kind: "refused"` with no status. So does a body JSON cannot
+ * hold, such as a `bigint` or a value that holds itself, and a method that is
+ * not an HTTP method; `graphql` refuses such variables with a
+ * {@link GraphQL.GitHubGraphQLError} of the same kind. A double has no
+ * configured base, so an absolute-URL route must name `api.github.com`.
+ *
+ * For recorded responses that page for real, use `GitHubFixtures.layer` from
+ * `@effected/github/testing`.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape =>
+	confineDouble({
+		request: overrides.request ?? (() => dies("request")),
+		requestDecoded: overrides.requestDecoded ?? (() => dies("requestDecoded")),
+		paginate: overrides.paginate ?? (() => dies("paginate")),
+		paginateStream: overrides.paginateStream ?? (() => Stream.fromEffect(dies("paginateStream"))),
+		graphql: overrides.graphql ?? (() => dies("graphql")),
+		rateLimit: overrides.rateLimit ?? Effect.succeed(Option.none()),
+		// Every real client has one, and the default is what it would answer.
+		apiVersion: overrides.apiVersion ?? DEFAULT_API_VERSION,
+	});
+
+/**
+ * {@link GitHubClient.makeTest} behind a `Layer`.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<GitHubClient> =>
+	Layer.succeed(GitHubClient, makeTest(overrides));

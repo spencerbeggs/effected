@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Layer, Random, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
 import { retryAfterMillisFrom } from "../src/internal/headers.js";
@@ -94,7 +94,7 @@ describe("retry-after", () => {
 					Layer.provide(fetchClient(script.fetch)),
 				);
 				const fiber = yield* Effect.forkChild(
-					Effect.flatMap(GitHubClient, (client) =>
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
 					).pipe(Effect.provide(layer), Effect.exit, Random.withSeed("backoff")),
 				);
@@ -121,13 +121,13 @@ describe("retry-after", () => {
 		[
 			"REST",
 			{ id: 1 },
-			(client: (typeof GitHubClient)["Service"]) =>
+			(client: (typeof GitHubClient.GitHubClient)["Service"]) =>
 				Effect.asVoid(client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" })),
 		],
 		[
 			"GraphQL",
 			{ data: { ok: true } },
-			(client: (typeof GitHubClient)["Service"]) =>
+			(client: (typeof GitHubClient.GitHubClient)["Service"]) =>
 				Effect.asVoid(
 					client.graphql(
 						GraphQL.makeDocument({
@@ -151,7 +151,7 @@ describe("retry-after", () => {
 					Layer.provide(fetchClient(script.fetch)),
 				);
 				const fiber = yield* Effect.forkChild(
-					Effect.flatMap(GitHubClient, (client): Effect.Effect<void, unknown> => call(client)).pipe(
+					Effect.flatMap(GitHubClient.GitHubClient, (client): Effect.Effect<void, unknown> => call(client)).pipe(
 						Effect.provide(layer),
 						Effect.exit,
 					),

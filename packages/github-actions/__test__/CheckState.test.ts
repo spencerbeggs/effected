@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CheckConclusion } from "@effected/github";
+import * as CheckRun from "@effected/github/CheckRun";
 import { Schema } from "effect";
 import { CheckState, projectCheckState } from "../src/CheckState.js";
 
@@ -36,7 +36,7 @@ describe("CheckState", () => {
 		// never imports the octokit-owning package at runtime. This is the drift
 		// pin: a conclusion GitHub's wire vocabulary does not carry fails here,
 		// not in a consumer's CheckRun.complete call.
-		const wire = new Set<string>(CheckConclusion.literals);
+		const wire = new Set<string>(CheckRun.Conclusion.literals);
 		for (const state of CheckState.literals) {
 			const projected = projectCheckState(state);
 			if (projected.status === "completed") {

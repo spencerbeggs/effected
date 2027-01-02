@@ -4,8 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitHubClientShape } from "../GitHubClient.js";
-import { GitHubClient } from "../GitHubClient.js";
+import * as GitHubClient from "../GitHubClient.js";
 import * as GitHubError from "../GitHubError.js";
 import * as GraphQL from "../GraphQL.js";
 import { DEFAULT_API_VERSION } from "../internal/apiVersion.js";
@@ -241,10 +240,10 @@ export interface GitHubFixtures {
  *
  * @public
  */
-export const layer = (fixtures: GitHubFixtures): Layer.Layer<GitHubClient> =>
-	Layer.succeed(GitHubClient, confineDouble(makeFixture(fixtures)));
+export const layer = (fixtures: GitHubFixtures): Layer.Layer<GitHubClient.GitHubClient> =>
+	Layer.succeed(GitHubClient.GitHubClient, confineDouble(makeFixture(fixtures)));
 
-const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
+const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 	const requested = fixtures.requested;
 	const paginateStream = <R extends Rest.PaginatingRoute>(
 		route: R,
@@ -325,7 +324,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 			requested?.push({ kind: "graphql", route: document.name, params: variables });
 			const raw = fixtures.graphql?.[document.name];
 			return raw === undefined
-				? Effect.die(new Error(`GitHubClient.layerFixture: no graphql fixture for ${document.name}`))
+				? Effect.die(new Error(`GitHubFixtures.layer: no graphql fixture for ${document.name}`))
 				: document
 						.decode(raw)
 						.pipe(

@@ -1,8 +1,8 @@
 import type { Exit } from "effect";
 import { Cause, Layer, Redacted } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -23,7 +23,7 @@ export interface Harness {
 	/** What the scripted transport recorded. */
 	readonly script: ScriptedFetch;
 	/** A live client over that transport, plus the repository coordinate. */
-	readonly base: Layer.Layer<GitHubClient | Repo.Repo>;
+	readonly base: Layer.Layer<GitHubClient.GitHubClient | Repo.Repo>;
 }
 
 /**

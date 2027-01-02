@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Redacted, Stream } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as GitHubClient from "../src/GitHubClient.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, linkNext } from "./fixtures.js";
 
@@ -52,10 +52,10 @@ const NEXT = "https://api.github.com/repositories/1/pulls?page=2";
 /** Fork `read` over a client on `script`, wait for the hanging call, interrupt. */
 const interruptWhenHung = <A, E>(
 	script: ReturnType<typeof hangingFetch>,
-	read: (client: GitHubClient["Service"]) => Effect.Effect<A, E>,
+	read: (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<A, E>,
 ) =>
 	Effect.gen(function* () {
-		const client = yield* GitHubClient;
+		const client = yield* GitHubClient.GitHubClient;
 		const fiber = yield* Effect.forkChild(read(client));
 		yield* Effect.promise(() => script.hung);
 		yield* Fiber.interrupt(fiber);
@@ -69,10 +69,13 @@ const interruptWhenHung = <A, E>(
 	);
 
 const walks = [
-	["paginate", (client: GitHubClient["Service"]) => client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS)],
+	[
+		"paginate",
+		(client: GitHubClient.GitHubClient["Service"]) => client.paginate("GET /repos/{owner}/{repo}/pulls", COORDS),
+	],
 	[
 		"paginateStream",
-		(client: GitHubClient["Service"]) =>
+		(client: GitHubClient.GitHubClient["Service"]) =>
 			Stream.runCollect(client.paginateStream("GET /repos/{owner}/{repo}/pulls", COORDS)),
 	],
 ] as const;

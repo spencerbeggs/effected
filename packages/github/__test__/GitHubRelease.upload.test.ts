@@ -2,14 +2,13 @@ import { generateKeyPairSync } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
 import { DateTime, Duration, Effect, Layer, Redacted } from "effect";
 import { TestClock } from "effect/testing";
-import { GitHubApp } from "../src/GitHubApp.js";
-import type { GitHubClientOptions } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GitHubRelease from "../src/GitHubRelease.js";
 import { uploadsBaseUrlFor } from "../src/internal/uploads.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -36,14 +35,14 @@ const releaseWith = (uploadUrl: string): GitHubRelease.Info =>
 const DOTCOM_UPLOAD_URL = "https://uploads.github.com/repos/acme/widget/releases/5/assets{?name,label}";
 const GHES_UPLOAD_URL = "https://ghe.example/api/uploads/repos/acme/widget/releases/5/assets{?name,label}";
 
-const clientLayer = (script: ScriptedFetch, options: Partial<GitHubClientOptions> = {}) =>
+const clientLayer = (script: ScriptedFetch, options: Partial<GitHubClient.Options> = {}) =>
 	GitHubClient.layerFromToken({
 		token: Redacted.make("ghs_secret"),
 		retry: RetryPolicy.none,
 		...options,
 	}).pipe(Layer.provide(fetchClient(script.fetch)));
 
-const upload = <E, R>(release: GitHubRelease.Info, client: Layer.Layer<GitHubClient, E, R>) =>
+const upload = <E, R>(release: GitHubRelease.Info, client: Layer.Layer<GitHubClient.GitHubClient, E, R>) =>
 	Effect.flatMap(GitHubRelease.GitHubRelease, (releases) =>
 		releases.uploadAsset(release, { name: "app.zip", data: "bytes", contentType: "application/zip" }),
 	).pipe(Effect.provide(GitHubRelease.layer.pipe(Layer.provideMerge(Layer.mergeAll(client, Repo.layer(REPO))))));
@@ -89,7 +88,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset upload host
 
 	it.effect("a release whose upload URL names a foreign host is refused before anything is sent", () =>
 		Effect.gen(function* () {
-			const cases: ReadonlyArray<readonly [string, Partial<GitHubClientOptions>, string]> = [
+			const cases: ReadonlyArray<readonly [string, Partial<GitHubClient.Options>, string]> = [
 				["dotcom client, attacker host", {}, "https://attacker.example/repos/acme/widget/releases/5/assets{?name}"],
 				["GHES client, attacker host", { baseUrl: "https://ghe.example/api/v3" }, "https://attacker.example/x"],
 				// The incident: a GHES token offered github.com's upload host.
@@ -113,8 +112,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset upload host
 		Effect.gen(function* () {
 			const script = scriptedFetch([{ status: 201, body: ASSET }]);
 			const wrapped = Layer.effect(
-				GitHubClient,
-				Effect.map(GitHubClient, (client) => ({ ...client })),
+				GitHubClient.GitHubClient,
+				Effect.map(GitHubClient.GitHubClient, (client) => ({ ...client })),
 			).pipe(Layer.provide(clientLayer(script, { baseUrl: "https://ghe.example/api/v3" })));
 			yield* upload(releaseWith(GHES_UPLOAD_URL), wrapped);
 			assert.strictEqual(new URL(script.calls[0]?.url ?? "").origin, "https://ghe.example");
@@ -160,13 +159,13 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset under GitHu
 	});
 
 	const installationLayer = (script: ScriptedFetch, baseUrl?: string) =>
-		GitHubApp.clientLayer(
+		GitHubApp.layerClient(
 			{ ...CREDENTIALS, installationId: 42 },
 			{ retry: RetryPolicy.none, ...(baseUrl === undefined ? {} : { baseUrl }) },
 		).pipe(Layer.provide(fetchClient(script.fetch)));
 
 	const appLayer = (script: ScriptedFetch, baseUrl?: string) =>
-		GitHubApp.appClientLayer(CREDENTIALS, {
+		GitHubApp.layerAppClient(CREDENTIALS, {
 			retry: RetryPolicy.none,
 			...(baseUrl === undefined ? {} : { baseUrl }),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));

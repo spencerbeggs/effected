@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import { GitHubFixtures } from "../src/testing.js";
 import { defectMessage, harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, DeploymentEnvironment.DeploymentEnvironment | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, DeploymentEnvironment.DeploymentEnvironment | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>

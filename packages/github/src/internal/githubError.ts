@@ -295,7 +295,7 @@ export const hasKind = (...kinds: ReadonlyArray<(typeof Kind.literals)[number]>)
  * import { GitHubClient, GitHubError } from "@effected/github";
  * import { Effect } from "effect";
  *
- * declare const read: Effect.Effect<string, GitHubError.GitHubError, GitHubClient>;
+ * declare const read: Effect.Effect<string, GitHubError.GitHubError, GitHubClient.GitHubClient>;
  *
  * const outcome = read.pipe(
  *   Effect.catchIf(GitHubError.isBadCredentials, () => Effect.succeed("the token is missing or invalid")),

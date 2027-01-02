@@ -5,12 +5,11 @@ import * as ResponseBody from "@effected/http/ResponseBody";
 import type { ByteSize } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Metric, Redacted, References, Tracer } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
-import { GitHubApp } from "../src/GitHubApp.js";
-import type { GitHubClientOptions } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient } from "./fixtures.js";
@@ -85,7 +84,7 @@ const network = (answers: ReadonlyArray<Answer>) => {
 const run = (
 	fetch: typeof globalThis.fetch,
 	maxBytes: ByteSize.Input = 1024,
-	options: Partial<GitHubClientOptions> = {},
+	options: Partial<GitHubClient.Options> = {},
 	wrap: (client: HttpClient.HttpClient) => HttpClient.HttpClient = (client) => client,
 ) =>
 	Effect.flatMap(WorkflowArtifact.WorkflowArtifact, (artifacts) => artifacts.download(77, { maxBytes })).pipe(
@@ -104,7 +103,7 @@ const run = (
 		Effect.provide(Repo.layer(REPO)),
 	);
 
-const ONE_RETRY = RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 1 });
+const ONE_RETRY = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 1 });
 
 describe("WorkflowArtifact.download", () => {
 	it.effect("asks GitHub for the address, then storage for the bytes, without the token", () =>
@@ -477,7 +476,7 @@ layer(CryptoLive, { buildPerTest: true })("WorkflowArtifact.download under GitHu
 				);
 			const revoked: Answer = () => new Response(null, { status: 204 });
 			const { fetch, seen } = network([minted, redirect(), bytes(), revoked]);
-			const client = GitHubApp.clientLayer(
+			const client = GitHubApp.layerClient(
 				{ appId: "Iv1.download", privateKey: Redacted.make(privateKey), installationId: 42 },
 				{ retry: RetryPolicy.none },
 			).pipe(Layer.provide(fetchClient(fetch)));

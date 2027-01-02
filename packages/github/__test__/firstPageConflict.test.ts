@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
 import * as Attestation from "../src/Attestation.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as PageOptions from "../src/PageOptions.js";
@@ -27,7 +27,7 @@ const EMPTY = PageOptions.PageOptions.make({ firstPageConflict: "empty" });
 
 const recorded = GitHubFixtures.makeRawFailure(CONFLICT);
 
-const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | Repo.Repo>]> = [
+const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient.GitHubClient | Repo.Repo>]> = [
 	["the live client", () => harness([CONFLICT]).base],
 	[
 		"the fixture client",
@@ -41,9 +41,11 @@ const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | 
 
 const reads = (route: typeof ATTESTATIONS | typeof COMMITS, options?: PageOptions.PageOptions) =>
 	[
-		Effect.flatMap(GitHubClient, (client) => client.paginate(route, PARAMS, options)),
-		Effect.flatMap(GitHubClient, (client) => Stream.runCollect(client.paginateStream(route, PARAMS, options))),
-	] as ReadonlyArray<Effect.Effect<ReadonlyArray<unknown>, GitHubError.GitHubError, GitHubClient>>;
+		Effect.flatMap(GitHubClient.GitHubClient, (client) => client.paginate(route, PARAMS, options)),
+		Effect.flatMap(GitHubClient.GitHubClient, (client) =>
+			Stream.runCollect(client.paginateStream(route, PARAMS, options)),
+		),
+	] as ReadonlyArray<Effect.Effect<ReadonlyArray<unknown>, GitHubError.GitHubError, GitHubClient.GitHubClient>>;
 
 for (const [name, base] of clients) {
 	describe(`a 409 on the first page, over ${name}`, () => {

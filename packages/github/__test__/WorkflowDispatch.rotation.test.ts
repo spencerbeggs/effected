@@ -3,9 +3,9 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Clock, DateTime, Duration, Effect, Fiber, Layer, Redacted, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { GitHubApp } from "../src/GitHubApp.js";
+import * as GitHubApp from "../src/GitHubApp.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import { CryptoLive } from "./crypto.js";
 import { REPO } from "./harness.js";
@@ -17,7 +17,7 @@ const { privateKey } = generateKeyPairSync("rsa", {
 });
 
 /** Two retries without a wait, so only the poll moves the clock. */
-const AT_ONCE = RetryPolicy.make({
+const AT_ONCE = RetryPolicy.RetryPolicy.make({
 	maxRetries: 2,
 	baseDelay: Duration.zero,
 	maxDelay: Duration.zero,
@@ -59,7 +59,7 @@ const lastCheckAfterAMint = (readStatus: number, failedMints = 1) =>
 				return answer(200, { id: 9, status: over ? "completed" : "in_progress", html_url: "https://web/9" });
 			}),
 		);
-		const client = GitHubApp.clientLayer(
+		const client = GitHubApp.layerClient(
 			{ appId: "Iv1.test", privateKey: Redacted.make(privateKey), installationId: 42 },
 			{ retry: AT_ONCE },
 		).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, github)));

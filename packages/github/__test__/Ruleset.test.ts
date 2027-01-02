@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import * as Ruleset from "../src/Ruleset.js";
 import { GitHubFixtures } from "../src/testing.js";
 import { harness } from "./harness.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Ruleset.Ruleset | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, Ruleset.Ruleset | GitHubClient.GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>

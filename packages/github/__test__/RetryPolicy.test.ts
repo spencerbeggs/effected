@@ -2,16 +2,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import * as GitHubError from "../src/GitHubError.js";
-import type { RetryableFailure } from "../src/RetryPolicy.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 
-const failure = (options: { retryable: boolean; retryAfterMillis?: number }): RetryableFailure => ({
+const failure = (options: { retryable: boolean; retryAfterMillis?: number }): RetryPolicy.RetryableFailure => ({
 	retryable: options.retryable,
 	...(options.retryAfterMillis !== undefined ? { retryAfterMillis: options.retryAfterMillis } : {}),
 });
 
 describe("RetryPolicy.retries", () => {
-	const policy = RetryPolicy.default;
+	const policy = RetryPolicy.standard;
 
 	it("retries a retryable failure", () => {
 		assert.isTrue(policy.retries(failure({ retryable: true })));
@@ -36,13 +35,13 @@ describe("RetryPolicy.retries", () => {
 	});
 
 	it("ignores the ceiling when it does not honor advised delays", () => {
-		const ignoring = RetryPolicy.make({ ...RetryPolicy.default, respectRetryAfter: false });
+		const ignoring = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, respectRetryAfter: false });
 		assert.isTrue(ignoring.retries(failure({ retryable: true, retryAfterMillis: 45 * 60 * 1000 })));
 	});
 });
 
 describe("RetryPolicy.delayFor", () => {
-	const policy = RetryPolicy.default;
+	const policy = RetryPolicy.standard;
 
 	it("uses the server-advised delay verbatim, ignoring jitter", () => {
 		const delay = policy.delayFor(failure({ retryable: true, retryAfterMillis: 7_500 }), 3, 0.1);
@@ -71,7 +70,7 @@ describe("RetryPolicy.delayFor", () => {
 	});
 
 	it("ignores an advised delay when it does not honor them", () => {
-		const ignoring = RetryPolicy.make({ ...RetryPolicy.default, respectRetryAfter: false });
+		const ignoring = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, respectRetryAfter: false });
 		const delay = ignoring.delayFor(failure({ retryable: true, retryAfterMillis: 7_500 }), 1, 1);
 		assert.strictEqual(Duration.toMillis(delay), 1_000);
 	});
@@ -83,7 +82,7 @@ describe("RetryPolicy.schedule under Effect.retry", () => {
 	 * removes the jitter draw from the test. The jitter arithmetic is covered
 	 * above, purely.
 	 */
-	const policy = RetryPolicy.make({ ...RetryPolicy.default, maxRetries: 3 });
+	const policy = RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, maxRetries: 3 });
 	const rateLimited = new GitHubError.GitHubError({
 		kind: "rateLimited",
 		operation: "probe",

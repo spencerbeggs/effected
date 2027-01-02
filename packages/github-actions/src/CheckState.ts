@@ -42,7 +42,7 @@ export type CheckState = typeof CheckState.Type;
  * A subset of GitHub's conclusion set, spelled structurally so a pure
  * vocabulary module does not put `@effected/github` — and through it the
  * octokit runtime — on its import graph. A structural assertion in the test
- * suite pins these literals against `CheckConclusion` in `@effected/github`,
+ * suite pins these literals against `CheckRun.Conclusion` in `@effected/github`,
  * so drift between the two spellings fails a test rather than a consumer.
  *
  * @public

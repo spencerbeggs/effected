@@ -5,7 +5,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 /**
- * The shape {@link RetryPolicy} needs from a failure to decide anything.
+ * The shape {@link RetryPolicy.RetryPolicy} needs from a failure to decide anything.
  *
  * @remarks
  * Declared structurally so this module imports no error class. That keeps the
@@ -40,7 +40,7 @@ export interface RetryableFailure {
  *
  * const layer = GitHubClient.layerFromToken({
  *   token: Redacted.make("ghp_example"),
- *   retry: RetryPolicy.make({ ...RetryPolicy.default, maxRetries: 2, maxDelay: Duration.seconds(10) }),
+ *   retry: RetryPolicy.RetryPolicy.make({ ...RetryPolicy.standard, maxRetries: 2, maxDelay: Duration.seconds(10) }),
  * });
  * ```
  *
@@ -65,24 +65,6 @@ export class RetryPolicy extends Schema.Class<RetryPolicy>("RetryPolicy")({
 	 */
 	maxServerAdvisedDelay: Schema.DurationFromMillis,
 }) {
-	/** Four retries, 1s base, 30s cap, honoring server-advised delays up to a minute. */
-	static readonly default: RetryPolicy = RetryPolicy.make({
-		maxRetries: 4,
-		baseDelay: Duration.seconds(1),
-		maxDelay: Duration.seconds(30),
-		respectRetryAfter: true,
-		maxServerAdvisedDelay: Duration.seconds(60),
-	});
-
-	/** Retries nothing; every failure surfaces on the first attempt. */
-	static readonly none: RetryPolicy = RetryPolicy.make({
-		maxRetries: 0,
-		baseDelay: Duration.zero,
-		maxDelay: Duration.zero,
-		respectRetryAfter: false,
-		maxServerAdvisedDelay: Duration.zero,
-	});
-
 	/**
 	 * Whether this policy would retry `failure` at all, ignoring attempt counts.
 	 *
@@ -142,3 +124,29 @@ export class RetryPolicy extends Schema.Class<RetryPolicy>("RetryPolicy")({
 		);
 	}
 }
+
+/**
+ * Four retries, 1s base, 30s cap, honoring server-advised delays up to a minute.
+ *
+ * @public
+ */
+export const standard: RetryPolicy = RetryPolicy.make({
+	maxRetries: 4,
+	baseDelay: Duration.seconds(1),
+	maxDelay: Duration.seconds(30),
+	respectRetryAfter: true,
+	maxServerAdvisedDelay: Duration.seconds(60),
+});
+
+/**
+ * Retries nothing; every failure surfaces on the first attempt.
+ *
+ * @public
+ */
+export const none: RetryPolicy = RetryPolicy.make({
+	maxRetries: 0,
+	baseDelay: Duration.zero,
+	maxDelay: Duration.zero,
+	respectRetryAfter: false,
+	maxServerAdvisedDelay: Duration.zero,
+});

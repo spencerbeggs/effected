@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import * as Base64 from "effect/encoding/Base64";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositorySecret from "../src/RepositorySecret.js";
 import { GitHubFixtures } from "../src/testing.js";
@@ -10,7 +10,7 @@ import { GitHubFixtures } from "../src/testing.js";
 const PUBLIC_KEY = { key: Base64.encode(new Uint8Array(32).fill(7)), key_id: "key-123" };
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecret.RepositorySecret | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, RepositorySecret.RepositorySecret | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>

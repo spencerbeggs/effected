@@ -7,7 +7,7 @@ import * as RepositorySecurity from "../src/RepositorySecurity.js";
 import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositorySecurity.RepositorySecurity | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, RepositorySecurity.RepositorySecurity | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {

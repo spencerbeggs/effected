@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Fiber, Latch, Layer, Option, Result } from "effect";
 import { TestClock } from "effect/testing";
 import * as Attestation from "../src/Attestation.js";
-import { Annotation, CheckRun, CheckRunOutput } from "../src/CheckRun.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as CheckRun from "../src/CheckRun.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GitHubIssue from "../src/GitHubIssue.js";
 import * as GitHubRelease from "../src/GitHubRelease.js";
@@ -20,7 +20,7 @@ import { REPO, defectMessage, harness } from "./harness.js";
 
 const drive = <I, S, A, E>(
 	replies: ReadonlyArray<Reply>,
-	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
+	service: { readonly layer: Layer.Layer<I, never, GitHubClient.GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
 	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 	options: { readonly apiVersion?: string } = {},
@@ -33,42 +33,42 @@ const drive = <I, S, A, E>(
 
 describe("CheckRunOutput byte budgeting", () => {
 	it("leaves an output that fits alone", () => {
-		const output = CheckRunOutput.make({ title: "t", summary: "short" });
+		const output = CheckRun.Output.make({ title: "t", summary: "short" });
 		assert.strictEqual(output.truncated().summary, "short");
 	});
 
 	it("cuts a summary that exceeds the byte budget", () => {
-		const output = CheckRunOutput.make({ title: "t", summary: "a".repeat(70_000) });
+		const output = CheckRun.Output.make({ title: "t", summary: "a".repeat(70_000) });
 		const cut = output.truncated().summary;
-		assert.isAtMost(Buffer.byteLength(cut, "utf8"), CheckRunOutput.LIMIT_BYTES);
-		assert.isTrue(cut.endsWith(CheckRunOutput.NOTICE));
+		assert.isAtMost(Buffer.byteLength(cut, "utf8"), CheckRun.LIMIT_BYTES);
+		assert.isTrue(cut.endsWith(CheckRun.TRUNCATION_NOTICE));
 	});
 
 	it("counts BYTES, not characters", () => {
 		// 30k emoji is 30k characters and 120k bytes. A character-count check
 		// passes this and the request comes back 422.
 		const summary = "🦋".repeat(30_000);
-		assert.isBelow(summary.length, CheckRunOutput.LIMIT_BYTES, "under the limit by characters");
-		assert.isAbove(Buffer.byteLength(summary, "utf8"), CheckRunOutput.LIMIT_BYTES, "over it by bytes");
-		const cut = CheckRunOutput.make({ title: "t", summary }).truncated().summary;
-		assert.isAtMost(Buffer.byteLength(cut, "utf8"), CheckRunOutput.LIMIT_BYTES);
+		assert.isBelow(summary.length, CheckRun.LIMIT_BYTES, "under the limit by characters");
+		assert.isAbove(Buffer.byteLength(summary, "utf8"), CheckRun.LIMIT_BYTES, "over it by bytes");
+		const cut = CheckRun.Output.make({ title: "t", summary }).truncated().summary;
+		assert.isAtMost(Buffer.byteLength(cut, "utf8"), CheckRun.LIMIT_BYTES);
 	});
 
 	it("leaves no broken code point behind", () => {
-		const cut = CheckRunOutput.make({ title: "t", summary: "🦋".repeat(30_000) }).truncated().summary;
-		assert.notInclude(cut.slice(0, -CheckRunOutput.NOTICE.length), "�");
+		const cut = CheckRun.Output.make({ title: "t", summary: "🦋".repeat(30_000) }).truncated().summary;
+		assert.notInclude(cut.slice(0, -CheckRun.TRUNCATION_NOTICE.length), "�");
 	});
 
 	// The pre-TextEncoder implementation, kept here as the oracle the portable
 	// one must match byte for byte. Tests may use Node's Buffer; src may not.
 	const bufferCap = (value: string): string => {
-		if (Buffer.byteLength(value, "utf8") <= CheckRunOutput.LIMIT_BYTES) return value;
-		const budget = CheckRunOutput.LIMIT_BYTES - Buffer.byteLength(CheckRunOutput.NOTICE, "utf8");
+		if (Buffer.byteLength(value, "utf8") <= CheckRun.LIMIT_BYTES) return value;
+		const budget = CheckRun.LIMIT_BYTES - Buffer.byteLength(CheckRun.TRUNCATION_NOTICE, "utf8");
 		let cut = Buffer.from(value, "utf8").subarray(0, budget).toString("utf8");
 		while (cut.endsWith("�")) cut = cut.slice(0, -1);
-		return `${cut}${CheckRunOutput.NOTICE}`;
+		return `${cut}${CheckRun.TRUNCATION_NOTICE}`;
 	};
-	const budget = CheckRunOutput.LIMIT_BYTES - new TextEncoder().encode(CheckRunOutput.NOTICE).length;
+	const budget = CheckRun.LIMIT_BYTES - new TextEncoder().encode(CheckRun.TRUNCATION_NOTICE).length;
 
 	for (const [label, character, offset] of [
 		["a three-byte CJK character", "中", 1],
@@ -79,13 +79,13 @@ describe("CheckRunOutput byte budgeting", () => {
 		it(`cuts cleanly when the budget lands inside ${label}`, () => {
 			// `offset` bytes of the first multi-byte character fit; the rest do not.
 			const summary = `${"a".repeat(budget - offset)}${character.repeat(200)}`;
-			assert.isAbove(new TextEncoder().encode(summary).length, CheckRunOutput.LIMIT_BYTES, "control: it must be cut");
-			const cut = CheckRunOutput.make({ title: "t", summary }).truncated().summary;
+			assert.isAbove(new TextEncoder().encode(summary).length, CheckRun.LIMIT_BYTES, "control: it must be cut");
+			const cut = CheckRun.Output.make({ title: "t", summary }).truncated().summary;
 			const bytes = new TextEncoder().encode(cut);
-			assert.isAtMost(bytes.length, CheckRunOutput.LIMIT_BYTES);
+			assert.isAtMost(bytes.length, CheckRun.LIMIT_BYTES);
 			assert.strictEqual(new TextDecoder("utf-8", { fatal: true }).decode(bytes), cut, "valid UTF-8");
 			assert.notInclude(cut, "�", "no replacement character at the cut");
-			assert.strictEqual(cut, `${"a".repeat(budget - offset)}${CheckRunOutput.NOTICE}`);
+			assert.strictEqual(cut, `${"a".repeat(budget - offset)}${CheckRun.TRUNCATION_NOTICE}`);
 			assert.strictEqual(cut, bufferCap(summary), "byte-identical to the Buffer implementation");
 		});
 	}
@@ -98,21 +98,21 @@ describe("CheckRunOutput byte budgeting", () => {
 			"│ ✅ 中文 🦋 ".repeat(8_000),
 			`${"x".repeat(budget - 1)}\uD800${"y".repeat(10)}`,
 		]) {
-			assert.strictEqual(CheckRunOutput.make({ title: "t", summary }).truncated().summary, bufferCap(summary));
+			assert.strictEqual(CheckRun.Output.make({ title: "t", summary }).truncated().summary, bufferCap(summary));
 		}
 	});
 
 	it("caps text as well as summary", () => {
-		const output = CheckRunOutput.make({ title: "t", summary: "s", text: "b".repeat(70_000) });
-		assert.isAtMost(Buffer.byteLength(output.truncated().text ?? "", "utf8"), CheckRunOutput.LIMIT_BYTES);
+		const output = CheckRun.Output.make({ title: "t", summary: "s", text: "b".repeat(70_000) });
+		assert.isAtMost(Buffer.byteLength(output.truncated().text ?? "", "utf8"), CheckRun.LIMIT_BYTES);
 	});
 
 	it("drops annotations past GitHub's per-request cap", () => {
 		const annotations = Array.from({ length: 80 }, (_, index) =>
-			Annotation.make({ path: `f${index}`, startLine: 1, endLine: 1, level: "warning", message: "m" }),
+			CheckRun.Annotation.make({ path: `f${index}`, startLine: 1, endLine: 1, level: "warning", message: "m" }),
 		);
-		const output = CheckRunOutput.make({ title: "t", summary: "s", annotations });
-		assert.lengthOf(output.truncated().annotations ?? [], CheckRunOutput.MAX_ANNOTATIONS);
+		const output = CheckRun.Output.make({ title: "t", summary: "s", annotations });
+		assert.lengthOf(output.truncated().annotations ?? [], CheckRun.MAX_ANNOTATIONS);
 	});
 });
 
@@ -122,11 +122,11 @@ describe("CheckRun", () => {
 			const { script } = yield* drive(
 				[{ status: 200, body: { id: 1, name: "n", status: "completed", html_url: "u" } }],
 				CheckRun,
-				CheckRun,
-				(check) => check.update(1, CheckRunOutput.make({ title: "t", summary: "x".repeat(70_000) })),
+				CheckRun.CheckRun,
+				(check) => check.update(1, CheckRun.Output.make({ title: "t", summary: "x".repeat(70_000) })),
 			);
 			const body = JSON.parse(script.calls[0]?.body ?? "{}");
-			assert.isAtMost(Buffer.byteLength(body.output.summary, "utf8"), CheckRunOutput.LIMIT_BYTES);
+			assert.isAtMost(Buffer.byteLength(body.output.summary, "utf8"), CheckRun.LIMIT_BYTES);
 		}),
 	);
 
@@ -138,7 +138,7 @@ describe("CheckRun", () => {
 					{ status: 200, body: { id: 7, name: "n", status: "completed", html_url: "u" } },
 				],
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.withCheckRun("build", "sha", (id) => Effect.succeed(id * 2)),
 			);
 			assert.strictEqual(value, 14);
@@ -154,7 +154,9 @@ describe("CheckRun", () => {
 			]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) => check.withCheckRun("build", "sha", () => Effect.fail("boom" as const))),
+					Effect.flatMap(CheckRun.CheckRun, (check) =>
+						check.withCheckRun("build", "sha", () => Effect.fail("boom" as const)),
+					),
 					CheckRun.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
@@ -177,7 +179,7 @@ describe("CheckRun", () => {
 			const started = yield* Latch.make();
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) =>
+					Effect.flatMap(CheckRun.CheckRun, (check) =>
 						// Open the latch from INSIDE `use`, so the interrupt below cannot
 						// land before the run has been created — otherwise the test could
 						// pass by never having started one.
@@ -203,7 +205,7 @@ describe("CheckRun", () => {
 				{ status: 200, body: { id: 7, name: "n", status: "completed", html_url: "u" } },
 			]);
 			const value = yield* Effect.provide(
-				Effect.flatMap(CheckRun, (check) =>
+				Effect.flatMap(CheckRun.CheckRun, (check) =>
 					check.withCheckRun("build", "sha", (id, conclude) =>
 						Effect.gen(function* () {
 							// The shape a findings-derived conclusion takes: the work computes
@@ -228,11 +230,11 @@ describe("CheckRun", () => {
 				{ status: 200, body: { id: 7, name: "n", status: "completed", html_url: "u" } },
 			]);
 			yield* Effect.provide(
-				Effect.flatMap(CheckRun, (check) =>
+				Effect.flatMap(CheckRun.CheckRun, (check) =>
 					check.withCheckRun("build", "sha", (_id, conclude) =>
 						conclude(
 							"action_required",
-							CheckRunOutput.make({ title: "Needs a maintainer", summary: "Two advisory warnings." }),
+							CheckRun.Output.make({ title: "Needs a maintainer", summary: "Two advisory warnings." }),
 						),
 					),
 				),
@@ -256,7 +258,7 @@ describe("CheckRun", () => {
 			]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) =>
+					Effect.flatMap(CheckRun.CheckRun, (check) =>
 						check.withCheckRun("build", "sha", (_id, conclude) =>
 							Effect.flatMap(conclude("skipped"), () => Effect.fail("boom" as const)),
 						),
@@ -278,7 +280,7 @@ describe("CheckRun", () => {
 			const started = yield* Latch.make();
 			const fiber = yield* Effect.forkChild(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) =>
+					Effect.flatMap(CheckRun.CheckRun, (check) =>
 						check.withCheckRun("build", "sha", (_id, conclude) =>
 							Effect.gen(function* () {
 								// A watchdog that has already decided the run timed out, then
@@ -305,7 +307,7 @@ describe("CheckRun", () => {
 				{ status: 200, body: { id: 7, name: "n", status: "completed", html_url: "u" } },
 			]);
 			yield* Effect.provide(
-				Effect.flatMap(CheckRun, (check) =>
+				Effect.flatMap(CheckRun.CheckRun, (check) =>
 					check.withCheckRun("build", "sha", (_id, conclude) =>
 						Effect.flatMap(conclude("neutral"), () => conclude("failure")),
 					),
@@ -327,7 +329,7 @@ describe("CheckRun", () => {
 			]);
 			const exit = yield* Effect.exit(
 				Effect.provide(
-					Effect.flatMap(CheckRun, (check) =>
+					Effect.flatMap(CheckRun.CheckRun, (check) =>
 						check.withCheckRun("build", "sha", () => Effect.die(new Error("kaboom"))),
 					),
 					CheckRun.layer.pipe(Layer.provideMerge(base)),
@@ -651,8 +653,8 @@ describe("PullRequest", () => {
 			// The fixture client pages the 250 for real; its graphql member is
 			// replaced by one that answers each batch from its own ids, in order.
 			const client = Layer.effect(
-				GitHubClient,
-				Effect.map(GitHubClient, (fixture) => ({
+				GitHubClient.GitHubClient,
+				Effect.map(GitHubClient.GitHubClient, (fixture) => ({
 					...fixture,
 					graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) => {
 						const ids: ReadonlyArray<string> = Array.isArray(variables.ids) ? variables.ids.map(String) : [];
@@ -1453,7 +1455,7 @@ describe("Attestation", () => {
 /** Drive a resource over a fixture client, recording every call it makes. */
 const viaFixtures = <I, S, A, E>(
 	fixtures: Omit<Parameters<typeof GitHubFixtures.layer>[0], "requested">,
-	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
+	service: { readonly layer: Layer.Layer<I, never, GitHubClient.GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
 	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
@@ -1475,7 +1477,7 @@ describe("CheckRun create and update options", () => {
 			const { value, requested } = yield* viaFixtures(
 				{ request: { "POST /repos/{owner}/{repo}/check-runs": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.create("lint", "abc", { status: "queued", externalId: "d1", detailsUrl: "https://ci/1" }),
 			);
 			const params = requested[0]?.params ?? {};
@@ -1496,7 +1498,7 @@ describe("CheckRun create and update options", () => {
 					},
 				},
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.create("lint", "abc"),
 			);
 			const params = requested[0]?.params ?? {};
@@ -1518,7 +1520,7 @@ describe("CheckRun create and update options", () => {
 					},
 				},
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) =>
 					Effect.gen(function* () {
 						yield* check.create("lint", "abc");
@@ -1542,14 +1544,14 @@ describe("CheckRun create and update options", () => {
 					},
 				},
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) =>
 					Effect.gen(function* () {
 						yield* check.create("lint", "abc", { status: "queued" });
 						yield* TestClock.adjust(Duration.minutes(3));
-						yield* check.update(7, CheckRunOutput.make({ title: "t", summary: "s" }), { status: "in_progress" });
-						yield* check.update(7, CheckRunOutput.make({ title: "t", summary: "s" }));
-						yield* check.update(7, CheckRunOutput.make({ title: "t", summary: "s" }), { status: "queued" });
+						yield* check.update(7, CheckRun.Output.make({ title: "t", summary: "s" }), { status: "in_progress" });
+						yield* check.update(7, CheckRun.Output.make({ title: "t", summary: "s" }));
+						yield* check.update(7, CheckRun.Output.make({ title: "t", summary: "s" }), { status: "queued" });
 					}),
 			);
 			assert.isFalse("started_at" in (requested[0]?.params ?? {}), "a queued run has not started");
@@ -1564,7 +1566,7 @@ describe("CheckRun create and update options", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { "POST /repos/{owner}/{repo}/check-runs": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.create("lint", "abc", { externalId: "" }),
 			);
 			assert.isFalse("external_id" in (requested[0]?.params ?? {}));
@@ -1576,14 +1578,14 @@ describe("CheckRun create and update options", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { "PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) =>
 					Effect.gen(function* () {
-						yield* check.update(7, CheckRunOutput.make({ title: "t", summary: "s" }), {
+						yield* check.update(7, CheckRun.Output.make({ title: "t", summary: "s" }), {
 							status: "in_progress",
 							detailsUrl: "https://ci/2",
 						});
-						yield* check.update(7, CheckRunOutput.make({ title: "t", summary: "s" }));
+						yield* check.update(7, CheckRun.Output.make({ title: "t", summary: "s" }));
 					}),
 			);
 			assert.strictEqual(requested[0]?.params.status, "in_progress");
@@ -1599,7 +1601,7 @@ describe("CheckRun create and update options", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { "PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.update(7, undefined, { status: "in_progress", detailsUrl: "https://ci/3" }),
 			);
 			const params = requested[0]?.params ?? {};
@@ -1615,7 +1617,7 @@ describe("CheckRun create and update options", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { "PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.update(7),
 			);
 			assert.lengthOf(requested, 1);
@@ -1629,10 +1631,10 @@ describe("CheckRun create and update options", () => {
 			const { requested } = yield* viaFixtures(
 				{ request: { "PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": CREATED } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) =>
 					Effect.gen(function* () {
-						yield* check.complete(7, "success", CheckRunOutput.make({ title: "t", summary: "x".repeat(70_000) }), {
+						yield* check.complete(7, "success", CheckRun.Output.make({ title: "t", summary: "x".repeat(70_000) }), {
 							detailsUrl: "https://ci/run/9",
 						});
 						yield* check.complete(7, "failure", undefined, { detailsUrl: "https://ci/run/10" });
@@ -1644,7 +1646,7 @@ describe("CheckRun create and update options", () => {
 			assert.strictEqual(withOutput?.completed_at, new Date(1_800_000_000_000).toISOString());
 			assert.strictEqual(withOutput?.status, "completed");
 			const summary = (withOutput?.output as { summary: string } | undefined)?.summary ?? "";
-			assert.isAtMost(new TextEncoder().encode(summary).length, CheckRunOutput.LIMIT_BYTES);
+			assert.isAtMost(new TextEncoder().encode(summary).length, CheckRun.LIMIT_BYTES);
 			assert.strictEqual(withoutOutput?.details_url, "https://ci/run/10");
 			assert.isFalse("output" in (withoutOutput ?? {}));
 			assert.isFalse("details_url" in (plain ?? {}), "no option, no details_url");
@@ -1664,7 +1666,7 @@ describe("CheckRun create and update options", () => {
 						paginate: { "GET /repos/{owner}/{repo}/commits/{ref}/check-runs": [nameless] },
 					},
 					CheckRun,
-					CheckRun,
+					CheckRun.CheckRun,
 					(check) =>
 						Effect.all([
 							Effect.flip(check.get(7)),
@@ -1709,8 +1711,11 @@ describe("CheckRun.findByExternalId", () => {
 
 	it.effect("pages to the newest run with the external id, filtered by check name", () =>
 		Effect.gen(function* () {
-			const { value, requested } = yield* viaFixtures({ paginate: { [ROUTE]: runs } }, CheckRun, CheckRun, (check) =>
-				check.findByExternalId("abc", "lint", "wanted"),
+			const { value, requested } = yield* viaFixtures(
+				{ paginate: { [ROUTE]: runs } },
+				CheckRun,
+				CheckRun.CheckRun,
+				(check) => check.findByExternalId("abc", "lint", "wanted"),
 			);
 			assert.isTrue(Option.isSome(value));
 			if (Option.isSome(value)) {
@@ -1727,7 +1732,7 @@ describe("CheckRun.findByExternalId", () => {
 
 	it.effect("is none when no run carries the external id", () =>
 		Effect.gen(function* () {
-			const { value } = yield* viaFixtures({ paginate: { [ROUTE]: runs } }, CheckRun, CheckRun, (check) =>
+			const { value } = yield* viaFixtures({ paginate: { [ROUTE]: runs } }, CheckRun, CheckRun.CheckRun, (check) =>
 				check.findByExternalId("abc", "lint", "missing"),
 			);
 			assert.isTrue(Option.isNone(value));
@@ -1736,8 +1741,11 @@ describe("CheckRun.findByExternalId", () => {
 
 	it.effect("is none for an empty external id, without asking GitHub", () =>
 		Effect.gen(function* () {
-			const { value, requested } = yield* viaFixtures({ paginate: { [ROUTE]: runs } }, CheckRun, CheckRun, (check) =>
-				check.findByExternalId("abc", "lint", ""),
+			const { value, requested } = yield* viaFixtures(
+				{ paginate: { [ROUTE]: runs } },
+				CheckRun,
+				CheckRun.CheckRun,
+				(check) => check.findByExternalId("abc", "lint", ""),
 			);
 			assert.isTrue(Option.isNone(value));
 			assert.lengthOf(requested, 0);
@@ -1749,7 +1757,7 @@ describe("CheckRun.findByExternalId", () => {
 			const { value } = yield* viaFixtures(
 				{ request: { "GET /repos/{owner}/{repo}/check-runs/{check_run_id}": runAt(3, null) } },
 				CheckRun,
-				CheckRun,
+				CheckRun.CheckRun,
 				(check) => check.get(3),
 			);
 			assert.isFalse("externalId" in value);

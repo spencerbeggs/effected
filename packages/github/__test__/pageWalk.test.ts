@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as PageOptions from "../src/PageOptions.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 
@@ -18,7 +18,7 @@ const COORDS = { owner: "acme", repo: "widget" };
 
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (client: GitHubClient["Service"], script: ScriptedFetch) => Effect.Effect<A, E>,
+	use: (client: GitHubClient.GitHubClient["Service"], script: ScriptedFetch) => Effect.Effect<A, E>,
 	baseUrl?: string,
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
@@ -29,7 +29,7 @@ const withClient = <A, E>(
 			...(baseUrl !== undefined ? { baseUrl } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
-			Effect.flatMap(GitHubClient, (client) => use(client, script)),
+			Effect.flatMap(GitHubClient.GitHubClient, (client) => use(client, script)),
 			layer,
 		);
 	});
@@ -255,7 +255,7 @@ describe("the Link-header walk", () => {
 			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_walk"), retry: RetryPolicy.none }).pipe(
 				Layer.provide(fetchClient(fetch)),
 			);
-			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+			const error = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 				client.paginate("GET /repos/{owner}/{repo}/compare/{basehead}", { ...COORDS, basehead: "a...b" }),
 			).pipe(Effect.provide(layer), Effect.flip);
 			assert.strictEqual(error.kind, "transport");

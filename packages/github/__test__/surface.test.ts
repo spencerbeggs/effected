@@ -3,16 +3,21 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
-import type { Stream } from "effect";
-import { Duration, Effect, Schema, Tracer } from "effect";
+import type { Redacted, Stream } from "effect";
+import { Cause, Duration, Effect, Exit, Schema, Tracer } from "effect";
+import * as ActionsOidc from "../src/ActionsOidc.js";
 import * as ArtifactMetadata from "../src/ArtifactMetadata.js";
 import * as Attestation from "../src/Attestation.js";
 import * as AuthenticatedApp from "../src/AuthenticatedApp.js";
+import * as BotIdentity from "../src/BotIdentity.js";
 import * as ChangelogInfo from "../src/ChangelogInfo.js";
+import * as CheckRun from "../src/CheckRun.js";
 import * as CodeScanning from "../src/CodeScanning.js";
 import * as DeploymentEnvironment from "../src/DeploymentEnvironment.js";
 import * as GitBranch from "../src/GitBranch.js";
 import * as GitCommit from "../src/GitCommit.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import * as GitHubContent from "../src/GitHubContent.js";
 import * as GitHubError from "../src/GitHubError.js";
@@ -36,7 +41,9 @@ import * as RepositorySecret from "../src/RepositorySecret.js";
 import * as RepositorySecurity from "../src/RepositorySecurity.js";
 import * as RepositoryVariable from "../src/RepositoryVariable.js";
 import * as Rest from "../src/Rest.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import * as Ruleset from "../src/Ruleset.js";
+import * as TokenPermissions from "../src/TokenPermissions.js";
 import * as GitHubFixtures from "../src/testing/GitHubFixtures.js";
 import * as TestArtifactServer from "../src/testing/TestArtifactServer.js";
 import * as Testing from "../src/testing.js";
@@ -46,6 +53,13 @@ import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 const keys = (module: object): ReadonlyArray<string> => Object.keys(module).sort();
 
 const modules = {
+	ActionsOidc,
+	BotIdentity,
+	CheckRun,
+	GitHubApp,
+	GitHubClient,
+	RetryPolicy,
+	TokenPermissions,
 	ArtifactMetadata,
 	Attestation,
 	AuthenticatedApp,
@@ -81,9 +95,25 @@ const modules = {
 };
 
 describe("the index", () => {
-	it("lists each converted module as its namespace", () => {
+	it("lists each of the 39 modules as its namespace, and nothing else", () => {
+		assert.lengthOf(Object.keys(modules), 39);
+		assert.deepStrictEqual(keys(Index), keys(modules));
 		const listed = new Map<string, unknown>(Object.entries(Index));
 		for (const [name, module] of Object.entries(modules)) assert.strictEqual(listed.get(name), module, name);
+	});
+
+	it("names no test client, which ./testing alone publishes", () => {
+		for (const name of keys(Testing)) assert.notProperty(Index, name);
+		for (const name of ["layerFixture", "GitHubFixtures", "RawFailure"]) {
+			assert.notProperty(GitHubClient, name);
+			assert.isFalse(Object.hasOwn(GitHubClient.GitHubClient, name), name);
+		}
+	});
+
+	it("gives one GitHubError class, whichever way it is reached", () => {
+		const recorded = GitHubError.notFound("op", "x");
+		assert.strictEqual(Index.GitHubError.GitHubError, GitHubError.GitHubError);
+		assert.instanceOf(recorded, Index.GitHubError.GitHubError);
 	});
 });
 
@@ -115,6 +145,113 @@ describe("the testing entry", () => {
 });
 
 describe("the module surfaces", () => {
+	it("ActionsOidc", () => {
+		assert.deepStrictEqual(keys(ActionsOidc), ["Claims", "ClaimsFromWire", "ISSUER", "testClaims", "verify"]);
+		assert.strictEqual(ActionsOidc.ISSUER, "https://token.actions.githubusercontent.com");
+		assertSame<typeof ActionsOidc.ISSUER, "https://token.actions.githubusercontent.com">();
+		assertSame<keyof ActionsOidc.VerifyOptions, "audience" | "clockTolerance">();
+		assertSame<Effect.Success<ReturnType<typeof ActionsOidc.verify>>, ActionsOidc.Claims>();
+	});
+
+	it("BotIdentity", () => {
+		assert.deepStrictEqual(keys(BotIdentity), ["BotIdentity", "fromApp", "githubActions"]);
+		assert.instanceOf(BotIdentity.githubActions, BotIdentity.BotIdentity);
+		assertSame<ReturnType<typeof BotIdentity.fromApp>, BotIdentity.BotIdentity>();
+	});
+
+	it("CheckRun", () => {
+		assert.deepStrictEqual(keys(CheckRun), [
+			"Action",
+			"Actions",
+			"Annotation",
+			"AnnotationLevel",
+			"CheckRun",
+			"CheckRunRef",
+			"Conclusion",
+			"LIMIT_BYTES",
+			"MAX_ANNOTATIONS",
+			"Output",
+			"ReportedConclusion",
+			"ReportedOutput",
+			"Status",
+			"TRUNCATION_NOTICE",
+			"layer",
+			"layerTest",
+			"makeTest",
+		]);
+		assert.strictEqual(CheckRun.LIMIT_BYTES, 65_535);
+		assert.strictEqual(CheckRun.MAX_ANNOTATIONS, 50);
+		assert.strictEqual(CheckRun.TRUNCATION_NOTICE, "\n\n_…truncated (exceeded GitHub's 65535-byte check limit)._");
+		assertSame<CheckRun.Actions, typeof CheckRun.Actions.Type>();
+		assertSame<Parameters<CheckRun.Conclude>[2], CheckRun.CompleteOptions | undefined>();
+		assertSame<Parameters<CheckRun.Shape["create"]>[2], CheckRun.CreateOptions | undefined>();
+		assertSame<Parameters<CheckRun.Shape["update"]>[2], CheckRun.UpdateOptions | undefined>();
+		assertSame<Parameters<CheckRun.Shape["list"]>[1], CheckRun.ListOptions | undefined>();
+		assertSame<Effect.Success<ReturnType<CheckRun.Shape["updateIfOpen"]>>, CheckRun.GuardedUpdate>();
+		assertSame<ReturnType<typeof CheckRun.makeTest>, CheckRun.Shape>();
+	});
+
+	it("GitHubApp", () => {
+		assert.deepStrictEqual(keys(GitHubApp), [
+			"BotUser",
+			"GitHubApp",
+			"GitHubAppError",
+			"Identity",
+			"Installation",
+			"InstallationToken",
+			"cachedToken",
+			"layer",
+			"layerAppClient",
+			"layerCachedClient",
+			"layerClient",
+			"layerTest",
+			"layerWith",
+			"makeTest",
+		]);
+		assertSame<keyof GitHubApp.Options, "baseUrl" | "userAgent" | "retry" | "apiVersion">();
+		assertSame<GitHubApp.Credentials["privateKey"], Redacted.Redacted<string>>();
+		assertSame<Parameters<typeof GitHubApp.layerAppClient>[0], GitHubApp.Credentials>();
+		assertSame<Parameters<typeof GitHubApp.layerClient>[0], GitHubApp.TokenRequest>();
+		assertSame<Parameters<typeof GitHubApp.layerCachedClient>[0], GitHubApp.CachedTokenRequest>();
+		assertSame<Effect.Success<ReturnType<typeof GitHubApp.cachedToken>>, GitHubApp.CachedToken>();
+		assertSame<keyof GitHubApp.BotUserRequest, "slug" | "installationToken">();
+		assertSame<ReturnType<typeof GitHubApp.makeTest>, GitHubApp.Shape>();
+	});
+
+	it("GitHubClient", () => {
+		assert.deepStrictEqual(keys(GitHubClient), [
+			"GitHubClient",
+			"RateLimitSnapshot",
+			"layerFromConfig",
+			"layerFromToken",
+			"layerTest",
+			"makeTest",
+		]);
+		assertSame<Parameters<typeof GitHubClient.layerFromToken>[0], GitHubClient.Options>();
+		assertSame<ReturnType<typeof GitHubClient.makeTest>, GitHubClient.Shape>();
+	});
+
+	it("RetryPolicy", () => {
+		assert.deepStrictEqual(keys(RetryPolicy), ["RetryPolicy", "none", "standard"]);
+		assert.strictEqual(RetryPolicy.standard.maxRetries, 4);
+		assert.strictEqual(RetryPolicy.none.maxRetries, 0);
+		assertSame<keyof RetryPolicy.RetryableFailure, "retryable" | "retryAfterMillis">();
+	});
+
+	it("TokenPermissions", () => {
+		assert.deepStrictEqual(keys(TokenPermissions), [
+			"ExtraPermission",
+			"PermissionGap",
+			"PermissionLevel",
+			"PermissionResult",
+			"TokenPermissionError",
+			"TokenPermissions",
+			"fromGitHub",
+		]);
+		assertSame<TokenPermissions.PermissionLevel, "read" | "write" | "admin">();
+		assertSame<ReturnType<typeof TokenPermissions.fromGitHub>, TokenPermissions.TokenPermissions>();
+	});
+
 	it("GitHubError", () => {
 		assert.deepStrictEqual(keys(GitHubError), [
 			"GitHubError",
@@ -587,6 +724,26 @@ describe("the module surfaces", () => {
 			[PageOptions.PageOptions, ["all", "first"]],
 			[Repo.Repo, ["layer", "layerFromConfig", "layerFromSlug", "provide"]],
 			[Repo.RepoRef, ["of", "parse", "parseResult"]],
+			[BotIdentity.BotIdentity, ["forApp", "fromApp", "githubActions"]],
+			[CheckRun.CheckRun, ["layer", "layerTest", "makeTest"]],
+			[CheckRun.Output, ["LIMIT_BYTES", "MAX_ANNOTATIONS", "NOTICE"]],
+			[
+				GitHubApp.GitHubApp,
+				[
+					"appClientLayer",
+					"cachedClientLayer",
+					"cachedToken",
+					"clientLayer",
+					"layer",
+					"layerTest",
+					"layerWith",
+					"makeTest",
+				],
+			],
+			[GitHubApp.GitHubAppError, ["of"]],
+			[GitHubClient.GitHubClient, ["layerFixture", "layerFromConfig", "layerFromToken", "layerTest", "makeTest"]],
+			[RetryPolicy.RetryPolicy, ["default", "none", "standard"]],
+			[TokenPermissions.TokenPermissions, ["fromGitHub"]],
 			[CodeScanning.CodeScanning, ["layer", "layerTest", "makeTest"]],
 			[DeploymentEnvironment.DeploymentEnvironment, ["layer", "layerTest", "makeTest"]],
 			[GitBranch.GitBranch, ["layer", "layerTest", "makeTest"]],
@@ -704,12 +861,34 @@ describe("the strings that outlive a build", () => {
 			RunTimeoutError: WorkflowDispatch.RunTimeoutError,
 			WorkflowRunStatus: WorkflowDispatch.WorkflowRunStatus,
 			DispatchedRun: WorkflowDispatch.DispatchedRun,
+			ActionsOidcClaims: ActionsOidc.Claims,
+			BotIdentity: BotIdentity.BotIdentity,
+			Annotation: CheckRun.Annotation,
+			CheckRunAction: CheckRun.Action,
+			CheckRunOutput: CheckRun.Output,
+			CheckRunRef: CheckRun.CheckRunRef,
+			ReportedCheckRunOutput: CheckRun.ReportedOutput,
+			AppIdentity: GitHubApp.Identity,
+			BotUser: GitHubApp.BotUser,
+			GitHubAppError: GitHubApp.GitHubAppError,
+			Installation: GitHubApp.Installation,
+			InstallationToken: GitHubApp.InstallationToken,
+			RateLimitSnapshot: GitHubClient.RateLimitSnapshot,
+			RetryPolicy: RetryPolicy.RetryPolicy,
+			ExtraPermission: TokenPermissions.ExtraPermission,
+			PermissionGap: TokenPermissions.PermissionGap,
+			PermissionResult: TokenPermissions.PermissionResult,
+			TokenPermissionError: TokenPermissions.TokenPermissionError,
+			TokenPermissions: TokenPermissions.TokenPermissions,
 		};
 		for (const [name, type] of Object.entries(classes)) assert.strictEqual(type.identifier, name);
 	});
 
 	it("the services keep their keys", () => {
 		assert.strictEqual(Repo.Repo.key, "@effected/github/Repo");
+		assert.strictEqual(CheckRun.CheckRun.key, "@effected/github/CheckRun");
+		assert.strictEqual(GitHubApp.GitHubApp.key, "@effected/github/GitHubApp");
+		assert.strictEqual(GitHubClient.GitHubClient.key, "@effected/github/GitHubClient");
 		assert.strictEqual(CodeScanning.CodeScanning.key, "@effected/github/CodeScanning");
 		assert.strictEqual(DeploymentEnvironment.DeploymentEnvironment.key, "@effected/github/DeploymentEnvironment");
 		assert.strictEqual(GitBranch.GitBranch.key, "@effected/github/GitBranch");
@@ -803,6 +982,39 @@ describe("the strings that outlive a build", () => {
 			],
 		);
 	});
+
+	it("the App and permission errors keep their tags and messages", () => {
+		const gap = TokenPermissions.PermissionGap.make({ permission: "contents", required: "write" });
+		const errors = [
+			new GitHubApp.GitHubAppError({ kind: "token", reason: "no" }),
+			new TokenPermissions.TokenPermissionError({
+				kind: "insufficient",
+				result: TokenPermissions.PermissionResult.make({ missing: [gap], extra: [] }),
+			}),
+		];
+		assert.deepStrictEqual(
+			errors.map((error) => [error._tag, error.message]),
+			[
+				["GitHubAppError", "GitHub App token failed: no"],
+				["TokenPermissionError", "token is missing contents:write"],
+			],
+		);
+	});
+
+	it.effect("the fixture client names itself when a document has no fixture", () =>
+		Effect.gen(function* () {
+			const document = GraphQL.makeDocument({ name: "viewer", document: "{ viewer }", response: Schema.Unknown });
+			const exit = yield* Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(document, {})).pipe(
+				Effect.provide(GitHubFixtures.layer({})),
+				Effect.exit,
+			);
+			assert.isTrue(Exit.isFailure(exit));
+			if (Exit.isSuccess(exit)) return;
+			const defect = Cause.squash(exit.cause);
+			assert.instanceOf(defect, Error);
+			assert.strictEqual(defect.message, "GitHubFixtures.layer: no graphql fixture for viewer");
+		}),
+	);
 
 	it("the user token variants keep their discriminants", () => {
 		assert.strictEqual(GitHubUserAuth.ExpiringTokens.fields.expiry.schema.literal, "expiring");

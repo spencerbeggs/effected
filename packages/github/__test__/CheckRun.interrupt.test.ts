@@ -2,10 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { CheckRun } from "../src/CheckRun.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as CheckRun from "../src/CheckRun.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { REPO } from "./harness.js";
 
 const RUN = {
@@ -42,7 +42,7 @@ const gitHub = (onCreate: Effect.Effect<unknown>, retry = RetryPolicy.none) => {
 };
 
 const bracket = (used: Array<number>) =>
-	Effect.flatMap(CheckRun, (checks) =>
+	Effect.flatMap(CheckRun.CheckRun, (checks) =>
 		checks.withCheckRun("build", "sha", (id) =>
 			Effect.andThen(
 				Effect.sync(() => used.push(id)),
@@ -86,7 +86,7 @@ describe("withCheckRun interrupted before `use` starts", () => {
 	);
 
 	/** Interrupt the bracket once GitHub has the create, and say what had happened `after` that long. */
-	const interrupted = (onCreate: Effect.Effect<unknown>, after: Duration.Duration, retry?: RetryPolicy) =>
+	const interrupted = (onCreate: Effect.Effect<unknown>, after: Duration.Duration, retry?: RetryPolicy.RetryPolicy) =>
 		Effect.gen(function* () {
 			const created = yield* Deferred.make<void>();
 			const github = gitHub(Effect.andThen(Deferred.succeed(created, undefined), onCreate), retry);
@@ -125,7 +125,7 @@ describe("withCheckRun interrupted before `use` starts", () => {
 	it.effect("creates no run later when the client was waiting to ask again", () =>
 		Effect.gen(function* () {
 			const throttled = Effect.sync(() => new Response("{}", { status: 429, headers: { "retry-after": "30" } }));
-			const { fiber, sent } = yield* interrupted(throttled, Duration.seconds(10), RetryPolicy.default);
+			const { fiber, sent } = yield* interrupted(throttled, Duration.seconds(10), RetryPolicy.standard);
 			assert.isDefined(fiber.pollUnsafe());
 			yield* TestClock.adjust(Duration.minutes(10));
 			assert.deepStrictEqual(sent, ["POST in_progress"]);

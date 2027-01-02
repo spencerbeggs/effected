@@ -6,14 +6,13 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Duration, Effect, Exit, Layer, Logger, Option, Redacted, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { BotIdentity } from "../src/BotIdentity.js";
-import type { TokenRequest } from "../src/GitHubApp.js";
-import { AppIdentity, BotUser, GitHubApp, GitHubAppError, Installation, InstallationToken } from "../src/GitHubApp.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as BotIdentity from "../src/BotIdentity.js";
+import * as GitHubApp from "../src/GitHubApp.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as InstallationTokenStore from "../src/InstallationTokenStore.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
-import type { PermissionLevel } from "../src/TokenPermissions.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
+import type * as TokenPermissions from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -46,12 +45,12 @@ const tokenReply = (options: { expiresAt?: string; token?: string } = {}): Reply
 
 const withApp = <A, E>(
 	replies: ReadonlyArray<Reply>,
-	use: (app: GitHubApp["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
+	use: (app: GitHubApp.GitHubApp["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
 ): Effect.Effect<A, E, Signature.Signature> =>
 	Effect.gen(function* () {
 		const script = scriptedFetch(replies);
 		return yield* Effect.provide(
-			Effect.flatMap(GitHubApp, (app) => use(app, script)),
+			Effect.flatMap(GitHubApp.GitHubApp, (app) => use(app, script)),
 			GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
 		);
 	});
@@ -280,7 +279,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token", (it) => {
 /** Scope fields the types refuse, as an untyped caller can still pass them. */
 const untyped = (fields: Readonly<Record<string, unknown>>): NarrowingFields => fields as NarrowingFields;
 
-type NarrowingFields = Pick<TokenRequest, "permissions" | "repositories" | "repositoryIds">;
+type NarrowingFields = Pick<GitHubApp.TokenRequest, "permissions" | "repositories" | "repositoryIds">;
 
 /** What GitHub answers when the installation has not accepted a permission that was asked for. */
 const NOT_GRANTED = "The permissions requested are not granted to this installation.";
@@ -289,11 +288,11 @@ const NOT_GRANTED = "The permissions requested are not granted to this installat
 const LEVEL_NOT_GRANTED = "The level of access for permissions requested are not granted to this installation.";
 
 layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissions and repositories", (it) => {
-	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
+	const REQUEST: GitHubApp.TokenRequest = { ...CREDENTIALS, installationId: 42 };
 
 	it.effect("sends each field in the body, under GitHub's names", () =>
 		Effect.gen(function* () {
-			const cases: ReadonlyArray<readonly [Partial<TokenRequest>, unknown]> = [
+			const cases: ReadonlyArray<readonly [Partial<GitHubApp.TokenRequest>, unknown]> = [
 				[{ permissions: { contents: "read" } }, { permissions: { contents: "read" } }],
 				[{ repositories: ["Widgets", "gadgets"] }, { repositories: ["Widgets", "gadgets"] }],
 				[{ repositoryIds: [7, 9] }, { repository_ids: [7, 9] }],
@@ -341,7 +340,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 			const refused: ReadonlyArray<readonly [NarrowingFields, string]> = [
 				[{ permissions: {} }, "permissions"],
 				// A key whose value is undefined is left out of the JSON body, which would then be the empty map.
-				[{ permissions: { contents: undefined as unknown as PermissionLevel } }, "permissions"],
+				[{ permissions: { contents: undefined as unknown as TokenPermissions.PermissionLevel } }, "permissions"],
 				[{ repositories: [] }, "repositories"],
 				[{ repositoryIds: [] }, "repositoryIds"],
 				[{ repositories: ["widgets"], repositoryIds: [7] }, "repositoryIds"],
@@ -397,7 +396,10 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 	it.effect("token and scopedToken mint what was asked for when the request changes during the discovery", () =>
 		Effect.gen(function* () {
 			const members: ReadonlyArray<
-				(app: GitHubApp["Service"], request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>
+				(
+					app: GitHubApp.GitHubApp["Service"],
+					request: GitHubApp.TokenRequest,
+				) => Effect.Effect<GitHubApp.InstallationToken, GitHubApp.GitHubAppError>
 			> = [(app, request) => app.token(request), (app, request) => Effect.scoped(app.scopedToken(request))];
 			for (const mint of members) {
 				const script = scriptedFetch([
@@ -411,9 +413,9 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 					tokenReply(),
 					{ status: 204 },
 				]);
-				const permissions: Record<string, PermissionLevel> = { contents: "read" };
+				const permissions: Record<string, TokenPermissions.PermissionLevel> = { contents: "read" };
 				const repositories = ["a"];
-				const request: { -readonly [K in keyof TokenRequest]: TokenRequest[K] } = {
+				const request: { -readonly [K in keyof GitHubApp.TokenRequest]: GitHubApp.TokenRequest[K] } = {
 					...CREDENTIALS,
 					owner: "acme",
 					permissions,
@@ -431,7 +433,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 					return script.fetch(input, init);
 				};
 				const token = yield* Effect.provide(
-					Effect.flatMap(GitHubApp, (app) => mint(app, request)),
+					Effect.flatMap(GitHubApp.GitHubApp, (app) => mint(app, request)),
 					GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(changing))),
 				);
 				assert.strictEqual(token.installationId, 7);
@@ -449,7 +451,10 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 	it.effect("token and scopedToken refuse an installation id that is given and malformed, and send nothing", () =>
 		Effect.gen(function* () {
 			const members: ReadonlyArray<
-				(app: GitHubApp["Service"], request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>
+				(
+					app: GitHubApp.GitHubApp["Service"],
+					request: GitHubApp.TokenRequest,
+				) => Effect.Effect<GitHubApp.InstallationToken, GitHubApp.GitHubAppError>
 			> = [(app, request) => app.token(request), (app, request) => Effect.scoped(app.scopedToken(request))];
 			for (const mint of members) {
 				for (const id of [null, "42", 0, -1, 1.5, Number.NaN, 2 ** 53]) {
@@ -526,7 +531,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 		}),
 	);
 
-	it.effect("a rotating clientLayer mints the replacement with the same scope", () =>
+	it.effect("a rotating layerClient mints the replacement with the same scope", () =>
 		Effect.gen(function* () {
 			const script = scriptedFetch([
 				tokenReply({ expiresAt: "1970-01-01T00:00:00Z", token: "ghs_first" }),
@@ -535,16 +540,16 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 				{ status: 200, body: { default_branch: "main" } },
 				{ status: 204 }, // revoke on scope close
 			]);
-			const permissions: Record<string, PermissionLevel> = { contents: "read" };
+			const permissions: Record<string, TokenPermissions.PermissionLevel> = { contents: "read" };
 			const repositories = ["widgets"];
-			const request: { -readonly [K in keyof TokenRequest]: TokenRequest[K] } = {
+			const request: { -readonly [K in keyof GitHubApp.TokenRequest]: GitHubApp.TokenRequest[K] } = {
 				...REQUEST,
 				permissions,
 				repositories,
 			};
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubClient.GitHubClient;
 					// The layer is built: what the caller does to its request now is not the client's scope.
 					permissions.contents = "write";
 					repositories.push("gadgets");
@@ -553,7 +558,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 					yield* TestClock.adjust(Duration.seconds(1));
 					yield* client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" });
 				}),
-				GitHubApp.clientLayer(request, { retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
+				GitHubApp.layerClient(request, { retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			const mints = script.calls.filter((call) => call.url.includes("/access_tokens"));
 			for (const mint of mints) assert.include(mint.url, "/app/installations/42/");
@@ -601,7 +606,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 
 	it.effect("a failed mint writes neither the scope, the token nor the key to a failed span or a log", () =>
 		Effect.gen(function* () {
-			const failures: ReadonlyArray<readonly [string, Pick<TokenRequest, "repositoryIds">, Reply]> = [
+			const failures: ReadonlyArray<readonly [string, Pick<GitHubApp.TokenRequest, "repositoryIds">, Reply]> = [
 				["permission", {}, { status: 422, body: { message: NOT_GRANTED } }],
 				["another refusal", {}, { status: 403, body: { message: "Resource not accessible by integration" } }],
 				["an unreadable token", {}, { status: 201, body: { token: "ghs_installation", expires_at: "never" } }],
@@ -674,12 +679,12 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 });
 
 layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
-	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
-	type Call = (app: GitHubApp["Service"]) => Effect.Effect<unknown, GitHubAppError>;
+	const REQUEST: GitHubApp.TokenRequest = { ...CREDENTIALS, installationId: 42 };
+	type Call = (app: GitHubApp.GitHubApp["Service"]) => Effect.Effect<unknown, GitHubApp.GitHubAppError>;
 
 	it.effect("is GitHub's status, for every kind GitHub can answer with a failure", () =>
 		Effect.gen(function* () {
-			const cases: ReadonlyArray<readonly [GitHubAppError["kind"], number, string, Call]> = [
+			const cases: ReadonlyArray<readonly [GitHubApp.GitHubAppError["kind"], number, string, Call]> = [
 				["token", 403, "Resource not accessible by integration", (app) => app.token(REQUEST)],
 				["permission", 422, NOT_GRANTED, (app) => app.token(REQUEST)],
 				["installation", 401, "Bad credentials", (app) => app.installations(CREDENTIALS)],
@@ -703,7 +708,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
 	it.effect("is absent when no failure status came from GitHub", () =>
 		Effect.gen(function* () {
 			const unreadable: Reply = { status: 201, body: { token: "ghs_x", expires_at: "never" } };
-			const cases: ReadonlyArray<readonly [string, GitHubAppError["kind"], Reply, Call]> = [
+			const cases: ReadonlyArray<readonly [string, GitHubApp.GitHubAppError["kind"], Reply, Call]> = [
 				["a refused scope", "token", tokenReply(), (app) => app.token({ ...REQUEST, repositories: [] })],
 				["a bad key", "jwt", tokenReply(), (app) => app.token({ ...REQUEST, privateKey: Redacted.make("not a key") })],
 				["no installation", "installation", { status: 200, body: [] }, (app) => app.token(CREDENTIALS)],
@@ -720,7 +725,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
 				);
 			}
 			const offline = yield* Effect.provide(
-				Effect.flip(Effect.flatMap(GitHubApp, (app) => app.token(REQUEST))),
+				Effect.flip(Effect.flatMap(GitHubApp.GitHubApp, (app) => app.token(REQUEST))),
 				GitHubApp.layerWith({ retry: NO_RETRY }).pipe(
 					Layer.provide(fetchClient(() => Promise.reject(new TypeError("fetch failed")))),
 				),
@@ -735,12 +740,12 @@ layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
 		Effect.gen(function* () {
 			// Made on one line, so that their stacks are the same too.
 			const [plain, answered] = [{}, { status: 422 }].map(
-				(extra) => new GitHubAppError({ kind: "token", reason: "no", ...extra }),
+				(extra) => new GitHubApp.GitHubAppError({ kind: "token", reason: "no", ...extra }),
 			);
 			if (plain === undefined || answered === undefined) return assert.fail("two errors");
 			assert.strictEqual(answered.status, 422, "control: only one has a status");
 			assert.notProperty(plain, "status");
-			const write = (error: GitHubAppError) =>
+			const write = (error: GitHubApp.GitHubAppError) =>
 				Effect.gen(function* () {
 					const logged: Array<string> = [];
 					const loggers = [Logger.formatJson, Logger.formatLogFmt, Logger.formatSimple].map((format) =>
@@ -808,7 +813,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.identity", (it) => {
 			(app, script) =>
 				Effect.gen(function* () {
 					const identity = yield* app.identity({ ...CREDENTIALS, installationToken: Redacted.make("ghs_x") });
-					assert.deepStrictEqual(identity, AppIdentity.make({ slug: "my-app", name: "My App", userId: 987654 }));
+					assert.deepStrictEqual(identity, GitHubApp.Identity.make({ slug: "my-app", name: "My App", userId: 987654 }));
 					// The bot-user lookup rejects an app JWT, so it bears the
 					// installation token when one is supplied.
 					assert.strictEqual(script.calls[1]?.headers.authorization, "token ghs_x");
@@ -846,7 +851,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.botUser", (it) => {
 		withApp([{ status: 200, body: { id: 987654, login: "my-app[bot]", type: "Bot" } }], (app, script) =>
 			Effect.gen(function* () {
 				const user = yield* app.botUser({ slug: "my-app", installationToken: Redacted.make("ghs_x") });
-				assert.deepStrictEqual(user, BotUser.make({ id: 987654, login: "my-app[bot]" }));
+				assert.deepStrictEqual(user, GitHubApp.BotUser.make({ id: 987654, login: "my-app[bot]" }));
 				assert.strictEqual(script.calls[0]?.path, "/users/my-app[bot]");
 				assert.strictEqual(script.calls[0]?.headers.authorization, "token ghs_x");
 			}),
@@ -882,16 +887,19 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.botUser", (it) => {
 	);
 });
 
-layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
+layer(CryptoLive, { buildPerTest: true })("GitHubApp.layerClient", (it) => {
 	const withClientLayer = <A, E>(
 		replies: ReadonlyArray<Reply>,
-		use: (client: GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
-	): Effect.Effect<A, E | import("../src/GitHubApp.js").GitHubAppError, Signature.Signature> =>
+		use: (
+			client: GitHubClient.GitHubClient["Service"],
+			script: ReturnType<typeof scriptedFetch>,
+		) => Effect.Effect<A, E>,
+	): Effect.Effect<A, E | GitHubApp.GitHubAppError, Signature.Signature> =>
 		Effect.gen(function* () {
 			const script = scriptedFetch(replies);
 			return yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) => use(client, script)),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+				Effect.flatMap(GitHubClient.GitHubClient, (client) => use(client, script)),
+				GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
 					Layer.provide(fetchClient(script.fetch)),
 				),
 			);
@@ -913,10 +921,10 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 		Effect.gen(function* () {
 			const script = scriptedFetch([tokenReply(), { status: 200, body: { default_branch: "main" } }, { status: 204 }]);
 			yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 					client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 				),
-				GitHubApp.clientLayer(
+				GitHubApp.layerClient(
 					{ ...CREDENTIALS, installationId: 42 },
 					{ retry: NO_RETRY, apiVersion: "2022-11-28" },
 				).pipe(Layer.provide(fetchClient(script.fetch))),
@@ -933,15 +941,15 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 			const exits = [
 				yield* Effect.exit(
 					Effect.provide(
-						Effect.map(GitHubClient, (client) => client.apiVersion),
-						GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY, apiVersion: "next" }).pipe(
+						Effect.map(GitHubClient.GitHubClient, (client) => client.apiVersion),
+						GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY, apiVersion: "next" }).pipe(
 							Layer.provide(fetchClient(script.fetch)),
 						),
 					),
 				),
 				yield* Effect.exit(
 					Effect.provide(
-						Effect.map(GitHubApp, () => undefined),
+						Effect.map(GitHubApp.GitHubApp, () => undefined),
 						GitHubApp.layerWith({ apiVersion: "next" }).pipe(Layer.provide(fetchClient(script.fetch))),
 					),
 				),
@@ -955,8 +963,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 		Effect.gen(function* () {
 			const script = scriptedFetch([tokenReply(), { status: 204 }]);
 			const version = yield* Effect.provide(
-				Effect.map(GitHubClient, (client) => client.apiVersion),
-				GitHubApp.clientLayer(
+				Effect.map(GitHubClient.GitHubClient, (client) => client.apiVersion),
+				GitHubApp.layerClient(
 					{ ...CREDENTIALS, installationId: 42 },
 					{ retry: NO_RETRY, apiVersion: "2022-11-28" },
 				).pipe(Layer.provide(fetchClient(script.fetch))),
@@ -969,10 +977,10 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 		Effect.gen(function* () {
 			const script = scriptedFetch([tokenReply(), { status: 200, body: {} }, { status: 204 }]);
 			yield* Effect.provide(
-				Effect.flatMap(GitHubClient, (client) =>
+				Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 					client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 				),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+				GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
 					Layer.provide(fetchClient(script.fetch)),
 				),
 			);
@@ -994,13 +1002,13 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 			]);
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubClient.GitHubClient;
 					// The first token expired at the epoch, which is where the TestClock
 					// starts, so the very next request must rotate.
 					yield* TestClock.adjust(Duration.seconds(1));
 					yield* client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" });
 				}),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+				GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
 					Layer.provide(fetchClient(script.fetch)),
 				),
 			);
@@ -1040,7 +1048,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 			};
 			yield* Effect.provide(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubClient.GitHubClient;
 					// The eager token expired at the epoch, where the TestClock starts.
 					yield* TestClock.adjust(Duration.seconds(1));
 					yield* Effect.all(
@@ -1051,7 +1059,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 					assert.deepStrictEqual(revoked, ["ghs_1"], "only the spent token is revoked while the layer is open");
 					assert.deepStrictEqual(used, ["ghs_2", "ghs_2", "ghs_2"], "no request uses a revoked token");
 				}),
-				GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+				GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
 					Layer.provide(fetchClient(fetch)),
 				),
 			);
@@ -1064,10 +1072,10 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 			const script = scriptedFetch([{ status: 401, body: { message: "Bad credentials" } }]);
 			const error = yield* Effect.flip(
 				Effect.provide(
-					Effect.flatMap(GitHubClient, (client) =>
+					Effect.flatMap(GitHubClient.GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubApp.clientLayer({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
+					GitHubApp.layerClient({ ...CREDENTIALS, installationId: 42 }, { retry: NO_RETRY }).pipe(
 						Layer.provide(fetchClient(script.fetch)),
 					),
 				),
@@ -1081,7 +1089,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.clientLayer", (it) => {
 });
 
 layer(CryptoLive, { buildPerTest: true })("InstallationToken", (it) => {
-	const token = InstallationToken.make({
+	const token = GitHubApp.InstallationToken.make({
 		token: Redacted.make("ghs_x"),
 		expiresAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
 		installationId: 1,
@@ -1104,14 +1112,14 @@ layer(CryptoLive, { buildPerTest: true })("InstallationToken", (it) => {
 		Effect.gen(function* () {
 			// @effected/github-actions persists this through GITHUB_STATE, which is
 			// plaintext by GitHub's protocol — hence the raw string on the wire.
-			const encoded = yield* Schema.encodeUnknownEffect(InstallationToken)(token);
+			const encoded = yield* Schema.encodeUnknownEffect(GitHubApp.InstallationToken)(token);
 			assert.deepStrictEqual(encoded, {
 				token: "ghs_x",
 				expiresAt: "2026-01-01T00:00:00.000Z",
 				installationId: 1,
 				permissions: { contents: "write" },
 			});
-			const decoded = yield* Schema.decodeUnknownEffect(InstallationToken)(encoded);
+			const decoded = yield* Schema.decodeUnknownEffect(GitHubApp.InstallationToken)(encoded);
 			assert.strictEqual(Redacted.value(decoded.token), "ghs_x");
 			assert.isTrue(DateTime.toEpochMillis(decoded.expiresAt) === DateTime.toEpochMillis(token.expiresAt));
 		}),
@@ -1122,23 +1130,23 @@ layer(CryptoLive, { buildPerTest: true })("InstallationToken", (it) => {
 	});
 
 	it("derives the app's identity when it is known", () => {
-		const identified = InstallationToken.make({ ...token, appSlug: "my-app", appUserId: 42 });
+		const identified = GitHubApp.InstallationToken.make({ ...token, appSlug: "my-app", appUserId: 42 });
 		assert.deepStrictEqual(
 			identified.botIdentity(),
-			BotIdentity.make({ name: "my-app[bot]", email: "42+my-app[bot]@users.noreply.github.com" }),
+			BotIdentity.BotIdentity.make({ name: "my-app[bot]", email: "42+my-app[bot]@users.noreply.github.com" }),
 		);
 	});
 });
 
 layer(CryptoLive, { buildPerTest: true })("BotIdentity", (it) => {
 	it("builds the full identity from slug and user id", () => {
-		const identity = BotIdentity.forApp({ appSlug: "my-app", appUserId: 42 });
+		const identity = BotIdentity.fromApp({ appSlug: "my-app", appUserId: 42 });
 		assert.strictEqual(identity.name, "my-app[bot]");
 		assert.strictEqual(identity.email, "42+my-app[bot]@users.noreply.github.com");
 	});
 
 	it("omits the numeric prefix when the user id is unknown", () => {
-		assert.strictEqual(BotIdentity.forApp({ appSlug: "my-app" }).email, "my-app[bot]@users.noreply.github.com");
+		assert.strictEqual(BotIdentity.fromApp({ appSlug: "my-app" }).email, "my-app[bot]@users.noreply.github.com");
 	});
 
 	it("knows the well-known github-actions identity", () => {
@@ -1148,7 +1156,7 @@ layer(CryptoLive, { buildPerTest: true })("BotIdentity", (it) => {
 	it("is reachable with no layer, no client and no credentials", () => {
 		// The point of moving it off the service shape: a consumer rendering a
 		// committer line needs none of the machinery.
-		assert.instanceOf(BotIdentity.forApp({ appSlug: "x" }), BotIdentity);
+		assert.instanceOf(BotIdentity.fromApp({ appSlug: "x" }), BotIdentity.BotIdentity);
 	});
 
 	it("renders its own DCO sign-off trailer", () => {
@@ -1161,7 +1169,7 @@ layer(CryptoLive, { buildPerTest: true })("BotIdentity", (it) => {
 			"Signed-off-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
 		);
 		assert.strictEqual(
-			BotIdentity.forApp({ appSlug: "my-app", appUserId: 42 }).signoff,
+			BotIdentity.fromApp({ appSlug: "my-app", appUserId: 42 }).signoff,
 			"Signed-off-by: my-app[bot] <42+my-app[bot]@users.noreply.github.com>",
 		);
 	});
@@ -1169,7 +1177,7 @@ layer(CryptoLive, { buildPerTest: true })("BotIdentity", (it) => {
 
 layer(CryptoLive, { buildPerTest: true })("AppIdentity", (it) => {
 	it("derives a bot identity", () => {
-		const identity = AppIdentity.make({ slug: "my-app", name: "My App", userId: 7 });
+		const identity = GitHubApp.Identity.make({ slug: "my-app", name: "My App", userId: 7 });
 		assert.strictEqual(identity.botIdentity().email, "7+my-app[bot]@users.noreply.github.com");
 	});
 });
@@ -1178,7 +1186,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.makeTest", (it) => {
 	it.effect("answers a stubbed member", () =>
 		Effect.gen(function* () {
 			const double = GitHubApp.makeTest({
-				identity: () => Effect.succeed(AppIdentity.make({ slug: "s", name: "n" })),
+				identity: () => Effect.succeed(GitHubApp.Identity.make({ slug: "s", name: "n" })),
 			});
 			const identity = yield* double.identity(CREDENTIALS);
 			assert.strictEqual(identity.slug, "s");
@@ -1195,7 +1203,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.makeTest", (it) => {
 	it.effect("layerTest provides the double", () =>
 		Effect.gen(function* () {
 			const observed = yield* Effect.provide(
-				Effect.flatMap(GitHubApp, (app) => app.installations(CREDENTIALS)),
+				Effect.flatMap(GitHubApp.GitHubApp, (app) => app.installations(CREDENTIALS)),
 				GitHubApp.layerTest({ installations: () => Effect.succeed([]) }),
 			);
 			assert.deepStrictEqual(observed, []);
@@ -1315,26 +1323,29 @@ layer(CryptoLive, { buildPerTest: true })("Installation suspension, account type
 	);
 
 	it("still builds a test double from an id alone", () => {
-		const double = Installation.make({ id: 7 });
+		const double = GitHubApp.Installation.make({ id: 7 });
 		assert.strictEqual(double.id, 7);
 		assert.strictEqual(double.suspendedAt, undefined);
 	});
 
 	it.effect("round-trips through JSON with suspendedAt encoded as an ISO string or null", () =>
 		Effect.gen(function* () {
-			const decoded = yield* Schema.decodeUnknownEffect(Installation)({
+			const decoded = yield* Schema.decodeUnknownEffect(GitHubApp.Installation)({
 				id: 1,
 				suspendedAt: "2026-10-01T00:00:00.000Z",
 				updatedAt: "2026-10-02T00:00:00.000Z",
 			});
-			const encoded = yield* Schema.encodeUnknownEffect(Installation)(decoded);
+			const encoded = yield* Schema.encodeUnknownEffect(GitHubApp.Installation)(decoded);
 			assert.deepStrictEqual(encoded, {
 				id: 1,
 				suspendedAt: "2026-10-01T00:00:00.000Z",
 				updatedAt: "2026-10-02T00:00:00.000Z",
 			});
-			const active = yield* Schema.decodeUnknownEffect(Installation)({ id: 2, suspendedAt: null });
-			assert.deepStrictEqual(yield* Schema.encodeUnknownEffect(Installation)(active), { id: 2, suspendedAt: null });
+			const active = yield* Schema.decodeUnknownEffect(GitHubApp.Installation)({ id: 2, suspendedAt: null });
+			assert.deepStrictEqual(yield* Schema.encodeUnknownEffect(GitHubApp.Installation)(active), {
+				id: 2,
+				suspendedAt: null,
+			});
 		}),
 	);
 });

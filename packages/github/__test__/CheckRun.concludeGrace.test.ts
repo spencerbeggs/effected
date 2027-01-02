@@ -2,10 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { CheckRun } from "../src/CheckRun.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as CheckRun from "../src/CheckRun.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
-import { RetryPolicy } from "../src/RetryPolicy.js";
+import * as RetryPolicy from "../src/RetryPolicy.js";
 import { REPO } from "./harness.js";
 
 // How long the bracket waits for GitHub to answer its concluding write. Nothing
@@ -23,7 +23,7 @@ const RUN = {
 /** GitHub, with `onConclude` run before the PATCH is answered and `onCreate` before the POST is. */
 const gitHub = (
 	onConclude: Effect.Effect<unknown>,
-	options: { readonly onCreate?: Effect.Effect<unknown>; readonly retry?: RetryPolicy } = {},
+	options: { readonly onCreate?: Effect.Effect<unknown>; readonly retry?: RetryPolicy.RetryPolicy } = {},
 ) => {
 	const log: Array<string> = [];
 	const http = HttpClient.make((request) =>
@@ -52,7 +52,7 @@ const interruptedInUse = (github: ReturnType<typeof gitHub>, use: Effect.Effect<
 	Effect.gen(function* () {
 		const started = yield* Deferred.make<void>();
 		const fiber = yield* Effect.forkChild(
-			Effect.flatMap(CheckRun, (checks) =>
+			Effect.flatMap(CheckRun.CheckRun, (checks) =>
 				checks.withCheckRun("build", "sha", () => Effect.andThen(Deferred.succeed(started, undefined), use)),
 			).pipe(Effect.provide(github.layer)),
 		);
@@ -94,7 +94,7 @@ describe("withCheckRun's concluding write", () => {
 				onCreate: Effect.andThen(Deferred.succeed(created, undefined), Deferred.await(answer)),
 			});
 			const fiber = yield* Effect.forkChild(
-				Effect.flatMap(CheckRun, (checks) => checks.withCheckRun("build", "sha", () => Effect.never)).pipe(
+				Effect.flatMap(CheckRun.CheckRun, (checks) => checks.withCheckRun("build", "sha", () => Effect.never)).pipe(
 					Effect.provide(github.layer),
 				),
 			);
@@ -120,7 +120,7 @@ describe("withCheckRun's concluding write", () => {
 	it.effect("counts the client's retries, and sends nothing after the release", () =>
 		Effect.gen(function* () {
 			const throttled = Effect.sync(() => new Response("{}", { status: 429, headers: { "retry-after": "60" } }));
-			const github = gitHub(throttled, { retry: RetryPolicy.default });
+			const github = gitHub(throttled, { retry: RetryPolicy.standard });
 			const fiber = yield* interruptedInUse(github);
 			yield* assertReleasedAt(fiber, Duration.seconds(30));
 			yield* TestClock.adjust(Duration.minutes(10));
@@ -149,7 +149,7 @@ describe("withCheckRun's concluding write", () => {
 				const answer = yield* Deferred.make<void>();
 				const github = gitHub(Deferred.await(answer));
 				const fiber = yield* Effect.forkChild(
-					Effect.flatMap(CheckRun, (checks) =>
+					Effect.flatMap(CheckRun.CheckRun, (checks) =>
 						checks.withCheckRun("build", "sha", (): Effect.Effect<void, string> => use),
 					).pipe(Effect.provide(github.layer)),
 				);

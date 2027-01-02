@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Option } from "effect";
 import * as GitCommit from "../src/GitCommit.js";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import * as GitHubContent from "../src/GitHubContent.js";
 import * as GitHubRepository from "../src/GitHubRepository.js";
@@ -24,7 +24,7 @@ import { harness } from "./harness.js";
  */
 const drive = <I, S, A, E>(
 	replies: ReadonlyArray<Reply>,
-	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
+	service: { readonly layer: Layer.Layer<I, never, GitHubClient.GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
 	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>

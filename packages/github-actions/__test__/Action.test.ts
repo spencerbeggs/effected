@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GitHubApp } from "@effected/github";
+import * as GitHubApp from "@effected/github/GitHubApp";
 import { Cause, Config, ConfigProvider, Context, Effect, FileSystem, Layer, References, Schema } from "effect";
 import { Mac, Signature } from "effect/crypto";
 import { afterEach, vi } from "vitest";
@@ -401,7 +401,7 @@ describe("Action.run", () => {
 	it("lets GitHubApp.layer through Action.run's layer option, which needs Signature in ActionServices", () => {
 		// Compile-time assertion: `GitHubApp.layer` requires `Signature`, so it
 		// typechecks as the option only when `ActionServices` carries it.
-		const options: ActionRunOptions<GitHubApp> = { layer: GitHubApp.layer };
+		const options: ActionRunOptions<GitHubApp.GitHubApp> = { layer: GitHubApp.layer };
 		assert.isDefined(options);
 	});
 });

@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { GitHubClient } from "../src/GitHubClient.js";
+import type * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositoryVariable from "../src/RepositoryVariable.js";
 import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, RepositoryVariable.RepositoryVariable | GitHubClient | Repo.Repo>,
+	effect: Effect.Effect<A, E, RepositoryVariable.RepositoryVariable | GitHubClient.GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
@@ -134,7 +134,7 @@ describe("RepositoryVariable pagination", () => {
 			// returns ONE page. A repository with more variables than a page holds
 			// reported a truncated list that looked complete — and the symptom is
 			// exactly what the reporting consumer saw, a listing length that
-			// disagrees with GitHub's own total_count. `layerFixture` pages the
+			// disagrees with GitHub's own total_count. `GitHubFixtures.layer` pages the
 			// recorded array through the real pagination engine, so 60 items with a
 			// 30-item page is a genuine two-page read.
 			const many = Array.from({ length: 60 }, (_, i) => ({ name: `VAR_${i}`, value: String(i) }));

@@ -53,7 +53,7 @@ export interface UploadChannel {
  * @remarks
  * A symbol rather than a `WeakMap` keyed on the shape: a property survives a
  * consumer's `{ ...client, request: wrapped }` spread, a map entry does not.
- * It is not on `GitHubClientShape`, so the public surface does not grow, and a
+ * It is not on `GitHubClient.Shape`, so the public surface does not grow, and a
  * module-private `Symbol` (not `Symbol.for`) cannot be forged from outside.
  */
 const UPLOAD_CHANNEL: unique symbol = Symbol("@effected/github/uploadChannel");

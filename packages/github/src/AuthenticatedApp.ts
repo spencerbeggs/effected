@@ -107,7 +107,7 @@ export interface DeliveriesOptions {
  *
  * @remarks
  * Every member needs a `GitHubClient` authenticated **as the app** (an App
- * JWT), which is what {@link GitHubApp.appClientLayer} provides; an
+ * JWT), which is what {@link GitHubApp.layerAppClient} provides; an
  * installation token answers these routes with 401. No member needs a `Repo`.
  *
  * @public
@@ -166,7 +166,7 @@ export interface Shape {
  *
  * @remarks
  * Provide {@link AuthenticatedApp.layer} over an App-JWT client from
- * {@link GitHubApp.appClientLayer}. This module imports no JWT signer: the
+ * {@link GitHubApp.layerAppClient}. This module imports no JWT signer: the
  * credential is the client's business, so a test drives it with any client.
  *
  * `get` is an `Effect` value, not a function.
@@ -190,7 +190,7 @@ export interface Shape {
  *
  * const layer = AuthenticatedApp.layer.pipe(
  *   Layer.provide(
- *     GitHubApp.appClientLayer({
+ *     GitHubApp.layerAppClient({
  *       appId: "12345",
  *       privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
  *     }),

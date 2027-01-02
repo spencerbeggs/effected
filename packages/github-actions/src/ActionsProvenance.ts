@@ -25,7 +25,7 @@ const DEFAULT_SERVER_URL = "https://github.com";
  * `SlsaProvenance.forGitHubWorkflow` is total and does the real work, but it
  * takes an all-string input record — and the only input anyone inside a
  * workflow actually holds is the runner's own OIDC claims, decoded as
- * `@effected/github`'s `ActionsOidcClaims` with integer ids. The projection
+ * `@effected/github`'s `ActionsOidc.Claims` with integer ids. The projection
  * between the two is eleven close-cousin fields, so transposing `repositoryId`
  * and `repositoryOwnerId` compiles, passes every type check, and produces a
  * validly signed attestation asserting the **wrong** provenance. This module
@@ -61,7 +61,7 @@ export class ActionsProvenance {
 	 *
 	 * @remarks
 	 * Every field `GitHubWorkflowProvenance` declares is populated from
-	 * the runner's `ActionsOidcClaims`, except `serverUrl`, which is read from
+	 * the runner's `ActionsOidc.Claims`, except `serverUrl`, which is read from
 	 * `GITHUB_SERVER_URL` through {@link ActionEnvironment}'s `getOptional`
 	 * with `https://github.com` as the default — **not** through the
 	 * `GitHubContext` projection. The projection fails typed when a `GITHUB_*`

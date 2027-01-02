@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Layer } from "effect";
 import { Effect, Schema, Stream } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
+import * as GitHubClient from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import { GitHubFixtures } from "../src/testing.js";
 
@@ -19,7 +19,7 @@ const rawMembers = (
 	route: string,
 	params: Record<string, unknown>,
 ): ReadonlyArray<
-	readonly [string, (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>]
+	readonly [string, (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>]
 > => [
 	["request", (client) => client.request(route as "GET /repos/{owner}/{repo}", params as never)],
 	["requestDecoded", (client) => client.requestDecoded(route, params, Anything)],
@@ -30,7 +30,7 @@ const rawMembers = (
 /** A double that answers every raw member and counts how often it was reached. */
 interface Double {
 	readonly name: string;
-	readonly make: () => { readonly layer: Layer.Layer<GitHubClient>; readonly reached: () => number };
+	readonly make: () => { readonly layer: Layer.Layer<GitHubClient.GitHubClient>; readonly reached: () => number };
 }
 
 const doubles: ReadonlyArray<Double> = [
@@ -66,12 +66,12 @@ const doubles: ReadonlyArray<Double> = [
 /** Run `call` on a fresh `double`; assert it failed `refused`, unreached. */
 const assertRefused = (
 	double: Double,
-	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
+	call: (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
 	label: string,
 ) =>
 	Effect.gen(function* () {
 		const { layer, reached } = double.make();
-		const error = yield* Effect.flip(Effect.flatMap(GitHubClient, call)).pipe(Effect.provide(layer));
+		const error = yield* Effect.flip(Effect.flatMap(GitHubClient.GitHubClient, call)).pipe(Effect.provide(layer));
 		assert.instanceOf(error, GitHubError.GitHubError, label);
 		assert.strictEqual(error.kind, "refused", label);
 		assert.isUndefined(error.status, label);
@@ -82,12 +82,12 @@ const assertRefused = (
 /** Run `call` on a fresh `double`; assert it succeeded and reached the double. */
 const assertServed = (
 	double: Double,
-	call: (client: GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
+	call: (client: GitHubClient.GitHubClient["Service"]) => Effect.Effect<unknown, GitHubError.GitHubError>,
 	label: string,
 ) =>
 	Effect.gen(function* () {
 		const { layer, reached } = double.make();
-		yield* Effect.flatMap(GitHubClient, call).pipe(Effect.provide(layer));
+		yield* Effect.flatMap(GitHubClient.GitHubClient, call).pipe(Effect.provide(layer));
 		assert.strictEqual(reached(), 1, `${label}: the double served the call`);
 	});
 
