@@ -35,26 +35,30 @@ const budgets = readBudgets();
 
 const run = (budget: Budget, root?: string): Promise<Measurement> => Effect.runPromise(measure(budget, root));
 
-/** The text of each `.js` file in the built package `name`. */
-const builtSources = (name: string): ReadonlyArray<string> => {
+/** The path and the text of each `.js` file in the built package `name`. */
+const builtSources = (name: string): ReadonlyArray<{ readonly path: string; readonly text: string }> => {
 	const built = join(packageDir(name, ROOT), "dist", "prod", "npm", "pkg");
 	return readdirSync(built, { recursive: true, encoding: "utf8" })
 		.filter((file) => file.endsWith(".js"))
-		.map((file) => readFileSync(join(built, file), "utf8"));
+		.map((file) => join(built, file))
+		.map((path) => ({ path, text: readFileSync(path, "utf8") }));
 };
 
 const printed = new Map<string, Promise<ReadonlyArray<string>>>();
 
 /**
  * The same files as esbuild prints them without their comments, which no minified bundle holds. Dropping the whitespace
- * is what drops a comment inside an expression, and the charset keeps a string's characters unescaped.
+ * is what drops a comment inside an expression, and the charset keeps a string's characters unescaped. `sourcefile` makes
+ * a parse failure name the built file instead of `<stdin>`.
  */
 const builtCode = (name: string): Promise<ReadonlyArray<string>> => {
 	const known = printed.get(name);
 	if (known !== undefined) return known;
 	const code = Promise.all(
 		builtSources(name).map(
-			async (text) => (await transform(text, { minifyWhitespace: true, legalComments: "none", charset: "utf8" })).code,
+			async ({ path, text }) =>
+				(await transform(text, { sourcefile: path, minifyWhitespace: true, legalComments: "none", charset: "utf8" }))
+					.code,
 		),
 	);
 	printed.set(name, code);
@@ -256,13 +260,18 @@ describe("a budget the gate must judge", () => {
 	});
 
 	it("names an absent marker the built package holds in a comment alone, which no bundle keeps (positive control)", async () => {
-		const commented = "The version the operator is applied against.";
-		assert.isTrue(
-			builtSources(semver.package).some((text) => text.includes(commented)),
-			"the build keeps the comment this control reads; name another one it keeps",
-		);
-		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", commented] } };
-		assert.deepStrictEqual(await absentNowhere(listed), [commented]);
+		// Each comment is inside an expression, on a field of an object passed to a call: esbuild prints that kind again
+		// unless it drops the whitespace, and drops a comment between statements either way.
+		const commented = ["The version the operator is applied against.", "The version that was not found."];
+		const sources = builtSources(semver.package);
+		for (const comment of commented) {
+			assert.isTrue(
+				sources.some(({ text }) => text.includes(comment)),
+				`the build keeps "${comment}", which this control reads; name another comment it keeps`,
+			);
+		}
+		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", ...commented] } };
+		assert.deepStrictEqual(await absentNowhere(listed), commented);
 	});
 
 	it("refuse an absent key that names no bundler", () => {
