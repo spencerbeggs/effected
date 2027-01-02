@@ -5,7 +5,7 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/github": ">=0.48.0"
-detect: ["(^|[^A-Za-z0-9_])kind[\"']?[[:space:]]*:[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])kind[[:space:]]*[!=]==?[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])requested[^A-Za-z0-9_;][^;]*[.]params([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])unstubbed:[[:space:]]*[\"'](fail|empty)[\"']", "no graphql fixture for"]
+detect: ["(^|[^A-Za-z0-9_])kind[\"']?[[:space:]]*:[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])kind[[:space:]]*[!=]==?[[:space:]]*[\"']graphql[\"']", "(^|[^A-Za-z0-9_])requested[^A-Za-z0-9_;][^;]*[.]params([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])unstubbed:[[:space:]]*[\"'](fail|empty)[\"']", "(^|[^A-Za-z0-9_])(GitHubFixtures[.]failure|makeRawFailure)([^A-Za-z0-9_]|$)", "no graphql fixture for"]
 ---
 
 This applies to tests that use the fixture client, `GitHubFixtures.layer` from `@effected/github/testing`, which was `GitHubClient.layerFixture`. Three things changed for a GraphQL call.
@@ -35,4 +35,4 @@ assert.deepStrictEqual(requested[0]?.params, { login: "octocat", since: "2026-12
 - Check each test that sets `"fail"` or `"empty"`. A missing GraphQL fixture stopped it before. Now the code under test may recover from the failure, or read a field of `{}` and get `undefined`, and the test can pass for the wrong reason. Record a fixture under `graphql` for every document the test reaches.
 - A test that expects the death under `"fail"` or `"empty"` needs the new outcome.
 
-**A REST failure recorded under `graphql` dies, naming the document.** That is a `GitHubError.GitHubError`, or a `GitHubFixtures.makeRawFailure(...)`, which was `GitHubFixtures.failure(...)`. Under `graphql` either was decoded as the document's data, so it failed with kind `"decode"`, or was served as the answer where the schema takes anything. Record a `GraphQL.GitHubGraphQLError` there instead: the call fails with it. Entry 0293 has the search that finds the raw failure's old name. No pattern finds a `GitHubError` under `graphql`, so read each `graphql` table of fixtures.
+**A REST failure recorded under `graphql` dies, naming the document.** That is a `GitHubError.GitHubError`, or a `GitHubFixtures.makeRawFailure(...)`, which was `GitHubFixtures.failure(...)`. Under `graphql` either was decoded as the document's data, so it failed with kind `"decode"`, or was served as the answer where the schema takes anything. Record a `GraphQL.GitHubGraphQLError` there instead: the call fails with it. The search also finds a raw failure under `request` or `paginate`, which did not change. Skip those. No pattern finds a `GitHubError` under `graphql`, so read each `graphql` table of fixtures.
