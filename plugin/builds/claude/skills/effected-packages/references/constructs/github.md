@@ -195,11 +195,15 @@
 | `RepoRef` | Class | Which repository an operation acts on. | parse an owner/repo slug into owner and repo, the pure repository coordinate value, build one from owner and repo with of |
 | `ReportedCheckConclusion` | Variable | How a check run finished, as GitHub reports it: every `CheckConclusion` plus `"stale"`. | how a check run finished as github reports it, including stale |
 | `ReportedCheckRunOutput` | Class | The rendered output a check run reports: its title and summary, and how many annotations it carries. | a check run's reported output title summary and annotation count |
-| `RepositoryPatch` | TypeAlias | The fields `PATCH /repos/{owner}/{repo}` accepts, minus the coordinate and the per-request transport options. | |
-| `RepositoryPatchDraft` | TypeAlias | A `RepositoryPatch` under construction, where an absent field may be spelled as an explicit `undefined`. | |
-| `RepositoryPatchExtra` | TypeAlias | Repository settings the generated `RepositoryPatch` type does not know yet, for `RepositoryPatchOptions.extra`. | |
-| `RepositoryPatchOptions` | Interface | Options for `repositoryPatch`. | |
-| `RepositoryPatchReservedKey` | TypeAlias | Names `repositoryPatch` refuses in a draft or an extra. | |
+| `RepositoryPatch` | Namespace | The settings `GitHubRepository.updateSettings` sends, and the two functions that build them from a draft. | repository settings patch for updateSettings, apply only what the user configured under exactOptionalPropertyTypes |
+| `RepositoryPatch.Draft` | TypeAlias | A patch under construction, where an absent field may be spelled as an explicit `undefined`. | |
+| `RepositoryPatch.Extra` | TypeAlias | Repository settings the generated patch type does not know yet, for the `extra` of `RepositoryPatch.Options`. | |
+| `RepositoryPatch.Options` | Interface | Options for `RepositoryPatch.makeResult` and `RepositoryPatch.makeUnsafe`. | |
+| `RepositoryPatch.RepositoryPatch` | TypeAlias | The fields `PATCH /repos/{owner}/{repo}` accepts, minus the coordinate and the per-request transport options. | |
+| `RepositoryPatch.RepositoryPatchError` | Class | A key of a draft or an extra that no repository patch may carry. | a repository settings patch refused a key: a request option, a graphql-only setting, or a declared setting passed as an extra |
+| `RepositoryPatch.ReservedKey` | TypeAlias | Names refused in a draft or an extra. | |
+| `RepositoryPatch.makeResult` | Function | A patch from a draft, or the `RepositoryPatch.RepositoryPatchError` that names the first key it refuses. | build a repository settings patch from data, a settings file whose bad key must be reported and not thrown |
+| `RepositoryPatch.makeUnsafe` | Function | A patch from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |
 | `RepositorySecret` | Class | Write, list and delete repository and environment secrets, encrypted client-side before they leave the process. | encrypt and write a repository or environment secret via sealed box |
 | `RepositorySecretShape` | Interface | Write, list and delete Actions, Dependabot and Codespaces secrets on a repository, and Actions secrets on its environments. | |
 | `RepositorySecurity` | Class | Read and toggle Dependabot alerts, Dependabot security fixes and private vulnerability reporting. | toggle dependabot vulnerability alerts, automated security fixes, private vulnerability reporting inbox |
@@ -275,6 +279,5 @@
 | `parseClosingLists` | Function | Every closing list a whole text carries, one whole-line list per line. | parse every closing-list line in a text |
 | `parseReferenceList` | Function | The issue list a whole line carries under either keyword set, or `Option.none()`. | parse a whole line naming several issues under a closing or ref keyword |
 | `parseReferenceLists` | Function | Every reference list a whole text carries, one whole-line list per line. | parse every reference-list line in a text |
-| `repositoryPatch` | Function | A `RepositoryPatch` from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |
 | `transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
 | `versionFromTag` | Variable | The default `VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |

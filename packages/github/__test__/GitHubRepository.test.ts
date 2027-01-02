@@ -2,8 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
 import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { GitHubRepository, repositoryPatch, transformSecurityAndAnalysis } from "../src/GitHubRepository.js";
+import { GitHubRepository, transformSecurityAndAnalysis } from "../src/GitHubRepository.js";
 import { Repo, RepoRef } from "../src/Repo.js";
+import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
 
 /**
@@ -395,40 +396,6 @@ describe("GitHubRepository.applySettings reporting", () => {
 	);
 });
 
-describe("repositoryPatch", () => {
-	it("drops explicitly-undefined fields rather than sending them", () => {
-		// PATCH treats an absent field as "leave it alone"; an explicit undefined
-		// is a value. Sending one would overwrite a setting the user never named.
-		const patch = repositoryPatch({ has_issues: true, has_wiki: undefined, description: "x" });
-		assert.deepStrictEqual(patch, { has_issues: true, description: "x" });
-		assert.isFalse("has_wiki" in patch, "an unset field must not reach the wire at all");
-	});
-
-	it("keeps a field whose value is legitimately false or empty", () => {
-		// The filter is on `undefined`, NOT on falsiness: `has_issues: false` is
-		// the whole point of a patch that disables a feature, and a truthiness
-		// check here would silently refuse to turn anything off.
-		const patch = repositoryPatch({ has_issues: false, description: "" });
-		assert.deepStrictEqual(patch, { has_issues: false, description: "" });
-	});
-
-	it("answers an empty patch when nothing was configured", () => {
-		assert.deepStrictEqual(repositoryPatch({ has_issues: undefined, has_wiki: undefined }), {});
-	});
-
-	it("accepts a draft built from a settings source, which is the shape that would not assign", () => {
-		// This is the case from the report: a value typed `boolean | undefined`
-		// does not satisfy octokit's `has_issues?: boolean` under
-		// exactOptionalPropertyTypes, so the draft type is the thing that makes
-		// the natural call site compile without a cast.
-		const configured: { has_issues?: boolean | undefined; has_projects?: boolean | undefined } = {
-			has_issues: true,
-		};
-		const patch = repositoryPatch({ has_issues: configured.has_issues, has_projects: configured.has_projects });
-		assert.deepStrictEqual(patch, { has_issues: true });
-	});
-});
-
 describe("GitHubRepository topics", () => {
 	it.effect("topics reads the stored set off one GET", () =>
 		Effect.gen(function* () {
@@ -561,41 +528,10 @@ describe("GitHubRepository.applySettings ignored keys", () => {
 	);
 });
 
-describe("repositoryPatch extra (#1115)", () => {
-	it("sends a setting octokit's types do not declare, beside the checked draft", () => {
-		const patch = repositoryPatch({ has_issues: true, has_wiki: undefined }, { extra: { has_new_feature: "on" } });
-		assert.deepStrictEqual<unknown>(patch, { has_issues: true, has_new_feature: "on" });
-	});
-
-	it("drops an undefined extra, as the draft does", () => {
-		assert.deepStrictEqual(repositoryPatch({}, { extra: { has_new_feature: undefined } }), {});
-	});
-
-	it("refuses a declared key in extra, which would skip the draft's type check", () => {
-		// The type refuses `{ has_issues: true }` as a literal; a value already
-		// typed as an open record gets past it, so the runtime check is the guard.
-		const open: Record<string, unknown> = { has_issues: "not a boolean" };
-		assert.throws(
-			() => repositoryPatch({}, { extra: open }),
-			RangeError,
-			/"has_issues" is a declared repository setting/,
-		);
-	});
-
-	it("refuses a GraphQL-only setting in extra, which a REST patch cannot set", () => {
-		const open: Record<string, unknown> = { has_sponsorships: true };
-		assert.throws(
-			() => repositoryPatch({}, { extra: open }),
-			RangeError,
-			/"has_sponsorships" can only be set through GraphQL/,
-		);
-		const both: Record<string, unknown> = { has_discussions: true };
-		assert.throws(() => repositoryPatch({}, { extra: both }), RangeError, /through GraphQL/);
-	});
-
+describe("a patch built with extra (#1115)", () => {
 	it.effect("updateSettings sends the extra on the wire", () =>
 		Effect.gen(function* () {
-			const patch = repositoryPatch({ has_issues: false }, { extra: { has_new_feature: true } });
+			const patch = RepositoryPatch.makeUnsafe({ has_issues: false }, { extra: { has_new_feature: true } });
 			const { requested } = yield* run(
 				Effect.flatMap(GitHubRepository, (r) => r.updateSettings(patch)),
 				{ "PATCH /repos/{owner}/{repo}": REPO },
@@ -778,16 +714,16 @@ describe("request-option confinement", () => {
 		}),
 	);
 
-	it.effect("repositoryPatch refuses a reserved name in extra or the draft before any request", () =>
+	it.effect("RepositoryPatch.makeUnsafe refuses a reserved name in extra or the draft before any request", () =>
 		Effect.gen(function* () {
 			for (const [key, hostile] of HOSTILE) {
 				for (const [where, build] of [
-					["extra", () => repositoryPatch({ has_issues: true }, { extra: withKey(key, hostile, {}) })],
-					["draft", () => repositoryPatch(withKey(key, hostile))],
+					["extra", () => RepositoryPatch.makeUnsafe({ has_issues: true }, { extra: withKey(key, hostile, {}) })],
+					["draft", () => RepositoryPatch.makeUnsafe(withKey(key, hostile))],
 				] as const) {
 					const label = `${where} ${key}`;
 					const { exit, script } = yield* wire((r) => Effect.suspend(() => r.updateSettings(build())));
-					assert.include(defectMessage(exit) ?? "", `repositoryPatch: "${key}"`, label);
+					assert.include(defectMessage(exit) ?? "", `RepositoryPatch.makeUnsafe: "${key}"`, label);
 					assert.lengthOf(script.calls, 0, label);
 				}
 			}

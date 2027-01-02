@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { DeploymentEnvironment } from "../src/DeploymentEnvironment.js";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { repositoryPatch } from "../src/GitHubRepository.js";
+import * as RepositoryPatch from "../src/RepositoryPatch.js";
 import { defectMessage, harness } from "./harness.js";
 
 /** The text of each refusal of a request option, as a consumer reads it. */
@@ -37,9 +37,9 @@ describe("the refusal of a request option", () => {
 
 	it("names the option in a repository patch", () => {
 		assert.throws(
-			() => repositoryPatch({}, { extra: { headers: {} } as never }),
-			RangeError,
-			'repositoryPatch: "headers" is a request option, not a repository setting; it is never sent',
+			() => RepositoryPatch.makeUnsafe({}, { extra: { headers: {} } as never }),
+			RepositoryPatch.RepositoryPatchError,
+			'RepositoryPatch.makeUnsafe: "headers" is a request option, not a repository setting; it is never sent',
 		);
 	});
 

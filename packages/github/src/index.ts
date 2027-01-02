@@ -169,15 +169,9 @@ export {
 	GitHubRepository,
 	type GitHubRepositoryShape,
 	type OwnerType,
-	type RepositoryPatch,
-	type RepositoryPatchDraft,
-	type RepositoryPatchExtra,
-	type RepositoryPatchOptions,
-	type RepositoryPatchReservedKey,
 	type RepositorySettings,
 	RepositoryVisibility,
 	SECURITY_ANALYSIS_STATUS_FIELDS,
-	repositoryPatch,
 	transformSecurityAndAnalysis,
 } from "./GitHubRepository.js";
 export {
@@ -269,6 +263,7 @@ export {
 	type PullRequestCommentShape,
 } from "./PullRequestComment.js";
 export { InvalidRepoRefError, Repo, RepoRef } from "./Repo.js";
+export * as RepositoryPatch from "./RepositoryPatch.js";
 export { RepositorySecret, type RepositorySecretShape, type SecretInfo, type SecretScope } from "./RepositorySecret.js";
 export {
 	RepositorySecurity,

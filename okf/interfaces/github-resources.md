@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T08:20:28Z
+  at: 2027-01-02T08:49:55Z
 x-okfit-integrity:
   generated:
-    body: 520f2657ee31486f
+    body: 05730fa6a75fff4d
 ---
 
 # @effected/github resource services
@@ -320,7 +320,7 @@ a fleet — a different kind of surface from the read-and-report services.
   `security_and_analysis` into the `{ status }` form GitHub requires, and
   drops merge keys whose owning strategy is being disabled — but it must
   also pass the already-typed `{ status: "enabled" }` form through
-  untouched, since `RepositoryPatch` is GitHub's own parameter type and a
+  untouched, since `RepositoryPatch.RepositoryPatch` is GitHub's own parameter type and a
   normaliser that only recognized the bare form silently discarded that
   block while the request still returned 200.
 - **A write reports what it sent, not what it was asked for.**

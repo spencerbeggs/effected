@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:09:23Z
+  at: 2027-01-02T08:49:55Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: d12b622a03f9349c
+    body: 64dccf584fa3e80b
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -139,7 +139,7 @@ every client receives, the App layers' rotating facade and the shipped
 doubles need no change to carry it. Names are lowercased when the document
 is built. `authorization`, `content-type`, `content-length` and `host` are
 refused there with a `RangeError`, a wiring bug raised where it was
-written, as `repositoryPatch` raises one: the client owns the credential
+written, as `RepositoryPatch.makeUnsafe` raises one: the client owns the credential
 and the JSON body. The transport sets `authorization` after every other
 header when a token is configured, but an unauthenticated client would
 have sent the document's.

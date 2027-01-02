@@ -324,6 +324,22 @@ describe("bundle reachability", () => {
 		}
 	});
 
+	it("the repository patch builder reaches effect alone, and never the repository service", () => {
+		// The service sends the patch and its module publishes the GraphQL-only
+		// settings the builder refuses; an import back to it would be a cycle, and
+		// would link the client into a module that only builds a value. The
+		// service reaching the shared record is the control.
+		const settings = resolve(SRC, "internal", "graphqlOnlySettings.ts");
+		assert.include([...walk("GitHubRepository.ts")], settings, "control: the service reaches the record");
+		const reached = [...walk("RepositoryPatch.ts")];
+		assert.include(reached, settings);
+		assert.deepStrictEqual(
+			reached.filter((file) => !file.startsWith(join(SRC, "internal"))),
+			[resolve(SRC, "RepositoryPatch.ts")],
+		);
+		assert.deepStrictEqual([...reachableBareImports("RepositoryPatch.ts")], ["effect"]);
+	});
+
 	it("the pure classes reach nothing but effect", () => {
 		// `effect/http/Headers` reads a `retry-after` date. Core's own `Schema`
 		// imports it, so a module that declares a schema carries it already.

@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:02:23Z
+  at: 2027-01-02T08:49:55Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 5e1bdd64642fc0fe
+    body: cdf84803971b190f
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -73,36 +73,40 @@ Two narrowings against octokit's own surface are deliberate:
 There is no `operation: string` parameter: the route names the endpoint and
 the span carries it.
 
-### `repositoryPatch` owns the cast consumers were writing
+### `RepositoryPatch` owns the cast consumers would write
 
-`RepositoryPatch` is octokit's generated parameter type, and octokit spells
+`RepositoryPatch.RepositoryPatch` is octokit's generated parameter type, and octokit spells
 an optional field as `has_issues?: boolean` — not `has_issues?: boolean |
 undefined`. Under `exactOptionalPropertyTypes` (on in this repo's tsconfig
 base), a `Partial<T>` assembled from a consumer's own settings schema does
-not assign to `RepositoryPatch` at all, so every consumer applying "only
-what the user configured" was writing the same `as`.
+not assign to it at all, so every consumer applying "only what the user
+configured" would write the same `as`.
 
-`RepositoryPatchDraft` is a shape with every field optional and explicitly
-`undefined`-able, and `repositoryPatch(draft)` narrows it by dropping keys
+`RepositoryPatch.Draft` is a shape with every field optional and explicitly
+`undefined`-able, and `RepositoryPatch.makeUnsafe(draft)` narrows it by dropping keys
 whose value is `undefined` — `PATCH` reads an absent field as "leave it
 alone," while an explicit `null` or `undefined` is a value. A key-by-key loop
 still defeats TypeScript's correlation between two indexed accesses over a
 union key, so this residual limitation is recorded rather than fixed: build
 the draft as a literal where possible.
 
-`repositoryPatch(draft, { extra })` is the typed escape hatch for a setting
+`makeUnsafe(draft, { extra })` is the typed escape hatch for a setting
 GitHub accepts before octokit's generated types declare it (effected#1115).
-`RepositoryPatchExtra` is an open map minus every key `RepositoryPatch`
+`RepositoryPatch.Extra` is an open map minus every key the patch type
 declares, so a known key in a literal `extra` is a compile error and has to
 go in the draft, where its value is checked; only what octokit has not caught
 up with travels unchecked. Because a value already typed `Record<string,
 unknown>` assigns to that type anyway (an index signature does not meet an
-optional property), `repositoryPatch` checks again at runtime and throws a
-`RangeError` for a key in the generated REST key list or in
-`GRAPHQL_ONLY_SETTINGS` — a wiring bug, raised where it was written. The
-result is still typed `RepositoryPatch`; `updateSettings` sends every key it
+optional property), the builder checks again at runtime and refuses a key in
+the generated REST key list or in `GRAPHQL_ONLY_SETTINGS`. The
+result is still typed as the patch; `updateSettings` sends every key it
 carries, and GitHub may ignore an extra silently, since the `PATCH` answers
 200 for a field it does not recognise.
+
+A refusal is a `RepositoryPatchError` with the `key`, a `kind` (`"reserved"`,
+`"graphqlOnly"`, `"declared"`) and a `reason`. `makeUnsafe` throws it, a wiring
+bug raised where it was written, and `makeResult` answers the same failure in a
+`Result` for keys that come from data, such as a settings file.
 
 For an open map, the matching switch is on the applicator:
 `applySettings(settings, { unknownKeys: "send" })` forwards a key neither API
@@ -134,11 +138,11 @@ So `updateSettings` and `applySettings` send `{ owner, repo, data: body }`
 (`patchParams` in `GitHubRepository.ts`): no key inside `data` is ever read
 as an option, and confinement holds by construction. The reserved names
 (`src/internal/requestOptions.ts`) are refused as
-well, as defence in depth: `repositoryPatch` throws a `RangeError` for one in
-the draft or the extra (`RepositoryPatchReservedKey`, typed `never` in
-`RepositoryPatchExtra`), and `applySettings` reports one in `ignored` under
+well, as defence in depth: `RepositoryPatch` refuses one in
+the draft or the extra (`RepositoryPatch.ReservedKey`, typed `never` in
+`RepositoryPatch.Extra`), and `applySettings` reports one in `ignored` under
 either `unknownKeys` mode, so `rest` and `unverified` name only keys that went
-into the body. `RepositoryPatch` omits `Rest.RequestExtras` (`headers`,
+into the body. The patch type omits `Rest.RequestExtras` (`headers`,
 `mediaType`, `baseUrl`): in a body they would be fields, not the options they
 are named after. A `GitHubClient.layerFixture` records the PATCH's params as
 `{ owner, repo, data }`.

@@ -91,7 +91,7 @@ that list fails `kind: "decode"`, from `compare`, `changedFiles` and
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `settings` | `Effect<RepositorySettings>` | The faithful generated payload, not a hand-picked projection — deliberately, so a caller needing sixteen fields never re-declares them |
-| `updateSettings` | `(patch: RepositoryPatch) => Effect<RepositorySettings>` | Build the patch with `repositoryPatch(draft)` — see below |
+| `updateSettings` | `(patch: RepositoryPatch.RepositoryPatch) => Effect<RepositorySettings>` | Build the patch with `RepositoryPatch.makeUnsafe(draft)` — see below |
 | `defaultBranch` | `Effect<string>` | Derived from `settings` |
 | `nodeId` | `Effect<string>` | The repo's GraphQL node id, needed by `createLinkedBranch`/`createPullRequest`-family mutations |
 | `topics` | `Effect<ReadonlyArray<string>>` | One `GET`, no pagination — the response carries the whole set |
@@ -99,20 +99,20 @@ that list fails `kind: "decode"`, from `compare`, `changedFiles` and
 
 `settings`, `defaultBranch`, `nodeId` and `topics` are properties, not functions.
 
-**Never cast into `RepositoryPatch`.** Octokit's generated params spell an
+**Never cast into `RepositoryPatch.RepositoryPatch`.** Octokit's generated params spell an
 optional field as `has_issues?: boolean`, *not* `boolean | undefined`, so
 under `exactOptionalPropertyTypes` (on in the silk tsconfig base) the
 `Partial`-shaped value you actually have — "apply only what the user
-configured" — does not assign to `RepositoryPatch` at all. `repositoryPatch`
-is the supported bridge: it takes a `RepositoryPatchDraft` (every field may
+configured" — does not assign to it at all. `RepositoryPatch.makeUnsafe`
+is the supported bridge: it takes a `RepositoryPatch.Draft` (every field may
 be an explicit `undefined`) and drops the undefined keys, which is also what
 the wire needs — `PATCH` reads an absent field as "leave it alone", while an
 explicit `null` is a value.
 
 ```ts
-import { repositoryPatch } from "@effected/github";
+import { RepositoryPatch } from "@effected/github";
 
-const patch = repositoryPatch({ has_issues: config.has_issues, description: config.description });
+const patch = RepositoryPatch.makeUnsafe({ has_issues: config.has_issues, description: config.description });
 ```
 
 Build the draft as an object literal. A key-by-key loop (`draft[key] =
@@ -125,8 +125,9 @@ parameters as the request itself, and the route's `owner` / `repo` as its path,
 so an open map spread into them can send the authenticated PATCH to another
 host with the token attached. `updateSettings` and `applySettings` send the
 settings as the `data` body, where no key is read as an option;
-`repositoryPatch` throws a `RangeError` for any of those names (and
-`__proto__`) in the draft or `extra`, and `applySettings` reports them in
+`RepositoryPatch.makeUnsafe` throws a `RepositoryPatchError` for any of those
+names (and `__proto__`) in the draft or `extra`, `RepositoryPatch.makeResult`
+answers it as a failure, for keys that come from data, and `applySettings` reports them in
 `ignored`, even under `unknownKeys: "send"`. Do not hand-roll the same write
 with `client.request("PATCH /repos/{owner}/{repo}", { ...settings, owner, repo })`.
 

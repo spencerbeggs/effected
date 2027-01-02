@@ -23,8 +23,8 @@ there for `GitTag.latestSemver`. The package also holds GitHub's
 ## Import
 
 ```ts
-import { GitHubClient, GitHubError, PullRequest, Repo, RepoRef } from "@effected/github";
-import type { RepositoryPatch, RestParams } from "@effected/github";
+import { GitHubClient, GitHubError, PullRequest, Repo, RepoRef, RepositoryPatch } from "@effected/github";
+import type { RestParams } from "@effected/github";
 ```
 
 Single entrypoint; no subpaths. Nothing here needs a platform package —
@@ -298,28 +298,32 @@ tempted to reach for `as`.
   `{ owner, repo, data }`. `topics` reads the topic set; `setTopics(names)` replaces it
   (`[]` clears) and returns the set GitHub **stored**, lowercased — record
   that, not `names`, as applied state. `RepositorySettings` is `RestData<"GET /repos/{owner}/{repo}">`;
-  `RepositoryPatch` is the PATCH route's params minus `owner`/`repo` and the
+  `RepositoryPatch.RepositoryPatch` is the PATCH route's params minus `owner`/`repo` and the
   `RequestExtras` transport knobs (`headers`, `mediaType`);
   `GRAPHQL_ONLY_SETTINGS`, `SECURITY_ANALYSIS_STATUS_FIELDS` and
   `transformSecurityAndAnalysis` are the normalization vocabulary.
-- **`repositoryPatch(draft)` / `RepositoryPatchDraft`** — the supported spelling
+- **`RepositoryPatch.makeUnsafe(draft)` / `RepositoryPatch.Draft`** — the supported spelling
   for "apply only what was configured". Octokit spells an optional field
   `has_issues?: boolean` with no `| undefined`, so under
   `exactOptionalPropertyTypes` a consumer's `Partial<T>` does not assign to
-  `RepositoryPatch` at all, and every consumer was writing the same `as`.
-  `RepositoryPatchDraft` accepts explicit `undefined`; `repositoryPatch` **drops
+  the patch type at all without an `as`.
+  `Draft` accepts explicit `undefined`; `makeUnsafe` **drops
   unset keys rather than sending `undefined`**, which is what PATCH semantics
   need — an absent field means "leave it alone", a present `undefined` is a
   value. **Documented residual:** a key-by-key loop (`draft[key] = source[key]`
   over a union `key`) still defeats TypeScript's correlation between two indexed
   accesses, and no helper fixes that — build the draft as a literal where you
   can. The single cast in the package lives inside this function.
-  `repositoryPatch(draft, { extra })` (`RepositoryPatchOptions`,
-  `RepositoryPatchExtra`) carries settings octokit's types do not declare yet,
+  `makeUnsafe(draft, { extra })` (`RepositoryPatch.Options`,
+  `RepositoryPatch.Extra`) carries settings octokit's types do not declare yet,
   verbatim, while the draft stays type-checked: a known key is a compile error
-  in a literal `extra` and a `RangeError` at runtime (a GraphQL-only key too,
-  and a `RepositoryPatchReservedKey` in the draft or the extra: a
+  in a literal `extra` and refused at runtime (a GraphQL-only key too,
+  and a `RepositoryPatch.ReservedKey` in the draft or the extra: a
   request option, `owner`, `repo` or `__proto__`).
+  The refusal is a `RepositoryPatchError` with the `key` and a `kind`
+  (`"declared"`, `"graphqlOnly"`, `"reserved"`): `makeUnsafe` throws it, and
+  `RepositoryPatch.makeResult` answers it in a `Result`, for keys that come from
+  data such as a settings file.
   GitHub may ignore an extra silently, so read it back when it matters.
 - **`GitBranch` / `GitTag`** — `create`, `upsert` (`GitBranch.upsert` answers
   `BranchOutcome`: `"created" | "reset"`), `exists`, `sha`/`shaOption`, `reset`,

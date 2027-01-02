@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:44:17Z
+  at: 2027-01-02T08:49:55Z
 x-okfit-integrity:
   generated:
-    body: 0db0346557d48d39
+    body: d3aeb07baeae2b53
 ---
 
 # @effected/github
@@ -199,7 +199,9 @@ and `clientDouble.ts` puts the live client's refusals in front of every double.
 
 `RetryPolicy`, `PageOptions` and `BotIdentity` are values a consumer builds
 without a client, so each has a module of its own that reaches `effect` and no
-sibling. `Rest.ts` is then types alone.
+sibling. `Rest.ts` is then types alone. `RepositoryPatch` builds the body of a
+settings write and must not import `GitHubRepository`, which names its type: the
+record of GraphQL-only settings both need is `internal/graphqlOnlySettings.ts`.
 
 Repository settings and topics live on `GitHubRepository`, not in a service
 of their own, because the endpoint a settings service would want is one
@@ -291,7 +293,7 @@ request-option name (`baseUrl`, `url`, `headers`, `request`, `mediaType`,
 sent under either mode: both write paths send the settings as the
 `data` body, so no key in them is read as a request option (the
 confinement and its source citations are in the REST client interface). The typed escape
-hatch for the same need is `repositoryPatch(draft, { extra })` — see
+hatch for the same need is `RepositoryPatch.makeUnsafe(draft, { extra })` — see
 [the REST client interface](../interfaces/github-rest-client.md).
 `DeploymentEnvironment.upsert`'s open `config` rides the same way, as the
 `PUT`'s `data` body, and dies with a `RangeError` on a reserved name; GraphQL

@@ -347,18 +347,20 @@ const program = Effect.gen(function* () {
 // api-version removed is ignored only for a client pinned at or past it.
 ```
 
-`updateSettings` takes octokit's own generated params, and those spell an optional field as `has_issues?: boolean` rather than `has_issues?: boolean | undefined` — so under `exactOptionalPropertyTypes` a `Partial<T>` built from your own settings schema does not assign to it at all. `repositoryPatch` is the supported way out, and it exists so the answer is never a cast:
+`updateSettings` takes octokit's own generated params, and those spell an optional field as `has_issues?: boolean` rather than `has_issues?: boolean | undefined` — so under `exactOptionalPropertyTypes` a `Partial<T>` built from your own settings schema does not assign to it at all. `RepositoryPatch.makeUnsafe` is the supported way out, and it exists so the answer is never a cast:
 
 ```ts
-import { repositoryPatch } from "@effected/github";
+import { RepositoryPatch } from "@effected/github";
 
 declare const config: { has_issues?: boolean | undefined; description?: string | undefined };
 
-const patch = repositoryPatch({ has_issues: config.has_issues, description: config.description });
-// a RepositoryPatch carrying only the fields that were actually set
+const patch = RepositoryPatch.makeUnsafe({ has_issues: config.has_issues, description: config.description });
+// a RepositoryPatch.RepositoryPatch carrying only the fields that were actually set
 ```
 
-Dropping the key is what the wire needs: `PATCH` reads an absent field as "leave it alone", while an explicit `null` is a value. `RepositoryPatchDraft` is the input type — the same fields, each allowed to be an explicit `undefined`. Build the draft as an object literal where you can: a key-by-key loop defeats TypeScript's correlation between two indexed accesses, which no helper can repair.
+Dropping the key is what the wire needs: `PATCH` reads an absent field as "leave it alone", while an explicit `null` is a value. `RepositoryPatch.Draft` is the input type — the same fields, each allowed to be an explicit `undefined`. Build the draft as an object literal where you can: a key-by-key loop defeats TypeScript's correlation between two indexed accesses, which no helper can repair.
+
+A key that is not a repository setting, such as `headers` or `owner`, is refused before anything is sent, and so is a declared or GraphQL-only setting passed in `{ extra }`. `makeUnsafe` throws a `RepositoryPatchError` whose `key` and `kind` say which and why. When the keys come from data, such as a settings file, use `RepositoryPatch.makeResult`, which answers the same failure in a `Result`.
 
 `security_and_analysis` accepts both the bare `"enabled"` a human writes in a config file and the `{ status: "enabled" }` GitHub's own parameter type declares. A map touching neither GraphQL-only setting never reads the node id, so the common case stays one request. `ownerType` answers `"User"` or `"Organization"` for the repository in `Repo`, which is how a shared settings template drops the fields GitHub accepts only on an organization-owned repository before applying itself to a personal one.
 
@@ -549,7 +551,7 @@ const TestArtifacts = WorkflowArtifact.layer.pipe(
 - `GitHubClient` — the typed transport: `request`, `requestDecoded` (a mandatory-schema escape hatch for routes outside the generated map), `paginate` / `paginateStream`, `graphql`, and `rateLimit` (observation only — nothing here throttles on your behalf).
 - `Repo` / `RepoRef` — the `{ owner, repo }` coordinate, resolved per call through `R`, with `Repo.provide` for multi-repository programs.
 - `GitHubRepository` — the repository's settings as GitHub's own generated type, plus `defaultBranch`, `nodeId`, `ownerType` for gating organization-only fields, `visibility` answering `"public"`, `"private"` or `"internal"` and failing closed, `applySettings` reporting the keys it actually sent, and `topics` / `setTopics(names)`, where `setTopics` replaces the whole set and returns what GitHub stored (lowercased).
-- `repositoryPatch` / `RepositoryPatchDraft` — build an `updateSettings` patch from fields that may be `undefined`, under `exactOptionalPropertyTypes`, without a cast.
+- `RepositoryPatch` — `makeUnsafe(draft)` and `makeResult(draft)` build an `updateSettings` patch from fields that may be `undefined`, under `exactOptionalPropertyTypes`, without a cast.
 - `GitHubError` / `GitHubGraphQLError` — one error per transport, `kind`-routed with `hasKind` for `Effect.catchIf`; a REST 422's validation entries ride on `validation`, matched with `hasValidationCode`.
 - `RetryPolicy` — the client's one retry policy: full-jitter backoff, server-advised delays honored up to a ceiling.
 - `GitHubApp` — App JWT signing, installation token minting (narrowed to permissions and repositories on request) and revocation, app and installation identity, and `clientLayer` for an App-authenticated `GitHubClient`.

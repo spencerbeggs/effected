@@ -12,7 +12,7 @@ detect: ["read by octokit as the request URL", "octokit request option"]
 
 | Where | Old text | New text |
 | --- | --- | --- |
-| `repositoryPatch`, in the message of the `RangeError` | `is an octokit request option, not a repository setting` | `is a request option, not a repository setting` |
+| `repositoryPatch`, now `RepositoryPatch.makeUnsafe`, in the message of what it throws | `is an octokit request option, not a repository setting` | `is a request option, not a repository setting` |
 | `DeploymentEnvironment.upsert`, in the message of the `RangeError` it dies with | `is an octokit request option, not an environment setting` | `is a request option, not an environment setting` |
 | `GitHubClient.request`, `requestDecoded`, `paginate` and `paginateStream`, in the `reason` of the refusal | `is an octokit request option the raw surface does not accept` | `is a request option the raw surface does not accept` |
 | the same four, for `url` | `is read by octokit as the request URL; send a body field called url inside data` | `is read as the request URL; send a body field called url inside data` |

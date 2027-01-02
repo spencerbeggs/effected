@@ -119,7 +119,7 @@ export class GraphQLDocument<A, in out V extends Record<string, unknown>> {
 		 * owns the credential and the JSON body, and a document that could
 		 * replace either would send the token, or the query, somewhere other
 		 * than intended. The refusal is a wiring bug raised where it was
-		 * written, as `repositoryPatch` raises one.
+		 * written, as `RepositoryPatch.makeUnsafe` raises one.
 		 */
 		readonly headers?: Readonly<Record<string, string>> | undefined;
 	}): GraphQLDocument<A, V>;
