@@ -21,10 +21,10 @@ sources:
     resource: ../../__test__/module-index.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:52:28Z
+  at: 2027-01-02T20:18:44Z
 x-okfit-integrity:
   generated:
-    body: 6d3f1fd500d4c1e8
+    body: f7a48fa61e75d338
 ---
 
 # The oauth conversion branch took 99 bytes off the discover bundle under rolldown and added 151 from the root under esbuild
@@ -64,7 +64,7 @@ x-okfit-integrity:
 | Published size, and gzipped | 232,189 and 87,945 bytes | 241,472 and 90,759 bytes |
 | Suppressed build reports | 25 | 31 |
 
-The kit had no importer of the package. The branch wrote upgrade-ledger entries `0300` to `0315`.
+The kit had no importer of the package. The branch wrote upgrade-ledger entries `0300` to `0316`.
 
 ### TS2883 in a consumer
 

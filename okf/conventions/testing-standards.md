@@ -55,10 +55,10 @@ sources:
     last_modified: "2027-01-02T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:52:28Z
+  at: 2027-01-02T20:18:44Z
 x-okfit-integrity:
   generated:
-    body: 80472798710e2dc2
+    body: 95943c767cd93dcc
 ---
 
 # Testing standards
@@ -145,8 +145,8 @@ not.[^github-unstubbed][^workspace-discovery]
   no function holds that effect. So a test that never uses the member passes.
 - **A member with an honest default answers it.** `WorkspaceDiscovery.makeTest`
   lists no packages, derives its lookups from `listPackages` and answers
-  `refresh`, and dies on `info`, `infoIn` and `listPackagesIn`, for which any
-  answer would be invented.[^workspace-discovery] `ActionCache.makeTest` answers
+  `refresh` and `refreshIn`, and dies on `info`, `infoIn` and `listPackagesIn`,
+  for which any answer would be invented.[^workspace-discovery] `ActionCache.makeTest` answers
   a miss to `restore`, the answer every caller has to handle, and dies on
   `save`.[^action-cache] `LocalExec.makeTest` answers `Option.none()`, no
   project-local context.[^local-exec] The double's TSDoc says what each member
