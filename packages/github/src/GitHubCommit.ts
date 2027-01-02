@@ -79,6 +79,9 @@ export class CommitFile extends Schema.Class<CommitFile>("CommitFile")({
 	previousPath: Schema.optionalKey(Schema.String),
 }) {}
 
+const ComparisonStatus = Schema.Literals(["diverged", "ahead", "behind", "identical"]);
+const isComparisonStatus = Schema.is(ComparisonStatus);
+
 /**
  * The result of comparing two refs.
  *
@@ -121,9 +124,10 @@ export interface GitHubCommitShape {
 	 * constraint; use {@link GitHubCommitShape.changedFiles} to page every file
 	 * of one commit.
 	 *
-	 * Fails `decode` when GitHub reports a file status {@link FileStatus} does not
-	 * list, as {@link GitHubCommitShape.changedFiles} and `PullRequest.listFiles`
-	 * do.
+	 * Fails `decode` when GitHub reports a comparison status
+	 * {@link CommitComparison} does not list, or a file status {@link FileStatus}
+	 * does not, as {@link GitHubCommitShape.changedFiles} and
+	 * `PullRequest.listFiles` do for the second.
 	 */
 	readonly compare: (base: string, head: string) => Effect.Effect<CommitComparison, GitHubError, Repo>;
 	/** The files one commit touched, paginated by file. */
@@ -281,6 +285,12 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			repo,
 			basehead: `${base}...${head}`,
 		});
+		if (!isComparisonStatus(comparison.status)) {
+			return yield* GitHubError.decode(
+				"GitHubCommit.compare",
+				`GitHub answered an unknown comparison status: ${JSON.stringify(comparison.status)}`,
+			);
+		}
 		return CommitComparison.make({
 			status: comparison.status,
 			aheadBy: comparison.ahead_by,

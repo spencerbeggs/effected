@@ -85,7 +85,8 @@ a commit says is `GitHubCommit`.
 `CommitFile = {path, status, additions, deletions, previousPath?}`; `status`
 is one of `added/removed/modified/renamed/copied/changed/unchanged`. A status outside
 that list fails `kind: "decode"`, from `compare`, `changedFiles` and
-`PullRequest.listFiles` alike.
+`PullRequest.listFiles` alike, and so does a comparison `status` other than
+`diverged`, `ahead`, `behind` or `identical`.
 
 ## `GitHubRepository`
 

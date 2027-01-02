@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect";
+import { Duration, Effect, Fiber, Layer, Random, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
@@ -73,7 +73,7 @@ describe("retry-after", () => {
 			const fiber = yield* Effect.forkChild(
 				Effect.flatMap(GitHubClient, (client) =>
 					client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
-				).pipe(Effect.provide(layer), Effect.exit),
+				).pipe(Effect.provide(layer), Effect.exit, Random.withSeed("backoff")),
 			);
 			yield* TestClock.adjust(Duration.zero);
 			assert.strictEqual(script.count(), 1);

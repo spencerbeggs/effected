@@ -58,6 +58,34 @@ describe("release and asset ids", () => {
 	}
 });
 
+describe("a comparison status this package does not know", () => {
+	const compare = (status: unknown) => {
+		const { base } = harness([{ status: 200, body: { status, ahead_by: 1, behind_by: 0, commits: [], files: [] } }]);
+		return Effect.flatMap(GitHubCommit, (service) => service.compare("a", "b")).pipe(
+			Effect.provide(GitHubCommit.layer.pipe(Layer.provideMerge(base))),
+		);
+	};
+
+	it.effect("fails the decode", () =>
+		Effect.gen(function* () {
+			for (const status of ["unrelated", "", null]) {
+				const error = yield* Effect.flip(compare(status));
+				assert.strictEqual(error.kind, "decode");
+				assert.strictEqual(error.operation, "GitHubCommit.compare");
+				assert.include(error.reason, JSON.stringify(status));
+			}
+		}),
+	);
+
+	it.effect("passes every status it knows", () =>
+		Effect.gen(function* () {
+			for (const status of ["diverged", "ahead", "behind", "identical"]) {
+				assert.strictEqual((yield* compare(status)).status, status);
+			}
+		}),
+	);
+});
+
 describe("a file status this package does not know", () => {
 	const file = (status: unknown) => ({ filename: "src/a.ts", status, additions: 1, deletions: 0 });
 	const commits = (use: (service: (typeof GitHubCommit)["Service"]) => Effect.Effect<unknown, GitHubError, Repo>) =>
