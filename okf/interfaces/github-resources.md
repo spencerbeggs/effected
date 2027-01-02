@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:29:18Z
+  at: 2027-01-02T04:47:50Z
 x-okfit-integrity:
   generated:
-    body: a3d29527035bbc19
+    body: 6f37e3949d010875
 ---
 
 # @effected/github resource services
@@ -351,11 +351,16 @@ the caller should see, whereas on the other paths the completing call is
 ignored — neither an interrupt nor an existing failure should be replaced by
 whatever went wrong while reporting it.
 
-Creating the run is the acquire of one `Effect.acquireUseRelease`, so it cannot
-be interrupted either. An interrupt that arrives after GitHub stored the run and
-before the callback starts would otherwise leave it in progress with its id
-lost. The price is that a cancelled program waits for the create to be
-answered, its retries included, before it stops.
+The create runs on a child fiber, which the bracket joins interruptibly. An
+interrupt that arrives after GitHub stored the run and before the callback
+starts would otherwise leave it in progress with its id lost, because only the
+answer names the id. The interrupted bracket therefore waits `CREATE_GRACE`,
+ten seconds on the Effect `Clock`, for that answer and concludes the run as
+cancelled when it comes. Past the grace it interrupts the create and lets the
+interrupt through, so neither a create that never answers nor a client sleeping
+before a retry holds a cancelled program. A run stored but not answered in that
+time is left in progress. The concluding request is uninterruptible and has no
+limit of its own.
 
 The callback receives a conclude handle as a second parameter rather than
 returning an outcome the bracket maps, so a findings-derived verdict — a

@@ -29,15 +29,18 @@ into a self-contained layer just to participate in the bracket.
 The bracket, in shape:
 
 ```ts
-Effect.acquireUseRelease(
-  Effect.all({
-    run: create(name, headSha),
-    recorded: Ref.make<RecordedConclusion | undefined>(undefined),
+Effect.uninterruptibleMask((restore) =>
+  Effect.gen(function* () {
+    const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
+    const creating = yield* Effect.forkChild(create(name, headSha), { startImmediately: true });
+    // An interrupt here waits up to 10 seconds for the id, then concludes the run or stops the create.
+    const run = yield* restore(Fiber.join(creating)).pipe(Effect.onInterrupt(() => concludeIfCreated(creating)));
+    return yield* restore(use(run.id, conclude)).pipe(
+      Effect.onExit((exit) =>
+        Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
+      ),
+    );
   }),
-  ({ run, recorded }) =>
-    use(run.id, (conclusion, output, options) => Ref.set(recorded, { conclusion, output, options })),
-  ({ run, recorded }, exit) =>
-    Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
 )
 ```
 
@@ -50,11 +53,11 @@ finalizer to do it.** Left to itself, `concludeFor` reads the `Exit`:
 | typed failure, or a defect | `"failure"` | ignored |
 | interrupt only | `"cancelled"` | ignored |
 
-`Effect.acquireUseRelease` runs its acquire and its release
-**uninterruptibly**. An interrupt while the run is being created waits for
-GitHub's answer, retries included, and then concludes the run `"cancelled"`
-without starting `use`; and the concluding `PATCH` survives the very interrupt
-that triggered it. Left as
+An interrupt while the run is being created waits **at most ten seconds** for
+GitHub's answer. A run answered in that time is concluded `"cancelled"` without
+starting `use`; after it the create is stopped and the interrupt goes through.
+The finalizer runs **uninterruptibly**, so the concluding `PATCH` survives the
+very interrupt that triggered it. Left as
 a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
 workflow, a job timeout, a losing branch of a race — or a defect would leave
 the check run `in_progress` forever; GitHub never reaps such a run, so it

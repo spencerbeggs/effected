@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -689,9 +690,11 @@ export interface CheckRunShape {
 	 * it by hand, so the finalizer is exit-aware rather than a `tap`/`tapError`
 	 * pair — which fires on the first two only.
 	 *
-	 * **Creating the run cannot be interrupted**, so an interrupt that arrives
-	 * while it is being created waits for GitHub's answer, retries included, and
-	 * then concludes the run `"cancelled"` without starting `use`.
+	 * **An interrupt while the run is being created waits up to ten seconds** for
+	 * GitHub's answer. A run answered in that time is concluded `"cancelled"`
+	 * without starting `use`. Otherwise the create is stopped and the interrupt
+	 * goes through, and a run GitHub stored without answering in time stays
+	 * `in_progress`. The concluding request itself has no such limit.
 	 *
 	 * **`use` can override that verdict**, which is how the other four
 	 * conclusions are reachable. `conclude` records one; a recorded verdict
@@ -810,6 +813,12 @@ interface RecordedConclusion {
 }
 
 /**
+ * How long an interrupted bracket still waits for GitHub's answer to the
+ * create, for the id it needs to conclude the run.
+ */
+const CREATE_GRACE = Duration.seconds(10);
+
+/**
  * What the bracket concludes when `use` recorded nothing.
  *
  * @remarks
@@ -846,8 +855,8 @@ const defaultConclusion = <A, E>(name: string, exit: Exit.Exit<A, E>): RecordedC
  * `"neutral"` must not be overwritten by a `"cancelled"` just because the job
  * was torn down afterwards.
  *
- * `Effect.acquireUseRelease` runs its release **uninterruptibly**, which is what
- * lets the concluding request survive the interrupt that triggered it.
+ * It runs in a finalizer, **uninterruptibly**, which is what lets the concluding
+ * request survive the interrupt that triggered it.
  *
  * Only the success path keeps the error channel: failing to record a success
  * is a real failure the caller should see. On the other paths the call is
@@ -1275,17 +1284,33 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			headSha: string,
 			use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
 		) =>
-			// The create is part of the bracket, not a step before it: an interrupt after GitHub made the run
-			// and before `use` started would otherwise leave it in progress with nobody holding its id.
-			Effect.acquireUseRelease(
-				Effect.all({
-					run: create(name, headSha),
-					recorded: Ref.make<RecordedConclusion | undefined>(undefined),
+			Effect.uninterruptibleMask((restore) =>
+				Effect.gen(function* () {
+					const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
+					// On a fiber of its own, so that an interrupt of this one does not reach it: once GitHub has made the
+					// run, only the answer names the id that can conclude it. A child, so it never outlives the bracket.
+					const creating = yield* Effect.forkChild(create(name, headSha), { startImmediately: true });
+					const run = yield* restore(Fiber.join(creating)).pipe(
+						Effect.onInterrupt(() =>
+							Effect.gen(function* () {
+								yield* Effect.timeoutOption(Fiber.await(creating), CREATE_GRACE);
+								// Ends a create still waiting for its answer, and does nothing to one that is done.
+								yield* Fiber.interrupt(creating);
+								const created = yield* Fiber.await(creating);
+								if (Exit.isSuccess(created)) {
+									yield* concludeFor(name, created.value.id, Exit.interrupt(), undefined, complete);
+								}
+							}),
+						),
+					);
+					const conclude: ConcludeCheckRun = (conclusion, output, options) =>
+						Ref.set(recorded, { conclusion, output, options });
+					return yield* restore(Effect.suspend(() => use(run.id, conclude))).pipe(
+						Effect.onExit((exit) =>
+							Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
+						),
+					);
 				}),
-				({ run, recorded }) =>
-					use(run.id, (conclusion, output, options) => Ref.set(recorded, { conclusion, output, options })),
-				({ run, recorded }, exit) =>
-					Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
 			),
 	};
 };
