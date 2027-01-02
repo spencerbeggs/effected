@@ -57,10 +57,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T01:43:41Z
+  at: 2027-01-02T01:48:12Z
 x-okfit-integrity:
   generated:
-    body: decb459ac3708442
+    body: f2cdb563672e93b4
   verified:
     by: human:spencer
     at: 2027-01-02T01:23:27Z
@@ -385,9 +385,9 @@ alternative.
   - Recommended: a type drops the prefix and an error class keeps it.
   - Rejected: keep every prefix, because `Hash.HashInput` says it twice and the
     function rule already drops it.
-  - Decided by the owner on 2027-01-02: a type or a finding drops the module's
-    words wherever they stand, so several modules have a
-    `Finding`.[^owner-short-name-ruling]
+  - Decided by the owner on 2027-01-02, for a named list of types in `walker`,
+    `commands` and `schemastore`: each drops its module's words, so several
+    modules have a `Finding`.[^owner-short-name-ruling]
 - **Boolean positionals.**
   - Recommended: an options object, because the call site names each flag.
   - Rejected: keep a single trailing boolean, because the next flag then
@@ -411,8 +411,9 @@ Inside a namespace:[^owner-prefix-ruling]
   `DriftDecision.Detected`. The one family of classes that keeps the prefix is a
   module's main vocabulary, the node classes below. Decided by the owner on
   2026-12-30.[^owner-leaf-ruling]
-- A plain type or a finding class drops its module's words wherever they stand in
-  the name, not only the whole module name at its start: `SchemaValidator.Finding`,
+- A plain type or a finding class may drop its module's words where they stand
+  inside the name, not only the whole module name at its start. The owner decided
+  this name by name, and the list is closed: `SchemaValidator.Finding`,
   `InstanceValidator.Finding` and `SchemaPipeline.Finding`,
   `ToolDiscovery.ResolutionFailure` and `ToolDiscoverySync.ResolutionFailure`,
   `PrebuiltBinary.Host` and `.Target`, `HostedSchema.GitHubInput` and
@@ -421,7 +422,12 @@ Inside a namespace:[^owner-prefix-ruling]
   of the entry's lint, and `SchemaPipeline.DriftEnforcement` is about drift, which
   is not the pipeline's word. A renamed schema class keeps its string identifier,
   so `SchemaValidator.Finding` is still `"ValidationFinding"`. Decided by the owner
-  on 2027-01-02.[^owner-short-name-ruling]
+  on 2027-01-02.[^owner-short-name-ruling] Names the decision did not list keep
+  theirs until the owner rules on them, and a conversion does not rename one on
+  this row alone: `DriftPolicy.OnDrift`, `PrebuiltBinary.ResolvedPrebuilt`,
+  `ToolDiscovery.ResolvedTool`, `ConfineByRegion.RegionPath` and
+  `ConfineByRegion.RegionEscapeReason`. A new case goes to the owner as a
+  proposal.
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
