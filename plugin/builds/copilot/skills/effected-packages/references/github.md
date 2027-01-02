@@ -149,7 +149,8 @@ tempted to reach for `as`.
   as pure functions; **the retry lives in the client and resources never retry**.
   `PageOptions.all` and `PageOptions.first(perPage)` bound a walk; every list
   read in the package paginates, and a first-page-only read is a bug class here,
-  not a shortcut.
+  not a shortcut. A 409 on the first page is an empty list (an empty
+  repository's commits) unless the options say `firstPageConflict: "fail"`.
 - **`GitHubApp`** — `token(request)` and `scopedToken(request)` (the scoped form
   revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id; `identity` fails on an app reply with no slug), `installations`. `TokenRequest`
   is `{ appId, privateKey: Redacted } & { installationId?, owner?, permissions?, repositories?, repositoryIds? }`.
@@ -446,7 +447,7 @@ tempted to reach for `as`.
   `AttestationRecord { id, url }` and `listForSubject(sha256, { predicateType? })`.
   An `url` is on the GitHub the client's `baseUrl` names, and an answer with no
   id fails `kind: "decode"`, as does a listed entry with no `bundle_url` and no
-  `id`. The listing is every page or a failure. The
+  `id`. The listing is every page or a failure, and a 409 is a failure. The
   bundle crosses the seam **structurally**, so there is no `@effected/sbom` edge
   in either direction. `ArtifactMetadata.createStorageRecord(StorageRecordInput)`
   answers the raw bytes.

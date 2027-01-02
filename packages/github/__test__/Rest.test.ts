@@ -27,8 +27,15 @@ describe("PageOptions", () => {
 		assert.throws(() => PageOptions.make({ maxPages: 0 }));
 	});
 
-	it("allows both fields to be absent", () => {
+	it("takes what a first-page conflict means, and only the two answers", () => {
+		assert.strictEqual(PageOptions.make({ firstPageConflict: "empty" }).firstPageConflict, "empty");
+		assert.strictEqual(PageOptions.make({ firstPageConflict: "fail" }).firstPageConflict, "fail");
+		assert.throws(() => PageOptions.make({ firstPageConflict: "none" as never }));
+	});
+
+	it("allows every field to be absent", () => {
 		const options = PageOptions.make({});
+		assert.strictEqual(options.firstPageConflict, undefined);
 		assert.strictEqual(options.perPage, undefined);
 		assert.strictEqual(options.maxPages, undefined);
 	});

@@ -18,7 +18,7 @@ import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
 import { withDownload } from "./internal/downloads.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
-import { conflictIsEmptyList, expandOnDotcom, makeTransport } from "./internal/transport.js";
+import { expandOnDotcom, makeTransport } from "./internal/transport.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
 import { graphqlBody, wireRefusal } from "./internal/wireBody.js";
@@ -112,6 +112,9 @@ export interface GitHubClientShape {
 	 * `kind: "refused"` before that page is requested, rather than sending the
 	 * token there or ending the walk early as if the collection were complete.
 	 *
+	 * A 409 on the first page is an empty list, on every route, unless `options`
+	 * says `firstPageConflict: "fail"`. On a later page it fails the walk.
+	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
 	 * cancelled caller) interrupts the request on the application's
 	 * `HttpClient`, a body read included, and the attempt is not retried. The
@@ -129,7 +132,8 @@ export interface GitHubClientShape {
 	 * @remarks
 	 * Lazy in requests: a downstream `Stream.take` stops the walk rather than
 	 * filtering pages that were already fetched. Confined to the configured
-	 * host exactly as {@link GitHubClientShape.paginate} is.
+	 * host, and reading a first-page 409, exactly as
+	 * {@link GitHubClientShape.paginate} does.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
 	 * cancelled caller) interrupts the request on the application's
@@ -295,8 +299,9 @@ export class GitHubFixtures {
 	 * to a hand-built `GitHubError` when the test is about GitHub's actual
 	 * response: the classification is then the package's, not the test's.
 	 *
-	 * Under `paginate`, a 409 is an empty list and no failure, except on an
-	 * attestation route, as it is on the live client's first page.
+	 * Under `paginate`, a 409 is an empty list and no failure, as it is on the
+	 * live client's first page, unless the read passes
+	 * `firstPageConflict: "fail"` in its {@link PageOptions}.
 	 *
 	 * @example
 	 * ```ts
@@ -350,9 +355,9 @@ export interface GitHubFixtures {
 	 * @remarks
 	 * A {@link RawFailure} is GitHub's answer to the first page. As in the live
 	 * client, a 409 there is therefore an empty list and no failure (GitHub's
-	 * answer to a commit listing on an empty repository), except on an
-	 * attestation route, where it fails. A recorded `GitHubError` fails the read
-	 * whatever its status.
+	 * answer to a commit listing on an empty repository), unless the read passes
+	 * `firstPageConflict: "fail"` in its {@link PageOptions}. A recorded
+	 * `GitHubError` fails the read whatever its status.
 	 */
 	readonly paginate?: Readonly<Record<string, ReadonlyArray<unknown> | GitHubError | RawFailure>> | undefined;
 	/** Keyed by document name; the value is the raw payload to decode. */
@@ -742,10 +747,12 @@ export const makeClientShape = (
 		): Stream.Stream<Rest.Item<R>, GitHubError> =>
 			paginate<Rest.Item<R>>(
 				() =>
-					transport.pageSource<Rest.Item<R>>(route, route, {
-						per_page: perPageOf(options),
-						...(params as Record<string, unknown>),
-					}),
+					transport.pageSource<Rest.Item<R>>(
+						route,
+						route,
+						{ per_page: perPageOf(options), ...(params as Record<string, unknown>) },
+						options?.firstPageConflict,
+					),
 				options?.maxPages,
 			);
 
@@ -818,7 +825,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 		if (recorded instanceof GitHubError) return Stream.fail(recorded);
 		if (isRawFailure(recorded)) {
 			// A recorded failure stands for the walk's first page, so the live rule for one applies.
-			return conflictIsEmptyList(route, recorded.status)
+			return recorded.status === 409 && options?.firstPageConflict !== "fail"
 				? (Stream.empty as Stream.Stream<Rest.Item<R>, GitHubError>)
 				: Stream.fromEffect(failWith(route, recorded));
 		}

@@ -1113,34 +1113,15 @@ describe("GitHubFixtures.failure", () => {
 		}),
 	);
 
-	it.effect("fails a 409 on an attestation route, and any other status on a paginated route", () =>
+	it.effect("fails any other status on a paginated route", () =>
 		Effect.gen(function* () {
-			const route = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 			const layer = GitHubClient.layerFixture({
-				paginate: {
-					[route]: GitHubFixtures.failure({ status: 409, body: { message: "Conflict" } }),
-					"GET /repos/{owner}/{repo}/commits": GitHubFixtures.failure({ status: 422 }),
-				},
+				paginate: { "GET /repos/{owner}/{repo}/commits": GitHubFixtures.failure({ status: 422 }) },
 			});
-			yield* Effect.provide(
-				Effect.gen(function* () {
-					const client = yield* GitHubClient;
-					const params = { owner: "o", repo: "r", subject_digest: "sha256:abc" };
-					for (const error of [
-						yield* Effect.flip(client.paginate(route, params)),
-						yield* Effect.flip(Stream.runCollect(client.paginateStream(route, params))),
-					]) {
-						assert.strictEqual(error.kind, "rejected");
-						assert.strictEqual(error.status, 409);
-						assert.strictEqual(error.operation, route);
-					}
-					const other = yield* Effect.flip(
-						client.paginate("GET /repos/{owner}/{repo}/commits", { owner: "o", repo: "r" }),
-					);
-					assert.strictEqual(other.status, 422);
-				}),
-				layer,
-			);
+			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+				client.paginate("GET /repos/{owner}/{repo}/commits", { owner: "o", repo: "r" }),
+			).pipe(Effect.flip, Effect.provide(layer));
+			assert.strictEqual(error.status, 422);
 		}),
 	);
 

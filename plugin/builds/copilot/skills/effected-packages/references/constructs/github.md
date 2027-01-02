@@ -154,7 +154,7 @@
 | `NonFastForwardRule` | Class | `non_fast_forward`: force pushes to a matching ref are refused. | branch ruleset non fast forward rule, force pushes refused |
 | `OtherBranchRule` | Class | A rule type this package does not model, kept as GitHub sent it. | a branch rule type not modelled, kept with its raw parameters instead of failing the decode |
 | `OwnerType` | TypeAlias | Whether an account is a user or an organization. | |
-| `PageOptions` | Class | How far a paginated read should go. | how many items per page and how many pages to walk |
+| `PageOptions` | Class | How far a paginated read should go. | how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure |
 | `PermissionGap` | Class | A permission the token does not have enough of. | a permission a token is missing or holds too weak a level of |
 | `PermissionLevel` | Variable + TypeAlias | How much access a permission grants. | read write admin, how much access a permission grants |
 | `PermissionResult` | Class | What comparing a token's permissions against a requirement found. | what comparing a token's permissions against a requirement found, missing and extra permissions |

@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T07:53:48Z
+  at: 2027-01-02T08:02:23Z
 x-okfit-integrity:
   generated:
-    body: 79610faf109134bf
+    body: 5c453f0d8f951806
 ---
 
 # @effected/github
@@ -692,7 +692,9 @@ once.
   and reimplements nothing: it pages recorded arrays through the same
   pagination engine the live layer uses and records the page requests it
   issued (`RecordedCall`, carrying `kind` and params), which is what makes
-  truncation testable and what makes normalising writes testable.
+  truncation testable and what makes normalising writes testable. A raw 409
+  recorded under `paginate` stands for the first page, so it is an empty list
+  unless the read passes `firstPageConflict: "fail"`.
 - An unstubbed fixture route dies naming the route (`unstubbed: "die"`, the
   default); a recorded `GitHubError` value is how a suite stubs a 404, a 422
   or a rate limit deliberately. A missing fixture is test wiring, not a

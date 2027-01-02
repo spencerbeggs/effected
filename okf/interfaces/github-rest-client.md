@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T07:53:48Z
+  at: 2027-01-02T08:02:23Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 1ab960d6d4e75d3e
+    body: 5e1bdd64642fc0fe
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -411,9 +411,16 @@ and it carries a compare endpoint's `page` continuation (until
 `page * per_page` reaches `total_commits`), the envelope normalization (an
 envelope yields its one array, a comparison its `commits`, and an envelope of
 counts alone an empty page), and the empty-repository 409, which ends
-the walk empty. Only a first page's 409 does so, and never an attestation
-listing's: anywhere else it fails the walk, because a cut list would read as a
-whole one. Unlike the plugin, it fails `decode` when a page names as next one
+the walk empty. Only a first page's 409 does so, and the caller can refuse
+even that: `PageOptions.firstPageConflict` is `"empty"` when absent, and
+`"fail"` makes the 409 fail the read. The transport knows no route, so the
+default holds on every one, a raw read of an attestation route included;
+`Attestation.listForSubject` passes `"fail"`, because its caller must not read
+"I do not know" as "there are none". The fixture client reads the same field,
+and `__test__/firstPageConflict.test.ts` runs each case over both. On a later
+page a 409 always fails the walk, because a cut list would read as a whole
+one. A GraphQL connection walk and `GitHubCommit.changedFiles` have page
+sources of their own and do not read the field: there a 409 always fails. Unlike the plugin, it fails `decode` when a page names as next one
 the walk has already read, which would loop. Also unlike the plugin, it fails `decode` on a success reply that
 holds no list, which would otherwise read as an empty one.
 `__test__/pageWalk.test.ts` pins each. The page bound and

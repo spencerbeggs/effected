@@ -923,7 +923,7 @@
 		"NonExpiringUserTokens": "user access token with no expiry and no refresh token",
 		"NonFastForwardRule": "branch ruleset non fast forward rule, force pushes refused",
 		"OtherBranchRule": "a branch rule type not modelled, kept with its raw parameters instead of failing the decode",
-		"PageOptions": "how many items per page and how many pages to walk",
+		"PageOptions": "how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure",
 		"PermissionGap": "a permission a token is missing or holds too weak a level of",
 		"PermissionLevel": "read write admin, how much access a permission grants",
 		"PermissionResult": "what comparing a token's permissions against a requirement found, missing and extra permissions",

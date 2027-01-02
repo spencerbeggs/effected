@@ -88,6 +88,14 @@ arithmetic is already wrong — failing typed at the boundary beats
 discovering it in production. Every paginating method takes `PageOptions`
 and forwards it; no method hard-codes `{}`.
 
+A 409 on the **first** page reads as an empty list, because that is how GitHub
+answers a commit listing on an empty repository. The rule holds on every route.
+Pass `firstPageConflict: "fail"` in `PageOptions` when "I do not know" must not
+read as "there are none": a raw `client.paginate` of an attestation route needs
+it, and `Attestation.listForSubject` passes it for you. A 409 on a later page
+always fails the walk. `GitHubClient.layerFixture` follows the same rule for a
+`GitHubFixtures.failure({ status: 409 })` under `paginate`.
+
 `client.paginate` collects everything (`Stream.runCollect` over the same
 walk `client.paginateStream` exposes); `client.paginateStream` is lazy in
 requests, so a downstream `Stream.take` stops the walk rather than

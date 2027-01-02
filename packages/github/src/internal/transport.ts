@@ -13,6 +13,7 @@ import { GitHubError, readRateLimitHeaders } from "../GitHubError.js";
 import { GitHubGraphQLError } from "../GraphQL.js";
 import type { RetryPolicy, RetryableFailure } from "../Resilience.js";
 import { RateLimitSnapshot } from "../Resilience.js";
+import type { PageOptions } from "../Rest.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
 import { DEFAULT_ACCEPT, asRecord, endpoint } from "./endpoint.js";
@@ -96,9 +97,15 @@ export interface Transport {
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
-	 * origin fails the walk `refused` before it is requested.
+	 * origin fails the walk `refused` before it is requested. A 409 on the first
+	 * page is an empty list, unless `firstPageConflict` is `"fail"`.
 	 */
-	readonly pageSource: <A>(operation: string, route: string, params: Record<string, unknown>) => PageSource<A>;
+	readonly pageSource: <A>(
+		operation: string,
+		route: string,
+		params: Record<string, unknown>,
+		firstPageConflict: PageOptions["firstPageConflict"],
+	) => PageSource<A>;
 	/**
 	 * One GraphQL call: retried and classified.
 	 *
@@ -433,7 +440,12 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				);
 			});
 
-		const pageSource = <A>(operation: string, route: string, params: Record<string, unknown>): PageSource<A> => {
+		const pageSource = <A>(
+			operation: string,
+			route: string,
+			params: Record<string, unknown>,
+			firstPageConflict: PageOptions["firstPageConflict"],
+		): PageSource<A> => {
 			// The walk `@octokit/plugin-paginate-rest`'s iterator made, and the one
 			// engine for every live list read. The first page is the expanded
 			// route; each next page is the `Link` header's `rel="next"` target,
@@ -441,8 +453,8 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			// are normalised to the inner array: the search-shaped
 			// `{ total_count, items }` envelopes and their kin, and a comparison's
 			// `{ total_commits, commits }`, which carries no `Link` and continues by
-			// page number on the response's own URL. A 409 on the first page may end
-			// the walk with an empty page: see `conflictIsEmptyList`.
+			// page number on the response's own URL. A 409 on the first page ends the
+			// walk with an empty page, unless the caller asked for it to fail.
 			//
 			// The cursor advances only on a SUCCESSFUL page, so retrying `next`
 			// re-requests the same page rather than skipping it. Every page, the
@@ -485,7 +497,12 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					),
 					Effect.catch((failure) => {
 						if (failure._tag === "GitHubError") return Effect.fail(failure);
-						if (failure._tag === "Answer" && read.size === 0 && conflictIsEmptyList(route, failure.answer.status)) {
+						if (
+							failure._tag === "Answer" &&
+							failure.answer.status === 409 &&
+							read.size === 0 &&
+							firstPageConflict !== "fail"
+						) {
 							url = undefined;
 							return Effect.succeed(Option.some<ReadonlyArray<A>>([]));
 						}
@@ -667,14 +684,6 @@ const isUnder = (baseUrl: string, url: string): boolean => {
 };
 
 const isOk = (status: number): boolean => status >= 200 && status < 300;
-
-/**
- * Whether a failure of a list's FIRST page says the list is empty: a 409, GitHub's answer to a commit listing on an
- * empty repository. Attestations hang on no commit, and a 409 read as none would tell a verifier something GitHub did
- * not say, so there it fails. The fixture client reads the same rule.
- */
-export const conflictIsEmptyList = (route: string, status: number): boolean =>
-	status === 409 && !route.includes("/attestations/");
 
 /** A redirect's target when it is an absolute https URL. */
 const storageAddress = (location: string | undefined): string | undefined => {

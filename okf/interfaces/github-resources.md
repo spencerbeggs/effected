@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:42:21Z
+  at: 2027-01-02T08:02:23Z
 x-okfit-integrity:
   generated:
-    body: a6d4896f26ab58d9
+    body: e4fd6b5f6dd611a8
 ---
 
 # @effected/github resource services
@@ -530,7 +530,8 @@ than a generated response type, because the generated types describe another API
 version than the one the client sends, and two distinct statuses both meaning "no
 attestations", degraded to an empty list. The listing walks every page, and those
 two statuses mean none only before an entry has been read: after one, they fail
-the call like any other failure, so a listing is complete or a failure. A
+the call like any other failure, so a listing is complete or a failure. A 409
+fails on every page: the listing passes `firstPageConflict: "fail"`. A
 listed entry with neither a `bundle_url` nor an `id` fails `kind: "decode"`
 rather than being left out: a verifier that silently sees fewer attestations
 than exist is the unsafe direction. An

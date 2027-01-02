@@ -11,6 +11,7 @@ import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
 import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
+import { PageOptions } from "./Rest.js";
 
 /**
  * A stored attestation.
@@ -50,6 +51,10 @@ const ListedAttestations = Schema.Array(
 
 const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 
+// Attestations hang on no commit, so no 409 about them says that there are none. Read as none, it would tell a verifier
+// something GitHub did not say.
+const EVERY_PAGE = PageOptions.make({ perPage: 100, firstPageConflict: "fail" });
+
 /**
  * The attestation REST surface.
  *
@@ -72,7 +77,8 @@ export interface AttestationShape {
 	 *
 	 * **404 and 422 both mean "none"**, not "broken" — GitHub answers a digest it
 	 * has never seen either way depending on the path, and a caller asking "is
-	 * this attested?" wants an empty list for both.
+	 * this attested?" wants an empty list for both. A 409 is a failure: it does
+	 * not say that nothing is attested.
 	 *
 	 * An entry GitHub lists with neither a bundle address nor an id fails the
 	 * whole call `kind: "decode"`, because leaving it out would say that fewer
@@ -141,12 +147,16 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
 		const raw: Array<unknown> = [];
 		yield* client
-			.paginateStream(LIST, {
-				owner,
-				repo,
-				subject_digest: digest,
-				...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
-			})
+			.paginateStream(
+				LIST,
+				{
+					owner,
+					repo,
+					subject_digest: digest,
+					...(options?.predicateType !== undefined ? { predicate_type: options.predicateType } : {}),
+				},
+				EVERY_PAGE,
+			)
 			.pipe(
 				Stream.runForEach((item) => Effect.sync(() => raw.push(item))),
 				// Only an answer about the subject itself says "none": once an entry has been read, the same status means that
