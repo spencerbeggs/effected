@@ -152,26 +152,32 @@ export interface GitCommitShape {
 		readonly changes: ReadonlyArray<FileChange>;
 		readonly baseTree?: string | undefined;
 	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** Create a commit object. */
+	/**
+	 * Create a commit object, returning its sha and its web URL.
+	 *
+	 * @remarks
+	 * A reply with no `html_url` fails `kind: "decode"` **after the commit was
+	 * created**; the `reason` names its sha. Do not create it again because of
+	 * that failure.
+	 */
 	readonly createCommit: (options: {
-		readonly message: string;
-		readonly tree: string;
-		readonly parents: ReadonlyArray<string>;
-	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** {@link GitCommitShape.createCommit}, also returning the commit's `html_url`. */
-	readonly createCommitWithUrl: (options: {
 		readonly message: string;
 		readonly tree: string;
 		readonly parents: ReadonlyArray<string>;
 	}) => Effect.Effect<CreatedCommit, GitHubError, Repo>;
 	/**
-	 * Write `changes` onto `branch` as one commit, returning its sha.
+	 * Write `changes` onto `branch` as one commit, returning its sha and
+	 * its web URL.
 	 *
 	 * @remarks
 	 * The four-call sequence — read the branch, build a tree on its commit's
 	 * tree, create the commit, move the ref — as one operation. The ref update is
 	 * **not** forced: a branch that moved underneath you is a conflict worth
 	 * hearing about, not one to overwrite.
+	 *
+	 * A reply with no `html_url` fails `kind: "decode"` **after the branch has
+	 * moved onto the new commit**; the `reason` names its sha. Do not commit
+	 * again because of that failure.
 	 *
 	 * **This is "commit onto a branch you own", not a rebase.** Putting a commit
 	 * on top of *another* branch's head — the release-branch pattern — is a
@@ -185,12 +191,6 @@ export interface GitCommitShape {
 	 * has an empty diff, and GitHub auto-closes PRs in that state.
 	 */
 	readonly commitFiles: (options: {
-		readonly branch: string;
-		readonly message: string;
-		readonly changes: ReadonlyArray<FileChange>;
-	}) => Effect.Effect<string, GitHubError, Repo>;
-	/** {@link GitCommitShape.commitFiles}, also returning the commit's `html_url`. */
-	readonly commitFilesWithUrl: (options: {
 		readonly branch: string;
 		readonly message: string;
 		readonly changes: ReadonlyArray<FileChange>;
@@ -217,7 +217,7 @@ export interface GitCommitShape {
  *     branch: "docs/notes",
  *     message: "docs: add notes",
  *     changes: [FileContent.make({ path: "NOTES.md", content: "# Notes\n" })],
- *   }); // the new commit's sha
+ *   }); // the new commit's sha and htmlUrl
  * });
  * ```
  *
@@ -236,9 +236,7 @@ export class GitCommit extends Context.Service<GitCommit, GitCommitShape>()("@ef
 		readTree: overrides.readTree ?? (() => dies("readTree")),
 		createTree: overrides.createTree ?? (() => dies("createTree")),
 		createCommit: overrides.createCommit ?? (() => dies("createCommit")),
-		createCommitWithUrl: overrides.createCommitWithUrl ?? (() => dies("createCommitWithUrl")),
 		commitFiles: overrides.commitFiles ?? (() => dies("commitFiles")),
-		commitFilesWithUrl: overrides.commitFilesWithUrl ?? (() => dies("commitFilesWithUrl")),
 	});
 
 	/** {@link GitCommit.makeTest} behind a `Layer`. */
@@ -322,8 +320,8 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			tree: options.tree,
 			parents: [...options.parents],
 		});
-		// Unvalidated: the sha-only members must not start failing on a reply
-		// that carries a sha and no URL. Only the `WithUrl` members check it.
+		// Unvalidated: `commitFiles` must move the branch onto the commit before a
+		// missing URL fails the call.
 		return { sha: commit.sha, htmlUrl: commit.html_url as string | undefined };
 	}, SpanSeal.seal);
 
@@ -379,11 +377,9 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		get,
 		readTree,
 		createTree,
-		createCommit: (options) => Effect.map(createRaw(options), (commit) => commit.sha),
-		createCommitWithUrl: (options) =>
-			Effect.flatMap(createRaw(options), (commit) => withUrl("GitCommit.createCommitWithUrl", commit)),
-		commitFiles: (options) => Effect.map(commitFilesRaw(options), (commit) => commit.sha),
-		commitFilesWithUrl: (options) =>
-			Effect.flatMap(commitFilesRaw(options), (commit) => withUrl("GitCommit.commitFilesWithUrl", commit)),
+		createCommit: (options) =>
+			Effect.flatMap(createRaw(options), (commit) => withUrl("GitCommit.createCommit", commit)),
+		commitFiles: (options) =>
+			Effect.flatMap(commitFilesRaw(options), (commit) => withUrl("GitCommit.commitFiles", commit)),
 	};
 };

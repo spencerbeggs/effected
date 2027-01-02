@@ -330,8 +330,9 @@ tempted to reach for `as`.
   not in the answer is not in the tree; read one level at a time with
   `recursive: false` then), `createTree({ changes, baseTree? })`,
   `createCommit({ message, tree, parents })`, `commitFiles({ branch, message,
-  changes })` (each with a `…WithUrl` sibling returning `CreatedCommit`
-  `{ sha, htmlUrl }`), over a `FileChange` union of `FileContent` (with `FileMode`
+  changes })` (each returns `CreatedCommit` `{ sha, htmlUrl }`; a reply with no
+  `html_url` fails `kind: "decode"` after the commit, and the branch move, have
+  landed, so do not commit again), over a `FileChange` union of `FileContent` (with `FileMode`
   `100644 | 100755 | 120000`) and `FileDeletion`. **Never spell a rebase as
   `GitBranch.upsert` then `commitFiles`**: that leaves a window in which the
   branch *is* the base, an open PR from it has an empty diff, and GitHub
