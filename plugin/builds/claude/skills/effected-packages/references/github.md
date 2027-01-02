@@ -140,7 +140,9 @@ tempted to reach for `as`.
   status code. `refused` is a check in the package saying no, with no `status`:
   a request to another host, an empty branch or tag name, a directory read as a
   file, a tag that resolves to no commit. `rejected` is always GitHub's answer. `GitHubError.hasKind(...kinds)`
-  builds a predicate for `Effect.catchIf`, and
+  builds a predicate for `Effect.catchIf` that takes any value and narrows to a
+  `GitHubError` of those kinds, so it works on a channel that also holds a
+  `GraphQL.GitHubGraphQLError`, and
   `GitHubError.hasValidationCode(...codes)` does the same over a 422's
   `validation` entries (`GitHubError.ValidationEntry`, codes named by
   `GitHubError.ValidationCode`) — only `already_exists` gets its own `kind`, so the

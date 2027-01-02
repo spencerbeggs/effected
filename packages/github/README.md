@@ -473,6 +473,8 @@ const program = upsertBranch.pipe(
 );
 ```
 
+`GitHubError.hasKind`, `GitHubError.hasValidationCode` and `GitHubError.isBadCredentials` take any value and narrow it to the `GitHubError.GitHubError` they match, so each works on a channel that also holds a `GraphQL.GitHubGraphQLError`. The other error stays in the channel, and so does a `GitHubError` of another kind.
+
 `kind: "refused"` means a check in this package refused the call, not GitHub: a request to another host, an empty branch or tag name, a directory read as a file, a tag that points at a tree, GraphQL variables that the document's schema refuses or that JSON cannot hold. It never carries a `status` and is never retried. Build one with `GitHubError.refused(operation, reason)`, or `GraphQL.refused(operation, reason)` for a GraphQL call.
 
 A 422 also carries GitHub's validation entries as `validation`, each a `GitHubError.ValidationEntry` with the `resource`, `field`, `code` and `message` GitHub sent. Only `already_exists` gets a `kind` of its own; for the other documented codes (`GitHubError.ValidationCode`), branch with `GitHubError.hasValidationCode` rather than reading `reason`:
@@ -485,7 +487,7 @@ declare const createRelease: Effect.Effect<void, GitHubError.GitHubError>;
 
 const program = createRelease.pipe(
   Effect.catchIf(GitHubError.hasValidationCode("missing_field", "invalid"), (error) =>
-    Effect.logError(`bad release parameters: ${error.validation?.map((entry) => entry.field).join(", ")}`),
+    Effect.logError(`bad release parameters: ${error.validation.map((entry) => entry.field).join(", ")}`),
   ),
 );
 ```

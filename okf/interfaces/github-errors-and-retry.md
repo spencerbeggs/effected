@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:57:26Z
+  at: 2027-01-02T14:52:28Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: b4d5279af182ae37
+    body: 8fd02a7d700ba6be
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -92,8 +92,7 @@ with ergonomic statics filling them from the value the mapper already has.
   GitHub did not make. `retryable` is false, so the retry policy never repeats
   one. Every local refusal is one: also a request the client will not send to
   another host, an upload to another origin, a download through an `HttpClient`
-  that follows redirects, an unusable label name, a role name the organization
-  does not have, and a poll that could not end. So `rejected` is always an answer
+  that follows redirects, an unusable label name, and a poll that could not end. So `rejected` is always an answer
   from GitHub. `GitHubGraphQLError` has the kind too, for variables the
   document's schema refuses or JSON cannot hold: as a `transport` failure the default policy would repeat a request that
   can never be built.
@@ -113,6 +112,15 @@ with ergonomic statics filling them from the value the mapper already has.
   already-exists sentence there still classifies as already-exists. The
   octokit runtime reached it through the thrown error's message, which
   appended every entry's JSON.
+- **The predicates refine any value, and never to `GitHubError` whole.**
+  `hasKind`, `hasValidationCode` and `isBadCredentials` take `unknown`, so
+  `Effect.catchIf` accepts them on a channel that also holds a
+  `GitHubGraphQLError`, which they never match. `catchIf` removes the refined
+  type from the error channel, so each refines to a part of `GitHubError` (the
+  kinds listed, `validation` present, `status` 401): a predicate that refined
+  to `GitHubError` would type an unmatched failure as handled. `hasKind` over
+  kinds that are not literals refines nothing. They read the tag, as
+  `Effect.catchTag` does, so an error from another copy of the package matches.
 - **A schema failure never escapes.** The decoding request and the GraphQL
   member normalize a decode failure into the decode kind with the schema
   error carried structurally.

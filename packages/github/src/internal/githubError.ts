@@ -247,7 +247,23 @@ export const fromResponse = (
 };
 
 /**
+ * Whether `u` is a {@link GitHubError}, by its tag as `Effect.catchTag` reads it, so an error built by another
+ * resolved copy of this package is still one.
+ */
+const isGitHubError = (u: unknown): u is GitHubError => asRecord(u)?._tag === "GitHubError";
+
+/**
  * A predicate over one or more kinds, for `Effect.catchIf`.
+ *
+ * @remarks
+ * It takes any value and answers `false` for one that is not a
+ * {@link GitHubError.GitHubError}, so it works on a channel that holds other errors
+ * too, such as a `GraphQL.GitHubGraphQLError`, which also has a `kind`.
+ *
+ * It narrows to a `GitHubError` of the kinds you list, so the handler sees
+ * those kinds alone, and `GitHubError` stays in the error channel for the
+ * others. When the kinds are not literals, or are every kind there is, it is a
+ * plain predicate and narrows nothing.
  *
  * @example
  * ```ts
@@ -263,9 +279,14 @@ export const fromResponse = (
  *
  * @public
  */
-export const hasKind = (...kinds: ReadonlyArray<(typeof Kind.literals)[number]>): ((error: GitHubError) => boolean) => {
+export const hasKind = <K extends (typeof Kind.literals)[number]>(
+	...kinds: ReadonlyArray<K>
+	// Narrowing to every kind would be `GitHubError` itself, which `catchIf` then drops from the error channel.
+): [(typeof Kind.literals)[number]] extends [K]
+	? (u: unknown) => boolean
+	: (u: unknown) => u is GitHubError & { readonly kind: K } => {
 	const set = new Set<string>(kinds);
-	return (error) => set.has(error.kind);
+	return (u: unknown): u is never => isGitHubError(u) && set.has(u.kind);
 };
 
 /**
@@ -290,6 +311,9 @@ export const hasKind = (...kinds: ReadonlyArray<(typeof Kind.literals)[number]>)
  * `ConfigError` (`_tag: "ConfigError"`) when `GITHUB_TOKEN`, or the name
  * it was given, is unset.
  *
+ * It takes any value, and answers `false` for one that is not a
+ * {@link GitHubError.GitHubError}.
+ *
  * @example
  * ```ts
  * import { GitHubClient, GitHubError } from "@effected/github";
@@ -307,8 +331,8 @@ export const hasKind = (...kinds: ReadonlyArray<(typeof Kind.literals)[number]>)
  *
  * @public
  */
-export const isBadCredentials = (error: GitHubError): boolean => {
-	return error.status === 401;
+export const isBadCredentials = (u: unknown): u is GitHubError & { readonly status: 401 } => {
+	return isGitHubError(u) && u.status === 401;
 };
 
 /**
@@ -318,6 +342,10 @@ export const isBadCredentials = (error: GitHubError): boolean => {
  * Matches when any entry in {@link GitHubError.GitHubError}'s `validation` carries one of
  * the codes. Use it for the distinctions {@link GitHubError.Kind} deliberately
  * does not draw, such as a `missing_field` against an `invalid`.
+ *
+ * It takes any value, and answers `false` for one that is not a
+ * {@link GitHubError.GitHubError}. The handler sees the error with its
+ * `validation` present.
  *
  * @example
  * ```ts
@@ -335,9 +363,10 @@ export const isBadCredentials = (error: GitHubError): boolean => {
  */
 export const hasValidationCode = (
 	...codes: ReadonlyArray<(typeof ValidationCode.literals)[number]>
-): ((error: GitHubError) => boolean) => {
+): ((u: unknown) => u is GitHubError & { readonly validation: ReadonlyArray<ValidationEntry> }) => {
 	const set = new Set<string>(codes);
-	return (error) => error.validation?.some((entry) => entry.code !== undefined && set.has(entry.code)) ?? false;
+	return (u): u is GitHubError & { readonly validation: ReadonlyArray<ValidationEntry> } =>
+		isGitHubError(u) && (u.validation?.some((entry) => entry.code !== undefined && set.has(entry.code)) ?? false);
 };
 
 /** What classification needs out of a failed response. */

@@ -165,7 +165,11 @@ subject)` (status 404), `.alreadyExists(operation, subject)` (status 422),
 `.decodeFailed(operation, reason, cause?)`.
 Two predicate builders serve `Effect.catchIf` guards: `.hasKind(...kinds)`
 routes on `kind`, and `.hasValidationCode(...codes)` routes on a 422's
-validation entries.
+validation entries. Both, and the plain predicate `.isBadCredentials` (a 401),
+take any value and narrow it to the `GitHubError` they match. So each works on
+a mixed channel: a `GraphQL.GitHubGraphQLError` is never matched, even one of
+the same `kind`, and it stays in the channel with every `GitHubError` the
+predicate did not match.
 
 A 422 carries GitHub's `data.errors[]` as `validation:
 ReadonlyArray<GitHubError.ValidationEntry>` (`resource`, `field`, `code`,
