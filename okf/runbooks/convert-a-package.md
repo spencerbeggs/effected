@@ -39,10 +39,10 @@ sources:
     resource: ../measurements/github-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:39:34Z
+  at: 2027-01-02T11:57:26Z
 x-okfit-integrity:
   generated:
-    body: 83a63ef16515e022
+    body: 8a870dec4c665ab8
 ---
 
 # Convert a package to one namespace per module
@@ -88,7 +88,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - A service key string and the `_tag` of a value that is not an error never change, even when the module or class is renamed. A change breaks at run time, with no type error, where two copies of a package meet.
    - A span name never changes in a conversion, even when the module that emits it moves or is renamed. Its `<Module>` part is the module's name when the span was added, so `effected.walker.Walker.confineRelative` stays although `Confine` emits it. Renaming a span breaks dashboards: do it on purpose, apart from a conversion, with its own ledger entry.
    - A class identifier string and a metric name never change either.
-   - The text of an error message is frozen too, and never changes as a side effect of a conversion. The one exception is an `operation` text, or a refusal message, that names a callable which no longer exists under that name: it follows the rename. Make that change in a commit of its own, test first, with the whole text pinned by a test and a ledger entry with `shows: behavioural` (step 9). Keep the text a literal at the site that fails, so that a later rename cannot hide behind a shared constant. A text that labels a thing and names no callable stays, as `github`'s `GraphQLDocument "<name>" may not set ...` does.
+   - The text of an error message is frozen too, and never changes as a side effect of a conversion. The one exception is an `operation` text, or a refusal message, that names a callable which no longer exists under that name: it follows the rename only when the plan or the owner says so. Make that change in a commit of its own, test first, with the whole text pinned by a test and a ledger entry with `shows: behavioural` (step 9). Keep the text a literal at the site that fails, so that a later rename cannot hide behind a shared constant. A text that labels a thing and names no callable stays, as `github`'s `GraphQLDocument "<name>" may not set ...` does.
 
    - A function named like its module keeps its name when the module is that operation (`Descend.descend`, `StructWithAdditional.StructWithAdditional`). When the module is better named for what the function works on, rename both: `annotateEncodedKey` became `EncodedKey.annotate` ([the rule](../conventions/naming-ruleset.md#names-that-had-no-rule)).
    - A blocking function that returns a `Result` keeps `Sync` and takes no `Result` suffix (`Confine.realSync`).

@@ -1,14 +1,14 @@
 ---
 type: Interface
 title: "@effected/github errors and retry"
-description: Four error classes, one classification step, and one retry policy driven by GitHub's own headers.
+description: Seven shared error classes, one classification step, and one retry policy driven by GitHub's own headers.
 status: stable
 x-okfit-kind: api
 resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T10:29:44Z
+  at: 2027-01-02T11:57:26Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 1ac63581794d14fb
+    body: b4d5279af182ae37
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -31,12 +31,13 @@ x-okfit-integrity:
 
 # @effected/github errors and retry
 
-Five error classes, one classification step and one retry policy make up
-the package's error handling: an error for REST, one for GraphQL, one for
-App authentication, one raised by the pure permission comparator and one by
-the repository patch builder. Each carries a `kind` of its own to branch on,
-and the REST and GraphQL one is what every recovery from a wire failure
-routes on.
+Seven shared error classes, one classification step and one retry policy make
+up the package's error handling: an error for REST, one for GraphQL, one for
+App authentication, two for the OAuth user flow, one raised by the pure
+permission comparator and one by the repository patch builder. Each carries a
+discriminant of its own to branch on (`kind`, or `remedy` on a final user-auth
+refusal), and the REST and GraphQL ones are what every recovery from a wire
+failure routes on.
 Classification happens at a single boundary mapper, and the retry schedule
 reads GitHub's own rate-limit headers. Resilience is a package-wide
 property rather than a property of any one transport:
@@ -45,12 +46,14 @@ here and [the resource services](github-resources.md) consume the
 discriminant; package-wide framing is in
 [the `github` module](../modules/github.md).
 
-## Five errors, and classification happens once
+## Seven errors, and classification happens once
 
 The package declares one error for the REST surface, one for GraphQL, one
-for App authentication, one raised by the pure permission comparator and one,
-`RepositoryPatchError`, by the repository patch builder
-(`packages/github/src/GitHubError.ts` and its siblings).
+for App authentication, two for the OAuth user flow
+(`GitHubUserAuthFinalError` and `GitHubUserAuthTemporaryError`), one raised by
+the pure permission comparator and one, `RepositoryPatchError`, by the
+repository patch builder (`packages/github/src/GitHubError.ts` and its
+siblings).
 `RepositoryPatch.makeResult` answers it and `makeUnsafe` throws it for a key
 no patch may carry, before anything is sent; its `kind` is its own
 (`reserved`, `graphqlOnly` or `declared`). A resource module that can fail in

@@ -3,7 +3,7 @@
 * [@effected/github App authentication](github-app-auth.md) - The App JWT, installation-token lifecycle, and the seam the GitHub Actions runtime bridges on.
 * [@effected/github GraphQL](github-graphql.md) - Typed GraphQL documents over the same client, errors and spans as REST.
 * [@effected/github REST client](github-rest-client.md) - The route-keyed REST client over octokit's generated types, its escape hatch, the package's own transport, and the pagination model.
-* [@effected/github errors and retry](github-errors-and-retry.md) - Four error classes, one classification step, and one retry policy driven by GitHub's own headers.
+* [@effected/github errors and retry](github-errors-and-retry.md) - Seven shared error classes, one classification step, and one retry policy driven by GitHub's own headers.
 * [@effected/github resource services](github-resources.md) - One context service per GitHub noun, turning typed endpoints into domain operations.
 * [@effected/jsonl journal service](jsonl-journal.md) - The write half of @effected/jsonl — append, atomicity, publish ordering, shutdown, and the cooperative-writer process model with its watcher.
 * [@effected/jsonl read surfaces](jsonl-slice.md) - Slice, the one filter shape every read surface takes; the consumption model built on it; and the read economy that motivates the whole package.
