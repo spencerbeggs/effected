@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:47:50Z
+  at: 2027-01-02T04:50:26Z
 x-okfit-integrity:
   generated:
-    body: 6f37e3949d010875
+    body: 00a1cc2bc8e4a54a
 ---
 
 # @effected/github resource services
@@ -161,12 +161,16 @@ members' documentation carries it.
   and `MergeQueueRule.mergeMethod` go straight back into a write.
   `setAutoMerge` encodes through the same codec, so the mapping is written
   once.
-- **A poll-to-completion loop has no sentinel error.** The loop repeats with
-  a predicate over the success value, rather than encoding "not done yet" as
-  an error value. `WorkflowDispatch.dispatchAndWait` bounds the whole loop
-  with `Effect.timeoutOrElse`, so the time its requests and their retries take
-  counts, and running out fails with `RunTimeoutError`, never with a status
-  GitHub did not send. The run is not cancelled. An interval that is not
+- **A poll-to-completion loop has no sentinel error.** The loop tests
+  the success value, rather than encoding "not done yet" as an error value.
+  `WorkflowDispatch.dispatchAndWait` counts the time its requests and their
+  retries take against the timeout, on the clock's monotonic time, and drops a
+  check still waiting when it runs out. It then makes one last check, so a run
+  that finished after the previous check is still found. That check is one
+  request: `SingleAttempt` (`internal/singleAttempt.ts`) makes the transport
+  skip its retries, and ten seconds bound it. Running out fails with
+  `RunTimeoutError`, never with a status GitHub did not send. The run is not
+  cancelled. An interval that is not
   longer than zero is `refused` before the dispatch.
 
 ## Reads that say how a change will land

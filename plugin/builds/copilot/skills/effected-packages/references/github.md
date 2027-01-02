@@ -429,8 +429,9 @@ tempted to reach for `as`.
   `{ id, status, conclusion?, url, runAttempt?, triggeringActor? }`.
   `list`, `dispatchAndWait(workflow, ref, { inputs?, poll? })` with
   `PollOptions { interval?, timeout? }` (polls the reported run; the
-  creation-time search is only the 204 fallback; a run not finished inside
-  `timeout`, requests counted, fails `RunTimeoutError` and keeps running). `list` reports GitHub's state string
+  creation-time search is only the 204 fallback; a run not finished when
+  `timeout` runs out, requests counted, fails `RunTimeoutError` and keeps
+  running; the last check, one request, is made at that moment). `list` reports GitHub's state string
   **without interpreting it** — whether a disabled workflow "counts" is a
   server-side rule this package cannot test.
 - **`Attestation` / `ArtifactMetadata`** — `upload(bundle: unknown)` →

@@ -1,4 +1,5 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -10,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
+import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
@@ -29,7 +31,7 @@ export class RunTimeoutError extends Schema.TaggedError<RunTimeoutError>()("RunT
 	workflow: Schema.String,
 	/** The ref it was dispatched on. */
 	ref: Schema.String,
-	/** How long the wait lasted: the `timeout` of {@link PollOptions}, or its default. */
+	/** The `timeout` of {@link PollOptions}, or its default. */
 	timeout: Schema.DurationFromMillis,
 }) {
 	override get message(): string {
@@ -120,12 +122,22 @@ export interface WorkflowInfo {
 export interface PollOptions {
 	/** How long to pause between checks. Defaults to ten seconds. Must be longer than zero. */
 	readonly interval?: Duration.Duration | undefined;
-	/** How long to wait in all, from the dispatch's answer on, requests included. Defaults to five minutes. */
+	/**
+	 * How long to wait, from the dispatch's answer on, requests and their
+	 * retries included. Defaults to five minutes.
+	 *
+	 * @remarks
+	 * A last check is made when it runs out, so a run that finished in time is
+	 * found whatever the `interval`. That check is one request, not retried and
+	 * given ten seconds at most, and the wait can end that much later.
+	 */
 	readonly timeout?: Duration.Duration | undefined;
 }
 
 const DEFAULT_INTERVAL = Duration.seconds(10);
 const DEFAULT_TIMEOUT = Duration.minutes(5);
+/** How long the check made at the timeout may take. */
+const LAST_CHECK_LIMIT = Duration.seconds(10);
 
 /**
  * What {@link WorkflowDispatchShape.rerun} may be told about the run.
@@ -264,11 +276,13 @@ export interface WorkflowDispatchShape {
 	 * Dispatch, find the run it created, and wait for it to finish.
 	 *
 	 * @remarks
-	 * The wait is `Effect.repeat` with a predicate over the **success** value, so
-	 * "not finished yet" is never an error. If the run is not found finished
-	 * within `poll.timeout`, it fails with {@link RunTimeoutError}. The timeout
-	 * counts the time requests and their retries take, and a request still in
-	 * progress when it runs out is aborted. The run itself is not cancelled.
+	 * "Not finished yet" is never an error. The run is checked at once, after
+	 * each `poll.interval`, and a last time when `poll.timeout` runs out. If that
+	 * last check does not find it finished, gets no answer within ten seconds, or
+	 * fails in a way a retry might have cured, the wait fails with
+	 * {@link RunTimeoutError}. The timeout counts the time requests and their
+	 * retries take, and a request still in progress when it runs out is aborted
+	 * for the last check. The run itself is not cancelled.
 	 *
 	 * A `poll.interval` that is not longer than zero fails with a `refused`
 	 * `GitHubError`, and nothing is dispatched.
@@ -583,24 +597,36 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 						return match === undefined ? Option.none<WorkflowRunStatus>() : Option.some(statusOf(match));
 					});
 
-			const ranOut = () => new RunTimeoutError({ workflow, ref, timeout });
 			let attempts = 0;
 			const check = Effect.suspend(() => {
 				attempts += 1;
 				return Effect.andThen(Effect.annotateCurrentSpan({ [Attr.attempts]: attempts }), findRun);
 			});
-			return yield* Effect.repeat(check, {
-				// Repeat UNTIL the run is done — a predicate over the success value, so
-				// "pending" never has to masquerade as an error.
-				until: isFinished,
-				schedule: Schedule.spaced(interval),
-			}).pipe(
-				// The schedule has no end of its own, so what comes out is finished; this only tells the compiler.
-				Effect.filterOrFail(isFinished, ranOut),
-				Effect.map((finished) => finished.value),
-				// Over the whole loop, so a slow request counts as much as a pause does.
-				Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(ranOut()) }),
+			// A clock that is only ever moved forward, so a corrected system time does not change how long this waits.
+			const nowMillis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1_000_000);
+			const deadline = (yield* nowMillis) + Duration.toMillis(timeout);
+			const pause = Duration.toMillis(interval);
+
+			while (true) {
+				// A check still waiting at the deadline is given up for the last one, whose answer is newer.
+				const checked = yield* Effect.timeoutOption(check, Duration.millis(deadline - (yield* nowMillis)));
+				if (Option.isSome(checked) && isFinished(checked.value)) return checked.value.value;
+				const left = Math.max(0, deadline - (yield* nowMillis));
+				yield* Effect.sleep(Duration.millis(Math.min(pause, left)));
+				if (left <= pause) break;
+			}
+
+			const last = yield* check.pipe(
+				Effect.provideService(SingleAttempt, true),
+				Effect.timeoutOption(LAST_CHECK_LIMIT),
+				// What another attempt might have answered is not known, which is what running out means.
+				Effect.catchIf(
+					(error) => error.retryable,
+					() => Effect.succeedNone,
+				),
 			);
+			if (Option.isSome(last) && isFinished(last.value)) return last.value.value;
+			return yield* new RunTimeoutError({ workflow, ref, timeout });
 		}, SpanSeal.seal),
 	};
 };

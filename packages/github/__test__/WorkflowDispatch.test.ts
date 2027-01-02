@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Exit, Fiber, Layer, Redacted, Result, Schema } from "effect";
+import { Clock, Duration, Effect, Exit, Fiber, Layer, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
@@ -84,10 +84,16 @@ describe("WorkflowDispatch.dispatchAndWait finding its run in the list", () => {
 	);
 });
 
-/** GitHub, on the test's clock: a dispatch answers at once, and each read of the run takes `readTakes`. */
+/**
+ * GitHub, on the test's clock: a dispatch answers at once, and each read of the run takes `readTakes`. The run
+ * finishes after `finishedAfter` reads, or at `finishesAt` on the clock. From `failsFrom` on, a read answers 502.
+ */
 const onTheClock = (options: {
 	readonly readTakes: Duration.Duration;
 	readonly finishedAfter?: number;
+	readonly finishesAt?: Duration.Duration;
+	readonly failsFrom?: Duration.Duration;
+	readonly retry?: RetryPolicy;
 	readonly poll?: PollOptions;
 }) => {
 	const sent: Array<string> = [];
@@ -100,15 +106,23 @@ const onTheClock = (options: {
 				const body = { workflow_run_id: 9, run_url: "https://api/9", html_url: "https://web/9" };
 				return HttpClientResponse.fromWeb(request, json(body));
 			}
+			const now = yield* Clock.currentTimeMillis;
+			if (now >= Duration.toMillis(options.failsFrom ?? Duration.infinity)) {
+				return HttpClientResponse.fromWeb(request, new Response("{}", { status: 502 }));
+			}
 			yield* Effect.sleep(options.readTakes);
 			reads += 1;
-			const status = reads > (options.finishedAfter ?? Number.POSITIVE_INFINITY) ? "completed" : "in_progress";
+			const done =
+				reads > (options.finishedAfter ?? Number.POSITIVE_INFINITY) ||
+				now >= Duration.toMillis(options.finishesAt ?? Duration.infinity);
+			const status = done ? "completed" : "in_progress";
 			return HttpClientResponse.fromWeb(request, json({ id: 9, status, html_url: "https://web/9" }));
 		}),
 	);
-	const client = GitHubClient.layerFromToken({ token: Redacted.make("ghs_test"), retry: RetryPolicy.none }).pipe(
-		Layer.provide(Layer.succeed(HttpClient.HttpClient, github)),
-	);
+	const client = GitHubClient.layerFromToken({
+		token: Redacted.make("ghs_test"),
+		retry: options.retry ?? RetryPolicy.none,
+	}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, github)));
 	const wait = Effect.flatMap(WorkflowDispatch, (workflows) =>
 		workflows.dispatchAndWait("ci.yml", "main", { poll: options.poll }),
 	).pipe(
@@ -121,17 +135,17 @@ const onTheClock = (options: {
 const EVERY_SECOND_FOR_TEN = { interval: Duration.seconds(1), timeout: Duration.seconds(10) };
 
 describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
-	for (const [what, readTakes] of [
-		["the time its requests take counts", Duration.seconds(5)],
-		["a request that never answers is stopped", Duration.infinity],
-		["requests that answer at once change nothing", Duration.zero],
+	for (const [what, readTakes, endsAt] of [
+		["the time its requests take counts", Duration.seconds(4), 14_000],
+		["a request that never answers is stopped, and so is the last one", Duration.infinity, 20_000],
+		["requests that answer at once change nothing", Duration.zero, 10_000],
 	] as const) {
-		it.effect(`ends at the timeout: ${what}`, () =>
+		it.effect(`ends one request after the timeout at most: ${what}`, () =>
 			Effect.gen(function* () {
 				const { wait } = onTheClock({ readTakes, poll: EVERY_SECOND_FOR_TEN });
 				const fiber = yield* Effect.forkChild(wait);
-				yield* TestClock.adjust(Duration.millis(9_999));
-				assert.strictEqual(fiber.pollUnsafe(), undefined, "it waits the whole timeout");
+				yield* TestClock.adjust(Duration.millis(endsAt - 1));
+				assert.strictEqual(fiber.pollUnsafe(), undefined, "it waits the whole timeout and the last check");
 				yield* TestClock.adjust(Duration.millis(1));
 				const exit = fiber.pollUnsafe();
 				if (exit === undefined || Exit.isFailure(exit) || Result.isSuccess(exit.value)) {
@@ -155,6 +169,43 @@ describe("WorkflowDispatch.dispatchAndWait running out of time", () => {
 			yield* TestClock.adjust(Duration.seconds(10));
 			const settled = yield* Fiber.join(fiber);
 			assert.isTrue(Result.isSuccess(settled) && settled.success.isDone);
+		}),
+	);
+
+	for (const [what, interval, finishesAt, reads] of [
+		["with an interval as long as the timeout", Duration.seconds(10), Duration.seconds(4), 2],
+		["with an interval longer than the timeout", Duration.minutes(1), Duration.seconds(10), 2],
+		["between the last check and the timeout", Duration.seconds(4), Duration.seconds(9), 4],
+	] as const) {
+		it.effect(`answers a run that finishes ${what}`, () =>
+			Effect.gen(function* () {
+				const poll = { interval, timeout: Duration.seconds(10) };
+				const { sent, wait } = onTheClock({ readTakes: Duration.zero, finishesAt, poll });
+				const fiber = yield* Effect.forkChild(wait);
+				yield* TestClock.adjust(Duration.seconds(10));
+				const settled = yield* Fiber.join(fiber);
+				assert.isTrue(Result.isSuccess(settled) && settled.success.isDone);
+				assert.strictEqual(sent.length, 1 + reads, "one check at the timeout, not two");
+			}),
+		);
+	}
+
+	it.effect("sends the last check once, and runs out when GitHub cannot answer it", () =>
+		Effect.gen(function* () {
+			const { sent, wait } = onTheClock({
+				readTakes: Duration.zero,
+				failsFrom: Duration.seconds(10),
+				retry: RetryPolicy.default,
+				poll: { interval: Duration.seconds(10), timeout: Duration.seconds(10) },
+			});
+			const fiber = yield* Effect.forkChild(wait);
+			yield* TestClock.adjust(Duration.seconds(10));
+			const exit = fiber.pollUnsafe();
+			if (exit === undefined || Exit.isFailure(exit) || Result.isSuccess(exit.value)) {
+				return assert.fail("the last check was asked again");
+			}
+			assert.strictEqual(exit.value.failure._tag, "RunTimeoutError");
+			assert.deepStrictEqual(sent, ["POST", "GET", "GET"]);
 		}),
 	);
 

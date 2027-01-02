@@ -21,6 +21,7 @@ import type { GitHubTransportError, WireResponse } from "./http.js";
 import { getOnce, sendOver } from "./http.js";
 import { outbound, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
+import { SingleAttempt } from "./singleAttempt.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
 
@@ -325,16 +326,20 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			method: string,
 			effect: Effect.Effect<A, E>,
 		): Effect.Effect<A, E> =>
-			// Each run after the first is a retry this client performs.
-			HttpMetrics.countRetries(outbound, method, effect, (counted) =>
-				counted.pipe(
-					Effect.tapError((error) =>
-						policy.retries(error)
-							? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
-							: Effect.void,
-					),
-					Effect.retry(policy.schedule<E>()),
-				),
+			Effect.flatMap(SingleAttempt, (once) =>
+				once
+					? effect
+					: // Each run after the first is a retry this client performs.
+						HttpMetrics.countRetries(outbound, method, effect, (counted) =>
+							counted.pipe(
+								Effect.tapError((error) =>
+									policy.retries(error)
+										? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
+										: Effect.void,
+								),
+								Effect.retry(policy.schedule<E>()),
+							),
+						),
 			);
 
 		const apiOrigin = originOf(defaults.baseUrl);
