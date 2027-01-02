@@ -176,8 +176,8 @@ const heeding =
 		});
 
 /** Whether the issuer itself refused a refresh and spent nothing. A proxy sends no OAuth error code. */
-const isRefusedUnspent = ({ status, error }: OAuthRequestFailedError): boolean =>
-	status !== undefined && status >= 400 && status < 500 && error !== undefined && error !== "invalid_grant";
+const isRefusedUnspent = ({ status, code }: OAuthRequestFailedError): boolean =>
+	status !== undefined && status >= 400 && status < 500 && code !== undefined && code !== "invalid_grant";
 
 /** Whether `then` is less than `millis` ago. A clock that was set back does not say, which counts as too long. */
 const isWithin = (then: number, millis: number): Effect.Effect<boolean> =>

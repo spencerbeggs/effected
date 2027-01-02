@@ -53,7 +53,7 @@ const operations = (server: TestAuthServer) =>
 const facts = (error: OAuthExpiredError | OAuthRequestFailedError) =>
 	error._tag === "OAuthExpiredError"
 		? "expired"
-		: [error.reason, error.status, error.error].filter((fact) => fact !== undefined).join(" ");
+		: [error.reason, error.status, error.code].filter((fact) => fact !== undefined).join(" ");
 
 const failureOf = <A, R>(step: Effect.Effect<A, OAuthExpiredError | OAuthRequestFailedError, R>) =>
 	Effect.map(Effect.flip(step), facts);

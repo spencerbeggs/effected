@@ -180,7 +180,7 @@ export const outcome = <E, R>(step: Effect.Effect<Redacted.Redacted<string> | To
 		const error = reason.error as string | OAuthExpiredError | { readonly _tag: string; readonly reason: string };
 		if (typeof error === "string") return error;
 		if (error instanceof OAuthRequestFailedError) {
-			return [error.operation, error.reason, error.status, error.error].filter((part) => part !== undefined).join(" ");
+			return [error.operation, error.reason, error.status, error.code].filter((part) => part !== undefined).join(" ");
 		}
 		return "reason" in error ? `${error._tag} ${error.reason}` : error._tag;
 	});

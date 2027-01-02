@@ -154,7 +154,8 @@ describe("a callback with the right state", () => {
 				const { body } = yield* ask(at(listener, [["error", "access_denied"], ["state", listener.state], ...extra]));
 				const error = yield* Effect.flip(listener.code);
 				assert.strictEqual(error.reason, "refused");
-				assert.strictEqual(error.error, "access_denied");
+				assert.strictEqual(error.code, "access_denied");
+				assert.isFalse(Object.hasOwn(error, "error"));
 				// The page does not say that it worked, and a code that comes later does not make it so.
 				const after = yield* ask(good(listener));
 				assert.strictEqual(after.body, body);
@@ -172,7 +173,7 @@ describe("a callback with the right state", () => {
 				yield* ask(at(listener, [...errors.map((error) => ["error", error] as const), ["state", listener.state]]));
 				const error = yield* Effect.flip(listener.code);
 				assert.strictEqual(error.reason, "refused");
-				assert.isFalse("error" in error, JSON.stringify(errors));
+				assert.isFalse("code" in error, JSON.stringify(errors));
 				assert.notMatch(everyText(error).replaceAll(import.meta.filename, ""), /marker|m{65}/i);
 			}
 		}),
@@ -209,7 +210,7 @@ describe("the issuer in a callback", () => {
 					assert.strictEqual(status, 200);
 					assert.include(body, "Sign-in not completed");
 					const error = yield* Effect.flip(listener.code);
-					assert.deepStrictEqual(Object.keys(error).includes("error"), false);
+					assert.deepStrictEqual(Object.keys(error).includes("code"), false);
 					assert.strictEqual(error.reason, "issuer_mismatch");
 					const says = ["names no issuer", "a slash at its end counts", "names an issuer more than once"][iss.length];
 					assert.include(error.message, says ?? "");
@@ -240,7 +241,7 @@ describe("the issuer in a callback", () => {
 				const refused = yield* listen(options);
 				yield* ask(at(refused, [...ERROR, ["state", refused.state], ...named]));
 				const error = yield* Effect.flip(refused.code);
-				assert.deepStrictEqual([error.reason, error.error], ["refused", "access_denied"]);
+				assert.deepStrictEqual([error.reason, error.code], ["refused", "access_denied"]);
 			}),
 		);
 	}

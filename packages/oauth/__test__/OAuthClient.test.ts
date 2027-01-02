@@ -22,11 +22,11 @@ import {
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
 /** What a failed request says, its message aside. */
-const facts = ({ operation, reason, status, error }: OAuthRequestFailedError) => ({
+const facts = ({ operation, reason, status, code }: OAuthRequestFailedError) => ({
 	operation,
 	reason,
 	...(status === undefined ? {} : { status }),
-	...(error === undefined ? {} : { error }),
+	...(code === undefined ? {} : { code }),
 });
 
 describe("OAuthClient.make", () => {
@@ -457,7 +457,7 @@ describe("OAuthClient.revoke", () => {
 			const fake = fakeFetch(() => json({ error }, status));
 			return Effect.gen(function* () {
 				const failure = yield* Effect.flip(revoke(yield* plain));
-				assert.deepStrictEqual(facts(failure), { operation: "revoke", reason: "refused", status, error });
+				assert.deepStrictEqual(facts(failure), { operation: "revoke", reason: "refused", status, code: error });
 			}).pipe(Effect.provide(fake.layer));
 		});
 	}
@@ -476,51 +476,58 @@ describe("OAuthClient.revoke", () => {
 });
 
 describe("an answer that is no token set", () => {
-	const failures: ReadonlyArray<
-		readonly [string, () => Response, { reason: string; status?: number; error?: string }]
-	> = [
-		["HTML", () => new Response("<html></html>"), { reason: "unreadable_answer", status: 200 }],
-		["no body", () => new Response(null), { reason: "unreadable_answer", status: 200 }],
+	const failures: ReadonlyArray<readonly [string, () => Response, { reason: string; status?: number; code?: string }]> =
 		[
-			"bytes that are not UTF-8",
-			() => new Response(new Uint8Array([0x7b, 0xff, 0x7d])),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		[
-			"a body that breaks off",
-			() => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("network lost")) })),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		["no access token", () => json(answer({ access_token: undefined })), { reason: "unreadable_answer", status: 200 }],
-		["an empty access token", () => json(answer({ access_token: "" })), { reason: "unreadable_answer", status: 200 }],
-		[
-			"an access token that is no text",
-			() => json(answer({ access_token: 1 })),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		["a 500", () => json({ detail: "down" }, 500), { reason: "refused", status: 500 }],
-		[
-			"an error code",
-			() => json({ error: "invalid_client" }, 401),
-			{ reason: "refused", status: 401, error: "invalid_client" },
-		],
-		[
-			"an error that is not a code",
-			() => json({ error: "secret-old-refresh" }, 400),
-			{ reason: "refused", status: 400 },
-		],
-		["an error code that is too long", () => json({ error: "a".repeat(65) }, 400), { reason: "refused", status: 400 }],
-		[
-			"an error code with a line after it",
-			() => json({ error: "invalid_client\n" }, 400),
-			{ reason: "refused", status: 400 },
-		],
-		[
-			"invalid_grant with a status that is no 4xx",
-			() => json({ error: "invalid_grant" }, 500),
-			{ reason: "refused", status: 500, error: "invalid_grant" },
-		],
-	];
+			["HTML", () => new Response("<html></html>"), { reason: "unreadable_answer", status: 200 }],
+			["no body", () => new Response(null), { reason: "unreadable_answer", status: 200 }],
+			[
+				"bytes that are not UTF-8",
+				() => new Response(new Uint8Array([0x7b, 0xff, 0x7d])),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			[
+				"a body that breaks off",
+				() => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("network lost")) })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			[
+				"no access token",
+				() => json(answer({ access_token: undefined })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			["an empty access token", () => json(answer({ access_token: "" })), { reason: "unreadable_answer", status: 200 }],
+			[
+				"an access token that is no text",
+				() => json(answer({ access_token: 1 })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			["a 500", () => json({ detail: "down" }, 500), { reason: "refused", status: 500 }],
+			[
+				"an error code",
+				() => json({ error: "invalid_client" }, 401),
+				{ reason: "refused", status: 401, code: "invalid_client" },
+			],
+			[
+				"an error that is not a code",
+				() => json({ error: "secret-old-refresh" }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"an error code that is too long",
+				() => json({ error: "a".repeat(65) }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"an error code with a line after it",
+				() => json({ error: "invalid_client\n" }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"invalid_grant with a status that is no 4xx",
+				() => json({ error: "invalid_grant" }, 500),
+				{ reason: "refused", status: 500, code: "invalid_grant" },
+			],
+		];
 
 	for (const [name, respond, expected] of failures) {
 		it.effect(`${name}: a failed request, and not an ended sign-in`, () => {
@@ -534,6 +541,7 @@ describe("an answer that is no token set", () => {
 					const error = yield* Effect.flip(run(client));
 					if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 					assert.deepStrictEqual<unknown>(facts(error), { operation, ...expected });
+					assert.isFalse(Object.hasOwn(error, "error"));
 				}
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -547,7 +555,7 @@ describe("an answer that is no token set", () => {
 				operation: "exchange",
 				reason: "refused",
 				status: 400,
-				error: "invalid_grant",
+				code: "invalid_grant",
 			});
 		}).pipe(Effect.provide(fake.layer));
 	});

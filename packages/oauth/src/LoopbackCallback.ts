@@ -30,7 +30,7 @@ import { Pkce } from "./Pkce.js";
  *   or another issuer answered.
  * - `timeout`: no callback came within the time limit.
  *
- * Its only text from the callback is `error`.
+ * Its only text from the callback is the issuer's error code, in `code`.
  *
  * @public
  */
@@ -39,9 +39,11 @@ export class CallbackError extends Schema.TaggedError<CallbackError>()("Callback
 	reason: Schema.Literals(["port_taken", "refused", "issuer_mismatch", "timeout"]),
 	/**
 	 * The issuer's OAuth error code, such as `access_denied`. Kept only when
-	 * there is one and it is 1 to 64 lowercase letters and underscores.
+	 * there is one and it is 1 to 64 lowercase letters and underscores. Never
+	 * the authorization code, which {@link LoopbackListener} answers as `code`
+	 * and no error holds.
 	 */
-	error: Schema.optionalKey(Schema.String),
+	code: Schema.optionalKey(Schema.String),
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}
@@ -107,9 +109,9 @@ const NOT_OURS: Answer = {
 };
 
 const refusal = (errors: ReadonlyArray<string>): CallbackError => {
-	const [error] = errors;
-	return errors.length === 1 && error !== undefined && ERROR_CODE.test(error)
-		? CallbackError.make({ reason: "refused", error, message: `the issuer refused the sign-in: ${error}` })
+	const [code] = errors;
+	return errors.length === 1 && code !== undefined && ERROR_CODE.test(code)
+		? CallbackError.make({ reason: "refused", code, message: `the issuer refused the sign-in: ${code}` })
 		: CallbackError.make({ reason: "refused", message: "the issuer refused the sign-in" });
 };
 

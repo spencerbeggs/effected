@@ -58,7 +58,7 @@ describe("the size limit of an answer: 64 KiB", () => {
 				for (const [, run] of steps) {
 					const error = yield* Effect.flip(run(client));
 					assert.strictEqual(error._tag, "OAuthRequestFailedError");
-					assert.deepStrictEqual([error.reason, error.status, error.error], ["refused", 400, undefined]);
+					assert.deepStrictEqual([error.reason, error.status, error.code], ["refused", 400, undefined]);
 				}
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -374,7 +374,7 @@ describe("the caller's client", () => {
 						const error = yield* Effect.flip(run(client));
 						assert.strictEqual(error._tag, "OAuthRequestFailedError");
 						assert.deepStrictEqual(
-							[error.operation, error.reason, error.status, error.error],
+							[error.operation, error.reason, error.status, error.code],
 							[operation, "no_answer", undefined, undefined],
 						);
 					}
@@ -492,7 +492,7 @@ describe("the caller's client", () => {
 				for (const [operation, run] of steps) {
 					const error = yield* Effect.flip(run(client));
 					assert.deepStrictEqual(
-						[error.operation, error.reason, error.status, error.error],
+						[error.operation, error.reason, error.status, error.code],
 						[operation, "refused", 503, "temporarily_unavailable"],
 					);
 				}

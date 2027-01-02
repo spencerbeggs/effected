@@ -116,14 +116,14 @@ const revocable = (tokens: TokenSet): Readonly<Record<"token" | "token_type_hint
 		: { token: Redacted.value(tokens.refreshToken), token_type_hint: "refresh_token" };
 
 const refusal = (operation: Operation, status: number, code: string | undefined): OAuthRequestFailedError =>
-	failed(operation, "refused", { status, ...(code === undefined ? {} : { error: code }) });
+	failed(operation, "refused", { status, ...(code === undefined ? {} : { code }) });
 
 /**
  * Whether the issuer says that the token it was sent is no longer good. RFC 6749 has status 400 for that, and the code
  * says the same with any other 4xx.
  */
-const isEnded = ({ status, error }: OAuthRequestFailedError): boolean =>
-	status !== undefined && status >= 400 && status < 500 && error === "invalid_grant";
+const isEnded = ({ status, code }: OAuthRequestFailedError): boolean =>
+	status !== undefined && status >= 400 && status < 500 && code === "invalid_grant";
 
 /**
  * Signs a person in to one issuer with the authorization-code flow, PKCE and
@@ -242,7 +242,7 @@ export class OAuthClient<E = never> {
 	 * - {@link OAuthRequestFailedError} with the reason `not_sent`, under the
 	 *   conditions named there.
 	 * - `OAuthRequestFailedError` with the reason `refused`, a status from 400 to 499
-	 *   and an `error` other than `invalid_grant`: the issuer itself refused the
+	 *   and a `code` other than `invalid_grant`: the issuer itself refused the
 	 *   request and spent nothing.
 	 *
 	 * After any other failure, `validate`'s and `save`'s included, take the token
@@ -460,7 +460,7 @@ export class OAuthClient<E = never> {
 			if (status === 200) return;
 			const refused = refusal("revoke", status, yield* errorCodeOf(text));
 			// A token that is already gone is revoked.
-			if (isEnded(refused) || (status === 400 && refused.error === "invalid_token")) return;
+			if (isEnded(refused) || (status === 400 && refused.code === "invalid_token")) return;
 			return yield* refused;
 		}, SpanSeal.seal);
 

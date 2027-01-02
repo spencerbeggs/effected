@@ -21,12 +21,12 @@ export interface TokenRequest {
 export const failed = (
 	operation: Operation,
 	reason: OAuthRequestFailedError["reason"],
-	details: { readonly status?: number; readonly error?: string } = {},
+	details: { readonly status?: number; readonly code?: string } = {},
 ): OAuthRequestFailedError => {
 	const what = {
 		not_sent: "was not sent: no connection to the issuer could be opened",
 		no_answer: "got no answer",
-		refused: `was refused with status ${details.status}${details.error === undefined ? "" : ` (${details.error})`}`,
+		refused: `was refused with status ${details.status}${details.code === undefined ? "" : ` (${details.code})`}`,
 		unreadable_answer: "got an answer that could not be read",
 		not_validated: "got tokens that were not validated in time",
 	}[reason];

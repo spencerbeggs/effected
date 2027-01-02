@@ -90,7 +90,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 | --- | --- | --- |
 | `SignInRequiredError` | `none`, `expired`, `in_doubt` | the person signs in again |
 | `OAuthRequestFailedError` | `not_sent` | the connection never opened; a refresh token may be sent again |
-| | `refused` | with a `status` from 400 to 499 and an `error` other than `invalid_grant` it may be sent again, otherwise not |
+| | `refused` | with a `status` from 400 to 499 and a `code` other than `invalid_grant` it may be sent again, otherwise not |
 | | `no_answer`, `unreadable_answer` | take the refresh token as spent |
 | | `not_validated` | `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint. After a refresh the old refresh token is spent too, a `Session` has cleared the store, and its next call says `none`. After an exchange, as in `signIn`, an earlier stored sign-in stays |
 | `OAuthExpiredError` | | the issuer ended the sign-in, or there is no refresh token |
@@ -99,7 +99,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 | | `locked` | the key cannot be read here (ssh, a sandbox, a locked keychain); do not start a new sign-in by yourself |
 | | `malformed`, `newer_version` | only `clear` or `signOut` removes the file |
 | | `keychain_unavailable` | `layerKeychain` found none |
-| `CallbackError` | `port_taken`, `refused`, `timeout` | no code came |
+| `CallbackError` | `port_taken`, `refused`, `timeout` | no authorization code came. After a refusal its `code` is the issuer's error code, such as `access_denied` |
 | | `issuer_mismatch` | the callback names another issuer than the client's, or none where one is required. Its code was not sent. Check the `issuer` for a slash at its end |
 | `BrowserError` | `unsupported_url`, `not_opened` | print the URL |
 | `OAuthMetadataError` | `unreachable`, `refused`, `malformed`, `issuer_mismatch`, `insecure`, `no_s256` | the endpoints are not known or not safe |

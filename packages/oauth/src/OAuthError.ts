@@ -39,7 +39,7 @@ export class OAuthExpiredError extends Schema.TaggedError<OAuthExpiredError>()("
  *
  * After a failed refresh the refresh token may be sent again on `not_sent`, and
  * where the issuer itself refused the request: `refused` with a status from 400
- * to 499 and an `error` other than `invalid_grant`. In every other case the
+ * to 499 and a `code` other than `invalid_grant`. In every other case the
  * issuer may have replaced it, and many read a second use of the old one as
  * theft and end the sign-in.
  *
@@ -59,7 +59,7 @@ export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFail
 	 * The issuer's OAuth error code, kept only when it is 1 to 64 lowercase
 	 * letters and underscores. An answer over 64 KiB is not read and gives none.
 	 */
-	error: Schema.optionalKey(Schema.String),
+	code: Schema.optionalKey(Schema.String),
 	/** What happened, for a person. */
 	message: Schema.String,
 }) {}

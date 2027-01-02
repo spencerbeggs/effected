@@ -218,7 +218,7 @@ Retry your own API's requests as you like, with a client of their own.
 | --- | --- |
 | `SignInRequiredError`: `none`, `expired`, `in_doubt` | Ask the person to sign in. |
 | `OAuthRequestFailedError`: `not_sent` | The person is offline. The sign-in is as it was. |
-| `OAuthRequestFailedError`: `refused`, with a 4xx `status` and an `error` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
+| `OAuthRequestFailedError`: `refused`, with a 4xx `status` and a `code` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
 | `OAuthRequestFailedError`: `not_validated` | Your `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint, and the sign-in is removed, so the next call says `none`. Ask the person to sign in. |
 | `OAuthRequestFailedError`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`. |
 | `TokenStoreError`: `busy`, `io` | Try again. After a refresh that could not be saved, the session keeps the new tokens and saves them on the next call. |
