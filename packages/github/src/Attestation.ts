@@ -9,7 +9,7 @@ import * as GitHubError from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
-import { PageOptions } from "./PageOptions.js";
+import * as PageOptions from "./PageOptions.js";
 import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
 
@@ -53,7 +53,7 @@ const LIST = "GET /repos/{owner}/{repo}/attestations/{subject_digest}";
 
 // Attestations hang on no commit, so no 409 about them says that there are none. Read as none, it would tell a verifier
 // something GitHub did not say.
-const EVERY_PAGE = PageOptions.make({ perPage: 100, firstPageConflict: "fail" });
+const EVERY_PAGE = PageOptions.failOnConflict(PageOptions.all);
 
 /**
  * Options for {@link Attestation.Shape.listForSubject}.

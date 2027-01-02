@@ -297,6 +297,7 @@
 | `PageOptions` | Namespace | How far a paginated read goes, and the two usual answers. | how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure |
 | `PageOptions.PageOptions` | Class | How far a paginated read should go. | set perPage, maxPages and firstPageConflict for a paginated github read |
 | `PageOptions.all` | Variable | Reads every page, 100 at a time — GitHub's maximum page size. | read every page, 100 items at a time |
+| `PageOptions.failOnConflict` | Function | The same options, asking a 409 on the first page to fail the read: `firstPageConflict` is `"fail"`. | fail a paginated read on a first-page 409 instead of reading it as an empty list |
 | `PageOptions.first` | Function | Reads at most one page of `perPage` items. | read one page only, is there any, the newest few |
 | `PullRequest` | Namespace | Pull requests, their merge state and auto-merge. | create update merge pull requests, merge state and auto-merge |
 | `PullRequest.AutoMergeRequest` | Class | Auto-merge, as enabled on a pull request. | a pull request's enabled auto-merge, merge method and when it was enabled |

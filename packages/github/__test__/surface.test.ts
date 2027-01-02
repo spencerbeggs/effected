@@ -332,7 +332,7 @@ describe("the module surfaces", () => {
 	it("MergeMethod, PageOptions and Repo", () => {
 		assert.deepStrictEqual(keys(MergeMethod), ["FromGitHub", "MergeMethod"]);
 		assertSame<MergeMethod.MergeMethod, "merge" | "squash" | "rebase">();
-		assert.deepStrictEqual(keys(PageOptions), ["PageOptions", "all", "first"]);
+		assert.deepStrictEqual(keys(PageOptions), ["PageOptions", "all", "failOnConflict", "first"]);
 		assert.deepStrictEqual(keys(Repo), [
 			"InvalidRepoRefError",
 			"Repo",

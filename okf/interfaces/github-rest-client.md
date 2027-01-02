@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T10:29:44Z
+  at: 2027-01-02T15:12:28Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 80fa508259227635
+    body: 7f287e63db3becd0
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -417,7 +417,8 @@ envelope yields its one array, a comparison its `commits`, and an envelope of
 counts alone an empty page), and the empty-repository 409, which ends
 the walk empty. Only a first page's 409 does so, and the caller can refuse
 even that: `PageOptions.firstPageConflict` is `"empty"` when absent, and
-`"fail"` makes the 409 fail the read. The transport knows no route, so the
+`"fail"` makes the 409 fail the read. `PageOptions.failOnConflict(options)`
+sets it and keeps the other fields. The transport knows no route, so the
 default holds on every one, a raw read of an attestation route included;
 `Attestation.listForSubject` passes `"fail"`, because its caller must not read
 "I do not know" as "there are none". The fixture client reads the same field,

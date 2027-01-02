@@ -90,9 +90,11 @@ and forwards it; no method hard-codes `{}`.
 
 A 409 on the **first** page reads as an empty list, because that is how GitHub
 answers a commit listing on an empty repository. The rule holds on every route.
-Pass `firstPageConflict: "fail"` in `PageOptions` when "I do not know" must not
-read as "there are none": a raw `client.paginate` of an attestation route needs
-it, and `Attestation.listForSubject` passes it for you. A 409 on a later page
+Wrap the options in `PageOptions.failOnConflict`, as in
+`PageOptions.failOnConflict(PageOptions.all)`, when "I do not know" must not read
+as "there are none". It sets `firstPageConflict: "fail"` and keeps the other
+fields. A raw `client.paginate` of an attestation route needs it, and
+`Attestation.listForSubject` passes it for you. A 409 on a later page
 always fails the walk. `GitHubFixtures.layer` follows the same rule for a
 `GitHubFixtures.makeRawFailure({ status: 409 })` under `paginate`.
 

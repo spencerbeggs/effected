@@ -992,6 +992,7 @@
 		"PageOptions": "how many items per page, how many pages to walk, and whether a first-page 409 is an empty list or a failure",
 		"PageOptions.PageOptions": "set perPage, maxPages and firstPageConflict for a paginated github read",
 		"PageOptions.all": "read every page, 100 items at a time",
+		"PageOptions.failOnConflict": "fail a paginated read on a first-page 409 instead of reading it as an empty list",
 		"PageOptions.first": "read one page only, is there any, the newest few",
 		"TokenPermissions.PermissionGap": "a permission a token is missing or holds too weak a level of",
 		"TokenPermissions.PermissionLevel": "read write admin, how much access a permission grants",

@@ -157,7 +157,8 @@ tempted to reach for `as`.
   `PageOptions.all` and `PageOptions.first(perPage)` bound a walk; every list
   read in the package paginates, and a first-page-only read is a bug class here,
   not a shortcut. A 409 on the first page is an empty list (an empty
-  repository's commits) unless the options say `firstPageConflict: "fail"`.
+  repository's commits) unless the options say `firstPageConflict: "fail"`, which
+  `PageOptions.failOnConflict(options)` sets.
 - **`GitHubApp`** — `token(request)` and `scopedToken(request)` (the scoped form
   revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id; `identity` fails on an app reply with no slug), `installations`. `GitHubApp.TokenRequest`
   is `{ appId, privateKey: Redacted } & { installationId?, owner?, permissions?, repositories?, repositoryIds? }`.

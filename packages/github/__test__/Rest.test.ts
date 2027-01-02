@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, pipe } from "effect";
 import * as PageOptions from "../src/PageOptions.js";
 
 describe("PageOptions", () => {
@@ -56,5 +56,20 @@ describe("PageOptions", () => {
 		const options = PageOptions.first(5);
 		assert.strictEqual(options.perPage, 5);
 		assert.strictEqual(options.maxPages, 1);
+	});
+
+	it("failOnConflict asks for the failure and keeps every other field", () => {
+		assert.deepStrictEqual(
+			PageOptions.failOnConflict(PageOptions.all),
+			PageOptions.PageOptions.make({ perPage: 100, firstPageConflict: "fail" }),
+		);
+		assert.deepStrictEqual(
+			pipe(PageOptions.first(5), PageOptions.failOnConflict),
+			PageOptions.PageOptions.make({ perPage: 5, maxPages: 1, firstPageConflict: "fail" }),
+		);
+		const empty = PageOptions.PageOptions.make({ firstPageConflict: "empty" });
+		assert.strictEqual(PageOptions.failOnConflict(empty).firstPageConflict, "fail");
+		assert.strictEqual(empty.firstPageConflict, "empty");
+		assert.isFalse("firstPageConflict" in PageOptions.all, "the shared constant is not changed");
 	});
 });

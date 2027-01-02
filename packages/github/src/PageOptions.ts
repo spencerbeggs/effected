@@ -64,3 +64,31 @@ export const all: PageOptions = PageOptions.make({ perPage: 100 });
  * @public
  */
 export const first = (perPage: number): PageOptions => PageOptions.make({ perPage, maxPages: 1 });
+
+/**
+ * The same options, asking a 409 on the first page to fail the read: `firstPageConflict` is `"fail"`.
+ *
+ * @remarks
+ * Every other field is kept, and `options` itself is not changed. Use it when the caller must not read
+ * "I do not know" as "there are none".
+ *
+ * @example
+ * ```ts
+ * import { GitHubClient, PageOptions } from "@effected/github";
+ * import { Effect } from "effect";
+ *
+ * // An attestation hangs on no commit, so a 409 does not say that there are none.
+ * const attestations = Effect.gen(function* () {
+ *   const client = yield* GitHubClient.GitHubClient;
+ *   return yield* client.paginate(
+ *     "GET /repos/{owner}/{repo}/attestations/{subject_digest}",
+ *     { owner: "octocat", repo: "hello-world", subject_digest: "sha256:abc" },
+ *     PageOptions.failOnConflict(PageOptions.all),
+ *   );
+ * });
+ * ```
+ *
+ * @public
+ */
+export const failOnConflict = (options: PageOptions): PageOptions =>
+	PageOptions.make({ ...options, firstPageConflict: "fail" });
