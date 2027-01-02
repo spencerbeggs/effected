@@ -16,13 +16,13 @@ sources:
   - id: gha-installer
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
   - id: oauth-browser
-    resource: ../../packages/oauth/src/Browser.ts
+    resource: ../../packages/oauth/src/node/Browser.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:22:37Z
+  at: 2027-01-02T18:17:46Z
 x-okfit-integrity:
   generated:
-    body: f7bb2004134fdb3f
+    body: 051e74be4613f339
 ---
 
 # Some subprocess paths record no spawn metric
@@ -102,4 +102,4 @@ tag's closed value set.
 [^commands-run]: `packages/commands/src/Run.ts` — `detach`, `detachSettled`.
 [^gha-detached]: `packages/github-actions/src/DetachedProcess.ts`
 [^gha-installer]: `packages/github-actions/src/PackageManagerInstaller.ts`
-[^oauth-browser]: `packages/oauth/src/Browser.ts`
+[^oauth-browser]: `packages/oauth/src/node/Browser.ts`

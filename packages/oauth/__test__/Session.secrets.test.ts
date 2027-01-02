@@ -1,8 +1,8 @@
 // No token, code, verifier or state in anything a whole life of a session can be read by.
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Logger, Redacted, References } from "effect";
-import type { TokenSet } from "../src/index.js";
 import { Session, TokenStore } from "../src/node.js";
+import type * as TokenSet from "../src/TokenSet.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 import { anHourLater, consentAt, faulty, makeWorld } from "./support/session.js";
 import { Crypto, DIRECTORY, makeMachine } from "./support/store.js";
@@ -12,7 +12,7 @@ const wholeLife = Effect.gen(function* () {
 	const world = yield* makeWorld();
 	const machine = yield* makeMachine();
 	const { store, state } = faulty(yield* machine.store("layerFile"));
-	const provided = Effect.provideService(TokenStore, store);
+	const provided = Effect.provideService(TokenStore.TokenStore, store);
 	const session = yield* Session.make({ client: world.client }).pipe(provided);
 	const picky = yield* Session.make({
 		client: yield* world.clientWith({ validate: () => Effect.fail("wrong account") }),
@@ -27,7 +27,7 @@ const wholeLife = Effect.gen(function* () {
 	const signIn = session.signIn({ open }).pipe(Effect.provide(Crypto));
 	const exits: Array<unknown> = [];
 	/** Runs one step, and looks at every file it left. */
-	const step = <E>(effect: Effect.Effect<Redacted.Redacted<string> | TokenSet | void, E>) =>
+	const step = <E>(effect: Effect.Effect<Redacted.Redacted<string> | TokenSet.TokenSet | void, E>) =>
 		Effect.gen(function* () {
 			exits.push(yield* Effect.exit(effect));
 			for (const name of yield* machine.disk.fileSystem.readDirectory(DIRECTORY)) {
@@ -39,7 +39,7 @@ const wholeLife = Effect.gen(function* () {
 	yield* step(session.accessToken);
 	yield* anHourLater;
 	yield* step(session.accessToken);
-	yield* step(session.refused(Redacted.make("test-access-token-2")));
+	yield* step(session.replaceToken(Redacted.make("test-access-token-2")));
 	yield* anHourLater;
 	yield* world.server.next("offline");
 	yield* step(session.accessToken);
@@ -105,9 +105,15 @@ describe("a whole life of a session", () => {
 			}
 			for (const text of shown) assertHidden(text, secrets, "an end");
 
-			for (const name of ["signIn", "accessToken", "refused", "signOut"]) {
+			// Whole names, since the span of `replaceToken` is called `refused`.
+			for (const name of [
+				"effected.oauth.Session.signIn",
+				"effected.oauth.Session.accessToken",
+				"effected.oauth.Session.refused",
+				"effected.oauth.Session.signOut",
+			]) {
 				assert.isTrue(
-					spans.some((span) => span.name === `effected.oauth.Session.${name}`),
+					spans.some((span) => span.name === name),
 					name,
 				);
 			}

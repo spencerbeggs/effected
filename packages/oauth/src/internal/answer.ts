@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { TokenSet } from "../TokenSet.js";
+import { TokenSet } from "./tokenSet.js";
 
 /** The last millisecond a `Date` can hold. */
 const LAST_TIME = 8_640_000_000_000_000;

@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
-import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
+import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthMetadataError, OAuthRequestFailed } from "../src/index.js";
-import { OAuthClient, TokenSet } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import type * as OAuthMetadata from "../src/OAuthMetadata.js";
+import * as TokenSet from "../src/TokenSet.js";
 import {
 	CLIENT_ID,
 	ENDPOINTS,
@@ -22,11 +23,11 @@ import {
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
 /** What a failed request says, its message aside. */
-const facts = ({ operation, reason, status, error }: OAuthRequestFailed) => ({
+const facts = ({ operation, reason, status, code }: OAuthClient.OAuthRequestFailedError) => ({
 	operation,
 	reason,
 	...(status === undefined ? {} : { status }),
-	...(error === undefined ? {} : { error }),
+	...(code === undefined ? {} : { code }),
 });
 
 describe("OAuthClient.make", () => {
@@ -67,10 +68,10 @@ describe("OAuthClient.make", () => {
 		const read = OAuthClient.make(without);
 		const validated = OAuthClient.make({ ...options, validate: () => Effect.fail("wrong account" as const) });
 		assertSame<Effect.Error<typeof given>["reason"], "insecure">();
-		assertSame<Effect.Success<typeof given>, OAuthClient>();
-		assertSame<Effect.Error<typeof read>, OAuthMetadataError>();
+		assertSame<Effect.Success<typeof given>, OAuthClient.OAuthClient>();
+		assertSame<Effect.Error<typeof read>, OAuthMetadata.OAuthMetadataError>();
 		assertSame<Effect.Error<typeof validated>["reason"], "insecure">();
-		assertSame<Effect.Success<typeof validated>, OAuthClient<"wrong account">>();
+		assertSame<Effect.Success<typeof validated>, OAuthClient.OAuthClient<"wrong account">>();
 	});
 
 	for (const host of ["127.0.0.1:8080", "localhost:8080", "[::1]:8080"]) {
@@ -152,7 +153,7 @@ describe("OAuthClient.exchange", () => {
 			const tokens = yield* exchange(yield* plain);
 			assert.deepStrictEqual(
 				tokens,
-				TokenSet.make({
+				TokenSet.TokenSet.make({
 					accessToken: Redacted.make("secret-new-access"),
 					refreshToken: Redacted.make("secret-new-refresh"),
 					expiresAt: 4_600_000,
@@ -213,6 +214,22 @@ describe("OAuthClient.exchange", () => {
 	});
 });
 
+describe("a client", () => {
+	const fake = fakeFetch(() => json(answer()));
+	it.effect("is a plain object, so that a copy with a step of its own is a client too", () =>
+		Effect.gen(function* () {
+			const client = yield* plain;
+			assert.strictEqual(Object.getPrototypeOf(client), Object.prototype);
+			assert.deepStrictEqual(Object.keys(client), ["authorizeUrl", "exchange", "refresh", "revoke"]);
+			const copy: OAuthClient.OAuthClient = { ...client, refresh: client.refresh };
+			assert.deepStrictEqual(Object.keys(copy), Object.keys(client));
+			const issuer = OAuthClient.callbackIssuer(copy);
+			assert.isTrue(Option.isSome(issuer));
+			assert.deepStrictEqual(issuer, OAuthClient.callbackIssuer(client));
+		}).pipe(Effect.provide(fake.layer)),
+	);
+});
+
 describe("OAuthClient.callbackIssuer", () => {
 	const fake = fakeFetch(() => json(answer()));
 	it.effect("answers the client's issuer, and whether given endpoints say that a callback names it", () =>
@@ -224,7 +241,7 @@ describe("OAuthClient.callbackIssuer", () => {
 			] as const) {
 				const endpoints = { ...ENDPOINTS, ...(issuerInCallback === undefined ? {} : { issuerInCallback }) };
 				const client = yield* OAuthClient.make({ ...options, endpoints });
-				const expected = { issuer: options.issuer, issuerRequired };
+				const expected = Option.some({ issuer: options.issuer, issuerRequired });
 				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), expected);
 				assert.deepStrictEqual(OAuthClient.callbackIssuer({ ...client }), expected);
 			}
@@ -234,10 +251,10 @@ describe("OAuthClient.callbackIssuer", () => {
 	it.effect("answers nothing for a client built member by member, or one that another version marked", () =>
 		Effect.gen(function* () {
 			const { authorizeUrl } = yield* plain;
-			assert.deepStrictEqual(OAuthClient.callbackIssuer({ authorizeUrl }), {});
+			assert.deepStrictEqual(OAuthClient.callbackIssuer({ authorizeUrl }), Option.none());
 			const key = Symbol.for("@effected/oauth/callback-issuer/1");
 			const marked = (value: unknown) => OAuthClient.callbackIssuer({ authorizeUrl, [key]: value } as never);
-			assert.deepStrictEqual(marked(Redacted.make(["a", true])), { issuer: "a", issuerRequired: true });
+			assert.deepStrictEqual(marked(Redacted.make(["a", true])), Option.some({ issuer: "a", issuerRequired: true }));
 			for (const value of [
 				undefined,
 				["a", true],
@@ -247,7 +264,7 @@ describe("OAuthClient.callbackIssuer", () => {
 				Redacted.make([1, true]),
 				Redacted.make(["a", "true"]),
 			]) {
-				assert.deepStrictEqual(marked(value), {});
+				assert.deepStrictEqual(marked(value), Option.none());
 			}
 		}).pipe(Effect.provide(fake.layer)),
 	);
@@ -305,7 +322,7 @@ describe("OAuthClient.refresh", () => {
 			const tokens = yield* refresh(yield* plain);
 			assert.deepStrictEqual(
 				tokens,
-				TokenSet.make({
+				TokenSet.TokenSet.make({
 					accessToken: Redacted.make("secret-new-access"),
 					refreshToken: Redacted.make("secret-old-refresh"),
 					scope: "read",
@@ -322,7 +339,7 @@ describe("OAuthClient.refresh", () => {
 				let saved = 0;
 				const client = yield* plain;
 				const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.sync(() => void saved++) }));
-				assert.strictEqual(error._tag, "OAuthExpired");
+				assert.strictEqual(error._tag, "OAuthExpiredError");
 				assert.strictEqual(saved, 0);
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -333,17 +350,17 @@ describe("OAuthClient.refresh", () => {
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const error = yield* Effect.flip(
-				client.refresh({ tokens: TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) }),
+				client.refresh({ tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) }),
 			);
-			assert.strictEqual(error._tag, "OAuthExpired");
+			assert.strictEqual(error._tag, "OAuthExpiredError");
 			assert.lengthOf(fake.sent, 0);
 		}).pipe(Effect.provide(fake.layer));
 	});
 
 	it.effect("hands the new tokens to `save`, whose services come from the caller", () => {
-		class Store extends Context.Service<Store, { readonly saved: Array<TokenSet> }>()("test/Store") {}
+		class Store extends Context.Service<Store, { readonly saved: Array<TokenSet.TokenSet> }>()("test/Store") {}
 		const fake = fakeFetch(() => json(answer()));
-		const saved: Array<TokenSet> = [];
+		const saved: Array<TokenSet.TokenSet> = [];
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const tokens = yield* client
@@ -369,7 +386,7 @@ describe("OAuthClient.refresh", () => {
 				}
 				return json(answer());
 			});
-			const saved: Array<TokenSet> = [];
+			const saved: Array<TokenSet.TokenSet> = [];
 			return Effect.gen(function* () {
 				const client = yield* OAuthClient.make({ ...options, validate: () => at("validate") });
 				const fiber = yield* Effect.forkChild(
@@ -400,13 +417,82 @@ describe("OAuthClient.refresh", () => {
 		return Effect.gen(function* () {
 			const client = yield* plain;
 			const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.fail("disk full" as const) }));
-			if (error._tag !== "OAuthSaveFailed") return assert.fail(error._tag);
+			if (error._tag !== "OAuthSaveFailedError") return assert.fail(error._tag);
 			const cause: "disk full" = error.cause;
 			assert.strictEqual(cause, "disk full");
 			assert.strictEqual(Redacted.value(error.tokens.accessToken), "secret-new-access");
 			assert.lengthOf(fake.sent, 1);
 		}).pipe(Effect.provide(fake.layer));
 	});
+});
+
+describe("OAuthClient.isRefreshTokenUnspent", () => {
+	type Fields = Parameters<typeof OAuthClient.OAuthRequestFailedError.make>[0];
+	const failed = (fields: Partial<Fields>) =>
+		OAuthClient.OAuthRequestFailedError.make({
+			operation: "refresh",
+			reason: "refused",
+			message: "what happened",
+			...fields,
+		});
+	const message = "what happened";
+	const thrower = (): never => {
+		throw new Error("it was read");
+	};
+	/** An object that would be `true`, but for the one field. */
+	const unreadable = (field: string) =>
+		Object.defineProperty(
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "refused", status: 400, code: "a_code" },
+			field,
+			{ get: thrower },
+		);
+	const throwingProxy = new Proxy({}, { get: thrower, has: thrower, getPrototypeOf: thrower });
+
+	const cases: ReadonlyArray<readonly [what: string, error: unknown, unspent: boolean]> = [
+		["a refresh that was not sent", failed({ reason: "not_sent" }), true],
+		["400 and a code", failed({ status: 400, code: "invalid_client" }), true],
+		["499 and a code", failed({ status: 499, code: "slow_down" }), true],
+		["400 and invalid_grant", failed({ status: 400, code: "invalid_grant" }), false],
+		["400 and no code", failed({ status: 400 }), false],
+		["a code and no status", failed({ code: "invalid_client" }), false],
+		["500 and a code", failed({ status: 500, code: "server_error" }), false],
+		["399 and a code", failed({ status: 399, code: "invalid_client" }), false],
+		["no answer", failed({ reason: "no_answer" }), false],
+		["an unreadable answer", failed({ reason: "unreadable_answer", status: 200 }), false],
+		["tokens that were not validated", failed({ reason: "not_validated", status: 200 }), false],
+		["a status and a code with another reason", failed({ reason: "no_answer", status: 400, code: "a_code" }), false],
+		["an exchange that was not sent", failed({ operation: "exchange", reason: "not_sent" }), false],
+		["a refused exchange", failed({ operation: "exchange", status: 400, code: "invalid_client" }), false],
+		["a revocation that was not sent", failed({ operation: "revoke", reason: "not_sent" }), false],
+		["an ended sign-in", OAuthClient.OAuthExpiredError.make({ message }), false],
+		[
+			"new tokens that were not saved",
+			OAuthClient.OAuthSaveFailedError.make({ tokens: held, cause: failed({ reason: "not_sent" }), message }),
+			false,
+		],
+		[
+			"the error of another copy of the package",
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "not_sent", message },
+			true,
+		],
+		[
+			"a refusal from another copy of the package",
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "refused", status: 400, code: "a_code" },
+			true,
+		],
+		["an object with the tag alone", { _tag: "OAuthRequestFailedError" }, false],
+		["the fields under another tag", { _tag: "OtherError", operation: "refresh", reason: "not_sent" }, false],
+		["a text", "not_sent", false],
+		["undefined", undefined, false],
+		["null", null, false],
+		...(["_tag", "operation", "reason", "status", "code"] as const).map(
+			(field) => [`an error whose ${field} throws when it is read`, unreadable(field), false] as const,
+		),
+		["a proxy that throws at every step", throwingProxy, false],
+	];
+	for (const [what, error, unspent] of cases) {
+		it(`is ${unspent} for ${what}`, () => assert.strictEqual(OAuthClient.isRefreshTokenUnspent(error), unspent));
+	}
 });
 
 describe("OAuthClient.revoke", () => {
@@ -427,7 +513,7 @@ describe("OAuthClient.revoke", () => {
 		const fake = fakeFetch(() => new Response(null, { status: 200 }));
 		return Effect.gen(function* () {
 			const client = yield* plain;
-			yield* client.revoke({ tokens: TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) });
+			yield* client.revoke({ tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-old-access") }) });
 			assert.strictEqual(fake.sent[0]?.form.token, "secret-old-access");
 			assert.strictEqual(fake.sent[0]?.form.token_type_hint, "access_token");
 		}).pipe(Effect.provide(fake.layer));
@@ -457,7 +543,7 @@ describe("OAuthClient.revoke", () => {
 			const fake = fakeFetch(() => json({ error }, status));
 			return Effect.gen(function* () {
 				const failure = yield* Effect.flip(revoke(yield* plain));
-				assert.deepStrictEqual(facts(failure), { operation: "revoke", reason: "refused", status, error });
+				assert.deepStrictEqual(facts(failure), { operation: "revoke", reason: "refused", status, code: error });
 			}).pipe(Effect.provide(fake.layer));
 		});
 	}
@@ -476,51 +562,58 @@ describe("OAuthClient.revoke", () => {
 });
 
 describe("an answer that is no token set", () => {
-	const failures: ReadonlyArray<
-		readonly [string, () => Response, { reason: string; status?: number; error?: string }]
-	> = [
-		["HTML", () => new Response("<html></html>"), { reason: "unreadable_answer", status: 200 }],
-		["no body", () => new Response(null), { reason: "unreadable_answer", status: 200 }],
+	const failures: ReadonlyArray<readonly [string, () => Response, { reason: string; status?: number; code?: string }]> =
 		[
-			"bytes that are not UTF-8",
-			() => new Response(new Uint8Array([0x7b, 0xff, 0x7d])),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		[
-			"a body that breaks off",
-			() => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("network lost")) })),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		["no access token", () => json(answer({ access_token: undefined })), { reason: "unreadable_answer", status: 200 }],
-		["an empty access token", () => json(answer({ access_token: "" })), { reason: "unreadable_answer", status: 200 }],
-		[
-			"an access token that is no text",
-			() => json(answer({ access_token: 1 })),
-			{ reason: "unreadable_answer", status: 200 },
-		],
-		["a 500", () => json({ detail: "down" }, 500), { reason: "refused", status: 500 }],
-		[
-			"an error code",
-			() => json({ error: "invalid_client" }, 401),
-			{ reason: "refused", status: 401, error: "invalid_client" },
-		],
-		[
-			"an error that is not a code",
-			() => json({ error: "secret-old-refresh" }, 400),
-			{ reason: "refused", status: 400 },
-		],
-		["an error code that is too long", () => json({ error: "a".repeat(65) }, 400), { reason: "refused", status: 400 }],
-		[
-			"an error code with a line after it",
-			() => json({ error: "invalid_client\n" }, 400),
-			{ reason: "refused", status: 400 },
-		],
-		[
-			"invalid_grant with a status that is no 4xx",
-			() => json({ error: "invalid_grant" }, 500),
-			{ reason: "refused", status: 500, error: "invalid_grant" },
-		],
-	];
+			["HTML", () => new Response("<html></html>"), { reason: "unreadable_answer", status: 200 }],
+			["no body", () => new Response(null), { reason: "unreadable_answer", status: 200 }],
+			[
+				"bytes that are not UTF-8",
+				() => new Response(new Uint8Array([0x7b, 0xff, 0x7d])),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			[
+				"a body that breaks off",
+				() => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("network lost")) })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			[
+				"no access token",
+				() => json(answer({ access_token: undefined })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			["an empty access token", () => json(answer({ access_token: "" })), { reason: "unreadable_answer", status: 200 }],
+			[
+				"an access token that is no text",
+				() => json(answer({ access_token: 1 })),
+				{ reason: "unreadable_answer", status: 200 },
+			],
+			["a 500", () => json({ detail: "down" }, 500), { reason: "refused", status: 500 }],
+			[
+				"an error code",
+				() => json({ error: "invalid_client" }, 401),
+				{ reason: "refused", status: 401, code: "invalid_client" },
+			],
+			[
+				"an error that is not a code",
+				() => json({ error: "secret-old-refresh" }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"an error code that is too long",
+				() => json({ error: "a".repeat(65) }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"an error code with a line after it",
+				() => json({ error: "invalid_client\n" }, 400),
+				{ reason: "refused", status: 400 },
+			],
+			[
+				"invalid_grant with a status that is no 4xx",
+				() => json({ error: "invalid_grant" }, 500),
+				{ reason: "refused", status: 500, code: "invalid_grant" },
+			],
+		];
 
 	for (const [name, respond, expected] of failures) {
 		it.effect(`${name}: a failed request, and not an ended sign-in`, () => {
@@ -532,8 +625,9 @@ describe("an answer that is no token set", () => {
 					["refresh", refresh],
 				] as const) {
 					const error = yield* Effect.flip(run(client));
-					if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+					if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 					assert.deepStrictEqual<unknown>(facts(error), { operation, ...expected });
+					assert.isFalse(Object.hasOwn(error, "error"));
 				}
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -547,7 +641,7 @@ describe("an answer that is no token set", () => {
 				operation: "exchange",
 				reason: "refused",
 				status: 400,
-				error: "invalid_grant",
+				code: "invalid_grant",
 			});
 		}).pipe(Effect.provide(fake.layer));
 	});
@@ -631,7 +725,7 @@ describe("validate", () => {
 		class Expected extends Context.Service<Expected, string>()("test/Expected") {}
 		const fake = fakeFetch(() => json(answer()));
 		return Effect.gen(function* () {
-			const seen: Array<TokenSet> = [];
+			const seen: Array<TokenSet.TokenSet> = [];
 			const client = yield* OAuthClient.make({
 				...options,
 				validate: (tokens) => Effect.map(Expected, () => void seen.push(tokens)),
@@ -663,7 +757,7 @@ describe("validate", () => {
 				});
 				return Effect.gen(function* () {
 					const client = yield* rejecting;
-					const step: Effect.Effect<TokenSet, unknown> = run(client);
+					const step: Effect.Effect<TokenSet.TokenSet, unknown> = run(client);
 					const fiber = yield* Effect.forkChild(Effect.flip(step));
 					yield* revoking.opened;
 					// Only a hanging revocation waits for its own limit.
@@ -760,7 +854,7 @@ describe("validate", () => {
 						yield* revoking.opened;
 						yield* TestClock.adjust("5 seconds");
 						const error = yield* Fiber.join(fiber);
-						if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+						if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 						assert.deepStrictEqual(facts(error), { operation, reason: "not_validated", status: 200 });
 						assert.include(error.message, "not validated in time");
 						assert.lengthOf(fake.sent, 2);

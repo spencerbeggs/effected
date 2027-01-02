@@ -2,36 +2,39 @@ import { once } from "node:events";
 import { networkInterfaces } from "node:os";
 import { assert, describe, it } from "@effect/vitest";
 import type { Scope } from "effect";
-import { Cause, Effect, Exit, Fiber, Redacted, Scope as Scopes } from "effect";
+import { Cause, Effect, Exit, Fiber, Option, Redacted, Scope as Scopes } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { LastPageMillis } from "../src/internal/callbackServer.js";
-import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
-import { CallbackError, LoopbackCallback } from "../src/node.js";
-import { everyText, recordSpans, spanText } from "./support/client.js";
+import { LastPageMillis } from "../src/node/internal/callbackServer.js";
+import { LoopbackCallback } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import { options as clientOptions, everyText, recordSpans, spanText } from "./support/client.js";
+import { fakeFetch, never } from "./support/fetch.js";
 import { ask, hold } from "./support/loopback.js";
 
-const listen = (options?: LoopbackCallbackOptions): Effect.Effect<LoopbackListener, CallbackError, Scope.Scope> =>
+const listen = (
+	options?: LoopbackCallback.Options,
+): Effect.Effect<LoopbackCallback.Listener, LoopbackCallback.CallbackError, Scope.Scope> =>
 	LoopbackCallback.listen(options).pipe(Effect.provide(SecureRandom.layerWebCrypto));
 
-const portOf = ({ redirectUri }: LoopbackListener): number => Number(new URL(redirectUri).port);
+const portOf = ({ redirectUri }: LoopbackCallback.Listener): number => Number(new URL(redirectUri).port);
 
 /** The callback's address with `fields`, in which a name may come twice. */
-const at = (listener: LoopbackListener, fields: ReadonlyArray<readonly [string, string]>): string =>
+const at = (listener: LoopbackCallback.Listener, fields: ReadonlyArray<readonly [string, string]>): string =>
 	`${listener.redirectUri}?${new URLSearchParams(fields.map(([name, value]) => [name, value]))}`;
 
-const good = (listener: LoopbackListener, code = "the-code"): string =>
+const good = (listener: LoopbackCallback.Listener, code = "the-code"): string =>
 	at(listener, [
 		["code", code],
 		["state", listener.state],
 	]);
 
 /** What `code` answers, in the clear. */
-const received = (listener: LoopbackListener): Effect.Effect<string, CallbackError> =>
+const received = (listener: LoopbackCallback.Listener): Effect.Effect<string, LoopbackCallback.CallbackError> =>
 	Effect.map(listener.code, Redacted.value);
 
 /** A right callback after everything a test did still settles `code` with its own value. */
-const assertStillOpen = (listener: LoopbackListener) =>
+const assertStillOpen = (listener: LoopbackCallback.Listener) =>
 	Effect.gen(function* () {
 		assert.strictEqual((yield* ask(good(listener, "the-real-code"))).status, 200);
 		assert.strictEqual(yield* received(listener), "the-real-code");
@@ -82,7 +85,7 @@ describe("the address", () => {
 		Effect.gen(function* () {
 			const port = portOf(yield* listen());
 			const error = yield* Effect.flip(listen({ port }));
-			assert.instanceOf(error, CallbackError);
+			assert.instanceOf(error, LoopbackCallback.CallbackError);
 			assert.strictEqual(error.reason, "port_taken");
 			assert.include(error.message, String(port));
 		}),
@@ -154,7 +157,8 @@ describe("a callback with the right state", () => {
 				const { body } = yield* ask(at(listener, [["error", "access_denied"], ["state", listener.state], ...extra]));
 				const error = yield* Effect.flip(listener.code);
 				assert.strictEqual(error.reason, "refused");
-				assert.strictEqual(error.error, "access_denied");
+				assert.strictEqual(error.code, "access_denied");
+				assert.isFalse(Object.hasOwn(error, "error"));
 				// The page does not say that it worked, and a code that comes later does not make it so.
 				const after = yield* ask(good(listener));
 				assert.strictEqual(after.body, body);
@@ -172,7 +176,7 @@ describe("a callback with the right state", () => {
 				yield* ask(at(listener, [...errors.map((error) => ["error", error] as const), ["state", listener.state]]));
 				const error = yield* Effect.flip(listener.code);
 				assert.strictEqual(error.reason, "refused");
-				assert.isFalse("error" in error, JSON.stringify(errors));
+				assert.isFalse("code" in error, JSON.stringify(errors));
 				assert.notMatch(everyText(error).replaceAll(import.meta.filename, ""), /marker|m{65}/i);
 			}
 		}),
@@ -203,13 +207,13 @@ describe("the issuer in a callback", () => {
 		for (const [what, iss, issuerRequired] of mismatches) {
 			it.live(`with ${kind} ends the wait as issuer_mismatch when it ${what}`, () =>
 				Effect.gen(function* () {
-					const listener = yield* listen({ issuer: ISSUER, issuerRequired, page: "<p>welcome</p>" });
+					const listener = yield* listen({ issuer: { issuer: ISSUER, issuerRequired }, page: "<p>welcome</p>" });
 					const named = iss.map((value) => ["iss", value] as const);
 					const { status, body } = yield* ask(at(listener, [...fields, ["state", listener.state], ...named]));
 					assert.strictEqual(status, 200);
 					assert.include(body, "Sign-in not completed");
 					const error = yield* Effect.flip(listener.code);
-					assert.deepStrictEqual(Object.keys(error).includes("error"), false);
+					assert.deepStrictEqual(Object.keys(error).includes("code"), false);
 					assert.strictEqual(error.reason, "issuer_mismatch");
 					const says = ["names no issuer", "a slash at its end counts", "names an issuer more than once"][iss.length];
 					assert.include(error.message, says ?? "");
@@ -225,11 +229,10 @@ describe("the issuer in a callback", () => {
 	}
 
 	for (const [what, options, iss] of [
-		["the right one", { issuer: ISSUER }, [ISSUER]],
-		["the right one, where it is required", { issuer: ISSUER, issuerRequired: true }, [ISSUER]],
-		["none, where it is not required", { issuer: ISSUER, issuerRequired: false }, []],
+		["the right one", { issuer: { issuer: ISSUER, issuerRequired: false } }, [ISSUER]],
+		["the right one, where it is required", { issuer: { issuer: ISSUER, issuerRequired: true } }, [ISSUER]],
+		["none, where it is not required", { issuer: { issuer: ISSUER, issuerRequired: false } }, []],
 		["any, where none is expected", {}, [OTHER, OTHER]],
-		["none, where it is required and none is expected", { issuerRequired: true }, []],
 	] as const) {
 		it.live(`is good with ${what}`, () =>
 			Effect.gen(function* () {
@@ -240,14 +243,102 @@ describe("the issuer in a callback", () => {
 				const refused = yield* listen(options);
 				yield* ask(at(refused, [...ERROR, ["state", refused.state], ...named]));
 				const error = yield* Effect.flip(refused.code);
-				assert.deepStrictEqual([error.reason, error.error], ["refused", "access_denied"]);
+				assert.deepStrictEqual([error.reason, error.code], ["refused", "access_denied"]);
 			}),
 		);
 	}
 
+	it("is given as the pair of both fields, and as nothing less", () => {
+		const pair: OAuthClient.CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
+		const found = Option.some(pair);
+		// None of these effects is run: `listen` is asked for its parameter's type alone.
+		listen({ issuer: pair });
+		// @ts-expect-error that it is required says nothing without the issuer.
+		listen({ issuerRequired: true });
+		// @ts-expect-error a text does not say whether a callback must name it.
+		listen({ issuer: ISSUER });
+		// @ts-expect-error the answer of `callbackIssuer` is an `Option` of the pair, and no options.
+		listen(found);
+		// @ts-expect-error spread alone it is none either.
+		listen({ ...found });
+		// @ts-expect-error nor beside another option, where what else a spread brings goes unseen but for `_tag`.
+		listen({ ...OAuthClient.callbackIssuer({ authorizeUrl: () => "" }), timeout: "1 minute" });
+		// @ts-expect-error the same through a variable, and after the other option.
+		listen({ timeout: "1 minute", ...found });
+		// What stays good: no option at all, options from elsewhere, and the pair beside them.
+		const options: LoopbackCallback.Options = { timeout: "1 minute" };
+		listen({});
+		listen(options);
+		listen({ ...options, issuer: pair });
+	});
+
+	it.live("is not checked where an untyped call spreads the Option of an unmarked client, which leaves no trace", () =>
+		Effect.gen(function* () {
+			const client = yield* OAuthClient.make(clientOptions).pipe(Effect.provide(fakeFetch(never).layer));
+			const { authorizeUrl } = client;
+			const foreign = (listener: LoopbackCallback.Listener) =>
+				ask(at(listener, [...CODE, ["state", listener.state], ["iss", OTHER]]));
+			const mistaken = yield* listen({
+				...OAuthClient.callbackIssuer({ authorizeUrl }),
+				timeout: "1 minute",
+			} as never);
+			yield* foreign(mistaken);
+			assert.strictEqual(yield* received(mistaken), "the-code");
+
+			// The control: the pair of the client itself, passed as it should be.
+			const issuer = Option.getOrThrow(OAuthClient.callbackIssuer(client));
+			const listener = yield* listen({ issuer, timeout: "1 minute" });
+			yield* foreign(listener);
+			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
+		}),
+	);
+
+	const PAIR: OAuthClient.CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
+	const noPair = "issuer is not the pair of a string issuer and a boolean issuerRequired";
+	const nothing = "issuer is there and holds nothing: leave the key out";
+	const option = "the options are an Option, or one was spread into them";
+	const flag = "issuerRequired is no option of its own: it belongs inside the pair";
+	for (const [what, options, says] of [
+		["an Option of the pair, spread", { ...Option.some(PAIR), timeout: "1 minute" }, option],
+		["an Option of the pair in place of the options", Option.some(PAIR), option],
+		["an Option of nothing in place of the options", Option.none(), option],
+		["issuerRequired alone", { issuerRequired: true }, flag],
+		["a text, with issuerRequired beside it", { issuer: ISSUER, issuerRequired: true }, flag],
+		["the pair, with issuerRequired beside it", { issuer: PAIR, issuerRequired: false }, flag],
+		["a text", { issuer: ISSUER }, noPair],
+		["an Option of the pair", { issuer: Option.some(PAIR) }, noPair],
+		["an Option of nothing", { issuer: Option.none() }, noPair],
+		["a pair without issuerRequired", { issuer: { issuer: ISSUER } }, noPair],
+		["a pair whose issuer is no text", { issuer: { issuer: undefined, issuerRequired: true } }, noPair],
+		["undefined, as Option.getOrUndefined answers", { issuer: undefined }, nothing],
+		["null", { issuer: null }, nothing],
+		["undefined, inherited by the options", Object.create({ issuer: undefined }), nothing],
+		["a text, inherited by the options", Object.create({ issuer: ISSUER }), noPair],
+	] as const) {
+		it.live(`is a defect as ${what}`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(listen(options as never));
+				if (!Exit.isFailure(exit)) return assert.fail("it listened");
+				assert.isFalse(Exit.hasFails(exit));
+				const text = String(Cause.squash(exit.cause));
+				assert.include(text, `LoopbackCallback.listen: ${says}`);
+				assert.include(text, "Option.getOrThrow(OAuthClient.callbackIssuer(client))");
+				assert.notInclude(text, "example.com");
+			}),
+		);
+	}
+
+	it.live("is checked where the options inherit it", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen(Object.create({ issuer: PAIR }));
+			yield* ask(at(listener, [...CODE, ["state", listener.state]]));
+			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
+		}),
+	);
+
 	it.live("does not make a wrong state count, right or not", () =>
 		Effect.gen(function* () {
-			const listener = yield* listen({ issuer: ISSUER, issuerRequired: true });
+			const listener = yield* listen({ issuer: { issuer: ISSUER, issuerRequired: true } });
 			for (const iss of [ISSUER, OTHER]) {
 				const url = at(listener, [...CODE, ["state", "another-state"], ["iss", iss]]);
 				assert.strictEqual((yield* ask(url)).status, 400);

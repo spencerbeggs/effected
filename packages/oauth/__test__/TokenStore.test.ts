@@ -19,24 +19,26 @@ import {
 } from "effect";
 import { Aead, CryptoError } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { open } from "../src/internal/storeFile.js";
-import type { SignInRecord, TokenStoreShape } from "../src/node.js";
-import { TokenStore, TokenStoreError } from "../src/node.js";
-import { TokenSet } from "../src/TokenSet.js";
+import { open } from "../src/node/internal/storeFile.js";
+import { Session, TokenStore } from "../src/node.js";
+import * as TokenSet from "../src/TokenSet.js";
 import { assertNoSecret, everyText, holdsSecret, recordSpans, spanText } from "./support/client.js";
 import { NOISE } from "./support/keychain.js";
+import { anHourLater, makeWorld, outcome } from "./support/session.js";
 import type { FileLayer } from "./support/store.js";
 import { Crypto, DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
 
-const OTHER: SignInRecord = { tokens: TokenSet.make({ accessToken: Redacted.make("secret-new-access") }) };
+const OTHER: TokenStore.SignInRecord = {
+	tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access") }),
+};
 
-const reasonOf = <A, R>(effect: Effect.Effect<A, TokenStoreError, R>) =>
+const reasonOf = <A, R>(effect: Effect.Effect<A, TokenStore.TokenStoreError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => {
-		assert.instanceOf(error, TokenStoreError);
+		assert.instanceOf(error, TokenStore.TokenStoreError);
 		return error.reason;
 	});
 
-const assertStored = (store: TokenStoreShape, record: SignInRecord) =>
+const assertStored = (store: TokenStore.Shape, record: TokenStore.SignInRecord) =>
 	Effect.map(store.read, (read) =>
 		assert.deepStrictEqual(Option.getOrUndefined(Option.map(read, plainOf)), plainOf(record)),
 	);
@@ -70,7 +72,7 @@ const KINDS = {
 	"layerKeychain on Linux": Effect.flatMap(makeMachine("linux"), ({ store }) => store("layerKeychain")),
 	layer: Effect.flatMap(makeMachine("darwin"), ({ store }) => store("layer")),
 	"layer on Windows": Effect.flatMap(makeMachine("win32"), ({ store }) => store("layer")),
-	layerMemory: Effect.map(Layer.build(TokenStore.layerMemory), Context.get(TokenStore)),
+	layerMemory: Effect.map(Layer.build(TokenStore.layerMemory), Context.get(TokenStore.TokenStore)),
 };
 
 for (const [kind, make] of Object.entries(KINDS)) {
@@ -118,7 +120,7 @@ for (const [kind, make] of Object.entries(KINDS)) {
 			Effect.gen(function* () {
 				const store = yield* make;
 				// An error of the store's own type is the effect's as well, and is not taken for the lock's.
-				const own = TokenStoreError.make({ reason: "malformed", message: "from inside" });
+				const own = TokenStore.TokenStoreError.make({ reason: "malformed", message: "from inside" });
 				assert.strictEqual(yield* Effect.flip(store.withLock(Effect.fail(own))), own);
 				assert.isTrue(Exit.hasDies(yield* Effect.exit(store.withLock(Effect.die("broken")))));
 				assert.isTrue(Exit.hasInterrupts(yield* Effect.exit(store.withLock(Effect.interrupt))));
@@ -223,7 +225,7 @@ describe("the file", () => {
 				{ issuer: "https://other.example.com" },
 			];
 			const records = variants.map((_, index) => ({
-				tokens: TokenSet.make({ accessToken: Redacted.make(`token-${index}`) }),
+				tokens: TokenSet.TokenSet.make({ accessToken: Redacted.make(`token-${index}`) }),
 			}));
 			const stores = yield* Effect.forEach(variants, (over) => store("layerFile", over));
 			yield* Effect.forEach(stores, (each, index) => each.write(records[index] ?? RECORD));
@@ -402,7 +404,7 @@ describe("the file", () => {
 			for (const layer of ["layerFile", "layerKeychain"] as const) {
 				const one = yield* store(layer);
 				yield* one.write(RECORD);
-				const tokens = TokenSet.make({ accessToken: Redacted.make("secret-new-access".repeat(65_000)) });
+				const tokens = TokenSet.TokenSet.make({ accessToken: Redacted.make("secret-new-access".repeat(65_000)) });
 				const exit = yield* Effect.exit(one.write({ tokens }));
 				assert.isTrue(Exit.hasDies(exit));
 				assert.isFalse(holdsSecret(everyText(exit)));
@@ -942,11 +944,106 @@ describe("the lock", () => {
 describe("layerMemory", () => {
 	it.effect("says so, and each build starts empty", () =>
 		Effect.gen(function* () {
-			const build = Effect.map(Layer.build(Layer.fresh(TokenStore.layerMemory)), Context.get(TokenStore));
+			const build = Effect.map(Layer.build(Layer.fresh(TokenStore.layerMemory)), Context.get(TokenStore.TokenStore));
 			const [one, two] = [yield* build, yield* build];
 			yield* one.write(RECORD);
 			assert.strictEqual(yield* one.protection, "memory");
 			assert.isTrue(Option.isNone(yield* two.read));
+		}),
+	);
+});
+
+describe("makeTest", () => {
+	const unstubbed: ReadonlyArray<
+		readonly [string, (store: TokenStore.Shape) => Effect.Effect<unknown, TokenStore.TokenStoreError>, string]
+	> = [
+		["read", ({ read }) => read, "TokenStore.makeTest: read was read but not stubbed — pass a `read` override."],
+		["clear", ({ clear }) => clear, "TokenStore.makeTest: clear was read but not stubbed — pass a `clear` override."],
+		[
+			"protection",
+			({ protection }) => protection,
+			"TokenStore.makeTest: protection was read but not stubbed — pass a `protection` override.",
+		],
+		[
+			"write",
+			({ write }) => write(RECORD),
+			"TokenStore.makeTest: write() was called but not stubbed — pass a `write` override.",
+		],
+	];
+	for (const [member, run, message] of unstubbed) {
+		it.effect(`${member} dies when it is run, and not before`, () =>
+			Effect.gen(function* () {
+				const step = run(TokenStore.makeTest());
+				const exit = yield* Effect.exit(step);
+				if (Exit.isSuccess(exit)) return assert.fail(`${member} succeeded`);
+				const defects = exit.cause.reasons.map((reason) => (reason._tag === "Die" ? reason.defect : reason._tag));
+				assert.deepStrictEqual(
+					defects.map((defect) => (defect instanceof Error ? defect.message : defect)),
+					[message],
+				);
+			}),
+		);
+	}
+
+	it.effect("withLock runs its effect, and ends as that does", () =>
+		Effect.gen(function* () {
+			const { withLock } = TokenStore.makeTest();
+			assert.strictEqual(yield* withLock(Effect.succeed("answer")), "answer");
+			assert.strictEqual(yield* Effect.flip(withLock(Effect.fail("failure"))), "failure");
+		}),
+	);
+
+	it.effect("takes each override as it is, and opens no span", () =>
+		Effect.gen(function* () {
+			const overrides: TokenStore.Shape = {
+				read: Effect.succeedNone,
+				write: () => Effect.void,
+				clear: Effect.void,
+				withLock: (effect) => effect,
+				protection: Effect.succeed("keychain"),
+			};
+			const store = TokenStore.makeTest(overrides);
+			assert.deepStrictEqual(store, overrides);
+			const { spans } = yield* recordSpans(store.withLock(Effect.andThen(store.read, store.write(RECORD))));
+			assert.lengthOf(spans, 0);
+		}),
+	);
+});
+
+describe("layerTest, beneath a real session", () => {
+	/** A session of the world's client over the double. */
+	const sessionOver = (overrides: Partial<TokenStore.Shape>, { client }: Pick<Session.Options<never>, "client">) =>
+		Effect.provide(Session.make({ client }), TokenStore.layerTest(overrides));
+
+	it.effect("a sign-in whose key cannot be read is locked", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const locked = TokenStore.TokenStoreError.make({ reason: "locked", message: "the keychain is locked" });
+			const session = yield* sessionOver({ read: Effect.fail(locked) }, world);
+			assert.strictEqual(yield* Effect.flip(session.accessToken), locked);
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	it.effect("an ended sign-in over a disk that takes no write fails as io, and sends nothing", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const tokens = yield* world.grant;
+			yield* anHourLater;
+			const io = TokenStore.TokenStoreError.make({ reason: "io", message: "the disk is full" });
+			const session = yield* sessionOver({ read: Effect.succeedSome({ tokens }), write: () => Effect.fail(io) }, world);
+			assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError io");
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	it.effect("a double made from a store of another sign-in goes with any client", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { store } = yield* makeMachine();
+			const other = yield* store("layerFile", { clientId: "another-client" });
+			const session = yield* sessionOver(other, world);
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError none");
 		}),
 	);
 });

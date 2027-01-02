@@ -1,7 +1,7 @@
 // A lock in memory that is as weak as the one on disk: a day after it was taken, or a day before by a clock that was set
 // back, whoever asks next gets it, and its holder is not told.
 import { Clock, Effect } from "effect";
-import { TokenStoreError } from "../../src/node.js";
+import { TokenStore } from "../../src/node.js";
 
 const DAY = 24 * 3_600_000;
 
@@ -25,7 +25,7 @@ export const agedLock = ({ works = true }: { readonly works?: boolean } = {}) =>
 						}
 						yield* Effect.sleep("1 second");
 					}
-					return yield* TokenStoreError.make({ reason: "busy", message: "somebody has the lock" });
+					return yield* TokenStore.TokenStoreError.make({ reason: "busy", message: "somebody has the lock" });
 				}),
 			),
 			() => effect,

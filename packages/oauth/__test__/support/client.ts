@@ -2,8 +2,8 @@
 import { inspect } from "node:util";
 import { assert } from "@effect/vitest";
 import { Cause, Effect, Exit, Redacted, Tracer } from "effect";
-import type { OAuthClientOptions } from "../../src/index.js";
-import { OAuthClient, TokenSet } from "../../src/index.js";
+import * as OAuthClient from "../../src/OAuthClient.js";
+import * as TokenSet from "../../src/TokenSet.js";
 
 export const ISSUER = "https://issuer.example.com";
 export const ENDPOINTS = {
@@ -21,7 +21,7 @@ export const options = {
 	scopes: ["read", "offline_access"],
 	resource: RESOURCE,
 	endpoints: ENDPOINTS,
-} satisfies OAuthClientOptions<never, never>;
+} satisfies OAuthClient.Options<never, never>;
 
 /** The client with nothing but what every sign-in needs. */
 export const plain = OAuthClient.make(options);
@@ -34,7 +34,7 @@ export const answer = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-export const held = TokenSet.make({
+export const held = TokenSet.TokenSet.make({
 	accessToken: Redacted.make("secret-old-access"),
 	refreshToken: Redacted.make("secret-old-refresh"),
 	expiresAt: 1_000,
@@ -48,9 +48,9 @@ export const exchangeOptions = {
 };
 
 /** The three steps that send a request, each by its operation's name. */
-export const exchange = <E>(client: OAuthClient<E>) => client.exchange(exchangeOptions);
-export const refresh = <E>(client: OAuthClient<E>) => client.refresh({ tokens: held });
-export const revoke = <E>(client: OAuthClient<E>) => client.revoke({ tokens: held });
+export const exchange = <E>(client: OAuthClient.OAuthClient<E>) => client.exchange(exchangeOptions);
+export const refresh = <E>(client: OAuthClient.OAuthClient<E>) => client.refresh({ tokens: held });
+export const revoke = <E>(client: OAuthClient.OAuthClient<E>) => client.revoke({ tokens: held });
 
 const SECRETS = [
 	"secret-new-access",

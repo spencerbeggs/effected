@@ -7,10 +7,9 @@ import type { Duration, Fiber } from "effect";
 import { Clock, Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { OAuthClient, Pkce } from "../src/index.js";
-import type { SignInRecord } from "../src/node.js";
-import { Session, TokenStore, TokenStoreError } from "../src/node.js";
-import type { TestAuthBehaviour } from "../src/testing.js";
+import { Session, TokenStore } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import * as Pkce from "../src/Pkce.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI } from "./support/client.js";
 import { agedLock } from "./support/lock.js";
@@ -37,7 +36,7 @@ const random = (seed: number) => () => {
 	return seed / 4294967296;
 };
 
-const BEHAVIOURS: ReadonlyArray<TestAuthBehaviour> = [
+const BEHAVIOURS: ReadonlyArray<TestAuthServer.TestAuthBehaviour> = [
 	"drop_answer",
 	"offline",
 	"refuse",
@@ -99,7 +98,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 		);
 
 		// The one place all of them share.
-		let stored: SignInRecord | undefined;
+		let stored: TokenStore.SignInRecord | undefined;
 		const shared = agedLock({ works: lock });
 		/** The sign-ins that somebody cleared: no call that begins after that answers a token of one. */
 		const over = new Set<number>();
@@ -155,7 +154,9 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 					whileAlive,
 				);
 				const failing = Effect.suspend(() =>
-					chance(0.12) ? Effect.fail(TokenStoreError.make({ reason: "io", message: "the disk is full" })) : Effect.void,
+					chance(0.12)
+						? Effect.fail(TokenStore.TokenStoreError.make({ reason: "io", message: "the disk is full" }))
+						: Effect.void,
 				).pipe(Effect.tapError(() => Effect.sync(excuse)));
 				/** The laptop sleeps, for a day or less, and when it wakes the other programs go on beside this one. */
 				const sleeping = (likely: number) =>
@@ -169,7 +170,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 							Effect.andThen(Effect.suspend(() => woken())),
 						);
 					});
-				const store = TokenStore.of({
+				const store = TokenStore.TokenStore.of({
 					read: Effect.gen(function* () {
 						yield* moment;
 						yield* sleeping(stored?.pending === undefined ? 0.02 : 0.4);
@@ -220,7 +221,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 				const session = yield* Session.make({
 					client: yield* clientOver(http),
 					...(resendWithin === undefined ? {} : { resendWithin }),
-				}).pipe(Effect.provideService(TokenStore, store));
+				}).pipe(Effect.provideService(TokenStore.TokenStore, store));
 				return { program, session, store };
 			});
 		type Program = Effect.Success<ReturnType<typeof start>>;
@@ -231,7 +232,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 				const overBefore = new Set(over);
 				const revokedBefore = new Set(program.revoked);
 				const exit = yield* Effect.exit(
-					refused === undefined ? session.accessToken : session.refused(Redacted.make(refused)),
+					refused === undefined ? session.accessToken : session.replaceToken(Redacted.make(refused)),
 				);
 				if (Exit.isFailure(exit)) {
 					const [reason] = exit.cause.reasons;
@@ -276,7 +277,7 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 				});
 				return session.signOut.pipe(
 					Effect.tap(() => isOver),
-					Effect.tapError((error) => (error._tag === "OAuthRequestFailed" ? isOver : Effect.void)),
+					Effect.tapError((error) => (error._tag === "OAuthRequestFailedError" ? isOver : Effect.void)),
 					Effect.ensuring(
 						Effect.sync(() => {
 							program.signingOut = false;
@@ -351,11 +352,11 @@ describe("three programs with one sign-in, at random", () => {
 					"the clock was set",
 					"signed out",
 					"died at work",
-					"SignInRequired none",
-					"SignInRequired in_doubt",
-					"OAuthRequestFailed not_sent",
-					"OAuthRequestFailed no_answer",
-					"OAuthRequestFailed refused",
+					"SignInRequiredError none",
+					"SignInRequiredError in_doubt",
+					"OAuthRequestFailedError not_sent",
+					"OAuthRequestFailedError no_answer",
+					"OAuthRequestFailedError refused",
 					"TokenStoreError io",
 					"TokenStoreError busy",
 				]) {

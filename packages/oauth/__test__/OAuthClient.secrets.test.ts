@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Logger, Redacted, References } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { OAuthClient } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
 import {
 	ENDPOINTS,
 	answer,

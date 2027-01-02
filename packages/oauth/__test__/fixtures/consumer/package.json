@@ -1,0 +1,5 @@
+{
+	"name": "oauth-consumer-fixture",
+	"private": true,
+	"type": "module"
+}

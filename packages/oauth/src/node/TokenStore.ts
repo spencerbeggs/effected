@@ -1,3 +1,11 @@
+/**
+ * Keeps one person's sign-in where several processes share it: the service,
+ * its layers over a file, the system keychain and memory, and a double for
+ * tests.
+ *
+ * @packageDocumentation
+ */
+
 import { NodeRunOnce } from "@effected/commands/node";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -18,14 +26,14 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { identify, identityOf } from "./internal/identity.js";
+import { identify, identityOf } from "../internal/identity.js";
+import type * as TokenSet from "../TokenSet.js";
 import type { KeychainItem } from "./internal/keychain.js";
 import { keychainOf } from "./internal/keychain.js";
 import { Platform } from "./internal/platform.js";
 import { withPreflight } from "./internal/preflight.js";
 import type { Sealed } from "./internal/storeFile.js";
 import { MAX_BYTES, newKey, open, parse, plainText, sealedText, shortDigest } from "./internal/storeFile.js";
-import type { TokenSet } from "./TokenSet.js";
 
 /** How long `withLock` waits for a lock another caller has. */
 const LOCK_TIMEOUT: Duration.Input = "90 seconds";
@@ -43,13 +51,13 @@ const LOCK_AGE: Duration.Input = "24 hours";
 const TRIES = 3;
 
 /**
- * What a {@link TokenStore} keeps for one sign-in.
+ * What a {@link TokenStore.TokenStore} keeps for one sign-in.
  *
  * @public
  */
 export interface SignInRecord {
 	/** The person's tokens. */
-	readonly tokens: TokenSet;
+	readonly tokens: TokenSet.TokenSet;
 	/**
 	 * A refresh of `tokens` that has begun, written before its request is sent.
 	 * A record that still has it was left by a refresh that did not finish, so
@@ -69,7 +77,7 @@ export interface SignInRecord {
 }
 
 /**
- * Which sign-in a {@link TokenStore} keeps, and where.
+ * Which sign-in a {@link TokenStore.TokenStore} keeps, and where.
  *
  * @remarks
  * `issuer`, `clientId` and `resource` must be the client's own, or
@@ -91,7 +99,7 @@ export interface SignInRecord {
  *
  * @public
  */
-export interface TokenStoreOptions {
+export interface Options {
 	/**
 	 * The directory of the file. It is made when it is first needed, for its
 	 * owner alone. One that exists keeps its permissions. A relative path is
@@ -157,11 +165,11 @@ const MESSAGES: Readonly<Record<TokenStoreError["reason"], string>> = {
 const failed = (reason: TokenStoreError["reason"]) => TokenStoreError.make({ reason, message: MESSAGES[reason] });
 
 /**
- * The operations of a {@link (TokenStore:class)}.
+ * The operations of a {@link TokenStore.TokenStore}.
  *
  * @public
  */
-export interface TokenStoreShape {
+export interface Shape {
 	/** The sign-in, or none where nothing is stored. */
 	readonly read: Effect.Effect<Option.Option<SignInRecord>, TokenStoreError>;
 	/**
@@ -223,13 +231,13 @@ export interface TokenStoreShape {
 }
 
 /** A store's own part, before {@link serviceOf} adds what all of them share. */
-interface Parts extends Omit<TokenStoreShape, "withLock"> {
+interface Parts extends Omit<Shape, "withLock"> {
 	/** Runs `effect` under the lock. */
 	readonly hold: <R>(effect: Effect.Effect<boolean, never, R>) => Effect.Effect<boolean, TokenStoreError, R>;
 }
 
 /** The service over `parts`, with its spans. */
-const serviceOf = ({ read, write, clear, hold, protection }: Parts): TokenStoreShape => ({
+const serviceOf = ({ read, write, clear, hold, protection }: Parts): Shape => ({
 	read: read.pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.TokenStore.read")),
 	write: Effect.fn("effected.oauth.TokenStore.write")((record: SignInRecord) => write(record), SpanSeal.seal),
 	clear: clear.pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.TokenStore.clear")),
@@ -322,10 +330,10 @@ const io = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, 
  * Without `keysFor` an encrypted file stays shut.
  */
 const fileStore = <R = never>(
-	options: TokenStoreOptions,
+	options: Options,
 	form: "plain" | "encrypted" | "either",
 	keysFor?: (...args: Parameters<typeof keysOf>) => Effect.Effect<Keys, never, R>,
-): Effect.Effect<TokenStoreShape, never, R | FileServices | Digest.Digest> =>
+): Effect.Effect<Shape, never, R | FileServices | Digest.Digest> =>
 	Effect.gen(function* () {
 		const services = yield* Effect.context<FileServices | Digest.Digest>();
 		const fs = yield* FileSystem.FileSystem;
@@ -494,7 +502,7 @@ const recordOf = ({ tokens, pending }: SignInRecord): SignInRecord => ({
 	...(pending === undefined ? {} : { pending }),
 });
 
-const memoryStore: Effect.Effect<TokenStoreShape> = Effect.gen(function* () {
+const memoryStore: Effect.Effect<Shape> = Effect.gen(function* () {
 	const kept = yield* Ref.make(Option.none<SignInRecord>());
 	let held = false;
 	const take = Effect.acquireRelease(
@@ -575,73 +583,145 @@ const memoryStore: Effect.Effect<TokenStoreShape> = Effect.gen(function* () {
  *   clientId: "example-client",
  * }).pipe(Layer.provide(Crypto));
  *
- * const keep = Effect.fn(function* (tokens: TokenSet) {
- *   const store = yield* TokenStore;
+ * const keep = Effect.fn(function* (tokens: TokenSet.TokenSet) {
+ *   const store = yield* TokenStore.TokenStore;
  *   yield* store.withLock(store.write({ tokens }));
  *   return yield* store.protection;
  * });
  *
- * const signedIn = TokenStore.use((store) => store.read).pipe(Effect.map(Option.isSome), Effect.provide(Store));
+ * const signedIn = TokenStore.TokenStore.use((store) => store.read).pipe(Effect.map(Option.isSome), Effect.provide(Store));
  * ```
  *
  * @public
  */
-export class TokenStore extends Context.Service<TokenStore, TokenStoreShape>()("@effected/oauth/TokenStore") {
-	/**
-	 * A plain file, protected by its permissions. It never runs a keychain
-	 * program, so an encrypted file that another layer left is `locked`.
-	 */
-	static readonly layerFile = (
-		options: TokenStoreOptions,
-	): Layer.Layer<TokenStore, never, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
-		Layer.effect(TokenStore, fileStore(options, "plain"));
+export class TokenStore extends Context.Service<TokenStore, Shape>()("@effected/oauth/TokenStore") {}
 
-	/**
-	 * An encrypted file, or none: where the keychain cannot keep a key, the
-	 * first `write` fails as `keychain_unavailable`. `Session.signIn` asks for
-	 * the keychain before it opens anything. A caller who writes without
-	 * `Session` can ask for `protection` where nothing is stored yet. A plain
-	 * file that is there is read, and encrypted by the next `write`.
-	 *
-	 * A store copied from this one, as in `{ ...store, write }`, keeps that
-	 * check of the keychain. Build a store that keeps its records elsewhere
-	 * member by member.
-	 */
-	static readonly layerKeychain = (
-		options: TokenStoreOptions,
-	): Layer.Layer<
-		TokenStore,
-		never,
-		| FileSystem.FileSystem
-		| Path.Path
-		| Digest.Digest
-		| Aead.Aead
-		| SecureRandom.SecureRandom
-		| ChildProcessSpawner.ChildProcessSpawner
-	> => Layer.effect(TokenStore, fileStore(options, "encrypted", keysOf));
+/**
+ * A plain file, protected by its permissions. It never runs a keychain
+ * program, so an encrypted file that another layer left is `locked`.
+ *
+ * @public
+ */
+export const layerFile = (
+	options: Options,
+): Layer.Layer<TokenStore, never, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
+	Layer.effect(TokenStore, fileStore(options, "plain"));
 
-	/**
-	 * An encrypted file where the keychain works, and a plain one where it does
-	 * not. That is decided when a new file is made; after that `write` keeps the
-	 * form of the file it finds, so a plain file stays plain where the keychain
-	 * works, a new sign-in included. A `clear` before the next `write`, or
-	 * `layerKeychain`, changes that. An encrypted file whose key cannot be read is
-	 * `locked`, and is never replaced by a plain one. `protection` says which it
-	 * is, for a warning to the person.
-	 */
-	static readonly layer = (
-		options: TokenStoreOptions,
-	): Layer.Layer<
-		TokenStore,
-		never,
-		| FileSystem.FileSystem
-		| Path.Path
-		| Digest.Digest
-		| Aead.Aead
-		| SecureRandom.SecureRandom
-		| ChildProcessSpawner.ChildProcessSpawner
-	> => Layer.effect(TokenStore, fileStore(options, "either", keysOf));
+/**
+ * An encrypted file, or none: where the keychain cannot keep a key, the
+ * first `write` fails as `keychain_unavailable`. `Session.signIn` asks for
+ * the keychain before it opens anything. A caller who writes without
+ * `Session` can ask for `protection` where nothing is stored yet. A plain
+ * file that is there is read, and encrypted by the next `write`.
+ *
+ * A store copied from this one, as in `{ ...store, write }`, keeps that
+ * check of the keychain. Build a store that keeps its records elsewhere
+ * member by member.
+ *
+ * @public
+ */
+export const layerKeychain = (
+	options: Options,
+): Layer.Layer<
+	TokenStore,
+	never,
+	| FileSystem.FileSystem
+	| Path.Path
+	| Digest.Digest
+	| Aead.Aead
+	| SecureRandom.SecureRandom
+	| ChildProcessSpawner.ChildProcessSpawner
+> => Layer.effect(TokenStore, fileStore(options, "encrypted", keysOf));
 
-	/** The memory of this process, for tests and for a sign-in that ends with the program. Each build of it starts empty. */
-	static readonly layerMemory: Layer.Layer<TokenStore> = Layer.effect(TokenStore, memoryStore);
-}
+/**
+ * An encrypted file where the keychain works, and a plain one where it does
+ * not. That is decided when a new file is made; after that `write` keeps the
+ * form of the file it finds, so a plain file stays plain where the keychain
+ * works, a new sign-in included. A `clear` before the next `write`, or
+ * `layerKeychain`, changes that. An encrypted file whose key cannot be read is
+ * `locked`, and is never replaced by a plain one. `protection` says which it
+ * is, for a warning to the person.
+ *
+ * @public
+ */
+export const layer = (
+	options: Options,
+): Layer.Layer<
+	TokenStore,
+	never,
+	| FileSystem.FileSystem
+	| Path.Path
+	| Digest.Digest
+	| Aead.Aead
+	| SecureRandom.SecureRandom
+	| ChildProcessSpawner.ChildProcessSpawner
+> => Layer.effect(TokenStore, fileStore(options, "either", keysOf));
+
+/**
+ * The memory of this process, for tests and for a sign-in that ends with the
+ * program. Each build of it starts empty.
+ *
+ * @public
+ */
+export const layerMemory: Layer.Layer<TokenStore> = Layer.effect(TokenStore, memoryStore);
+
+/** A member of {@link makeTest} that is a function, not stubbed. It dies when its effect is run and not when it is called. */
+const uncalled = (member: string): Effect.Effect<never> =>
+	Effect.die(new Error(`TokenStore.makeTest: ${member}() was called but not stubbed — pass a \`${member}\` override.`));
+
+/** The same for a member that is an effect. */
+const unread = (member: string): Effect.Effect<never> =>
+	Effect.die(new Error(`TokenStore.makeTest: ${member} was read but not stubbed — pass a \`${member}\` override.`));
+
+/**
+ * A double for a store that fails as a test asks. `read`, `write`, `clear` and
+ * `protection` die when they are run unless they are stubbed, and the defect
+ * names the member.
+ *
+ * @remarks
+ * `withLock` runs its effect unless it is stubbed: **a recorded exception to the
+ * die-on-unstubbed rule.** `Session` reads, refreshes and writes inside it, so a
+ * test of a failing `write` would otherwise have to restate it each time. It
+ * keeps nobody out: for two callers at once use {@link TokenStore.layerMemory},
+ * which has a real lock. That one is also the better double wherever the store
+ * only has to work.
+ *
+ * It is for no issuer and no client id, so `Session.make` takes it with any
+ * client.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	read: overrides.read ?? unread("read"),
+	write: overrides.write ?? (() => uncalled("write")),
+	clear: overrides.clear ?? unread("clear"),
+	withLock: overrides.withLock ?? ((effect) => effect),
+	protection: overrides.protection ?? unread("protection"),
+});
+
+/**
+ * {@link TokenStore.makeTest} behind a `Layer`.
+ *
+ * @example
+ * ```ts
+ * import type { OAuthClient } from "@effected/oauth";
+ * import { Session, TokenStore } from "@effected/oauth/node";
+ * import { Effect } from "effect";
+ *
+ * declare const client: OAuthClient.OAuthClient;
+ *
+ * // A sign-in whose key the keychain does not give out here.
+ * const Locked = TokenStore.layerTest({
+ *   read: Effect.fail(TokenStore.TokenStoreError.make({ reason: "locked", message: "the keychain is locked" })),
+ * });
+ *
+ * const error = Session.make({ client }).pipe(
+ *   Effect.flatMap((session) => Effect.flip(session.accessToken)),
+ *   Effect.provide(Locked),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<TokenStore> =>
+	Layer.succeed(TokenStore, makeTest(overrides));

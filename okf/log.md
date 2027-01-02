@@ -60,6 +60,12 @@
 * Updated actions-attestation
 * Updated github-actions
 * Added Converting github cut its token client bundle by 4,651 bytes under rolldown and 2,455 under esbuild
+* Updated @effected/oauth
+* Updated Some subprocess paths record no spawn metric
+* Updated The system keychain holds a key, and a file holds the sign-in
+* Added Converting oauth took 99 bytes off its discover bundle under rolldown and added 151 from the root under esbuild
+* Updated Testing standards
+* Updated The oauth conversion branch took 99 bytes off the discover bundle under rolldown and added 151 from the root under esbuild
 
 ## 2027-01-01
 

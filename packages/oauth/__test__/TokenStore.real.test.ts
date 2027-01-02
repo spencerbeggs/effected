@@ -5,7 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { Platform } from "../src/internal/platform.js";
+import { Platform } from "../src/node/internal/platform.js";
 import { TokenStore } from "../src/node.js";
 import { holdsSecret } from "./support/client.js";
 import { Crypto, OPTIONS, RECORD, plainOf } from "./support/store.js";
@@ -52,7 +52,7 @@ describe("on a real disk", () => {
 					Layer.provide(Layer.merge(services, keychainIn(join(root, "keychain")))),
 				);
 				yield* Effect.gen(function* () {
-					const store = yield* TokenStore;
+					const store = yield* TokenStore.TokenStore;
 					yield* store.withLock(store.write(RECORD));
 					assert.strictEqual(yield* store.protection, "keychain");
 					const files = readdirSync(place);

@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"exactOptionalPropertyTypes": true,
+		"lib": ["esnext", "dom"],
+		"module": "nodenext",
+		"noUnusedLocals": true,
+		"outDir": "out",
+		"rootDir": "src",
+		"skipLibCheck": true,
+		"strict": true,
+		"target": "es2025",
+		"types": [],
+		"verbatimModuleSyntax": true
+	},
+	"include": ["src"],
+	"exclude": ["src/unannotated"]
+}

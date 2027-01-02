@@ -1,3 +1,10 @@
+/**
+ * An OAuth authorization server in memory, for tests of a program that signs
+ * in with `OAuthClient`.
+ *
+ * @packageDocumentation
+ */
+
 import * as Clock from "effect/Clock";
 import { Digest } from "effect/crypto";
 import * as Duration from "effect/Duration";
@@ -6,11 +13,11 @@ import { Base64Url } from "effect/encoding";
 import type { HttpBody, HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effect/http";
 import * as Layer from "effect/Layer";
-import { addressesOf, isSecure, isSecureEndpoint } from "./internal/endpoints.js";
-import type { OAuthEndpoints } from "./OAuthClient.js";
+import { addressesOf, isSecure, isSecureEndpoint } from "../internal/endpoints.js";
+import type * as OAuthMetadata from "../OAuthMetadata.js";
 
 /**
- * One grant of a {@link TestAuthServer}, as its `accessToken` option gets it.
+ * One grant of a {@link TestAuthServer.TestAuthServer}, as its `accessToken` option gets it.
  *
  * @public
  */
@@ -36,11 +43,11 @@ export interface TestAuthGrant {
 }
 
 /**
- * How a {@link TestAuthServer} answers sign-ins.
+ * How a {@link TestAuthServer.TestAuthServer} answers sign-ins.
  *
  * @public
  */
-export interface TestAuthServerOptions {
+export interface Options {
 	/**
 	 * The server's issuer, `https://issuer.example.com` by default. It is what
 	 * `OAuthClient.make` takes for one: https, or http on a loopback host.
@@ -57,7 +64,7 @@ export interface TestAuthServerOptions {
 	 * tells their requests apart by address. `authorization` may equal either:
 	 * only the browser goes there.
 	 */
-	readonly endpoints?: OAuthEndpoints;
+	readonly endpoints?: OAuthMetadata.Endpoints;
 	/**
 	 * Whether the server names its issuer in each callback, as RFC 9207 has it.
 	 * Then `authorize` answers `iss` too, and the metadata says so, so a callback
@@ -73,7 +80,7 @@ export interface TestAuthServerOptions {
 	 * @remarks
 	 * Two grants may get the same text. The server keeps no access token, and
 	 * knows a sign-in by its refresh tokens alone, so revoking such a token
-	 * changes nothing here, like any other access token. `Session.refused`
+	 * changes nothing here, like any other access token. `Session.replaceToken`
 	 * takes two equal tokens for one: called with that text again, it refreshes
 	 * again.
 	 *
@@ -94,7 +101,7 @@ export interface TestAuthServerOptions {
 }
 
 /**
- * What a {@link TestAuthServer} does with one request instead of answering it
+ * What a {@link TestAuthServer.TestAuthServer} does with one request instead of answering it
  * normally.
  *
  * @remarks
@@ -104,7 +111,7 @@ export interface TestAuthServerOptions {
  * - `drop_answer`: does what was asked, such as rotate the refresh token, and
  *   then loses the connection. `OAuthClient` fails as `no_answer`.
  * - `offline`: the connection is refused, so the request does not arrive and
- *   is not in {@link TestAuthServer.requests}. `OAuthClient` fails as
+ *   is not in {@link TestAuthServer.TestAuthServer.requests}. `OAuthClient` fails as
  *   `not_sent`.
  * - A status and a body: answers those.
  *
@@ -118,7 +125,7 @@ export type TestAuthBehaviour =
 
 /**
  * One request that arrived at the token or revocation endpoint of a
- * {@link TestAuthServer}, whether or not it was a proper one.
+ * {@link TestAuthServer.TestAuthServer}, whether or not it was a proper one.
  *
  * @public
  */
@@ -170,7 +177,7 @@ interface IssuedToken {
 const ISSUER = "https://issuer.example.com";
 
 /** The endpoints of an issuer that is given none. */
-const endpointsBelow = (issuer: string): OAuthEndpoints => {
+const endpointsBelow = (issuer: string): OAuthMetadata.Endpoints => {
 	const { origin, pathname } = new URL(issuer);
 	const base = `${origin}${pathname.replace(/\/$/, "")}/oauth`;
 	return { authorization: `${base}/authorize`, token: `${base}/token`, revocation: `${base}/revoke` };
@@ -179,7 +186,7 @@ const endpointsBelow = (issuer: string): OAuthEndpoints => {
 /** An address without its query, by which a request is matched. */
 const placeOf = ({ origin, pathname }: URL): string => `${origin}${pathname}`;
 
-const metadata = (issuer: string, endpoints: OAuthEndpoints, issuerInCallback: boolean) =>
+const metadata = (issuer: string, endpoints: OAuthMetadata.Endpoints, issuerInCallback: boolean) =>
 	Response.json({
 		issuer,
 		authorization_endpoint: endpoints.authorization,
@@ -274,12 +281,12 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   answered with tokens of its own instead, and those of the first stay good.
  *   A time before the first use, on a clock set back, is not within it.
  * - Revoking a refresh token ends its sign-in, and that is not counted in
- *   {@link TestAuthServer.signInEnded}.
+ *   {@link TestAuthServer.TestAuthServer.signInEnded}.
  * - A request is a `POST` of one form, sent as
  *   `application/x-www-form-urlencoded`, with no query on the address but
  *   the endpoint's own and no field twice, and has the code or token it is
  *   about. Any other is refused as `invalid_request`, spends nothing, and is
- *   in {@link TestAuthServer.requests} all the same.
+ *   in {@link TestAuthServer.TestAuthServer.requests} all the same.
  *
  * Time is read from the `Clock`, so `TestClock` drives `grace` and the expiry
  * of a token set. A request is acted on in one step: of two fibers that send
@@ -291,7 +298,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - The person: `authorize` consents at once, to any client, `redirect_uri`,
  *   scope and resource. A real issuer knows which it has registered.
  * - A client secret, and a `resource` or `scope` on a token request. None is
- *   looked at, only recorded in {@link TestAuthServer.requests}: a grant has
+ *   looked at, only recorded in {@link TestAuthServer.TestAuthServer.requests}: a grant has
  *   the scope and resource that were consented to.
  * - An API. Nothing checks an access token, and revoking one changes nothing.
  *   A real issuer may end the sign-in there.
@@ -320,7 +327,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *
  *   const redirectUri = "http://127.0.0.1:50123/callback";
  *   const { verifier, challenge } = yield* Pkce.make;
- *   const state = yield* Pkce.state;
+ *   const state = yield* Pkce.makeState;
  *   const { code } = yield* server.authorize(client.authorizeUrl({ challenge, state, redirectUri }));
  *   const tokens = yield* client.exchange({ code: Redacted.make(code), verifier, redirectUri });
  *
@@ -329,7 +336,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   const requests = yield* server.requests;
  *   return { error, sent: requests.filter(({ operation }) => operation === "refresh").length };
  * }).pipe(Effect.provide(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto)));
- * // `error` is an `OAuthRequestFailed` with the reason "no_answer", and `sent` is 1.
+ * // `error` is an `OAuthRequestFailedError` with the reason "no_answer", and `sent` is 1.
  * ```
  *
  * @public
@@ -346,8 +353,8 @@ export class TestAuthServer {
 	 * answers what the callback would bring.
 	 *
 	 * @remarks
-	 * A URL that is no request for a code with an `S256` challenge, from
-	 * `OAuthClient.authorizeUrl` of this issuer, is a defect that says what is
+	 * A URL that is no request for a code with an `S256` challenge, from the
+	 * `authorizeUrl` of a client for this issuer, is a defect that says what is
 	 * wrong with it.
 	 */
 	readonly authorize: (
@@ -379,13 +386,12 @@ export class TestAuthServer {
 	 * `false` does not prove that a token was sent once. A request met by `hang`,
 	 * `html`, `refuse` or a scripted answer spent nothing, so sending its token
 	 * again is a first use. After a revocation the sign-in is over already, and a
-	 * second use leaves this `false`. Count {@link TestAuthServer.requests} there.
+	 * second use leaves this `false`. Count {@link TestAuthServer.TestAuthServer.requests} there.
 	 */
 	readonly signInEnded: Effect.Effect<boolean>;
 
-	private constructor(
-		members: Pick<TestAuthServer, "issuer" | "layer" | "authorize" | "requests" | "next" | "signInEnded">,
-	) {
+	/** Use {@link TestAuthServer.make}. */
+	constructor(members: Pick<TestAuthServer, "issuer" | "layer" | "authorize" | "requests" | "next" | "signInEnded">) {
 		this.issuer = members.issuer;
 		this.layer = members.layer;
 		this.authorize = members.authorize;
@@ -393,220 +399,219 @@ export class TestAuthServer {
 		this.next = members.next;
 		this.signInEnded = members.signInEnded;
 	}
+}
 
-	/**
-	 * A new server, with no sign-in yet. It throws where `issuer` or one of
-	 * `endpoints` cannot be used, and names the option.
-	 */
-	static readonly make = ({
-		grace = 0,
-		expiresIn = 3_600,
-		issuer = ISSUER,
-		endpoints: given,
-		issuerInCallback = given?.issuerInCallback ?? false,
-		accessToken,
-	}: TestAuthServerOptions = {}): TestAuthServer => {
-		const unusable = (option: string, why: string) => new Error(`TestAuthServer.make: \`${option}\` ${why}`);
-		if (!isSecure(issuer)) throw unusable("issuer", "is neither https nor http on a loopback host");
-		const endpoints = { ...(given ?? endpointsBelow(issuer)) };
-		for (const name of ["authorization", "token", "revocation"] as const) {
-			const endpoint = endpoints[name];
-			if (endpoint !== undefined && !isSecureEndpoint(issuer, endpoint)) {
-				throw unusable(
-					`endpoints.${name}`,
-					"is neither https nor, for an issuer that is http, http on a loopback host",
-				);
-			}
+/**
+ * A new server, with no sign-in yet. It throws where `issuer` or one of
+ * `endpoints` cannot be used, and names the option.
+ *
+ * @public
+ */
+export const make = ({
+	grace = 0,
+	expiresIn = 3_600,
+	issuer = ISSUER,
+	endpoints: given,
+	issuerInCallback = given?.issuerInCallback ?? false,
+	accessToken,
+}: Options = {}): TestAuthServer => {
+	const unusable = (option: string, why: string) => new Error(`TestAuthServer.make: \`${option}\` ${why}`);
+	if (!isSecure(issuer)) throw unusable("issuer", "is neither https nor http on a loopback host");
+	const endpoints = { ...(given ?? endpointsBelow(issuer)) };
+	for (const name of ["authorization", "token", "revocation"] as const) {
+		const endpoint = endpoints[name];
+		if (endpoint !== undefined && !isSecureEndpoint(issuer, endpoint)) {
+			throw unusable(`endpoints.${name}`, "is neither https nor, for an issuer that is http, http on a loopback host");
 		}
-		const metadataAddresses = Object.values(addressesOf(issuer));
-		const authorizationUrl = new URL(endpoints.authorization);
-		const tokenUrl = new URL(endpoints.token);
-		const revocationUrl = endpoints.revocation === undefined ? undefined : new URL(endpoints.revocation);
-		if (revocationUrl !== undefined && placeOf(revocationUrl) === placeOf(tokenUrl)) {
-			throw unusable(
-				"endpoints.revocation",
-				"is the address of `endpoints.token`, so a request there could be for either",
-			);
-		}
-		const graceMillis = Duration.toMillis(grace);
-		const codes = new Map<string, IssuedCode>();
-		const refreshTokens = new Map<string, IssuedToken>();
-		const requests: Array<TestAuthRequest> = [];
-		const behaviours: Array<TestAuthBehaviour> = [];
-		let grants = 0;
-		let ended = false;
-
-		const endForReuse = (signIn: SignIn) => {
-			signIn.over = true;
-			ended = true;
-			return refusal("invalid_grant");
-		};
-
-		const grant = (operation: TestAuthGrant["operation"], signIn: SignIn, now: number) => {
-			const { clientId, scope, resource } = signIn;
-			// First of all: where it throws or answers no text, nothing is spent and no number is used.
-			const count = grants + 1;
-			const text =
-				accessToken === undefined
-					? `test-access-token-${count}`
-					: accessToken({
-							operation,
-							clientId,
-							...(scope === null ? {} : { scope }),
-							...(resource === null ? {} : { resource }),
-							expiresIn,
-							issuedAt: now,
-							count,
-						});
-			if (!text) throw new Error("TestAuthServer: `accessToken` answered an empty text");
-			grants = count;
-			const refreshToken = `test-refresh-token-${count}`;
-			refreshTokens.set(refreshToken, { signIn, spentAt: undefined, resent: false });
-			return Response.json({
-				access_token: text,
-				token_type: "Bearer",
-				expires_in: expiresIn,
-				refresh_token: refreshToken,
-				...(scope === null ? {} : { scope }),
-			});
-		};
-
-		const exchange = (form: Form, challenge: string, now: number) => {
-			const code = codes.get(form.code ?? "");
-			if (code === undefined || code.signIn.over || code.signIn.clientId !== form.client_id) {
-				return refusal("invalid_grant");
-			}
-			if (code.used) return endForReuse(code.signIn);
-			if (code.redirectUri !== form.redirect_uri || code.challenge !== challenge) return refusal("invalid_grant");
-			const granted = grant("exchange", code.signIn, now);
-			code.used = true;
-			return granted;
-		};
-
-		const refresh = (form: Form, now: number) => {
-			const token = refreshTokens.get(form.refresh_token ?? "");
-			if (token === undefined || token.signIn.over || token.signIn.clientId !== form.client_id) {
-				return refusal("invalid_grant");
-			}
-			if (token.spentAt === undefined) {
-				const granted = grant("refresh", token.signIn, now);
-				token.spentAt = now;
-				return granted;
-			}
-			if (token.resent || now < token.spentAt || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
-			const granted = grant("refresh", token.signIn, now);
-			token.resent = true;
-			return granted;
-		};
-
-		const revoke = (form: Form) => {
-			const token = refreshTokens.get(form.token ?? "");
-			// RFC 7009 has a token that is unknown, or already gone, count as revoked.
-			if (token === undefined) return new Response(null);
-			if (token.signIn.clientId !== form.client_id) return refusal("unauthorized_client");
-			token.signIn.over = true;
-			return new Response(null);
-		};
-
-		/** Acts on a request and answers it. Whatever has to be awaited comes first, so that nothing divides the act. */
-		const act = (operation: TestAuthRequest["operation"], form: Form): Effect.Effect<Response> => {
-			// RFC 6749 has a parameter without a value count as one left out.
-			if (!form[SUBJECT[operation]]) return Effect.succeed(refusal("invalid_request"));
-			switch (operation) {
-				case "exchange": {
-					const verifier = form.code_verifier ?? "";
-					return VERIFIER.test(verifier)
-						? Effect.zipWith(challengeOf(verifier), Clock.currentTimeMillis, (challenge, now) =>
-								exchange(form, challenge, now),
-							)
-						: Effect.succeed(refusal("invalid_request"));
-				}
-				case "refresh":
-					return Effect.map(Clock.currentTimeMillis, (now) => refresh(form, now));
-				case "revoke":
-					return Effect.sync(() => revoke(form));
-				case "unknown":
-					return Effect.succeed(refusal("unsupported_grant_type"));
-			}
-		};
-
-		// Uninterruptible: what arrived is acted on to its end, whatever became of the caller. Only the wait of `hang` is not.
-		const respond = (
-			request: HttpClientRequest.HttpClientRequest,
-			url: URL,
-			restore: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
-		): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
-			Effect.suspend(() => {
-				const answer = (response: Response) => HttpClientResponse.fromWeb(request, response);
-				if (request.method === "GET" && metadataAddresses.includes(url.href)) {
-					return Effect.succeed(answer(metadata(issuer, endpoints, issuerInCallback)));
-				}
-				const endpoint = [tokenUrl, revocationUrl].find((each) => each !== undefined && placeOf(each) === placeOf(url));
-				if (endpoint === undefined) {
-					return Effect.succeed(answer(new Response(null, { status: 404 })));
-				}
-
-				const behaviour = behaviours.shift();
-				if (behaviour === "offline") return lost(request, "ECONNREFUSED", "connect");
-				const arrived = recordOf(request, url, endpoint === revocationUrl);
-				requests.push(arrived);
-				const { operation, form, unreadable } = arrived;
-				const acted =
-					request.method === "POST" && url.search === endpoint.search && unreadable === undefined && isSingle(form)
-						? act(operation, form)
-						: Effect.succeed(refusal("invalid_request"));
-				if (behaviour === undefined) return Effect.map(acted, answer);
-				if (behaviour === "drop_answer") return Effect.andThen(acted, lost(request, "ECONNRESET", "read"));
-				if (behaviour === "hang") return restore(Effect.never);
-				if (behaviour === "refuse") return Effect.succeed(answer(refusal("invalid_client", 401)));
-				if (behaviour === "html") {
-					const page = new Response("<!doctype html><title>Sign in</title>", {
-						headers: { "content-type": "text/html" },
-					});
-					return Effect.succeed(answer(page));
-				}
-				return Effect.succeed(answer(scripted(behaviour)));
-			});
-		const client = HttpClient.make((request, url) =>
-			Effect.uninterruptibleMask((restore) => respond(request, url, restore)),
+	}
+	const metadataAddresses = Object.values(addressesOf(issuer));
+	const authorizationUrl = new URL(endpoints.authorization);
+	const tokenUrl = new URL(endpoints.token);
+	const revocationUrl = endpoints.revocation === undefined ? undefined : new URL(endpoints.revocation);
+	if (revocationUrl !== undefined && placeOf(revocationUrl) === placeOf(tokenUrl)) {
+		throw unusable(
+			"endpoints.revocation",
+			"is the address of `endpoints.token`, so a request there could be for either",
 		);
+	}
+	const graceMillis = Duration.toMillis(grace);
+	const codes = new Map<string, IssuedCode>();
+	const refreshTokens = new Map<string, IssuedToken>();
+	const requests: Array<TestAuthRequest> = [];
+	const behaviours: Array<TestAuthBehaviour> = [];
+	let grants = 0;
+	let ended = false;
 
-		const authorize: TestAuthServer["authorize"] = (text) =>
-			Effect.suspend(() => {
-				const wrong = (what: string) => Effect.die(new Error(`TestAuthServer.authorize: ${what}`));
-				const url = URL.canParse(text) ? new URL(text) : undefined;
-				if (url === undefined || placeOf(url) !== placeOf(authorizationUrl)) {
-					return wrong("the address is not this issuer's authorization endpoint");
-				}
-				const query = url.searchParams;
-				if (query.get("response_type") !== "code") return wrong("response_type is not code");
-				if (query.get("code_challenge_method") !== "S256") return wrong("code_challenge_method is not S256");
-				const clientId = query.get("client_id");
-				const redirectUri = query.get("redirect_uri");
-				const state = query.get("state");
-				const challenge = query.get("code_challenge");
-				if (!clientId) return wrong("client_id is missing");
-				if (!redirectUri) return wrong("redirect_uri is missing");
-				if (!state) return wrong("state is missing");
-				if (!challenge) return wrong("code_challenge is missing");
-				const code = `test-code-${codes.size + 1}`;
-				const signIn: SignIn = { clientId, scope: query.get("scope"), resource: query.get("resource"), over: false };
-				codes.set(code, { signIn, redirectUri, challenge, used: false });
-				return Effect.succeed({ code, state, ...(issuerInCallback ? { iss: issuer } : {}) });
-			});
+	const endForReuse = (signIn: SignIn) => {
+		signIn.over = true;
+		ended = true;
+		return refusal("invalid_grant");
+	};
 
-		return new TestAuthServer({
-			issuer,
-			layer: Layer.succeed(HttpClient.HttpClient, client),
-			authorize,
-			requests: Effect.sync(() => [...requests]),
-			next: (behaviour) =>
-				Effect.sync(() => {
-					// Throws here, where the test is wrong, and not in the request that would get it.
-					if (typeof behaviour === "object") scripted(behaviour);
-					behaviours.push(behaviour);
-				}),
-			signInEnded: Effect.sync(() => ended),
+	const grant = (operation: TestAuthGrant["operation"], signIn: SignIn, now: number) => {
+		const { clientId, scope, resource } = signIn;
+		// First of all: where it throws or answers no text, nothing is spent and no number is used.
+		const count = grants + 1;
+		const text =
+			accessToken === undefined
+				? `test-access-token-${count}`
+				: accessToken({
+						operation,
+						clientId,
+						...(scope === null ? {} : { scope }),
+						...(resource === null ? {} : { resource }),
+						expiresIn,
+						issuedAt: now,
+						count,
+					});
+		if (!text) throw new Error("TestAuthServer: `accessToken` answered an empty text");
+		grants = count;
+		const refreshToken = `test-refresh-token-${count}`;
+		refreshTokens.set(refreshToken, { signIn, spentAt: undefined, resent: false });
+		return Response.json({
+			access_token: text,
+			token_type: "Bearer",
+			expires_in: expiresIn,
+			refresh_token: refreshToken,
+			...(scope === null ? {} : { scope }),
 		});
 	};
-}
+
+	const exchange = (form: Form, challenge: string, now: number) => {
+		const code = codes.get(form.code ?? "");
+		if (code === undefined || code.signIn.over || code.signIn.clientId !== form.client_id) {
+			return refusal("invalid_grant");
+		}
+		if (code.used) return endForReuse(code.signIn);
+		if (code.redirectUri !== form.redirect_uri || code.challenge !== challenge) return refusal("invalid_grant");
+		const granted = grant("exchange", code.signIn, now);
+		code.used = true;
+		return granted;
+	};
+
+	const refresh = (form: Form, now: number) => {
+		const token = refreshTokens.get(form.refresh_token ?? "");
+		if (token === undefined || token.signIn.over || token.signIn.clientId !== form.client_id) {
+			return refusal("invalid_grant");
+		}
+		if (token.spentAt === undefined) {
+			const granted = grant("refresh", token.signIn, now);
+			token.spentAt = now;
+			return granted;
+		}
+		if (token.resent || now < token.spentAt || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
+		const granted = grant("refresh", token.signIn, now);
+		token.resent = true;
+		return granted;
+	};
+
+	const revoke = (form: Form) => {
+		const token = refreshTokens.get(form.token ?? "");
+		// RFC 7009 has a token that is unknown, or already gone, count as revoked.
+		if (token === undefined) return new Response(null);
+		if (token.signIn.clientId !== form.client_id) return refusal("unauthorized_client");
+		token.signIn.over = true;
+		return new Response(null);
+	};
+
+	/** Acts on a request and answers it. Whatever has to be awaited comes first, so that nothing divides the act. */
+	const act = (operation: TestAuthRequest["operation"], form: Form): Effect.Effect<Response> => {
+		// RFC 6749 has a parameter without a value count as one left out.
+		if (!form[SUBJECT[operation]]) return Effect.succeed(refusal("invalid_request"));
+		switch (operation) {
+			case "exchange": {
+				const verifier = form.code_verifier ?? "";
+				return VERIFIER.test(verifier)
+					? Effect.zipWith(challengeOf(verifier), Clock.currentTimeMillis, (challenge, now) =>
+							exchange(form, challenge, now),
+						)
+					: Effect.succeed(refusal("invalid_request"));
+			}
+			case "refresh":
+				return Effect.map(Clock.currentTimeMillis, (now) => refresh(form, now));
+			case "revoke":
+				return Effect.sync(() => revoke(form));
+			case "unknown":
+				return Effect.succeed(refusal("unsupported_grant_type"));
+		}
+	};
+
+	// Uninterruptible: what arrived is acted on to its end, whatever became of the caller. Only the wait of `hang` is not.
+	const respond = (
+		request: HttpClientRequest.HttpClientRequest,
+		url: URL,
+		restore: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
+	): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
+		Effect.suspend(() => {
+			const answer = (response: Response) => HttpClientResponse.fromWeb(request, response);
+			if (request.method === "GET" && metadataAddresses.includes(url.href)) {
+				return Effect.succeed(answer(metadata(issuer, endpoints, issuerInCallback)));
+			}
+			const endpoint = [tokenUrl, revocationUrl].find((each) => each !== undefined && placeOf(each) === placeOf(url));
+			if (endpoint === undefined) {
+				return Effect.succeed(answer(new Response(null, { status: 404 })));
+			}
+
+			const behaviour = behaviours.shift();
+			if (behaviour === "offline") return lost(request, "ECONNREFUSED", "connect");
+			const arrived = recordOf(request, url, endpoint === revocationUrl);
+			requests.push(arrived);
+			const { operation, form, unreadable } = arrived;
+			const acted =
+				request.method === "POST" && url.search === endpoint.search && unreadable === undefined && isSingle(form)
+					? act(operation, form)
+					: Effect.succeed(refusal("invalid_request"));
+			if (behaviour === undefined) return Effect.map(acted, answer);
+			if (behaviour === "drop_answer") return Effect.andThen(acted, lost(request, "ECONNRESET", "read"));
+			if (behaviour === "hang") return restore(Effect.never);
+			if (behaviour === "refuse") return Effect.succeed(answer(refusal("invalid_client", 401)));
+			if (behaviour === "html") {
+				const page = new Response("<!doctype html><title>Sign in</title>", {
+					headers: { "content-type": "text/html" },
+				});
+				return Effect.succeed(answer(page));
+			}
+			return Effect.succeed(answer(scripted(behaviour)));
+		});
+	const client = HttpClient.make((request, url) =>
+		Effect.uninterruptibleMask((restore) => respond(request, url, restore)),
+	);
+
+	const authorize: TestAuthServer["authorize"] = (text) =>
+		Effect.suspend(() => {
+			const wrong = (what: string) => Effect.die(new Error(`TestAuthServer.authorize: ${what}`));
+			const url = URL.canParse(text) ? new URL(text) : undefined;
+			if (url === undefined || placeOf(url) !== placeOf(authorizationUrl)) {
+				return wrong("the address is not this issuer's authorization endpoint");
+			}
+			const query = url.searchParams;
+			if (query.get("response_type") !== "code") return wrong("response_type is not code");
+			if (query.get("code_challenge_method") !== "S256") return wrong("code_challenge_method is not S256");
+			const clientId = query.get("client_id");
+			const redirectUri = query.get("redirect_uri");
+			const state = query.get("state");
+			const challenge = query.get("code_challenge");
+			if (!clientId) return wrong("client_id is missing");
+			if (!redirectUri) return wrong("redirect_uri is missing");
+			if (!state) return wrong("state is missing");
+			if (!challenge) return wrong("code_challenge is missing");
+			const code = `test-code-${codes.size + 1}`;
+			const signIn: SignIn = { clientId, scope: query.get("scope"), resource: query.get("resource"), over: false };
+			codes.set(code, { signIn, redirectUri, challenge, used: false });
+			return Effect.succeed({ code, state, ...(issuerInCallback ? { iss: issuer } : {}) });
+		});
+
+	return new TestAuthServer({
+		issuer,
+		layer: Layer.succeed(HttpClient.HttpClient, client),
+		authorize,
+		requests: Effect.sync(() => [...requests]),
+		next: (behaviour) =>
+			Effect.sync(() => {
+				// Throws here, where the test is wrong, and not in the request that would get it.
+				if (typeof behaviour === "object") scripted(behaviour);
+				behaviours.push(behaviour);
+			}),
+		signInEnded: Effect.sync(() => ended),
+	});
+};

@@ -1,30 +1,29 @@
 // A store and a client that are not for the same sign-in: `Session.make` says so before anything is read or sent.
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Exit } from "effect";
-import type { OAuthClientOptions, OAuthEndpoints } from "../src/index.js";
-import { OAuthClient } from "../src/index.js";
-import type { TokenStoreShape } from "../src/node.js";
+import { Cause, Effect, Exit, Redacted } from "effect";
 import { Session, TokenStore } from "../src/node.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import type * as OAuthMetadata from "../src/OAuthMetadata.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, ENDPOINTS, ISSUER, RESOURCE } from "./support/client.js";
 import type { FileLayer } from "./support/store.js";
 import { DIRECTORY, RECORD, makeMachine } from "./support/store.js";
 
-type Identity = Pick<OAuthClientOptions<never, never>, "issuer" | "clientId" | "resource">;
+type Identity = Pick<OAuthClient.Options<never, never>, "issuer" | "clientId" | "resource">;
 
 const PLAIN: Identity = { issuer: ISSUER, clientId: CLIENT_ID };
 const FULL: Identity = { ...PLAIN, resource: RESOURCE };
 /** An issuer whose address holds what no error may show. */
 const PRIVATE = "https://person:hunter2@issuer.example.com";
 
-const clientFor = (identity: Identity, endpoints?: OAuthEndpoints) =>
+const clientFor = (identity: Identity, endpoints?: OAuthMetadata.Endpoints) =>
 	OAuthClient.make({ ...identity, scopes: ["read"], ...(endpoints === undefined ? {} : { endpoints }) }).pipe(
 		Effect.provide(TestAuthServer.make({ issuer: identity.issuer }).layer),
 	);
 
-const makeWith = <E>(client: OAuthClient<E>, store: TokenStoreShape) =>
-	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore, store)));
+const makeWith = <E>(client: OAuthClient.OAuthClient<E>, store: TokenStore.Shape) =>
+	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore.TokenStore, store)));
 
 /** The defect's message, or `undefined` for a session that was made. */
 const defectOf = <A, E>(exit: Exit.Exit<A, E>): string | undefined => {
@@ -84,13 +83,24 @@ describe("Session.make over a store in a file", () => {
 		Effect.gen(function* () {
 			const { store } = yield* makeMachine();
 			const other = { ...(yield* store("layerKeychain", FULL)) };
-			const client = { ...(yield* clientFor(PLAIN, ENDPOINTS)) } as OAuthClient;
+			const client = { ...(yield* clientFor(PLAIN, ENDPOINTS)) };
 			assert.include(defectOf(yield* makeWith(client, other)) ?? "", "They differ in: resource.");
 			const own = { ...(yield* store("layerFile", PLAIN)) };
 			assert.isUndefined(defectOf(yield* makeWith(client, own)));
 		}),
 	);
 });
+
+it.effect("a client with a refresh of its own is still told apart from a store for another client id", () =>
+	Effect.gen(function* () {
+		const { store } = yield* makeMachine();
+		const client = yield* clientFor(PLAIN, ENDPOINTS);
+		const wrapped: OAuthClient.OAuthClient = { ...client, refresh: client.refresh };
+		const other = yield* store("layerFile", { ...PLAIN, clientId: "other-client" });
+		assert.include(defectOf(yield* makeWith(wrapped, other)) ?? "", "They differ in: clientId.");
+		assert.isUndefined(defectOf(yield* makeWith(wrapped, yield* store("layerFile", PLAIN))));
+	}),
+);
 
 describe("Session.make over a store that is for no sign-in of its own", () => {
 	it.effect("layerMemory takes any client", () =>
@@ -109,4 +119,49 @@ describe("Session.make over a store that is for no sign-in of its own", () => {
 			assert.isUndefined(defectOf(yield* makeWith(client, { read, write, clear, withLock, protection })));
 		}),
 	);
+});
+
+describe("Session.make over a client with no issuer to check a callback against", () => {
+	const ISSUER_MARK = Symbol.for("@effected/oauth/callback-issuer/1");
+	const wiped = Redacted.make([ISSUER, false]);
+	Redacted.wipeUnsafe(wiped);
+
+	for (const [what, change] of [
+		[
+			"built member by member",
+			({ authorizeUrl, exchange, refresh, revoke }: OAuthClient.OAuthClient) => ({
+				authorizeUrl,
+				exchange,
+				refresh,
+				revoke,
+			}),
+		],
+		[
+			"whose issuer is of another shape",
+			(client: OAuthClient.OAuthClient) => ({ ...client, [ISSUER_MARK]: Redacted.make([ISSUER]) }),
+		],
+		[
+			"whose issuer this copy of effect cannot open",
+			(client: OAuthClient.OAuthClient) => ({ ...client, [ISSUER_MARK]: wiped }),
+		],
+	] as const) {
+		it.effect(`${what}: is a defect that says how to build one, before the store is used`, () =>
+			Effect.gen(function* () {
+				for (const endpoints of [ENDPOINTS, undefined]) {
+					const client = yield* clientFor({ ...PLAIN, issuer: PRIVATE }, endpoints);
+					// Every member dies when it is run, `withLock` too, which would run its effect unstubbed.
+					const store = TokenStore.makeTest({ withLock: () => Effect.die(new Error("the store was used")) });
+					// The control: the client itself and a copy of it make a session over the same store.
+					assert.isUndefined(defectOf(yield* makeWith(client, store)));
+					assert.isUndefined(defectOf(yield* makeWith({ ...client }, store)));
+					const message = defectOf(yield* makeWith(change(client), store)) ?? "";
+					assert.include(message, "Session.make: the client names no issuer");
+					assert.include(message, "OAuthClient.make");
+					assert.include(message, "{ ...client, refresh }");
+					assert.notInclude(message, "hunter2");
+					assert.notInclude(message, "example.com");
+				}
+			}),
+		);
+	}
 });

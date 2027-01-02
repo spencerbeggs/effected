@@ -15,9 +15,9 @@ sources:
     author: human:spencerbeggs
     last_modified: 2026-12-23T00:00:00Z
   - id: store
-    resource: ../../packages/oauth/src/TokenStore.ts
+    resource: ../../packages/oauth/src/node/TokenStore.ts
   - id: keychain
-    resource: ../../packages/oauth/src/internal/keychain.ts
+    resource: ../../packages/oauth/src/node/internal/keychain.ts
   - id: security-c
     resource: https://github.com/apple-oss-distributions/Security/blob/Security-61901.120.67/SecurityTool/macOS/security.c
     title: "Apple's published source of security: the interactive mode reads into a buffer of MAX_LINE_LEN, 4096"
@@ -26,10 +26,10 @@ sources:
     title: "Apple's published source of security: readline returns once buffer_size - 1 characters are read"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T15:03:53Z
+  at: 2027-01-02T18:17:46Z
 x-okfit-integrity:
   generated:
-    body: f56340ddf217ee09
+    body: 76012d39fdffc4ea
 ---
 
 # The system keychain holds a key, and a file holds the sign-in
@@ -62,7 +62,7 @@ The tokens are in one file, which `AtomicFile.write` replaces whole with mode 06
 
 [^issue]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner
-[^store]: `packages/oauth/src/TokenStore.ts`
-[^keychain]: `packages/oauth/src/internal/keychain.ts`
+[^store]: `packages/oauth/src/node/TokenStore.ts`
+[^keychain]: `packages/oauth/src/node/internal/keychain.ts`
 [^security-c]: <https://github.com/apple-oss-distributions/Security/blob/Security-61901.120.67/SecurityTool/macOS/security.c>
 [^readline-c]: <https://github.com/apple-oss-distributions/Security/blob/Security-61901.120.67/SecurityTool/macOS/readline.c>

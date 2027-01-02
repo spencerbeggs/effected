@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Effect, Fiber, Layer } from "effect";
+import { Effect, Fiber, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthEndpoints, OAuthMetadataError } from "../src/index.js";
-import { OAuthClient, OAuthMetadata } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
+import * as OAuthMetadata from "../src/OAuthMetadata.js";
 import {
 	ENDPOINTS,
 	ISSUER,
@@ -37,7 +37,7 @@ const { endpoints: _, ...withoutEndpoints } = options;
 
 /** The two ways to read an issuer's metadata: alone, and by making a client that is given no endpoints. */
 const readers: ReadonlyArray<
-	readonly [string, (issuer: string) => Effect.Effect<unknown, OAuthMetadataError, HttpClient.HttpClient>]
+	readonly [string, (issuer: string) => Effect.Effect<unknown, OAuthMetadata.OAuthMetadataError, HttpClient.HttpClient>]
 > = [
 	["discover", (issuer) => OAuthMetadata.discover(issuer)],
 	["make", (issuer) => OAuthClient.make({ ...withoutEndpoints, issuer })],
@@ -56,7 +56,7 @@ const reading = (respond: (sent: Sent) => Response | Promise<Response>, issuer: 
 const failing = (respond: () => Response | Promise<Response>, issuer: string = ISSUER) =>
 	Effect.gen(function* () {
 		const fake = fakeFetch(respond);
-		const errors: Array<OAuthMetadataError> = [];
+		const errors: Array<OAuthMetadata.OAuthMetadataError> = [];
 		for (const [, read] of readers) errors.push(yield* Effect.flip(read(issuer)).pipe(Effect.provide(fake.layer)));
 		const [error, second] = errors;
 		if (error === undefined) return assert.fail("no reader ran");
@@ -77,7 +77,10 @@ describe("OAuthMetadata.discover", () => {
 			return Effect.gen(function* () {
 				assert.deepStrictEqual<unknown>(yield* OAuthMetadata.discover(ISSUER), found);
 				const client = yield* OAuthClient.make(withoutEndpoints);
-				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), { issuer: ISSUER, issuerRequired: value === true });
+				assert.deepStrictEqual(
+					OAuthClient.callbackIssuer(client),
+					Option.some({ issuer: ISSUER, issuerRequired: value === true }),
+				);
 			}).pipe(Effect.provide(fake.layer));
 		});
 	}
@@ -85,7 +88,7 @@ describe("OAuthMetadata.discover", () => {
 	it.effect("answers the endpoints in the issuer's document", () => {
 		const fake = fakeFetch(() => json(metadata()));
 		return Effect.gen(function* () {
-			const endpoints: OAuthEndpoints = yield* OAuthMetadata.discover(ISSUER);
+			const endpoints: OAuthMetadata.Endpoints = yield* OAuthMetadata.discover(ISSUER);
 			assert.deepStrictEqual(endpoints, ENDPOINTS);
 			const [sent] = fake.sent;
 			assert.lengthOf(fake.sent, 1);
@@ -348,7 +351,7 @@ describe("OAuthClient.make without endpoints", () => {
 
 describe("how the metadata is asked for", () => {
 	const limits: ReadonlyArray<
-		readonly [string, number, Effect.Effect<unknown, OAuthMetadataError, HttpClient.HttpClient>]
+		readonly [string, number, Effect.Effect<unknown, OAuthMetadata.OAuthMetadataError, HttpClient.HttpClient>]
 	> = [
 		["discover", 30, OAuthMetadata.discover(ISSUER)],
 		["make", 30, OAuthClient.make(withoutEndpoints)],
@@ -585,7 +588,7 @@ describe("what a failure and a span say", () => {
 	const SHOWN = `${ISSUER}/a`;
 	/** An issuer with something secret wherever an address can hold it. */
 	const PRIVATE = `https://secret-client:secret-client@issuer.example.com/a?key=secret-client#secret-client`;
-	const answers: ReadonlyArray<readonly [OAuthMetadataError["reason"], () => Response]> = [
+	const answers: ReadonlyArray<readonly [OAuthMetadata.OAuthMetadataError["reason"], () => Response]> = [
 		[
 			"unreachable",
 			() => {

@@ -1279,5 +1279,29 @@
 		},
 		"rolldown": 2000,
 		"esbuild": 2000
+	},
+	{
+		"package": "@effected/oauth",
+		"entry": ".",
+		"member": "OAuthMetadata.discover",
+		"marker": "effected.oauth.OAuthMetadata.discover",
+		"absent": {
+			"rolldown": ["effected.oauth.OAuthClient.make", "effected.oauth.OAuthClient.refresh"],
+			"esbuild": ["effected.oauth.OAuthClient.make", "effected.oauth.OAuthClient.refresh"]
+		},
+		"rolldown": 9000,
+		"esbuild": 9500
+	},
+	{
+		"package": "@effected/oauth",
+		"entry": "./OAuthMetadata",
+		"member": "discover",
+		"marker": "effected.oauth.OAuthMetadata.discover",
+		"absent": {
+			"rolldown": ["effected.oauth.OAuthClient.make", "effected.oauth.OAuthClient.refresh"],
+			"esbuild": ["effected.oauth.OAuthClient.make", "effected.oauth.OAuthClient.refresh"]
+		},
+		"rolldown": 9000,
+		"esbuild": 9500
 	}
 ]

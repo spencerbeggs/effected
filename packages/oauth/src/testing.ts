@@ -6,6 +6,5 @@
  * @packageDocumentation
  */
 
-export type { OAuthEndpoints } from "./OAuthClient.js";
-export type { TestAuthBehaviour, TestAuthGrant, TestAuthRequest, TestAuthServerOptions } from "./TestAuthServer.js";
-export { TestAuthServer } from "./TestAuthServer.js";
+/** An OAuth authorization server in memory, behind an `HttpClient`. */
+export * as TestAuthServer from "./testing/TestAuthServer.js";

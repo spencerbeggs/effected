@@ -53,6 +53,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2027-01-02T00:00:00Z"
+  - id: owner-oauth-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2027-01-02T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -61,14 +65,14 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T15:14:27Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: dd2a0bfa1b212bee
+    body: eed7ef5b71a9c314
   verified:
     by: human:spencer
-    at: 2027-01-02T16:26:25Z
-    content: 3012081b192b8bf6
+    at: 2027-01-02T20:43:33Z
+    content: 114c373af01f3d65
     resources:
       '../../packages/git/src/GitCommand.ts': f2be6fd813732f37
 verified:
@@ -98,6 +102,8 @@ verified:
     at: 2027-01-02T02:42:40Z
   - by: human:spencer
     at: 2027-01-02T16:26:25Z
+  - by: human:spencer
+    at: 2027-01-02T20:43:33Z
 ---
 
 # One name per concept across the kit
@@ -126,7 +132,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`), decided by the owner too.[^owner-leaf-ruling] A blocking function is the one exception: it ends in `Sync` and nothing more ([its row](#names-that-had-no-rule)). The rule will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
-| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
+| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] The same holds where the constructor is an `Effect` value and no function: `Pkce.make` makes the pair, and `Pkce.makeState` a `state`.[^owner-oauth-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
 | Edit entry points | One `XFormat` module holds `format` and `modify` and their variants. | `JsoncFormatter`, `JsoncModifier` (become `JsoncFormat`) | 4, in 2 modules | `SemVerRange.ts:455` `format`. Effect has no edit module |
 | Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. A struct field that holds a layer starts with `layer` too (`TestIssuer.layerResolver` and `layerHttpClient` in `jwt`). Decided by the owner on 2026-12-30.[^owner-leaf-ruling] New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
 | No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `noop`, or `makeNoop` and `makeTest` when a function builds it. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `Default` in `@effected/npm` (1), `recording` (7) | 16 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop`; `cluster/MessageStorage.ts:997` `noop`, a service value |
@@ -146,6 +152,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Blocking function that returns a `Result` | It keeps the suffix `Sync` and takes no `Result` suffix: `Confine.realSync`, `DescendSync.descendSync`, `PrebuiltBinary.resolveSync`, `RunOnce.runSync`. Decided by the owner.[^owner-sync-ruling] A member with no `Sync` in its own name takes `Result` as any other does, even where its module's name ends in `Sync`: `ToolDiscoverySync`'s method is `resolveResult`. | 0, because nothing is renamed | None cited |
 | Function named like its module | It keeps the name when the module is that operation: `Descend.descend` in `walker`, and `StructWithAdditional.StructWithAdditional` in `schemastore`, which is a type too. When the module is better named for the thing the function works on, rename both, and the function is a bare verb: `annotateEncodedKey` became `EncodedKey.annotate`. Approved by the owner.[^owner-sync-ruling] | 1 | None cited |
 | Function whose module's name states its qualifier | It drops the qualifier: `confineByRegion` is `ConfineByRegion.confine`, and its blocking twin is `ConfineByRegion.confineSync`. Its span name and the prefix of its defect messages do not follow. Decided by the owner.[^owner-short-name-ruling] | 2 | None cited |
+| Class with a private constructor whose statics become module exports | It may become an exported interface of the same name, and `make` answers a plain object. The name is then a type and no key of its module. The owner decided this for two classes of `oauth`, `OAuthClient.OAuthClient` and `Session.Session`.[^owner-oauth-ruling] `TestAuthServer` in the same package stays a class. Propose another case to the owner, where nothing tests `instanceof` and callers copy the value with a spread. | 2 | None cited |
 | Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -255,6 +262,14 @@ missing here follows from its row in the tables.
 | Types `RepositorySettings`, `RepositoryVisibility` | `GitHubRepository.Settings`, `GitHubRepository.Visibility`[^owner-github-ruling] |
 | Type `IssueKeywordFamily` | `IssueReferences.KeywordFamily`[^owner-github-ruling] |
 | The unnamed types of a release's patch and of an uploaded asset | `GitHubRelease.Patch`, `GitHubRelease.AssetInput`[^owner-github-ruling] |
+| `Pkce.state` | `Pkce.makeState`, beside `Pkce.make`[^owner-oauth-ruling] |
+| `TokenSet.Stored`, the codec | `TokenSet.FromStored`, named for its encoded side[^owner-oauth-ruling] |
+| Type `StoredTokenSet` | `TokenSet.Stored`, which was the codec's name[^owner-oauth-ruling] |
+| Type `OAuthEndpoints` | `OAuthMetadata.Endpoints`[^owner-oauth-ruling] |
+| Type `LoopbackListener` | `LoopbackCallback.Listener`[^owner-oauth-ruling] |
+| The unnamed type that `Pkce.make` answers | `Pkce.Pair`[^owner-oauth-ruling] |
+| `session.refused(token)` | `session.replaceToken(token)`, because the method answers another token[^owner-oauth-ruling] |
+| The field `error` of `OAuthRequestFailedError` and `CallbackError` | `code`, because it holds an OAuth error code[^owner-oauth-ruling] |
 
 ## Choices
 
@@ -291,6 +306,13 @@ alternative.
   - Decided: `ConfineByRegion.confine`, because the module's name already says by
     region.
   - Rejected: `ConfineByRegion.confineByRegion`, because it says so twice.
+- **Class with a private constructor whose statics become module exports.**
+  Decided by the owner on 2027-01-02 for `OAuthClient` and `Session` of
+  `oauth`.[^owner-oauth-ruling] Another case is proposed to the owner.
+  - Decided: an interface. A caller wraps the value as `{ ...client, refresh }`,
+    which was never an instance of the class, and no constructor is published.
+  - Rejected: a class with a public constructor marked "use `make`", because its
+    only gain is an `instanceof` that the spread does not pass.
 - **`Effect` form of a parser that cannot fail.**
   - Recommended: `parseEffect`, because the bare name is already the plain
     value and the suffix names what differs.
@@ -464,6 +486,11 @@ Inside a namespace:[^owner-prefix-ruling]
   `Attestation.AttestationRecord`, `Repo.RepoRef` and
   `TestArtifactServer.TestArtifactRequest`, and `ActionsOidc.testClaims` stays as
   the owner named it.
+  The owner approved these in `oauth` on 2027-01-02:[^owner-oauth-ruling]
+  `OAuthMetadata.Endpoints`, `Pkce.Pair`, `TokenSet.Stored` and
+  `LoopbackCallback.Listener`. The owner kept the names of
+  `TestAuthServer.TestAuthRequest`, `.TestAuthGrant` and `.TestAuthBehaviour`,
+  of `Session.SignInWithOpenOptions`, and of the function `Pkce.challengeOf`.
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
@@ -576,6 +603,9 @@ even when a schema and a type share it.
     names of the `github` conversion, its nine proposed names, the short and
     kept names of its name table, and the `error` prefix of the factories in
     `GraphQL`.
+[^owner-oauth-ruling]: conversation with the repository owner, 2027-01-02: the
+    names of the `oauth` conversion, kept and new, and the two classes of it
+    that became interfaces.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a

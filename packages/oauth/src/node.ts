@@ -10,14 +10,11 @@
  * @packageDocumentation
  */
 
-export { Browser, BrowserError } from "./Browser.js";
-export type { LoopbackCallbackOptions, LoopbackListener } from "./LoopbackCallback.js";
-export { CallbackError, LoopbackCallback } from "./LoopbackCallback.js";
-// The types alone, for `Session` and `SignInRecord`: the classes themselves are the root's.
-export type { CallbackIssuer, OAuthClient, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
-export type { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
-export type { SessionOptions, SignInOptions, SignInWithOpenOptions } from "./Session.js";
-export { Session, SignInRequired } from "./Session.js";
-export type { StoredTokenSet, TokenSet } from "./TokenSet.js";
-export type { SignInRecord, TokenStoreOptions, TokenStoreShape } from "./TokenStore.js";
-export { TokenStore, TokenStoreError } from "./TokenStore.js";
+/** Opens the person's browser, and the error for one that did not open. */
+export * as Browser from "./node/Browser.js";
+/** Receives the authorization code on `127.0.0.1`. */
+export * as LoopbackCallback from "./node/LoopbackCallback.js";
+/** One stored sign-in, used and refreshed by several processes. */
+export * as Session from "./node/Session.js";
+/** Keeps the tokens of a sign-in, in a file, with the system keychain or in memory. */
+export * as TokenStore from "./node/TokenStore.js";

@@ -45,20 +45,35 @@ sources:
     resource: ../../lib/scripts/span-index.ts
   - id: expand-wildcards
     resource: ../../packages/bundler/src/entries/expand-wildcards.ts
+  - id: oauth-consumer
+    resource: ../../packages/oauth/__test__/integration/built-package.int.test.ts
   - id: effect-equal
     resource: ../../.repos/effect/packages/effect/src/Equal.ts
   - id: effect-hash
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:48:45Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: bbbbbb0bece6ddce
+    body: 93870aba66f90aac
   verified:
     by: human:spencer
-    at: 2027-01-02T01:23:24Z
-    content: 8f7742dcab065f3f
+    at: 2027-01-02T20:43:35Z
+    content: 59788c6ccfa8557a
+    resources:
+      '../../__test__/module-index.test.ts': 86f485f1ae06eebd
+      '../../__test__/main-entry-runtime.test.ts': d7e95bcaca8f2d61
+      '../../__test__/index-reach.test.ts': 8f4c97c07ea439aa
+      '../../__test__/support/reach.ts': b96af8dd81b44c2e
+      '../../__test__/special-entries.test.ts': e378d483a0c7c9b6
+      '../../__test__/module-re-exports.test.ts': 93c84b9c029c052a
+      '../../__test__/kit-specifiers.test.ts': 38b1bffec9c28f61
+      '../../__test__/exports-case.test.ts': 0772f486d78cd021
+      '../../__test__/bundle-budgets.test.ts': 0909b2705572a37b
+      '../../lib/scripts/span-index.ts': 590fc64bafe327fa
+      '../../packages/bundler/src/entries/expand-wildcards.ts': d8fe065fbc63a9e7
+      '../../packages/oauth/__test__/integration/built-package.int.test.ts': 1db89b58c89c3f2a
 verified:
   - by: human:spencer
     at: 2026-12-31T02:18:15Z
@@ -66,6 +81,8 @@ verified:
     at: 2027-01-01T21:06:05Z
   - by: human:spencer
     at: 2027-01-02T01:23:24Z
+  - by: human:spencer
+    at: 2027-01-02T20:43:35Z
 ---
 
 # A converted package publishes one namespace per module
@@ -245,13 +262,23 @@ and does not count.[^special-entries]
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
   `layerNoop` or `layerMemory` stays on the production module.
-- A class that only a special entry names costs a consumer an annotation. When a
-  consumer that emits declarations exports a value whose inferred type holds the
-  class, TypeScript fails with TS2883. The consumer annotates the export with
-  the type, its namespace imported from that entry. A bare import is no fix:
-  nothing uses it, so `noUnusedLocals` rejects it. `lsp`'s
-  `LspTestError.LspTestError` from `./testing` is such a class. The package's
-  skill page and its ledger entry say so.
+- A type that only a special entry names can stop a consumer that emits
+  declarations. This holds for a class and for an interface. When the consumer
+  exports a value whose inferred type names it, in a file that does not import
+  its namespace, TypeScript fails with TS2883. The cause is that a special entry exports namespaces only and its
+  per-module files have no key in the export map, so the compiler has no path to
+  write. There are two remedies:[^oauth-consumer]
+  - Import the entry as one namespace and use it:
+    `import * as OAuthNode from "@effected/oauth/node"`, then
+    `OAuthNode.Session.make(...)`. Every type then has a name in the file, and
+    the export needs no annotation.
+  - Annotate the export with the type, its namespace imported from that entry. A
+    namespace that is imported and not used is no fix, because `noUnusedLocals`
+    rejects it.
+
+  `lsp`'s `LspTestError.LspTestError` from `./testing` is such a type, and so
+  is every type behind `oauth`'s `./node`. The package's skill page and its
+  ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
   sync primitives. There is no separate `./node-sync`. The one
   exception is `@effected/commands`' `./node-bounded`, a flat entry with one
@@ -445,6 +472,9 @@ No gate checks these rules. Review holds them:
 [^span-scanner]: `lib/scripts/span-index.ts`: `resolveFamilies`.
 [^expand-wildcards]: `packages/bundler/src/entries/expand-wildcards.ts`:
     `expandWildcardExports`.
+[^oauth-consumer]: `packages/oauth/__test__/integration/built-package.int.test.ts`
+    and its fixture `consumer`: `fromNodeNamespace.ts` has no annotation,
+    `fromNode.ts` has one, and the files of `unannotated/` fail with TS2883.
 [^effect-equal]: `.repos/effect/packages/effect/src/Equal.ts`: `symbol` and the
     `Equal` interface.
 [^effect-hash]: `.repos/effect/packages/effect/src/Hash.ts`: `symbol` and the

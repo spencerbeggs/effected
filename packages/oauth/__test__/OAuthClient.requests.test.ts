@@ -6,16 +6,18 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthRequestFailed } from "../src/index.js";
-import { OAuthClient } from "../src/index.js";
+import * as OAuthClient from "../src/OAuthClient.js";
 import { ENDPOINTS, answer, exchange, options, plain, refresh, revoke } from "./support/client.js";
 import { fakeFetch, gate, json, never } from "./support/fetch.js";
 
-/** The steps, each answering its failed request alone: `OAuthExpired` fails the test that meets it. */
+/** The steps, each answering its failed request alone: `OAuthExpiredError` fails the test that meets it. */
 const only = <A, E>(step: Effect.Effect<A, E>) =>
-	step as Effect.Effect<unknown, unknown> as Effect.Effect<unknown, OAuthRequestFailed>;
+	step as Effect.Effect<unknown, unknown> as Effect.Effect<unknown, OAuthClient.OAuthRequestFailedError>;
 const steps: ReadonlyArray<
-	readonly [OAuthRequestFailed["operation"], (client: OAuthClient) => Effect.Effect<unknown, OAuthRequestFailed>]
+	readonly [
+		OAuthClient.OAuthRequestFailedError["operation"],
+		(client: OAuthClient.OAuthClient) => Effect.Effect<unknown, OAuthClient.OAuthRequestFailedError>,
+	]
 > = [
 	["exchange", (client) => only(exchange(client))],
 	["refresh", (client) => only(refresh(client))],
@@ -54,8 +56,8 @@ describe("the size limit of an answer: 64 KiB", () => {
 				status = 400;
 				for (const [, run] of steps) {
 					const error = yield* Effect.flip(run(client));
-					assert.strictEqual(error._tag, "OAuthRequestFailed");
-					assert.deepStrictEqual([error.reason, error.status, error.error], ["refused", 400, undefined]);
+					assert.strictEqual(error._tag, "OAuthRequestFailedError");
+					assert.deepStrictEqual([error.reason, error.status, error.code], ["refused", 400, undefined]);
 				}
 			}).pipe(Effect.provide(fake.layer));
 		});
@@ -138,7 +140,7 @@ describe("a request without an answer", () => {
 		});
 	const reasonOf = (error: unknown) =>
 		Effect.gen(function* () {
-			return (yield* Effect.flip(refresh(yield* plain))) as OAuthRequestFailed;
+			return (yield* Effect.flip(refresh(yield* plain))) as OAuthClient.OAuthRequestFailedError;
 		}).pipe(
 			Effect.map(({ reason }) => reason),
 			Effect.provide(failing(error).layer),
@@ -232,7 +234,7 @@ describe("a request without an answer", () => {
 			});
 			const error = yield* Effect.flip(refresh(client));
 			assert.include(received, "refresh_token=secret-old-refresh");
-			if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+			if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 			assert.strictEqual(error.reason, "no_answer");
 		}).pipe(Effect.provide(FetchHttpClient.layer)),
 	);
@@ -369,9 +371,9 @@ describe("the caller's client", () => {
 					const client = yield* through(change);
 					for (const [operation, run] of steps) {
 						const error = yield* Effect.flip(run(client));
-						assert.strictEqual(error._tag, "OAuthRequestFailed");
+						assert.strictEqual(error._tag, "OAuthRequestFailedError");
 						assert.deepStrictEqual(
-							[error.operation, error.reason, error.status, error.error],
+							[error.operation, error.reason, error.status, error.code],
 							[operation, "no_answer", undefined, undefined],
 						);
 					}
@@ -443,7 +445,7 @@ describe("the caller's client", () => {
 				HttpClient.transform(HttpClient.retry(shared, { times: 1 }), (response) => response),
 			);
 			const error = yield* Effect.flip(refresh(client));
-			if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+			if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 			assert.strictEqual(error.reason, "not_sent");
 			assert.lengthOf(fake.sent, 2);
 		}).pipe(Effect.provide(fake.layer));
@@ -472,7 +474,7 @@ describe("the caller's client", () => {
 		it.effect("still says that a sign-in has ended", () =>
 			Effect.gen(function* () {
 				const error: { readonly _tag: string } = yield* Effect.flip(refresh(yield* through(HttpClient.filterStatusOk)));
-				assert.strictEqual(error._tag, "OAuthExpired");
+				assert.strictEqual(error._tag, "OAuthExpiredError");
 			}).pipe(Effect.provide(answering(400, { error: "invalid_grant" }).layer)),
 		);
 
@@ -489,7 +491,7 @@ describe("the caller's client", () => {
 				for (const [operation, run] of steps) {
 					const error = yield* Effect.flip(run(client));
 					assert.deepStrictEqual(
-						[error.operation, error.reason, error.status, error.error],
+						[error.operation, error.reason, error.status, error.code],
 						[operation, "refused", 503, "temporarily_unavailable"],
 					);
 				}
@@ -523,7 +525,7 @@ describe("the caller's client", () => {
 				yield* arrived.opened;
 				yield* TestClock.adjust("30 seconds");
 				const error = yield* Fiber.join(fiber);
-				if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+				if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 				assert.strictEqual(error.reason, "no_answer");
 				assert.isTrue(fake.sent[0]?.signal?.aborted);
 			}).pipe(Effect.provide(fake.layer));
@@ -544,12 +546,12 @@ describe("the caller's client", () => {
 				for (const change of [retry, replaced]) {
 					const client = yield* through((shared) => change(HttpClient.filterStatusOk(shared)));
 					const error = yield* Effect.flip(refresh(client));
-					if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+					if (error._tag !== "OAuthRequestFailedError") return assert.fail(error._tag);
 					assert.strictEqual(error.reason, "no_answer");
 				}
 				// The other way round the filter comes last, and the status is read.
 				const client = yield* through((shared) => HttpClient.filterStatusOk(retry(shared)));
-				assert.strictEqual((yield* Effect.flip(refresh(client)))._tag, "OAuthExpired");
+				assert.strictEqual((yield* Effect.flip(refresh(client)))._tag, "OAuthExpiredError");
 				assert.lengthOf(fake.sent, 3);
 			}).pipe(Effect.provide(fake.layer));
 		});

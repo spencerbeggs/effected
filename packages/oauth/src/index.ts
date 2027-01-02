@@ -9,10 +9,11 @@
  * @packageDocumentation
  */
 
-export type { CallbackIssuer, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
-export { OAuthClient } from "./OAuthClient.js";
-export { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
-export { OAuthMetadata } from "./OAuthMetadata.js";
-export { Pkce } from "./Pkce.js";
-export type { StoredTokenSet } from "./TokenSet.js";
-export { TokenSet } from "./TokenSet.js";
+/** The client of one issuer: authorize URL, code exchange, refresh, revocation, and the errors they fail with. */
+export * as OAuthClient from "./OAuthClient.js";
+/** An issuer's endpoints, read from the metadata it publishes. */
+export * as OAuthMetadata from "./OAuthMetadata.js";
+/** The random values of one sign-in: the PKCE pair and the `state`. */
+export * as Pkce from "./Pkce.js";
+/** The tokens a sign-in gives, their expiry, and the codec that writes them for a store. */
+export * as TokenSet from "./TokenSet.js";

@@ -1,6 +1,6 @@
 // Which addresses a secret may be sent to, and where an issuer publishes its own.
 import * as Effect from "effect/Effect";
-import { OAuthMetadataError } from "../OAuthError.js";
+import { OAuthMetadataError } from "./oauthError.js";
 
 const LOOPBACK: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
 

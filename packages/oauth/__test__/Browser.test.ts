@@ -8,8 +8,8 @@ import type { Tracer } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Schedule } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Platform, SystemRoot, systemRootOf } from "../src/internal/platform.js";
-import { Browser, BrowserError } from "../src/node.js";
+import { Platform, SystemRoot, systemRootOf } from "../src/node/internal/platform.js";
+import { Browser } from "../src/node.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 
 const URL_TEXT = "https://issuer.example.com/authorize?client_id=example-client&state=the-state";
@@ -73,7 +73,7 @@ describe("Browser.open", () => {
 		Effect.gen(function* () {
 			const { open, spawns } = opening(works, "aix");
 			const error = yield* Effect.flip(open);
-			assert.instanceOf(error, BrowserError);
+			assert.instanceOf(error, Browser.BrowserError);
 			assert.strictEqual(error.reason, "not_opened");
 			assert.lengthOf(spawns, 0);
 		}),
