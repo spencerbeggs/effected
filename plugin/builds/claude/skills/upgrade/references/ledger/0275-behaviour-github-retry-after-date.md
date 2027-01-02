@@ -9,8 +9,8 @@ applies:
 detect: ["(^|[^A-Za-z0-9_])retryAfterMillis([^A-Za-z0-9_]|$)", "[Rr]etry-[Aa]fter", "(^|[^A-Za-z0-9_])RetryPolicy([^A-Za-z0-9_]|$)"]
 ---
 
-- `retry-after` may hold seconds or an HTTP date. A date was ignored. It now gives `retryAfterMillis`, the time until that date, on `GitHubError` and `GitHubGraphQLError`. A date already past gives 0.
-- A 403 whose `retry-after` is a date is kind `"rateLimited"`. It was `"unauthorized"`, so it was never retried and read as a credential problem.
+- `retry-after` may hold seconds or an HTTP date. A date was ignored. It now gives `retryAfterMillis`, the time until that date, on `GitHubError` and `GitHubGraphQLError`. A date at or before now gives no delay from this header: the rate-limit reset is read instead, and without one the client uses its computed backoff.
+- A 403 whose `retry-after` is a date, past or not, is kind `"rateLimited"`. It was `"unauthorized"`, so it was never retried and read as a credential problem.
 - The client waits for the date and asks again, as it does for seconds. A date further away than the policy's `maxServerAdvisedDelay`, one minute by default, fails at once with the delay on the error.
 - A 429 or a 5xx with a date waits for that date, where it used to wait for the computed backoff.
 - Every number form is read as before, so nothing changes for a server that sends seconds.

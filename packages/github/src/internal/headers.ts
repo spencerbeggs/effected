@@ -32,6 +32,19 @@ export const headerNumber = (
 	return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined;
 };
 
+/** `retry-after` as core reads it, which is for its date: of numbers core takes whole seconds only. */
+const retryAfterDate = (headers: Readonly<Record<string, unknown>> | undefined) =>
+	Result.getSuccess(Headers.parseRetryAfter(headerString(headers, "retry-after") ?? ""));
+
+/**
+ * Whether a 403 with these headers says "too often" rather than "you may not":
+ * GitHub advised a delay, or named a `retry-after` date that is already past.
+ */
+export const saysTooOften = (
+	headers: Readonly<Record<string, unknown>> | undefined,
+	retryAfterMillis: number | undefined,
+): boolean => retryAfterMillis !== undefined || Option.isSome(retryAfterDate(headers));
+
 /**
  * How long GitHub asked us to wait, in milliseconds, or `undefined` when it
  * did not ask.
@@ -40,8 +53,9 @@ export const headerNumber = (
  * Two mechanisms, checked in GitHub's own order of specificity:
  *
  * 1. `retry-after` — seconds, or the HTTP date to wait for, sent for secondary
- *    rate limits and abuse detection. Authoritative when present. A date
- *    already past is a wait of zero.
+ *    rate limits and abuse detection. Authoritative when present, except for a
+ *    date that is not in the future: that says our clock is ahead of GitHub's,
+ *    or that the wait is over, and is no advice on how long to wait.
  * 2. `x-ratelimit-remaining: 0` plus `x-ratelimit-reset` — the primary rate
  *    limit, where the reset is an absolute epoch **second**. Only meaningful
  *    when the budget is actually exhausted: every successful response carries a
@@ -59,10 +73,10 @@ export const retryAfterMillisFrom = (
 	if (retryAfterSeconds !== undefined && retryAfterSeconds >= 0) {
 		return retryAfterSeconds * 1000;
 	}
-	// Core's parser reads the date alone: of numbers it takes whole seconds only, and the ones it refuses are read above.
-	const retryAfter = Result.getSuccess(Headers.parseRetryAfter(headerString(headers, "retry-after") ?? ""));
+	const retryAfter = retryAfterDate(headers);
 	if (Option.isSome(retryAfter)) {
-		return Duration.toMillis(Headers.retryAfterDelay(retryAfter.value, nowMillis));
+		const left = Duration.toMillis(Headers.retryAfterDelay(retryAfter.value, nowMillis));
+		if (left > 0) return left;
 	}
 	const remaining = headerNumber(headers, "x-ratelimit-remaining");
 	const reset = headerNumber(headers, "x-ratelimit-reset");

@@ -9,6 +9,7 @@ import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 const NOW = Date.parse("2026-10-21T07:28:00Z");
 const IN_FORTY_SECONDS = "Wed, 21 Oct 2026 07:28:40 GMT";
+const A_MINUTE_AGO = "Wed, 21 Oct 2026 07:27:00 GMT";
 
 describe("retry-after", () => {
 	it("is read as seconds or as an HTTP date", () => {
@@ -22,12 +23,13 @@ describe("retry-after", () => {
 			["1e3", 1_000_000],
 			["-5", undefined],
 			["Infinity", undefined],
-			// The three HTTP date formats, spaces around one, and one already past.
+			// The three HTTP date formats, spaces around one, and two with nothing left to wait for.
 			[IN_FORTY_SECONDS, 40_000],
 			[` ${IN_FORTY_SECONDS} `, 40_000],
 			["Wednesday, 21-Oct-26 07:28:40 GMT", 40_000],
 			["Wed Oct 21 07:28:40 2026", 40_000],
-			["Wed, 21 Oct 2026 07:27:00 GMT", 0],
+			[A_MINUTE_AGO, undefined],
+			["Wed, 21 Oct 2026 07:28:00 GMT", undefined],
 			// Neither.
 			["2026-10-21T07:28:40Z", undefined],
 			["", undefined],
@@ -38,6 +40,48 @@ describe("retry-after", () => {
 			assert.strictEqual(retryAfterMillisFrom({ "retry-after": raw }, NOW), expected, JSON.stringify(raw));
 		}
 	});
+
+	it("leaves a date already past to the rate-limit reset", () => {
+		const spent = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 + 90) };
+		assert.strictEqual(retryAfterMillisFrom({ "retry-after": A_MINUTE_AGO, ...spent }, NOW), 90_000);
+		assert.strictEqual(retryAfterMillisFrom({ "retry-after": IN_FORTY_SECONDS, ...spent }, NOW), 40_000);
+	});
+
+	it("keeps a 403 whose date is past a rate limit, with no delay to go by", () => {
+		const headers = { "retry-after": A_MINUTE_AGO };
+		for (const error of [
+			GitHubError.fromResponse("op", { status: 403, headers }, NOW),
+			GitHubGraphQLError.fromThrowable("op", { status: 403, response: { headers } }, NOW),
+		]) {
+			assert.strictEqual(error.kind, "rateLimited");
+			assert.isUndefined(error.retryAfterMillis);
+		}
+		const malformed = { "retry-after": "soon" };
+		assert.strictEqual(GitHubError.fromResponse("op", { status: 403, headers: malformed }, NOW).kind, "unauthorized");
+	});
+
+	it.effect("backs off after a date already past, rather than asking again at once", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW);
+			const script = scriptedFetch([
+				{ status: 403, headers: { "retry-after": A_MINUTE_AGO }, body: { message: "slow down" } },
+				{ status: 200, body: { id: 1 } },
+			]);
+			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_test") }).pipe(
+				Layer.provide(fetchClient(script.fetch)),
+			);
+			const fiber = yield* Effect.forkChild(
+				Effect.flatMap(GitHubClient, (client) =>
+					client.request("GET /repos/{owner}/{repo}", { owner: "acme", repo: "widget" }),
+				).pipe(Effect.provide(layer), Effect.exit),
+			);
+			yield* TestClock.adjust(Duration.zero);
+			assert.strictEqual(script.count(), 1);
+			yield* TestClock.adjust(Duration.minutes(1));
+			assert.strictEqual((yield* Fiber.join(fiber))._tag, "Success");
+			assert.strictEqual(script.count(), 2);
+		}),
+	);
 
 	it("makes a 403 that names a date a rate limit, over REST and GraphQL", () => {
 		const headers = { "retry-after": IN_FORTY_SECONDS };

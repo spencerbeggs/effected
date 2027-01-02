@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { headerNumber, headerString, retryAfterMillisFrom } from "./internal/headers.js";
+import { headerNumber, headerString, retryAfterMillisFrom, saysTooOften } from "./internal/headers.js";
 
 /**
  * Why a GitHub call failed, as a value you can branch on.
@@ -332,7 +332,7 @@ const factsFrom = (
 /** Classify `facts` and build the error: the one place a `GitHubError` is classified. */
 const fromFacts = (operation: string, facts: Throwable, nowMillis: number): GitHubError => {
 	const retryAfterMillis = retryAfterMillisFrom(facts.headers, nowMillis);
-	const kind = classify(facts, retryAfterMillis);
+	const kind = classify(facts, saysTooOften(facts.headers, retryAfterMillis));
 	return new GitHubError({
 		kind,
 		operation,
@@ -414,10 +414,7 @@ const ALREADY_EXISTS = "already exists";
 /** GitHub's documented validation-error code for a duplicate resource. */
 const ALREADY_EXISTS_CODE = "already_exists";
 
-const classify = (
-	facts: Throwable,
-	retryAfterMillis: number | undefined,
-): (typeof GitHubErrorKind.literals)[number] => {
+const classify = (facts: Throwable, tooOften: boolean): (typeof GitHubErrorKind.literals)[number] => {
 	const { status } = facts;
 	if (status === undefined) return "transport";
 	if (status === 404) return "notFound";
@@ -427,7 +424,7 @@ const classify = (
 		// A 403 is GitHub's answer to BOTH "you may not" and "you have asked too
 		// often". Only the headers tell them apart: an exhausted budget carries a
 		// zeroed remaining count or an explicit delay.
-		return retryAfterMillis !== undefined ? "rateLimited" : "unauthorized";
+		return tooOften ? "rateLimited" : "unauthorized";
 	}
 	if (status === 401) return "unauthorized";
 	if (status === 422 || status === 409) {

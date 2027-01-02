@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:27:24Z
+  at: 2027-01-02T04:54:10Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 4a57b8f36c0cd967
+    body: 76ec124bc366706a
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -144,8 +144,11 @@ nobody provides it.
 - **`retry-after` is seconds or an HTTP date.** `internal/headers.ts` reads a
   number itself, because core's `Headers.parseRetryAfter` refuses forms the kit
   takes (a fraction, an exponent), and hands everything else to core. A date is
-  measured from the Effect `Clock`, and one already past is a wait of zero. A
-  403 with either form is rate-limited, not unauthorized.
+  measured from the Effect `Clock`. One at or before now is no advice, because a
+  runner whose clock is ahead of GitHub's would otherwise retry with no pause:
+  the rate-limit reset is read next, and then the computed backoff applies. A
+  number of zero stays a wait of zero. A 403 with either form is rate-limited,
+  not unauthorized, a past date included.
 - **A server-advised delay wins over the computed backoff**, unless it
   exceeds a ceiling — in which case the error is re-failed rather than
   slept through, because a long rate-limit reset must surface as a failure

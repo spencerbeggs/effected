@@ -113,7 +113,7 @@ policy classify a failure without knowing which error type produced it. The
 schedule is built to receive the failure that triggered the retry, which is
 what lets delay be a function of the error rather than only of attempt
 count. A server-advised delay (`retry-after`, in
-seconds or as an HTTP date, or the rate-limit reset) wins outright when `respectRetryAfter` is set — unless it
+seconds or as an HTTP date still to come, or the rate-limit reset) wins outright when `respectRetryAfter` is set — unless it
 exceeds `maxServerAdvisedDelay`, in which case the error is re-failed rather
 than slept through: a 45-minute primary rate-limit window must surface as a
 failure, not a hang. Otherwise delay is full jitter in

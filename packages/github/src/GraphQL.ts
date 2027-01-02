@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
-import { retryAfterMillisFrom } from "./internal/headers.js";
+import { retryAfterMillisFrom, saysTooOften } from "./internal/headers.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { scrubThrowable } from "./internal/scrub.js";
@@ -123,7 +123,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 					: String(source);
 		const retryAfterMillis = retryAfterMillisFrom(headers, nowMillis);
 		return new GitHubGraphQLError({
-			kind: classify(status, entries, reason, retryAfterMillis),
+			kind: classify(status, entries, reason, saysTooOften(headers, retryAfterMillis)),
 			operation,
 			reason,
 			errors: entries,
@@ -163,7 +163,7 @@ const classify = (
 	status: number | undefined,
 	entries: ReadonlyArray<GraphQLErrorEntry>,
 	reason: string,
-	retryAfterMillis: number | undefined,
+	tooOften: boolean,
 ): GitHubGraphQLError["kind"] => {
 	const lowered = reason.toLowerCase();
 	if (
@@ -179,7 +179,7 @@ const classify = (
 	if (status === 404) return "notFound";
 	if (status === 401) return "unauthorized";
 	if (status === 429) return "rateLimited";
-	if (status === 403) return retryAfterMillis !== undefined ? "rateLimited" : "unauthorized";
+	if (status === 403) return tooOften ? "rateLimited" : "unauthorized";
 	if (status >= 500) return "transport";
 	return "rejected";
 };
