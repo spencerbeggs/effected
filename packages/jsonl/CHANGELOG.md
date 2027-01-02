@@ -1,5 +1,38 @@
 # @effected/jsonl
 
+## 0.23.2
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Refactoring
+
+- The journal readers detect a byte order mark with `ByteOrderMark` from `@effected/source`, with no change in behaviour [#1862][#1862]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/source | dependency | added | — | 0.7.0 |
+
+[#1862][#1862]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.23.1
 
 ### Dependencies

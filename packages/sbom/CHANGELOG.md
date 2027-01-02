@@ -1,5 +1,90 @@
 # @effected/sbom
 
+## 0.26.0
+
+### Breaking Changes
+
+#### `SigstoreSigner` signs through your `HttpClient`
+
+- The signer is now the package's own code over WebCrypto and Effect's `HttpClient`, in place of `@sigstore/sign` and `@sigstore/bundle`.
+
+- `SigstoreSigner.layer` and `SigstoreSigner.layerWith(options)` require `IdentityToken | HttpClient`; they required `IdentityToken` alone. Provide any `HttpClient`; in a GitHub Action the runtime's client serves it.
+
+```ts
+import * as IdentityToken from "@effected/jwt/IdentityToken";
+import { SigstoreSigner } from "@effected/sbom";
+import { Layer, Redacted } from "effect";
+import { FetchHttpClient } from "effect/http";
+
+const signing = SigstoreSigner.layer.pipe(
+  Layer.provide(IdentityToken.layerStatic(Redacted.make(process.env.OIDC_TOKEN ?? ""))),
+  Layer.provide(FetchHttpClient.layer),
+);
+```
+
+#### Options
+
+- `SigstoreSignerOptions.signer` is removed with no replacement. A test provides an `HttpClient` that answers as Fulcio and Rekor do.
+- `SigstoreSignerOptions.witnesses` is removed. Replace `witnesses: []` with `transparencyLog: false`. A custom witness, such as a timestamp authority, has no replacement.
+
+#### Failures
+
+- `SigningError.cause` is a tagged failure holding a sentence, or Effect's `TimeoutError`, in place of `@sigstore/sign`'s error, so code that reads `cause.code` must match on `SigningError.kind`. The tags under `cause` are for reading, not matching.
+- `SigningError.kind` names the step that was running: a token that is not a JWT, or has no subject, fails with `certificate` where it failed with `identity`.
+- `sign` fails after 60 seconds by default, with `TimeoutError` as the cause. Set `timeout` to change the limit.
+- A Rekor entry without an inclusion proof fails with `transparencyLog`.
+- A certificate that does not hold the generated key, or is larger than 16 KiB, fails with `certificate`.
+
+#### Network behavior
+
+- A redirect from Fulcio or Rekor is refused. Do not provide a client wrapped in `HttpClient.followRedirects`, which would send the identity token wherever an answer names.
+- The signer no longer reads the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` variables itself. Behind a proxy, provide an `HttpClient` that uses it.
+- The `User-Agent` is the runtime's default.
+
+#### Dependencies
+
+- `@sigstore/sign` and `@sigstore/bundle` are no longer installed with the package. If you import either without declaring it, add it to your own dependencies.
+
+### Features
+
+- New `SigstoreSignerOptions`: `fulcioBaseUrl` and `rekorBaseUrl` (trailing slashes are ignored), `transparencyLog` (default `true`) and `timeout` (default 60 seconds, retries included)
+- A lost connection, a 5xx, a 408 and a 429 are retried twice
+- New metrics `effected.sbom.http.requests`, `effected.sbom.http.duration` and `effected.sbom.http.retries`. No HTTP client span is opened and no trace context is sent
+- A refusal's code and message appear in the failure, unless the message repeats the identity token (or a whole segment of it) or the signed payload as text, base64, base64url or hex
+- The package's main entry reaches no Node module, and signs on any runtime with WebCrypto and an `HttpClient`
+- The bundle JSON is unchanged [#1878][#1878]
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.1 | 0.12.2 |
+| @effected/jwt | dependency | updated | 0.14.1 | 0.14.2 |
+| @effected/package-json | dependency | updated | 0.38.1 | 0.38.2 |
+| @effected/spdx | dependency | updated | 0.23.1 | 0.23.2 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/http | dependency | added | — | 0.1.5 |
+
+[#1878][#1878]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
+[#1878]: https://github.com/effected-dev/effected/pull/1878
+
 ## 0.25.1
 
 ### Dependencies

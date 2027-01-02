@@ -1,5 +1,38 @@
 # @effected/source
 
+## 0.7.0
+
+### Features
+
+#### `ByteOrderMark`
+
+- The UTF-8 byte order mark, over decoded text and over bytes: `detect`, `strip`, `split` and `restore` for strings, `detectBytes`, `stripBytes`, `splitBytes` and `BYTE_LENGTH` for bytes. Only the first leading U+FEFF is a mark, so a second one, or one anywhere else, is content. UTF-16 and UTF-32 marks are not recognized.
+
+#### `LineEnding`
+
+- The line ending of a whole document. `detect` returns the most common break: a tie goes to LF, then CRLF, and a text with no break is LF. `normalize` rewrites every break as LF, and `apply` as the ending given. [#1862][#1862]
+
+```ts
+import { ByteOrderMark, LineEnding } from "@effected/source";
+
+const rewrite = (source: string, edit: (text: string) => string): string => {
+	const { bom, text } = ByteOrderMark.split(source);
+	return ByteOrderMark.restore(LineEnding.apply(edit(text), LineEnding.detect(text)), { bom });
+};
+```
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
 ## 0.6.1
 
 ### Maintenance

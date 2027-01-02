@@ -1,6 +1,6 @@
 {
 	"name": "@effected/jwt",
-	"version": "0.14.1",
+	"version": "0.14.2",
 	"private": true,
 	"description": "JWS, JWT, JWK, JWKS and OpenID Connect ID tokens, signed and verified over WebCrypto for Effect v4, safe for Workers.",
 	"keywords": [

@@ -1,5 +1,66 @@
 # @effected/github-actions
 
+## 0.47.2
+
+### Features
+
+- `ActionCache.literalPath` takes the `Path` service's separator as an optional second argument. Under `"/"` a backslash is kept as part of the name. Under any other separator, or with none, each backslash becomes `/`.
+
+```ts
+import { ActionCache } from "@effected/github-actions";
+
+ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
+```
+
+### Bug Fixes
+
+- `ActionCache` caches POSIX paths that hold a backslash. Cache versions for paths without one are unchanged [#1862][#1862]
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Documentation
+
+- The `SigstoreSigner` examples in the README and on `ActionsIdentityToken` now provide the `HttpClient` the signer requires [#1878][#1878]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.1 | 0.12.2 |
+| @effected/git | dependency | updated | 0.51.1 | 0.51.2 |
+| @effected/github | dependency | updated | 0.47.1 | 0.47.2 |
+| @effected/github-commands | dependency | updated | 0.11.2 | 0.11.3 |
+| @effected/glob | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/http | dependency | updated | 0.1.4 | 0.1.5 |
+| @effected/jwt | dependency | updated | 0.14.1 | 0.14.2 |
+| @effected/markdown | dependency | updated | 0.46.1 | 0.46.2 |
+| @effected/npm | dependency | updated | 0.42.1 | 0.42.2 |
+| @effected/sbom | dependency | updated | 0.25.1 | 0.26.0 |
+| @effected/semver | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/source | dependency | updated | 0.6.1 | 0.7.0 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/templates | dependency | updated | 0.25.1 | 0.25.2 |
+| @effected/walker | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/yaml | dependency | updated | 0.36.1 | 0.36.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
+[#1878]: https://github.com/effected-dev/effected/pull/1878
+
 ## 0.47.1
 
 ### Dependencies

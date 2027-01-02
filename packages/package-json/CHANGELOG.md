@@ -1,5 +1,44 @@
 # @effected/package-json
 
+## 0.38.2
+
+### Bug Fixes
+
+- `PackageJsonFormat.parseObjectResult`, `formatToString` and the `modify*` statics accept a manifest that starts with a UTF-8 byte order mark, and the text they return keeps it
+- `PackageJsonFile.modify` keeps the file's byte order mark, and so do `write` and `writeManifest` with `indent: "preserve"` [#1862][#1862]
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.1 | 0.18.2 |
+| @effected/jsonc | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/npm | dependency | updated | 0.42.1 | 0.42.2 |
+| @effected/semver | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/spdx | dependency | updated | 0.23.1 | 0.23.2 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/source | dependency | added | — | 0.7.0 |
+
+[#1862][#1862]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.38.1
 
 ### Dependencies

@@ -1,5 +1,25 @@
 # @effected/plugin
 
+## 0.20.2
+
+### Features
+
+- The bundled `effected package build` accepts the `declarations` and `pureCalls` keys under `[package.build]`, and builds wildcard exports such as `"./*": "./src/*.ts"`. With no new key set and no wildcard export, build output is unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/mcp | dependency | updated | 0.22.1 | 0.22.2 |
+| @effected/schemastore | dependency | updated | 0.39.1 | 0.39.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
 ## 0.20.1
 
 ### Dependencies

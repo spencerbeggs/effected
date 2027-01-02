@@ -1,5 +1,39 @@
 # @effected/tsconfig-json
 
+## 0.34.2
+
+### Bug Fixes
+
+- `TsconfigLoader` keeps a backslash in a POSIX path, where it is part of a file or directory name
+- `ResolvedTsconfig.merge` converts backslashes only in a Windows absolute path (a drive letter and separator, or two leading backslashes). A win32-style path that is rooted without a drive, or relative, is not converted and gives a `pathsBase` of `"."` [#1862][#1862]
+
+### Performance
+
+- The package imports Effect's modules by subpath, so a bundler that does not tree-shake the `effect` root entry, such as esbuild, includes only the Effect modules in use. No API change [#1877][#1877]
+
+### Build System
+
+- The package now publishes one `.d.ts` per source module instead of one per entry, and its JavaScript marks top-level calls pure so your bundler can drop what you do not use. Exports, types and runtime behaviour are unchanged [#1861][#1861]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/jsonc | dependency | updated | 0.28.1 | 0.28.2 |
+| @effected/telemetry | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/walker | dependency | updated | 0.41.1 | 0.41.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1861]: https://github.com/effected-dev/effected/pull/1861
+
+[#1862]: https://github.com/effected-dev/effected/pull/1862
+
+[#1877]: https://github.com/effected-dev/effected/pull/1877
+
 ## 0.34.1
 
 ### Dependencies
