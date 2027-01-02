@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T03:39:44Z
+  at: 2027-01-02T03:56:47Z
 x-okfit-integrity:
   generated:
-    body: 3552145910d6a256
+    body: 7b9e3a51d61687f5
 ---
 
 # @effected/github
@@ -320,12 +320,12 @@ not `GitHubError`'s `kind`, and its token endpoint refuses with HTTP 200, so
 `classify` cannot express it. Do not route these replies through `classify`.
 
 Failures are two errors, and the split is the reason the service exists.
-`GitHubUserAuthTemporary` (`network`, `timeout`, `status`, `malformed`) is
+`GitHubUserAuthTemporaryError` (`network`, `timeout`, `status`, `malformed`) is
 not a refusal of the grant: retry, keep the tokens. A refresh is the caveat:
 GitHub refresh tokens are single-use and rotate on success, so a refresh that
 GitHub processed but whose reply was lost or rejected (a 2xx `malformed`, or
 a `network` or `timeout` after the request arrived) has already spent the
-refresh token, and its retry answers `bad_refresh_token` (`reconnect`). `GitHubUserAuthFinal` keeps
+refresh token, and its retry answers `bad_refresh_token` (`reconnect`). `GitHubUserAuthFinalError` keeps
 GitHub's `error` code and description and carries a `remedy`:
 `"reconnect"` for a dead code, refresh token or grant (`bad_refresh_token`,
 `bad_verification_code`, `expired_token`, a 422 on revoke), and
@@ -348,7 +348,7 @@ No credential reaches an error. Every description and every kept cause goes
 through a scrub that replaces the call's own client secret, code, verifier,
 tokens and Basic credential, then any GitHub-prefixed token shape (`ghu_`,
 `ghr_`, `github_pat_`, …), then `HttpRedaction.text`. The cause of a network
-failure is a fresh `TransportFailure` carrying only the client error's reason
+failure is a fresh `TransportError` carrying only the client error's reason
 tag and a fixed message, never the `HttpClientError` itself, because that
 error holds the request, Basic credential and body included. Token-reply
 decoding uses `Schema.decodeUnknownOption` and drops the failure, since a

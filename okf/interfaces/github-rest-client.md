@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T02:58:12Z
+  at: 2027-01-02T03:56:47Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 98ae5185554f6c42
+    body: 2d417c8e89cd1fb9
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -250,7 +250,7 @@ resolves).
 address is a credential, so the two requests go through `getOnce`
 (`packages/github/src/internal/http.ts`), which follows no redirect, bounds the
 body, opens no span and turns every failure, defects included, into a
-`TransportFailure`. It does that in an uninterruptible region: with an
+`TransportError`. It does that in an uninterruptible region: with an
 interruption pending, core skips an ordinary recovery handler and keeps a
 failure a dying finalizer turned into a defect, request and all. The public
 surface cannot carry the download, so the client carries it as a second

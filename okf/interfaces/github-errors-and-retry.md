@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:11:13Z
+  at: 2027-01-02T03:56:47Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: ec36fd6e8a5bf0c1
+    body: 4779a9d7911e5cde
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -95,7 +95,7 @@ with ergonomic statics filling them from the value the mapper already has.
   used to build an error by hand is a one-liner.
 - **A REST error keeps no wire throwable.** `fromResponse` builds the error
   from the status, headers and body alone and keeps no `cause`; a transport
-  failure keeps only the credential-free `TransportFailure` (a reason tag and
+  failure keeps only the credential-free `TransportError` (a reason tag and
   a fixed message) and has no status. `GitHubError.fromOctokit` went with
   octokit's runtime ([owning the REST transport](../decisions/github-owns-its-rest-transport.md)).
 - **A kept GraphQL cause is a credential-free copy.**

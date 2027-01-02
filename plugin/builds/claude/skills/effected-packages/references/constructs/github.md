@@ -108,11 +108,11 @@
 | `GitHubRepositoryShape` | Interface | Read and update a repository's settings and topics, and look up its default branch, node id, owner type and visibility. | |
 | `GitHubUserAuth` | Class | The OAuth web flow a GitHub App (or an OAuth App) uses to act as a user: PKCE code exchange, refresh, and grant revoke. | oauth web flow, exchange a code for user tokens, refresh, revoke a grant, pkce |
 | `GitHubUserAuthError` | TypeAlias | Every failure of a `GitHubUserAuth` operation: final (reconnect or reconfigure) or temporary (retry later). | |
-| `GitHubUserAuthFinal` | Class | GitHub refused the call, and repeating it will not change the answer. | oauth refused, reconnect or reconfigure remedy, bad refresh token, sign in again |
+| `GitHubUserAuthFinalError` | Class | GitHub refused the call, and repeating it will not change the answer. | oauth refused, reconnect or reconfigure remedy, bad refresh token, sign in again |
 | `GitHubUserAuthOperation` | Variable + TypeAlias | Which `GitHubUserAuth` operation a failure came from. | which oauth step failed: exchange, refresh or revoke |
 | `GitHubUserAuthOptions` | Interface | How a `GitHubUserAuth` layer is built. | configure the oauth client id and secret, enterprise server token url, timeout |
 | `GitHubUserAuthShape` | Interface | The operations of `GitHubUserAuth`. | |
-| `GitHubUserAuthTemporary` | Class | The call did not get an answer GitHub meant: try it again later. | oauth network, timeout, 5xx or malformed reply, retry later, keep tokens |
+| `GitHubUserAuthTemporaryError` | Class | The call did not get an answer GitHub meant: try it again later. | oauth network, timeout, 5xx or malformed reply, retry later, keep tokens |
 | `GitHubUserTokens` | Variable + TypeAlias | What a code exchange answers, discriminated by `expiry`: `expiring` carries a refresh token and both expiry instants, `non-expiring` carries neither. | decode or persist a user's oauth tokens, expiring or non-expiring union |
 | `GitHubValidationCode` | Variable | The validation codes GitHub documents for a 422's `errors[].code`. | missing missing_field invalid already_exists unprocessable custom, github 422 validation error codes |
 | `GitHubValidationEntry` | Class | One entry from a failed response's `data.errors` array, as GitHub sent it. | one entry from a failed rest response's errors array, resource field code and message |

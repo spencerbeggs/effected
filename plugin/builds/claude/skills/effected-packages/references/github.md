@@ -244,8 +244,8 @@ tempted to reach for `as`.
   `revokeGrant({ accessToken })` → `void`, each failing `GitHubUserAuthError`. It
   sends through the application's `HttpClient` (required in `R`), never through
   `GitHubClient`, so a Worker that only signs users in links neither the REST
-  transport nor the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
-  credential-free `TransportFailure` (a fixed message and a reason tag).
+  transport nor the JWT signer. A network failure is `GitHubUserAuthTemporaryError` whose `cause` is a
+  credential-free `TransportError` (a fixed message and a reason tag).
   `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
   defaults to ten seconds; the URLs are for GitHub Enterprise Server); doubles are
@@ -255,13 +255,13 @@ tempted to reach for `as`.
   and `NonExpiringUserTokens` (an app that does not expire user tokens),
   discriminated on `expiry`. Both encode to JSON for persistence, with the tokens as
   plain strings and the times as ISO instants; encrypting that at rest is the
-  caller's job. `GitHubUserAuthFinal` (`operation`, `code`, `description?`,
+  caller's job. `GitHubUserAuthFinalError` (`operation`, `code`, `description?`,
   `status`, `remedy: "reconnect" | "reconfigure"`) is a refusal, including the
   HTTP 200 `error` body GitHub answers a bad code or refresh token with.
   **Branch on `remedy`, never on the tag alone:** `incorrect_client_credentials` is
-  final too, and a handler that drops tokens on every `GitHubUserAuthFinal` signs
+  final too, and a handler that drops tokens on every `GitHubUserAuthFinalError` signs
   everyone out the moment the client secret is rotated.
-  `GitHubUserAuthTemporary` (`operation`, `kind: "network" | "timeout" | "status" |
+  `GitHubUserAuthTemporaryError` (`operation`, `kind: "network" | "timeout" | "status" |
   "malformed"`, `status?`, `cause?`) means retry later and keep the tokens. One
   temporary failure has already spent the refresh token: GitHub rotates it on every
   refresh it processes, so a refresh that failed after reaching GitHub answers

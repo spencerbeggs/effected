@@ -44,6 +44,9 @@
 * Updated github-references was extracted from github for install weight
 * Updated savvy-web/systems
 * Updated silk-release-action
+* Updated @effected/github REST client
+* Updated @effected/github errors and retry
+* Updated @effected/github sends every request through the application's HttpClient
 
 ## 2027-01-01
 

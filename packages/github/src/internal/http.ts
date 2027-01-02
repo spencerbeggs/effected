@@ -61,7 +61,7 @@ const recoverResponse = (
 			: Effect.fail(error),
 	);
 
-/** The reason tags an `HttpClientError` can carry: the only detail of a failure a {@link TransportFailure} keeps. */
+/** The reason tags an `HttpClientError` can carry: the only detail of a failure a {@link TransportError} keeps. */
 const REASONS: ReadonlySet<string> = new Set([
 	"TransportError",
 	"EncodeError",
@@ -80,11 +80,11 @@ const REASONS: ReadonlySet<string> = new Set([
  * whose body can carry a client secret. The reason is one of a closed set of tags, `"Defect"` for a client that died,
  * or `"Unknown"`.
  */
-export class TransportFailure extends Error {
+export class TransportError extends Error {
 	readonly reason: string;
 	constructor(reason: string) {
 		super(`GitHub request failed (${reason})`);
-		this.name = "TransportFailure";
+		this.name = "TransportError";
 		this.reason = reason;
 	}
 }
@@ -161,7 +161,7 @@ const toResponse = (response: HttpClientResponse.HttpClientResponse): Effect.Eff
  * body read alike).
  *
  * Any status is an answer: the transport classifies it. A request that got no usable response fails with a
- * {@link TransportFailure}, credential-free by construction; a defect in the client fails the same way, tagged
+ * {@link TransportError}, credential-free by construction; a defect in the client fails the same way, tagged
  * `"Defect"`. Interruption stays interruption.
  *
  * Redirects are followed by `HttpClient.followRedirects`, which drops `authorization` and cookies on a hop to another
@@ -170,15 +170,15 @@ const toResponse = (response: HttpClientResponse.HttpClientResponse): Effect.Eff
  */
 export const sendOver = (
 	client: HttpClient.HttpClient,
-): ((request: WireRequest) => Effect.Effect<WireResponse, TransportFailure>) => {
+): ((request: WireRequest) => Effect.Effect<WireResponse, TransportError>) => {
 	const followed = HttpClient.followRedirects(githubClient(client));
 	return (request) =>
 		followed.execute(toRequest(request)).pipe(
 			Effect.flatMap(toResponse),
 			Effect.catchCause(
-				(cause): Effect.Effect<never, TransportFailure> =>
+				(cause): Effect.Effect<never, TransportError> =>
 					// An inner interruption stays one; everything else is a credential-free failure.
-					Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.fail(new TransportFailure(failureReason(cause))),
+					Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.fail(new TransportError(failureReason(cause))),
 			),
 		);
 };
@@ -199,7 +199,7 @@ const NO_BYTES = new Uint8Array(0);
  *
  * @remarks
  * For a request whose answer, or whose own URL, holds a signed address. So nothing of the exchange but the
- * {@link BoundedResponse} comes out of it: any failure is a {@link TransportFailure}, and it is replaced in an
+ * {@link BoundedResponse} comes out of it: any failure is a {@link TransportError}, and it is replaced in an
  * uninterruptible region, because core skips a recovery handler while an interruption is pending, and a failure that a
  * dying finalizer turned into a defect would then reach the caller's span with the request in it. The response's scope
  * closes here, so a body that was not read to its end releases its connection.
@@ -220,7 +220,7 @@ export const getOnce =
 			readonly limitOf: (status: number) => ByteSize.ByteSize | undefined;
 			readonly ambientHeaders: boolean;
 		},
-	): Effect.Effect<BoundedResponse, TransportFailure> => {
+	): Effect.Effect<BoundedResponse, TransportError> => {
 		const single = HttpClient.withScope(
 			HttpClient.transformResponse(HttpTracing.withoutPropagation(client), recoverResponse),
 		);
@@ -256,11 +256,11 @@ export const getOnce =
 			Effect.withTracerEnabled(false),
 		);
 		return Effect.uninterruptibleMask((restore) =>
-			Effect.flatMap(Effect.exit(restore(exchange)), (exit): Effect.Effect<BoundedResponse, TransportFailure> => {
+			Effect.flatMap(Effect.exit(restore(exchange)), (exit): Effect.Effect<BoundedResponse, TransportError> => {
 				if (Exit.isSuccess(exit)) return Effect.succeed(exit.value);
 				return Cause.hasInterruptsOnly(exit.cause)
 					? Effect.interrupt
-					: Effect.fail(new TransportFailure(failureReason(exit.cause)));
+					: Effect.fail(new TransportError(failureReason(exit.cause)));
 			}),
 		);
 	};

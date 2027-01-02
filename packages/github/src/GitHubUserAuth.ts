@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
-import { TransportFailure, failureReason, githubClient } from "./internal/http.js";
+import { TransportError, failureReason, githubClient } from "./internal/http.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 /**
@@ -146,10 +146,10 @@ export type GitHubUserTokens = typeof GitHubUserTokens.Type;
  *   user does not help; an operator has to fix the app. A 401, 403 or 404
  *   with no `error` code lands here too — but never a 403 whose message
  *   names a rate limit (or GitHub's older "abuse detection" wording), which
- *   is a {@link GitHubUserAuthTemporary}.
+ *   is a {@link GitHubUserAuthTemporaryError}.
  *
- * **Never wipe a user's tokens on `GitHubUserAuthFinal` alone.** The obvious
- * handler, `Effect.catchTag("GitHubUserAuthFinal", () => forgetUser(id))`,
+ * **Never wipe a user's tokens on `GitHubUserAuthFinalError` alone.** The obvious
+ * handler, `Effect.catchTag("GitHubUserAuthFinalError", () => forgetUser(id))`,
  * typechecks, runs and reports success, and on a rotated or mistyped client
  * secret it signs every user out at once, because every refresh then answers
  * `incorrect_client_credentials`. silk-app's hand-rolled flow carried this
@@ -166,18 +166,21 @@ export type GitHubUserTokens = typeof GitHubUserTokens.Type;
  *
  * @public
  */
-export class GitHubUserAuthFinal extends Schema.TaggedError<GitHubUserAuthFinal>()("GitHubUserAuthFinal", {
-	/** The operation GitHub refused. */
-	operation: GitHubUserAuthOperation,
-	/** What has to change before the call can succeed. */
-	remedy: Schema.Literals(["reconnect", "reconfigure"]),
-	/** GitHub's `error` code, or `http_<status>`. */
-	code: Schema.String,
-	/** GitHub's own explanation, scrubbed of this call's credentials. */
-	description: Schema.optionalKey(Schema.String),
-	/** The HTTP status GitHub answered with. */
-	status: Schema.Int,
-}) {
+export class GitHubUserAuthFinalError extends Schema.TaggedError<GitHubUserAuthFinalError>()(
+	"GitHubUserAuthFinalError",
+	{
+		/** The operation GitHub refused. */
+		operation: GitHubUserAuthOperation,
+		/** What has to change before the call can succeed. */
+		remedy: Schema.Literals(["reconnect", "reconfigure"]),
+		/** GitHub's `error` code, or `http_<status>`. */
+		code: Schema.String,
+		/** GitHub's own explanation, scrubbed of this call's credentials. */
+		description: Schema.optionalKey(Schema.String),
+		/** The HTTP status GitHub answered with. */
+		status: Schema.Int,
+	},
+) {
 	override get message(): string {
 		return `GitHub user auth ${this.operation} refused (${this.code}, HTTP ${this.status})${
 			this.description === undefined ? "" : `: ${this.description}`
@@ -208,7 +211,7 @@ export class GitHubUserAuthFinal extends Schema.TaggedError<GitHubUserAuthFinal>
  * `"malformed"` with a 2xx `status` (GitHub answered, the reply was
  * rejected), or a `"network"` or `"timeout"` that ended after the request
  * reached GitHub. Retrying such a refresh with the same refresh token answers
- * `bad_refresh_token`, a {@link GitHubUserAuthFinal} with
+ * `bad_refresh_token`, a {@link GitHubUserAuthFinalError} with
  * `remedy: "reconnect"`. That is the expected consequence, not a second
  * fault: the user authorizes again.
  *
@@ -219,16 +222,19 @@ export class GitHubUserAuthFinal extends Schema.TaggedError<GitHubUserAuthFinal>
  *
  * @public
  */
-export class GitHubUserAuthTemporary extends Schema.TaggedError<GitHubUserAuthTemporary>()("GitHubUserAuthTemporary", {
-	/** The operation that did not complete. */
-	operation: GitHubUserAuthOperation,
-	/** Why it did not complete. */
-	kind: Schema.Literals(["network", "timeout", "status", "malformed"]),
-	/** The HTTP status, when a response arrived. */
-	status: Schema.optionalKey(Schema.Int),
-	/** A credential-free error naming why no response was read, for `network`. */
-	cause: Schema.optionalKey(Schema.Defect()),
-}) {
+export class GitHubUserAuthTemporaryError extends Schema.TaggedError<GitHubUserAuthTemporaryError>()(
+	"GitHubUserAuthTemporaryError",
+	{
+		/** The operation that did not complete. */
+		operation: GitHubUserAuthOperation,
+		/** Why it did not complete. */
+		kind: Schema.Literals(["network", "timeout", "status", "malformed"]),
+		/** The HTTP status, when a response arrived. */
+		status: Schema.optionalKey(Schema.Int),
+		/** A credential-free error naming why no response was read, for `network`. */
+		cause: Schema.optionalKey(Schema.Defect()),
+	},
+) {
 	override get message(): string {
 		const status = this.status === undefined ? "" : ` (HTTP ${this.status})`;
 		const what =
@@ -249,7 +255,7 @@ export class GitHubUserAuthTemporary extends Schema.TaggedError<GitHubUserAuthTe
  *
  * @public
  */
-export type GitHubUserAuthError = GitHubUserAuthFinal | GitHubUserAuthTemporary;
+export type GitHubUserAuthError = GitHubUserAuthFinalError | GitHubUserAuthTemporaryError;
 
 /**
  * How a {@link GitHubUserAuth} layer is built.
@@ -283,7 +289,7 @@ export interface GitHubUserAuthOptions {
 	readonly userAgent?: string | undefined;
 	/**
 	 * How long one call may take, request and body together, before it fails
-	 * as `GitHubUserAuthTemporary` with `kind: "timeout"`. Defaults to ten
+	 * as `GitHubUserAuthTemporaryError` with `kind: "timeout"`. Defaults to ten
 	 * seconds; must be finite and positive.
 	 */
 	readonly timeout?: Duration.Input | undefined;
@@ -346,7 +352,7 @@ export interface GitHubUserAuthShape {
 	 *
 	 * @remarks
 	 * A grant that is already gone answers 422, which fails as
-	 * `GitHubUserAuthFinal` with `remedy: "reconnect"`; a caller that treats
+	 * `GitHubUserAuthFinalError` with `remedy: "reconnect"`; a caller that treats
 	 * revocation as idempotent recovers that case.
 	 */
 	readonly revokeGrant: (request: UserAuthRevokeRequest) => Effect.Effect<void, GitHubUserAuthError>;
@@ -365,8 +371,8 @@ export interface GitHubUserAuthShape {
  * users in links neither.
  *
  * Every failure is one of two errors, and the split is the point:
- * {@link GitHubUserAuthFinal} when GitHub refused (read its `remedy` before
- * dropping anything), {@link GitHubUserAuthTemporary} when no real answer
+ * {@link GitHubUserAuthFinalError} when GitHub refused (read its `remedy` before
+ * dropping anything), {@link GitHubUserAuthTemporaryError} when no real answer
  * arrived. GitHub answers a refused code or refresh token with HTTP 200 and an
  * `error` body, which is read as the refusal it is.
  *
@@ -546,11 +552,11 @@ const final = (
 	operation: GitHubUserAuthOperation,
 	status: number,
 	code: string,
-	remedy: GitHubUserAuthFinal["remedy"],
+	remedy: GitHubUserAuthFinalError["remedy"],
 	description: string | undefined,
 	secrets: ReadonlyArray<string>,
-): GitHubUserAuthFinal =>
-	new GitHubUserAuthFinal({
+): GitHubUserAuthFinalError =>
+	new GitHubUserAuthFinalError({
 		operation,
 		remedy,
 		code,
@@ -560,9 +566,9 @@ const final = (
 
 const temporary = (
 	operation: GitHubUserAuthOperation,
-	kind: GitHubUserAuthTemporary["kind"],
-	extra: { readonly status?: number; readonly cause?: TransportFailure } = {},
-): GitHubUserAuthTemporary => new GitHubUserAuthTemporary({ operation, kind, ...extra });
+	kind: GitHubUserAuthTemporaryError["kind"],
+	extra: { readonly status?: number; readonly cause?: TransportError } = {},
+): GitHubUserAuthTemporaryError => new GitHubUserAuthTemporaryError({ operation, kind, ...extra });
 
 /**
  * What a token-endpoint reply means: the token fields, or the failure.
@@ -722,7 +728,7 @@ const makeUserAuth = (
 		const send = (
 			operation: GitHubUserAuthOperation,
 			request: HttpClientRequest.HttpClientRequest,
-		): Effect.Effect<Reply, GitHubUserAuthTemporary> =>
+		): Effect.Effect<Reply, GitHubUserAuthTemporaryError> =>
 			Effect.gen(function* () {
 				// The status once headers arrive, so a body-read failure still reports it.
 				let status: number | undefined;
@@ -735,7 +741,7 @@ const makeUserAuth = (
 						Effect.fail(
 							temporary(operation, "network", {
 								...(status === undefined ? {} : { status }),
-								cause: new TransportFailure(failureReason(cause)),
+								cause: new TransportError(failureReason(cause)),
 							}),
 						),
 					),
@@ -767,7 +773,7 @@ const makeUserAuth = (
 			).pipe(
 				Effect.flatMap((reply) => {
 					const outcome = classifyTokenReply(operation, reply.status, reply.text, secrets);
-					return outcome instanceof GitHubUserAuthFinal || outcome instanceof GitHubUserAuthTemporary
+					return outcome instanceof GitHubUserAuthFinalError || outcome instanceof GitHubUserAuthTemporaryError
 						? Effect.fail(outcome)
 						: Effect.succeed(outcome);
 				}),

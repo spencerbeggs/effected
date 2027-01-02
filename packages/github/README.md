@@ -431,7 +431,7 @@ const renew = (refreshToken: Redacted.Redacted<string>) =>
   }).pipe(
     // "reconnect": the user's grant is dead; "reconfigure": the app's secret or settings
     // are wrong, so keep the tokens and let it fail on to an operator
-    Effect.catchTag("GitHubUserAuthFinal", (error) =>
+    Effect.catchTag("GitHubUserAuthFinalError", (error) =>
       error.remedy === "reconnect" ? Effect.succeed("sign-in-again" as const) : Effect.fail(error),
     ),
   );
@@ -439,11 +439,11 @@ const renew = (refreshToken: Redacted.Redacted<string>) =>
 
 `exchange` answers `GitHubUserTokens`: `ExpiringUserTokens` (access token, refresh token, and the instants both expire, from `Clock`) or `NonExpiringUserTokens` when the app does not expire user tokens; `refresh` always answers the expiring pair, and GitHub rotates the refresh token on every refresh. Both are encodable, with the tokens as plain strings and the times as ISO instants.
 
-Every failure is `GitHubUserAuthFinal` (GitHub refused; its `code`, `description` and `status` are kept) or `GitHubUserAuthTemporary` (network, timeout, 5xx or 429, or a body that is not a token reply — retry later and keep the tokens you hold). One temporary failure has already spent the refresh token: GitHub rotates it on every refresh it processes, so a refresh that failed after reaching GitHub (a 2xx `malformed`, or a `network` or `timeout` that ended mid-reply) answers `bad_refresh_token` when retried, and the user signs in again. GitHub refuses a bad code or refresh token with HTTP 200 and an `error` body, which is read as the refusal it is. **Branch on `remedy`, never on the tag alone:** `incorrect_client_credentials` is final too, and a handler that drops every user's tokens on any `GitHubUserAuthFinal` signs everyone out the moment the client secret is rotated. The client secret, the code, the verifier and the tokens appear in no error message and no kept cause. `tokenUrl`, `apiUrl`, `apiVersion`, `userAgent`, `timeout` (ten seconds) are options, for GitHub Enterprise Server and Workers.
+Every failure is `GitHubUserAuthFinalError` (GitHub refused; its `code`, `description` and `status` are kept) or `GitHubUserAuthTemporaryError` (network, timeout, 5xx or 429, or a body that is not a token reply — retry later and keep the tokens you hold). One temporary failure has already spent the refresh token: GitHub rotates it on every refresh it processes, so a refresh that failed after reaching GitHub (a 2xx `malformed`, or a `network` or `timeout` that ended mid-reply) answers `bad_refresh_token` when retried, and the user signs in again. GitHub refuses a bad code or refresh token with HTTP 200 and an `error` body, which is read as the refusal it is. **Branch on `remedy`, never on the tag alone:** `incorrect_client_credentials` is final too, and a handler that drops every user's tokens on any `GitHubUserAuthFinalError` signs everyone out the moment the client secret is rotated. The client secret, the code, the verifier and the tokens appear in no error message and no kept cause. `tokenUrl`, `apiUrl`, `apiVersion`, `userAgent`, `timeout` (ten seconds) are options, for GitHub Enterprise Server and Workers.
 
 ## Errors
 
-`GitHubError` covers REST, `GitHubGraphQLError` covers GraphQL, `GitHubAppError` covers app authentication, `GitHubUserAuthFinal` / `GitHubUserAuthTemporary` cover the OAuth user flow, and `TokenPermissions` produces its own `TokenPermissionError` — five kinds, not one per resource:
+`GitHubError` covers REST, `GitHubGraphQLError` covers GraphQL, `GitHubAppError` covers app authentication, `GitHubUserAuthFinalError` / `GitHubUserAuthTemporaryError` cover the OAuth user flow, and `TokenPermissions` produces its own `TokenPermissionError` — five kinds, not one per resource:
 
 ```ts
 import { GitHubError } from "@effected/github";

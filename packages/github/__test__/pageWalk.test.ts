@@ -196,6 +196,27 @@ describe("the Link-header walk", () => {
 		),
 	);
 
+	it.effect("a comparison page whose own URL does not parse fails with a PageUrlError as the cause", () =>
+		Effect.gen(function* () {
+			const script = scriptedFetch([{ status: 200, body: { total_commits: 6, commits: [{ sha: "a" }] } }]);
+			const fetch: typeof globalThis.fetch = async (input, init) => {
+				const scripted = await script.fetch(input, init);
+				// A copy: the scripted response already has its own, fixed, `url`.
+				const response = new Response(scripted.body, scripted);
+				Object.defineProperty(response, "url", { value: "no url" });
+				return response;
+			};
+			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_walk"), retry: "off" }).pipe(
+				Layer.provide(fetchClient(fetch)),
+			);
+			const error = yield* Effect.flatMap(GitHubClient, (client) =>
+				client.paginate("GET /repos/{owner}/{repo}/compare/{basehead}", { ...COORDS, basehead: "a...b" }),
+			).pipe(Effect.provide(layer), Effect.flip);
+			assert.strictEqual(error.kind, "transport");
+			assert.strictEqual((error.cause as Error).name, "PageUrlError");
+		}),
+	);
+
 	it.effect("a success reply that holds no list fails the walk instead of reading as an empty one", () =>
 		Effect.gen(function* () {
 			for (const body of [null, 5, "text", {}, { message: "x" }, { total_count: 1, items: null }]) {
