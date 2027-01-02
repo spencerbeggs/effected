@@ -60,6 +60,7 @@
 * Updated actions-attestation
 * Updated github-actions
 * Added Converting github cut its token client bundle by 4,651 bytes under rolldown and 2,455 under esbuild
+* Updated @effected/oauth
 
 ## 2027-01-01
 

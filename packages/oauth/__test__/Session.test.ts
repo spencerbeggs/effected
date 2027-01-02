@@ -1207,6 +1207,111 @@ describe("a store that fails after the refresh", () => {
 	);
 });
 
+describe("a wrapped client that does not pass save on", () => {
+	const forgetful = (client: World["client"]): World["client"] => ({
+		...client,
+		refresh: ({ tokens }: { readonly tokens: TokenSet }) => client.refresh({ tokens }),
+	});
+
+	/** A session over `client` for a sign-in whose access token has ended. */
+	const ended = (world: World, client: World["client"]) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			return yield* Session.make({ client }).pipe(Effect.provideService(TokenStore, world.store));
+		});
+
+	inWorld("has its new tokens stored by the session", {}, (world) =>
+		Effect.gen(function* () {
+			const session = yield* ended(world, forgetful(world.client));
+			for (const _ of [1, 2]) assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+		}),
+	);
+
+	inWorld("keeps them where the store refuses them", {}, (world) =>
+		Effect.gen(function* () {
+			const session = yield* ended(world, forgetful(world.client));
+			world.hooks.afterRequest = Effect.sync(() => {
+				world.state.fails.write = true;
+			});
+			assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError io");
+			world.state.fails.write = false;
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+		}),
+	);
+
+	inWorld("revokes them where the person signed out meanwhile", {}, (world) =>
+		Effect.gen(function* () {
+			const session = yield* ended(world, forgetful(world.client));
+			world.hooks.afterRequest = Effect.suspend(() => {
+				world.hooks.afterRequest = Effect.void;
+				return Effect.orDie(world.store.clear);
+			});
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+			assert.isUndefined(yield* world.stored);
+		}),
+	);
+
+	/** A `forgetful` client whose `refresh` goes on to `step` once the client has answered. */
+	const thenDoing = (client: World["client"], step: Effect.Effect<unknown, OAuthRequestFailed>) => ({
+		...client,
+		refresh: ({ tokens }: { readonly tokens: TokenSet }) => Effect.tap(client.refresh({ tokens }), () => step),
+	});
+
+	inWorld("stores them in a second turn where the lock may have been lost", { expiresIn: 172_800 }, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* TestClock.adjust("2 days");
+			const session = yield* Session.make({ client: thenDoing(world.client, TestClock.adjust("25 hours")) }).pipe(
+				Effect.provideService(TokenStore, world.store),
+			);
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.strictEqual(world.state.locks, 2);
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+		}),
+	);
+
+	inWorld("loses them where the wrapper fails after the client's answer", {}, (world) =>
+		Effect.gen(function* () {
+			const late = OAuthRequestFailed.make({ operation: "refresh", reason: "not_sent", message: "the wrapper's own" });
+			const session = yield* ended(world, thenDoing(world.client, Effect.fail(late)));
+			assert.strictEqual(yield* outcome(session.accessToken), "refresh not_sent");
+			// The old token is spent, so it is not put back, whatever the wrapper says.
+			assert.isUndefined(yield* world.stored);
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+		}),
+	);
+
+	const passing = (client: World["client"]): World["client"] => ({
+		...client,
+		refresh: ((options: Parameters<typeof client.refresh>[0]) => client.refresh(options)) as World["client"]["refresh"],
+	});
+	for (const [what, wrap] of [
+		["as it was made", (client: World["client"]) => client],
+		["wrapped, with save passed on", passing],
+	] as const) {
+		inWorld(`the control: a client ${what} writes pending and the tokens, and nothing else`, {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* ended(world, wrap(world.client));
+				let writes = 0;
+				world.state.beforeWrite = Effect.sync(() => {
+					writes += 1;
+				});
+				assert.strictEqual(yield* outcome(session.accessToken), access(2));
+				assert.strictEqual(writes, 2);
+				assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+			}),
+		);
+	}
+});
+
 describe("signOut", () => {
 	inWorld("clears the store and revokes the refresh token once", {}, (world) =>
 		Effect.gen(function* () {

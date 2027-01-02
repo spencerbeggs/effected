@@ -96,6 +96,11 @@ export interface SessionOptions<E> {
 	 * Wrap a client as `{ ...client, refresh }`. One rebuilt member by member has
 	 * no issuer to check a callback against, so `signIn` takes any issuer's.
 	 *
+	 * A `refresh` of your own passes `save` on to the client's. The new tokens
+	 * are then stored before the client answers. Where `save` was not called,
+	 * the session stores the tokens that `refresh` answers, and whatever fails
+	 * or stops between the client's answer and the wrapper's own loses them.
+	 *
 	 * The client and the store are the program's own and are trusted: a getter
 	 * or proxy of theirs that throws is a defect here.
 	 */
@@ -531,21 +536,24 @@ export class Session<E = never> {
 
 					const reached = new Set<Point>();
 					const saving: { ended?: Exit.Exit<boolean, TokenStoreError | Stopped> } = {};
+					/** Puts the new tokens in the record's place: for the client's `save`, or below where a wrapped client did not call it. */
+					const keep = (next: TokenSet) =>
+						Effect.suspend(() => {
+							owed ??= { owns, record: { tokens: next } };
+							return Effect.exit(settle(times));
+						});
 					const exit = yield* client
 						.refresh({
 							tokens,
 							save: (next) =>
-								Effect.suspend(() => {
-									owed ??= { owns, record: { tokens: next } };
-									return Effect.map(Effect.exit(settle(times)), (ended) => {
-										saving.ended = ended;
-									});
+								Effect.map(keep(next), (ended) => {
+									saving.ended = ended;
 								}),
 						})
 						.pipe(heeding(reached), Effect.exit);
 
 					if (Exit.isSuccess(exit)) {
-						const own = saving.ended === undefined || (yield* saving.ended);
+						const own = yield* saving.ended ?? (yield* keep(exit.value));
 						return own ? exit.value.accessToken : yield* answerStored(refused);
 					}
 					const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
