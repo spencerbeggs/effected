@@ -45,6 +45,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2027-01-01T00:00:00Z"
+  - id: owner-short-name-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2027-01-02T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -53,10 +57,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T00:48:45Z
+  at: 2027-01-02T01:43:41Z
 x-okfit-integrity:
   generated:
-    body: 6b76837f65330104
+    body: decb459ac3708442
   verified:
     by: human:spencer
     at: 2027-01-02T01:23:27Z
@@ -129,6 +133,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] One constant is exempt: `PosixPath.sep` in `walker` stays in lower case, because it mirrors core's `Path.sep`. Approved by the owner.[^owner-sync-ruling] | Not counted | `Path.ts:99` `sep` |
 | Blocking function that returns a `Result` | It keeps the suffix `Sync` and takes no `Result` suffix: `Confine.realSync`, `DescendSync.descendSync`, `PrebuiltBinary.resolveSync`, `RunOnce.runSync`. Decided by the owner.[^owner-sync-ruling] A member with no `Sync` in its own name takes `Result` as any other does, even where its module's name ends in `Sync`: `ToolDiscoverySync`'s method is `resolveResult`. | 0, because nothing is renamed | None cited |
 | Function named like its module | It keeps the name when the module is that operation: `Descend.descend` in `walker`, and `StructWithAdditional.StructWithAdditional` in `schemastore`, which is a type too. When the module is better named for the thing the function works on, rename both, and the function is a bare verb: `annotateEncodedKey` became `EncodedKey.annotate`. Approved by the owner.[^owner-sync-ruling] | 1 | None cited |
+| Function whose module's name states its qualifier | It drops the qualifier: `confineByRegion` is `ConfineByRegion.confine`, and its blocking twin is `ConfineByRegion.confineSync`. Its span name and the prefix of its defect messages do not follow. Decided by the owner.[^owner-short-name-ruling] | 2 | None cited |
 | Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -258,6 +263,11 @@ alternative.
     shorter verb says what `Descend.descend` does.
   - Rejected: rename every such function, because the new verb would be a second
     word for the same operation.
+- **Function whose module's name states its qualifier.** Decided by the owner on
+  2027-01-02.[^owner-short-name-ruling]
+  - Decided: `ConfineByRegion.confine`, because the module's name already says by
+    region.
+  - Rejected: `ConfineByRegion.confineByRegion`, because it says so twice.
 - **`Effect` form of a parser that cannot fail.**
   - Recommended: `parseEffect`, because the bare name is already the plain
     value and the suffix names what differs.
@@ -375,6 +385,9 @@ alternative.
   - Recommended: a type drops the prefix and an error class keeps it.
   - Rejected: keep every prefix, because `Hash.HashInput` says it twice and the
     function rule already drops it.
+  - Decided by the owner on 2027-01-02: a type or a finding drops the module's
+    words wherever they stand, so several modules have a
+    `Finding`.[^owner-short-name-ruling]
 - **Boolean positionals.**
   - Recommended: an options object, because the call site names each flag.
   - Rejected: keep a single trailing boolean, because the next flag then
@@ -398,6 +411,17 @@ Inside a namespace:[^owner-prefix-ruling]
   `DriftDecision.Detected`. The one family of classes that keeps the prefix is a
   module's main vocabulary, the node classes below. Decided by the owner on
   2026-12-30.[^owner-leaf-ruling]
+- A plain type or a finding class drops its module's words wherever they stand in
+  the name, not only the whole module name at its start: `SchemaValidator.Finding`,
+  `InstanceValidator.Finding` and `SchemaPipeline.Finding`,
+  `ToolDiscovery.ResolutionFailure` and `ToolDiscoverySync.ResolutionFailure`,
+  `PrebuiltBinary.Host` and `.Target`, `HostedSchema.GitHubInput` and
+  `.CustomInput`, `DriftPolicy.Preset` and `.Tolerance`. A word that is not the
+  module's stays when it says something: `CatalogEntry.LintFinding` is a finding
+  of the entry's lint, and `SchemaPipeline.DriftEnforcement` is about drift, which
+  is not the pipeline's word. A renamed schema class keeps its string identifier,
+  so `SchemaValidator.Finding` is still `"ValidationFinding"`. Decided by the owner
+  on 2027-01-02.[^owner-short-name-ruling]
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
@@ -502,6 +526,10 @@ even when a schema and a type share it.
     blocking function that returns a `Result` keeps `Sync` and takes no `Result`
     suffix. The owner also approved the plan that kept `Descend.descend` and
     `PosixPath.sep` and renamed `annotateEncodedKey`.
+[^owner-short-name-ruling]: conversation with the repository owner, 2027-01-02:
+    `ConfineByRegion.confine` and `confineSync`, and the short names of the
+    types and findings of `commands` and `schemastore`. `Descend.descend` and
+    `StructWithAdditional` keep their names.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a
