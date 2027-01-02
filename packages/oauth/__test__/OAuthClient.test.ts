@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
-import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
+import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { OAuthMetadataError, OAuthRequestFailedError } from "../src/index.js";
@@ -224,7 +224,7 @@ describe("OAuthClient.callbackIssuer", () => {
 			] as const) {
 				const endpoints = { ...ENDPOINTS, ...(issuerInCallback === undefined ? {} : { issuerInCallback }) };
 				const client = yield* OAuthClient.make({ ...options, endpoints });
-				const expected = { issuer: options.issuer, issuerRequired };
+				const expected = Option.some({ issuer: options.issuer, issuerRequired });
 				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), expected);
 				assert.deepStrictEqual(OAuthClient.callbackIssuer({ ...client }), expected);
 			}
@@ -234,10 +234,10 @@ describe("OAuthClient.callbackIssuer", () => {
 	it.effect("answers nothing for a client built member by member, or one that another version marked", () =>
 		Effect.gen(function* () {
 			const { authorizeUrl } = yield* plain;
-			assert.deepStrictEqual(OAuthClient.callbackIssuer({ authorizeUrl }), {});
+			assert.deepStrictEqual(OAuthClient.callbackIssuer({ authorizeUrl }), Option.none());
 			const key = Symbol.for("@effected/oauth/callback-issuer/1");
 			const marked = (value: unknown) => OAuthClient.callbackIssuer({ authorizeUrl, [key]: value } as never);
-			assert.deepStrictEqual(marked(Redacted.make(["a", true])), { issuer: "a", issuerRequired: true });
+			assert.deepStrictEqual(marked(Redacted.make(["a", true])), Option.some({ issuer: "a", issuerRequired: true }));
 			for (const value of [
 				undefined,
 				["a", true],
@@ -247,7 +247,7 @@ describe("OAuthClient.callbackIssuer", () => {
 				Redacted.make([1, true]),
 				Redacted.make(["a", "true"]),
 			]) {
-				assert.deepStrictEqual(marked(value), {});
+				assert.deepStrictEqual(marked(value), Option.none());
 			}
 		}).pipe(Effect.provide(fake.layer)),
 	);

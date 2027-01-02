@@ -614,8 +614,9 @@ export class Session<E = never> {
 				const authorized = Effect.scoped(
 					Effect.gen(function* () {
 						const { verifier, challenge } = yield* Pkce.make;
+						const issuer = Option.getOrUndefined(callbackIssuerOf(client));
 						const { redirectUri, state, code } = yield* LoopbackCallback.listen({
-							...callbackIssuerOf(client),
+							...(issuer === undefined ? {} : { issuer }),
 							...(timeout === undefined ? {} : { timeout }),
 							...(port === undefined ? {} : { port }),
 						});

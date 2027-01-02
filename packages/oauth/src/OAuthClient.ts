@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import type * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
 import { callbackIssuerOf, expectIssuer } from "./internal/callbackIssuer.js";
@@ -43,19 +44,18 @@ export interface OAuthEndpoints {
 
 /**
  * The issuer that a callback must come from, as {@link OAuthClient.callbackIssuer}
- * answers it and `LoopbackCallback.listen` takes it.
+ * answers it and `LoopbackCallback.listen` takes it, as its `issuer`.
  *
  * @public
  */
 export interface CallbackIssuer {
 	/**
 	 * The client's issuer. A callback that names another one is refused. They are
-	 * compared as strings, so a slash at the end counts. Left out, no callback is
-	 * checked.
+	 * compared as strings, so a slash at the end counts.
 	 */
-	readonly issuer?: string;
-	/** Whether a callback that names no issuer is refused too. Means nothing without `issuer`. */
-	readonly issuerRequired?: boolean;
+	readonly issuer: string;
+	/** Whether a callback that names no issuer is refused too. */
+	readonly issuerRequired: boolean;
 }
 
 /**
@@ -290,11 +290,16 @@ export class OAuthClient<E = never> {
 	 * and where it is missing and `issuerRequired` is `true`. An issuer that
 	 * sends no `iss`, and does not say that it does, cannot be checked.
 	 *
-	 * A copy such as `{ ...client }` has the same one. A client built member by
-	 * member has none, and the answer is empty.
+	 * Every client that {@link OAuthClient.make} answers has one, and a copy such
+	 * as `{ ...client }` has the same one. It is `none` for a client built
+	 * member by member, and for one made with another installed copy of `effect`.
+	 * Take the pair out with `Option.getOrThrow`, which ends such a program before
+	 * a callback is taken unchecked. Do not spread the `Option` into the options
+	 * of `listen`: beside another option that compiles, and it checks nothing.
 	 */
-	static readonly callbackIssuer = (client: Pick<OAuthClient<unknown>, "authorizeUrl">): CallbackIssuer =>
-		callbackIssuerOf(client);
+	static readonly callbackIssuer = (
+		client: Pick<OAuthClient<unknown>, "authorizeUrl">,
+	): Option.Option<CallbackIssuer> => callbackIssuerOf(client);
 
 	/**
 	 * A client for one issuer, over the `HttpClient` provided here.

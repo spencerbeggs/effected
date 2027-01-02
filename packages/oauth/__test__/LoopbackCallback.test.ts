@@ -2,13 +2,16 @@ import { once } from "node:events";
 import { networkInterfaces } from "node:os";
 import { assert, describe, it } from "@effect/vitest";
 import type { Scope } from "effect";
-import { Cause, Effect, Exit, Fiber, Redacted, Scope as Scopes } from "effect";
+import { Cause, Effect, Exit, Fiber, Option, Redacted, Scope as Scopes } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
+import type { CallbackIssuer } from "../src/index.js";
+import { OAuthClient } from "../src/index.js";
 import { LastPageMillis } from "../src/internal/callbackServer.js";
 import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
 import { CallbackError, LoopbackCallback } from "../src/node.js";
-import { everyText, recordSpans, spanText } from "./support/client.js";
+import { options as clientOptions, everyText, recordSpans, spanText } from "./support/client.js";
+import { fakeFetch, never } from "./support/fetch.js";
 import { ask, hold } from "./support/loopback.js";
 
 const listen = (options?: LoopbackCallbackOptions): Effect.Effect<LoopbackListener, CallbackError, Scope.Scope> =>
@@ -204,7 +207,7 @@ describe("the issuer in a callback", () => {
 		for (const [what, iss, issuerRequired] of mismatches) {
 			it.live(`with ${kind} ends the wait as issuer_mismatch when it ${what}`, () =>
 				Effect.gen(function* () {
-					const listener = yield* listen({ issuer: ISSUER, issuerRequired, page: "<p>welcome</p>" });
+					const listener = yield* listen({ issuer: { issuer: ISSUER, issuerRequired }, page: "<p>welcome</p>" });
 					const named = iss.map((value) => ["iss", value] as const);
 					const { status, body } = yield* ask(at(listener, [...fields, ["state", listener.state], ...named]));
 					assert.strictEqual(status, 200);
@@ -226,11 +229,10 @@ describe("the issuer in a callback", () => {
 	}
 
 	for (const [what, options, iss] of [
-		["the right one", { issuer: ISSUER }, [ISSUER]],
-		["the right one, where it is required", { issuer: ISSUER, issuerRequired: true }, [ISSUER]],
-		["none, where it is not required", { issuer: ISSUER, issuerRequired: false }, []],
+		["the right one", { issuer: { issuer: ISSUER, issuerRequired: false } }, [ISSUER]],
+		["the right one, where it is required", { issuer: { issuer: ISSUER, issuerRequired: true } }, [ISSUER]],
+		["none, where it is not required", { issuer: { issuer: ISSUER, issuerRequired: false } }, []],
 		["any, where none is expected", {}, [OTHER, OTHER]],
-		["none, where it is required and none is expected", { issuerRequired: true }, []],
 	] as const) {
 		it.live(`is good with ${what}`, () =>
 			Effect.gen(function* () {
@@ -246,9 +248,41 @@ describe("the issuer in a callback", () => {
 		);
 	}
 
+	it("is given as the pair of both fields, and as nothing less", () => {
+		const pair: CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
+		const found = Option.some(pair);
+		// None of these effects is run: `listen` is asked for its parameter's type alone.
+		listen({ issuer: pair });
+		// @ts-expect-error that it is required says nothing without the issuer.
+		listen({ issuerRequired: true });
+		// @ts-expect-error a text does not say whether a callback must name it.
+		listen({ issuer: ISSUER });
+		// @ts-expect-error the answer of `callbackIssuer` is an `Option` of the pair, and no options.
+		listen(found);
+		// @ts-expect-error spread alone it is none either. Beside another option it compiles: see the next test.
+		listen({ ...found });
+	});
+
+	it.live("is not checked where the Option is spread into the options, and is where the pair is passed", () =>
+		Effect.gen(function* () {
+			const client = yield* OAuthClient.make(clientOptions).pipe(Effect.provide(fakeFetch(never).layer));
+			const found = OAuthClient.callbackIssuer(client);
+			const foreign = (listener: LoopbackListener) =>
+				ask(at(listener, [...CODE, ["state", listener.state], ["iss", OTHER]]));
+			// The mistake. Beside an option that `listen` has, TypeScript lets through what else a spread brings.
+			const mistaken = yield* listen({ ...found, timeout: "1 minute" });
+			yield* foreign(mistaken);
+			assert.strictEqual(yield* received(mistaken), "the-code");
+
+			const listener = yield* listen({ issuer: Option.getOrThrow(found), timeout: "1 minute" });
+			yield* foreign(listener);
+			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
+		}),
+	);
+
 	it.live("does not make a wrong state count, right or not", () =>
 		Effect.gen(function* () {
-			const listener = yield* listen({ issuer: ISSUER, issuerRequired: true });
+			const listener = yield* listen({ issuer: { issuer: ISSUER, issuerRequired: true } });
 			for (const iss of [ISSUER, OTHER]) {
 				const url = at(listener, [...CODE, ["state", "another-state"], ["iss", iss]]);
 				assert.strictEqual((yield* ask(url)).status, 400);

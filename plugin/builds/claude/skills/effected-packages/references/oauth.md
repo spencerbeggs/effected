@@ -28,7 +28,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
   - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
   - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
 - **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts a new file with a key in the system keychain where there is one, and makes a plain one (mode 0600) elsewhere. Later writes keep the form of the file they find. `layerKeychain` refuses instead of falling back, and encrypts a plain file at the next write. `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
-- **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer?, issuerRequired? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Spread `OAuthClient.callbackIssuer(client)` into it: without `issuer` no callback's issuer is checked. `Session.signIn` does that itself. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
+- **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Pass `issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client))`: without `issuer` no callback's issuer is checked. Never spread the `Option` into the options, which can compile and checks nothing. `Session.signIn` does that itself. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";
@@ -79,7 +79,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
   - `authorizeUrl({ challenge, state, redirectUri })`, `exchange({ code, verifier, redirectUri })`, `refresh({ tokens, save? })`, `revoke({ tokens })`.
   - `validate(tokens)` refuses a token set, such as the wrong account's: the tokens are revoked and the caller gets your error.
   - Each request may take `timeout`, 30 seconds by default.
-  - `OAuthClient.callbackIssuer(client)` → `{ issuer?, issuerRequired? }`, for a callback you receive yourself: refuse an `iss` that differs or comes twice, and a missing one where `issuerRequired`. It is empty for a client rebuilt member by member, whose callback `Session.signIn` does not check either: wrap one as `{ ...client, refresh }`.
+  - `OAuthClient.callbackIssuer(client)` → `Option` of `{ issuer, issuerRequired }`, for a callback you receive yourself: refuse an `iss` that differs or comes twice, and a missing one where `issuerRequired`. It is `none` for a client rebuilt member by member, whose callback `Session.signIn` does not check either: wrap one as `{ ...client, refresh }`.
 - **`OAuthMetadata.discover(issuer)`** reads the endpoints alone: RFC 8414's address first, and OpenID Connect Discovery's after a 404. Keep the answer to spare later runs the request.
 - **`Pkce.make`** → `{ verifier, challenge }`, `Pkce.challengeOf(verifier)`, and `Pkce.state`.
 - **`TokenSet`** has `accessToken`, `refreshToken?`, `expiresAt?` and `scope?`, the tokens `Redacted`. `TokenSet.isExpired(tokens, now, skew?)`. Encoding the class to JSON fails on purpose. `TokenSet.Stored` is the codec that writes the secrets, for a store.

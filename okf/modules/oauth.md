@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2027-01-02T17:30:44Z
+  at: 2027-01-02T17:37:21Z
 x-okfit-integrity:
   generated:
-    body: d4909f301b697a78
+    body: 1ac05fa6317501e8
 ---
 
 # `@effected/oauth`
@@ -164,9 +164,9 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - A program that does not know the `state` cannot end the sign-in. One that can list process arguments may read it from the URL while the browser's helper runs, and then send an `error`, or a code of its own, that counts. It never learns the verifier.
 - Any program on the machine can reach the port, so only a `GET` of the path with the right `state`, given exactly once, counts. The rest is refused (404, 405, 400) and settles nothing. The right `state` without an `error` and without exactly one `code` is a 400 as well. `ConstantTime.equal` compares the state; no test can show that it is constant-time.
 - An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailedError` uses. It is then `CallbackError.code`, which is never the authorization code.
-- With `issuer`, a callback with the right `state` whose `iss` is another one, is there twice, or is missing where `issuerRequired`, settles as `issuer_mismatch` before its `code` or `error` is used.[^rfc-9207] It settles and does not wait on: who knows the `state` can end the sign-in anyway, and a person whose program has the issuer written wrongly learns it now and not after five minutes. Both are compared as strings, so a slash at the end counts. The message shows nothing of the request.
+- With `issuer`, which holds the issuer and `issuerRequired` as one pair, a callback with the right `state` whose `iss` is another one, is there twice, or is missing where `issuerRequired`, settles as `issuer_mismatch` before its `code` or `error` is used.[^rfc-9207] It settles and does not wait on: who knows the `state` can end the sign-in anyway, and a person whose program has the issuer written wrongly learns it now and not after five minutes. Both are compared as strings, so a slash at the end counts. The message shows nothing of the request.
 - That is the defence against a mix-up: in a program with several issuers a bad one sends the browser on to an honest one with this sign-in's `state` and challenge, and would get the honest one's code with the verifier. An issuer that sends no `iss` and does not announce it leaves such a program exposed. One with a single fixed issuer is not.
-- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes `OAuthClient.callbackIssuer(client)`. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, and its callback is not checked.
+- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes the pair in `OAuthClient.callbackIssuer(client)`, which is an `Option` so that a client without a mark cannot be taken for one that was checked. A spread of that `Option` into the options, beside another one, still compiles and checks nothing. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, and its callback is not checked.
 - `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
 - A failure to listen on a port is `port_taken`, a permission that is missing included. A `port` that is no port number and a `path` that is no URL path are defects.
 - The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.

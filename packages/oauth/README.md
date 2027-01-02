@@ -235,7 +235,7 @@ A program that lets the person choose an issuer may meet a bad one. It can send 
 - **Write the `issuer` exactly as the issuer does.** They are compared as strings, and a slash at the end counts, also where you give `endpoints` yourself.
 - **Endpoints of your own say it themselves.** Add `issuerInCallback: true` where the metadata has `authorization_response_iss_parameter_supported`. `OAuthMetadata.discover` answers it.
 - **Wrap a client as `{ ...client, refresh }`.** One rebuilt member by member has no issuer to check a callback against, so `signIn` takes any issuer's.
-- **With `LoopbackCallback.listen` alone, pass `OAuthClient.callbackIssuer(client)`.** Without it nothing is checked. A callback of your own compares with the same `issuer` and `issuerRequired`.
+- **With `LoopbackCallback.listen` alone, pass `issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client))`.** Without it nothing is checked. The answer is an `Option`: do not spread it into the options, which can compile and checks nothing. A callback of your own compares with the same `issuer` and `issuerRequired`.
 
 ## Refuse the wrong account
 
@@ -279,7 +279,7 @@ const connect = OAuthClient.make({
 });
 
 // Keep `state` and `verifier` for this person until the callback, and compare `state` with the one it brings.
-// With several issuers, compare its `iss` with `OAuthClient.callbackIssuer(client)` too.
+// With several issuers, compare its `iss` with `Option.getOrThrow(OAuthClient.callbackIssuer(client))` too.
 const begin = Effect.gen(function* () {
   const client = yield* connect;
   const { verifier, challenge } = yield* Pkce.make;

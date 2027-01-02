@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Effect, Fiber, Layer } from "effect";
+import { Effect, Fiber, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { OAuthEndpoints, OAuthMetadataError } from "../src/index.js";
@@ -77,7 +77,10 @@ describe("OAuthMetadata.discover", () => {
 			return Effect.gen(function* () {
 				assert.deepStrictEqual<unknown>(yield* OAuthMetadata.discover(ISSUER), found);
 				const client = yield* OAuthClient.make(withoutEndpoints);
-				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), { issuer: ISSUER, issuerRequired: value === true });
+				assert.deepStrictEqual(
+					OAuthClient.callbackIssuer(client),
+					Option.some({ issuer: ISSUER, issuerRequired: value === true }),
+				);
 			}).pipe(Effect.provide(fake.layer));
 		});
 	}

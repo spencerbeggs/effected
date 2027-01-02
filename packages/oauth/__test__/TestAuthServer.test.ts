@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Clock, Effect, Exit, Fiber, Layer, Redacted } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { Digest, SecureRandom, WebCrypto } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -928,7 +928,7 @@ describe("TestAuthServer", () => {
 			] as const) {
 				const server = TestAuthServer.make(options);
 				const client = yield* clientOf(server);
-				assert.strictEqual(OAuthClient.callbackIssuer(client).issuerRequired, names);
+				assert.strictEqual(Option.getOrThrow(OAuthClient.callbackIssuer(client)).issuerRequired, names);
 				const answered = yield* server.authorize(
 					client.authorizeUrl({ challenge: "the-challenge", state: "the-state", redirectUri: REDIRECT_URI }),
 				);
