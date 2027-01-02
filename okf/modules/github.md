@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:15:23Z
+  at: 2027-01-02T06:22:03Z
 x-okfit-integrity:
   generated:
-    body: 732bfd882c7c611e
+    body: f7c6fe5c4cd3959d
 ---
 
 # @effected/github
@@ -314,7 +314,8 @@ or the default version.
   the run finished, and refuses an `interval` or `timeout` that is not longer
   than zero before it dispatches.
 - **`CheckRun.withCheckRun` holds an interrupt for at most ten seconds** while
-  the create is unanswered, to learn the id of the run it has to conclude. Both
+  the create is unanswered, to learn the id of the run it has to conclude, and
+  for at most 30 seconds while the conclusion is. Both
   of these are in [the resource services](../interfaces/github-resources.md).
 - **A connection is read to its end.** `GitHubIssue.linkedIssues`,
   `isCrossReferencedBy` and `ChangelogInfo.commit` page past the first 50, and

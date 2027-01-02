@@ -656,7 +656,7 @@ export interface CheckRunShape {
 	 * Run `use` inside a check run, concluding it however `use` exits.
 	 *
 	 * @remarks
-	 * **Every exit reaches a terminal state.** Left to itself the bracket
+	 * **Every exit concludes the run.** Left to itself the bracket
 	 * concludes `"success"` on success, `"failure"` on a typed failure or a
 	 * defect, and `"cancelled"` on an interrupt. A run left `in_progress` is
 	 * never reaped by GitHub and blocks branch protection until someone deletes
@@ -667,7 +667,14 @@ export interface CheckRunShape {
 	 * GitHub's answer. A run answered in that time is concluded `"cancelled"`
 	 * without starting `use`. Otherwise the create is stopped and the interrupt
 	 * goes through, and a run GitHub stored without answering in time stays
-	 * `in_progress`. The concluding request itself has no such limit.
+	 * `in_progress`.
+	 *
+	 * **After an interrupt the concluding request has 30 seconds**, retries
+	 * included. Past them it is stopped, the interrupt goes through, and the run
+	 * may stay `in_progress`. So an interrupt is held for 30 seconds at most, or
+	 * for 40 when it arrives while the run is being created. When `use` ends by
+	 * itself the request has no such limit, and an interrupt that arrives while
+	 * it is under way waits for it.
 	 *
 	 * **`use` can override that verdict**, which is how the other four
 	 * conclusions are reachable. `conclude` records one; a recorded verdict
@@ -714,7 +721,7 @@ export interface CheckRunShape {
 
 /**
  * Create, update and conclude GitHub check runs, including the
- * {@link CheckRunShape.withCheckRun} bracket that always reaches a terminal state.
+ * {@link CheckRunShape.withCheckRun} bracket that concludes its run on every exit.
  *
  * @remarks
  * Provide it with {@link CheckRun.layer}, which needs a `GitHubClient`; each
@@ -790,6 +797,12 @@ interface RecordedConclusion {
 const CREATE_GRACE = Duration.seconds(10);
 
 /**
+ * How long an interrupted bracket waits for GitHub to answer the write that
+ * concludes the run, the client's retries included.
+ */
+const CONCLUDE_GRACE = Duration.seconds(30);
+
+/**
  * What the bracket concludes when `use` recorded nothing.
  *
  * @remarks
@@ -835,7 +848,10 @@ type SettleCheckRun = (
  * was torn down afterwards.
  *
  * It runs in a finalizer, **uninterruptibly**, which is what lets the concluding
- * request survive the interrupt that triggered it.
+ * request survive the interrupt that triggered it. Somebody waits for that
+ * interrupt to go through, so an exit that holds one waits
+ * {@link CONCLUDE_GRACE} at most and then stops the request. An exit without one
+ * waits as long as the request takes.
  *
  * Only the success path keeps the error channel: failing to record a success
  * is a real failure the caller should see. On the other paths the call is
@@ -852,8 +868,23 @@ const concludeFor = <A, E>(
 ): Effect.Effect<void, GitHubError, Repo> => {
 	const settled = recorded ?? defaultConclusion(name, exit);
 	const write = settle(id, settled.conclusion, settled.output, settled.options);
-	return Exit.isSuccess(exit) ? write : Effect.ignore(write);
+	if (Exit.isSuccess(exit)) return write;
+	return Exit.hasInterrupts(exit) ? withinGrace(Effect.ignore(write)) : Effect.ignore(write);
 };
+
+/**
+ * `write`, stopped once {@link CONCLUDE_GRACE} has passed.
+ *
+ * @remarks
+ * On a fiber of its own, because a finalizer is uninterruptible and a timeout
+ * cannot stop what is. A child, and ended here, so it never outlives the bracket.
+ */
+const withinGrace = <R>(write: Effect.Effect<void, never, R>): Effect.Effect<void, never, R> =>
+	Effect.gen(function* () {
+		const writing = yield* Effect.forkChild(write, { startImmediately: true });
+		const ended = yield* Effect.timeoutOption(Fiber.await(writing), CONCLUDE_GRACE);
+		return yield* Option.isSome(ended) ? ended.value : Fiber.interrupt(writing);
+	});
 
 const decodeRef = Schema.decodeUnknownEffect(CheckRunRef);
 

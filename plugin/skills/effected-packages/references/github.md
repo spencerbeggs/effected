@@ -392,7 +392,8 @@ tempted to reach for `as`.
   a bracket handing `use` an `id` and a `conclude` callback. `conclude`
   **records, it does not send**: the finalizer writes the verdict exactly once,
   on whichever path `use` leaves by, so an explicit conclusion survives a later
-  failure or an interrupt. It takes `complete`'s options as its third argument,
+  failure or an interrupt. After an interrupt the write has 30 seconds, then the
+  interrupt goes through and the run may stay open. It takes `complete`'s options as its third argument,
   and its error channel is `never`. **Buttons**: `actions` on any of these writes
   takes up to three `CheckRunAction.make({ label, description, identifier })`
   (at most 20, 40 and 20 characters), shown once the run completes. A fourth

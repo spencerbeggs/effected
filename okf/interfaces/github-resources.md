@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:17:24Z
+  at: 2027-01-02T06:22:03Z
 x-okfit-integrity:
   generated:
-    body: c16c1248a3dcf3c8
+    body: 2cab067aa37e11fb
 ---
 
 # @effected/github resource services
@@ -372,8 +372,15 @@ ten seconds on the Effect `Clock`, for that answer and concludes the run as
 cancelled when it comes. Past the grace it interrupts the create and lets the
 interrupt through, so neither a create that never answers nor a client sleeping
 before a retry holds a cancelled program. A run stored but not answered in that
-time is left in progress. The concluding request is uninterruptible and has no
-limit of its own.
+time is left in progress.
+
+The concluding request is uninterruptible. When the exit holds an interrupt, even
+beside a failure from a cleanup, it runs on a child fiber for at most
+`CONCLUDE_GRACE`, 30 seconds on the `Clock` with the client's retries counted,
+and is then stopped: the interrupt goes through and the run is left as it is. So
+an interrupt is held for 30 seconds, or 40 when it arrives during the create.
+When `use` ends by itself the request has no limit, and an interrupt that arrives
+while it is under way waits for it.
 
 The callback receives a conclude handle as a second parameter rather than
 returning an outcome the bracket maps, so a findings-derived verdict — a

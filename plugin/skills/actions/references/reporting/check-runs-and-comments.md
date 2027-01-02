@@ -44,7 +44,7 @@ Effect.uninterruptibleMask((restore) =>
 )
 ```
 
-**The bracket always reaches a terminal state, and it takes an exit-aware
+**The bracket concludes on every exit, and it takes an exit-aware
 finalizer to do it.** Left to itself, `concludeFor` reads the `Exit`:
 
 | `use` exits | Default conclusion | Error channel |
@@ -57,8 +57,11 @@ An interrupt while the run is being created waits **at most ten seconds** for
 GitHub's answer. A run answered in that time is concluded `"cancelled"` without
 starting `use`; after it the create is stopped and the interrupt goes through.
 The finalizer runs **uninterruptibly**, so the concluding `PATCH` survives the
-very interrupt that triggered it. Left as
-a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
+very interrupt that triggered it, for **at most 30 seconds**, retries included.
+Past them it is stopped, and the run may stay `in_progress`. With no interrupt
+the `PATCH` has no limit of its own. The runner kills a cancelled job about ten
+seconds after its first signal, so keep a sweep for runs left open when that
+matters. Left as a plain `tap`/`tapError` pair instead, an interrupted `use` — a cancelled
 workflow, a job timeout, a losing branch of a race — or a defect would leave
 the check run `in_progress` forever; GitHub never reaps such a run, so it
 blocks branch protection until someone deletes it by hand.

@@ -39,7 +39,7 @@
 | `ChangelogInfo` | Class | The commit and pull request facts a changelog line credits, batched into one GraphQL query. | changelog line credit for a commit or pull request, batched graphql, replaces get-github-info |
 | `ChangelogInfoShape` | Interface | The commit and pull request facts a changelog line credits. | |
 | `CheckConclusion` | Variable | How a check run finished. | success failure neutral cancelled timed_out action_required skipped, how a check run finished |
-| `CheckRun` | Class | Create, update and conclude GitHub check runs, including the `CheckRunShape.withCheckRun` bracket that always reaches a terminal state. | report a job's verdict on a commit, create update complete a run, find a run by external id |
+| `CheckRun` | Class | Create, update and conclude GitHub check runs, including the `CheckRunShape.withCheckRun` bracket that concludes its run on every exit. | report a job's verdict on a commit, create update complete a run, find a run by external id |
 | `CheckRunAction` | Class | A button on a check run, shown in GitHub's UI once the run has completed. | one button on a check run, label description and identifier sent back in the requested_action webhook |
 | `CheckRunActions` | Variable + TypeAlias | The buttons of one check run: at most three, which is GitHub's limit. | up to three check run buttons |
 | `CheckRunOutput` | Class | A check run's rendered output. | check run title summary and annotations, truncate to github's 65535 byte limit |

@@ -80,7 +80,7 @@ const program = Effect.gen(function* () {
 // one round trip in the common case, two in the raced one — never four
 ```
 
-`CheckRun.withCheckRun` runs a program inside a check run and concludes it on every exit path — success, typed failure, defect or interrupt — so a run never gets stuck `in_progress`:
+`CheckRun.withCheckRun` runs a program inside a check run and concludes it on every exit path — success, typed failure, defect or interrupt — so a run does not get stuck `in_progress`. After an interrupt it waits at most 30 seconds for GitHub to answer the conclusion, and then lets the interrupt through:
 
 ```ts
 import { CheckRun } from "@effected/github";
