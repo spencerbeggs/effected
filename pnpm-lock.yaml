@@ -1277,8 +1277,8 @@ importers:
         specifier: catalog:effected
         version: 4.2.2
       minimatch:
-        specifier: 11.0.21
-        version: 11.0.21
+        specifier: 11.0.25
+        version: 11.0.25
       typescript:
         specifier: catalog:effected
         version: 7.1.2
@@ -6789,8 +6789,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.21:
-    resolution: {integrity: sha512-MhIDAXkYLC3dd86HJ0tXjjwa1f0KqNG9God8K4clEF1RoSPN2ewMH9qbglXX2r/ik/S1ihBgFUWYVre2jwTpVg==}
+  minimatch@11.0.25:
+    resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
     engines: {node: 20 || >=22}
 
   minimatch@11.0.33:
@@ -12293,7 +12293,7 @@ snapshots:
     dependencies:
       brace-expansion: 5.1.6
 
-  minimatch@11.0.21:
+  minimatch@11.0.25:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.15
       brace-expansion: 5.1.6
