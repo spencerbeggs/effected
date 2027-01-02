@@ -63,6 +63,8 @@
 * Updated @effected/oauth
 * Updated Some subprocess paths record no spawn metric
 * Updated The system keychain holds a key, and a file holds the sign-in
+* Added Converting oauth took 99 bytes off its discover bundle under rolldown and added 151 from the root under esbuild
+* Updated Testing standards
 
 ## 2027-01-01
 

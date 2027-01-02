@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Testing standards
-description: "@effect/vitest as the default runner, assert.* never expect, memfs as the real filesystem double, no process.env writes, a test file's kind in its suffix, growth checks in place of elapsed-time assertions, depth from @effected/testing, the slow tier, and why the oracle for a ported algorithm must be external."
+description: "@effect/vitest as the default runner, assert.* never expect, memfs as the real filesystem double, a service double whose unstubbed members die, no process.env writes, a test file's kind in its suffix, growth checks in place of elapsed-time assertions, depth from @effected/testing, the slow tier, and why the oracle for a ported algorithm must be external."
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
@@ -33,12 +33,22 @@ sources:
     resource: ../../packages/testing/src/Growth.ts
   - id: registry-kind-hostile-test
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
+  - id: github-unstubbed
+    resource: ../../packages/github/src/internal/unstubbed.ts
+  - id: workspace-discovery
+    resource: ../../packages/workspaces/src/WorkspaceDiscovery.ts
+  - id: token-store
+    resource: ../../packages/oauth/src/node/TokenStore.ts
+  - id: owner-with-lock
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2027-01-02T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:59:23Z
+  at: 2027-01-02T19:40:05Z
 x-okfit-integrity:
   generated:
-    body: c43af7894ec5e53a
+    body: 86a486e84dbbe3ad
 ---
 
 # Testing standards
@@ -109,6 +119,32 @@ the double for it is `MemoryFileSystem.syncFileSystem(volume)`.
 A double that exists to control *timing* rather than to hold bytes is a
 different artifact and stays hand-written; `@effected/jsonl`'s watch
 harness is the standing example of that exception.
+
+## An unstubbed member of a service double dies
+
+A service's `makeTest(overrides)` and `layerTest(overrides)` take the members
+a test stubs. A member the test did not stub dies, with a defect that names the
+double, the member and the override to pass:
+``TokenStore.makeTest: write() was called but not stubbed — pass a `write` override.``
+A stub that answers nothing teaches a test that nothing happened, and a typed
+failure could be absorbed by the code under test, which a defect is
+not.[^github-unstubbed][^workspace-discovery]
+
+- **It dies when it is run, not when it is called or when the double is
+  built.** The member answers `Effect.die(...)`. A member that is an effect and
+  no function holds that effect. So a test that never uses the member passes.
+- **A member with an honest default answers it.** `WorkspaceDiscovery.makeTest`
+  lists no packages and derives its lookups from `listPackages`, and dies on
+  `info`, for which any answer would be invented.[^workspace-discovery]
+  The double's TSDoc says what each member does.
+- **The one member that runs its argument is `withLock` of `oauth`'s
+  `TokenStore.makeTest`**: unstubbed, it runs the effect it is given and locks
+  nothing.[^token-store] `Session` reads, refreshes and writes inside it, so a
+  test of a failing `write` would have to restate it. Decided by the
+  owner.[^owner-with-lock] Take another exception to the owner.
+
+Each package writes the defect's text itself, `github`, `github-actions` and
+`sbom` in an `internal/unstubbed.ts`. No gate checks the rule.
 
 ## Tests never write process.env
 
@@ -380,5 +416,13 @@ property that was never in doubt.
 [^registry-kind-hostile-test]: `packages/npm/__test__/RegistryKind.hostile.test.ts`
     — the comment on why the run of slashes alone does not show the
     backtracking.
+[^github-unstubbed]: `packages/github/src/internal/unstubbed.ts` — its header,
+    `unstubbed` for a function and `unread` for a member that is an effect.
+[^workspace-discovery]: `packages/workspaces/src/WorkspaceDiscovery.ts` — the
+    remarks of `makeTest`: each default, and why `info` is a defect and no
+    typed error.
+[^token-store]: `packages/oauth/src/node/TokenStore.ts` — `makeTest`.
+[^owner-with-lock]: conversation with the repository owner, 2027-01-02: an
+    unstubbed `withLock` of `TokenStore.makeTest` runs its effect.
 [^claude-md]: `CLAUDE.md` §Testing — "tests live in each package's
     `__test__/` directory, never co-located in `src/`."

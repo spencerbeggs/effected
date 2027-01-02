@@ -65,11 +65,11 @@ sources:
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
-  by: "claude-code/opus-5.6"
-  at: 2027-01-02T18:29:05Z
+  by: "okfit/claude-code"
+  at: 2027-01-02T19:40:05Z
 x-okfit-integrity:
   generated:
-    body: f79c2cc881e3304c
+    body: d1dcbd65110238e9
 ---
 
 # `@effected/oauth`
@@ -82,20 +82,25 @@ x-okfit-integrity:
 
 ## Modules
 
+Each entry lists namespaces and nothing else, by [the module shape](../conventions/module-shape.md): `OAuthClient`, `OAuthMetadata`, `Pkce` and `TokenSet` from the root, each with a subpath of its own, `Browser`, `LoopbackCallback`, `Session` and `TokenStore` from `./node`, and `TestAuthServer` from `./testing`. The modules behind `./node` and `./testing` have no subpath. So a consumer that emits declarations and exports an effect built on `Session.make`, with no annotation, meets TS2883 wherever the type holds a class of `./node` whose module the file does not import. It imports the entry as one namespace, or annotates the export. `__test__/integration/built-package.int.test.ts` compiles both forms against the built package, and the form that fails.
+
+`OAuthClient.OAuthClient` and `Session.Session` are interfaces, and each `make` answers a plain object, so `{ ...client, refresh }` has the type of a client.
+
 | File | Responsibility |
 | --- | --- |
-| `src/Pkce.ts` | `Pkce.make`, `Pkce.challengeOf`, `Pkce.state` |
-| `src/TokenSet.ts` | `TokenSet`, `TokenSet.isExpired`, and `TokenSet.Stored`, the one codec that writes the secrets |
-| `src/OAuthError.ts` | `OAuthExpiredError`, `OAuthRequestFailedError`, `OAuthSaveFailedError`, `OAuthMetadataError` |
-| `src/OAuthClient.ts` | `OAuthClient.make` and the client's four steps |
-| `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts` |
-| `src/testing.ts` | the `./testing` entry point, which exports `TestAuthServer` alone |
+| `src/Pkce.ts` | `Pkce.make`, which answers a `Pkce.Pair`, `Pkce.challengeOf` and `Pkce.makeState` |
+| `src/TokenSet.ts` | `TokenSet.isExpired`, and the public side of `src/internal/tokenSet.ts` |
+| `src/OAuthClient.ts` | `OAuthClient.make` and the client's four steps, `callbackIssuer`, `isRefreshTokenUnspent`, `OAuthExpiredError`, `OAuthRequestFailedError` and `OAuthSaveFailedError` |
+| `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts`, with `Endpoints` and `OAuthMetadataError` |
+| `src/testing.ts` | the `./testing` entry point, which lists `TestAuthServer` alone |
 | `src/testing/TestAuthServer.ts` | an authorization server in memory, behind an `HttpClient` layer |
 | `src/node.ts` | the `./node` entry point |
-| `src/node/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
+| `src/node/LoopbackCallback.ts` | `LoopbackCallback.listen`, its `Listener` and `CallbackError`, and which request counts as the callback |
 | `src/node/Browser.ts` | `Browser.open`, `BrowserError` |
-| `src/node/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
-| `src/node/Session.ts` | `Session`, `SignInRequiredError`: one stored sign-in, used and refreshed by many processes |
+| `src/node/TokenStore.ts` | the service `TokenStore.TokenStore`, its four layers, the double `makeTest` with `layerTest`, `TokenStoreError` and `SignInRecord` |
+| `src/node/Session.ts` | `Session.make`, the interface `Session.Session` and `SignInRequiredError`: one stored sign-in, used and refreshed by many processes |
+| `src/internal/oauthError.ts` | `OAuthRequestFailedError`, `OAuthMetadataError` and `isRefreshTokenUnspent`, which the modules above publish by name |
+| `src/internal/tokenSet.ts` | the class `TokenSet.TokenSet`, `TokenSet.FromStored`, the one codec that writes the secrets, and `TokenSet.Stored`, the type of what it writes |
 | `src/internal/identity.ts` | which sign-in a store and a client are for: the text that names the file, and the comparison in `Session.make` |
 | `src/internal/mark.ts` | a value put on one of this package's objects under a registered symbol, redacted, and read back with care |
 | `src/internal/callbackIssuer.ts` | the mark for the issuer that a client's callback must come from |
@@ -110,7 +115,7 @@ x-okfit-integrity:
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
 | `src/internal/neverSent.ts` | whether a transport's error proves that nothing was sent |
 | `src/internal/answer.ts` | reading a grant or a refusal out of an answer's text |
-| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, where an issuer's metadata is, and `OAuthMetadataError` |
+| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, where an issuer's metadata is, and the `OAuthMetadataError` of an insecure one |
 
 ## The rules a request follows
 
@@ -149,6 +154,8 @@ With endpoints given by hand the type of `make`'s error is `OAuthMetadataError` 
 
 `OAuthRequestFailedError` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH`, `EHOSTUNREACH` and `ETIMEDOUT` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. Node gives `connect ETIMEDOUT` beside `connect ENETUNREACH` where a machine has no IPv6 route and the IPv4 address is slow. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Over HTTP/2 "never opened" is not literally true in one case: undici repeats a request by itself after `REFUSED_STREAM`, and where the new connection then fails the answer is `not_sent` although the form had left. The token is unspent all the same, because HTTP/2 lets a server send that code only for a request it has not processed.[^rfc-9113] Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpiredError` is an `invalid_grant` answered to a refresh with a status from 400 to 499, or a refresh of a token set with no refresh token. RFC 6749 has status 400 for it.[^rfc-6749] Others count because the code alone says that the token is dead, and a person then hears at once to sign in again. A 5xx with it is still an answer in doubt. A revocation that is refused in the same way counts as done; `invalid_token` does so with status 400 alone. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, in the field `code`, and no transport cause is.
 
+`OAuthClient.isRefreshTokenUnspent(error)` says whether the refresh token that a failed `refresh` was given may be sent again. It is `true` for an `OAuthRequestFailedError` with `operation: "refresh"` that is `not_sent`, or `refused` with a status from 400 to 499 and a `code` other than `invalid_grant`, and `false` for anything else, an error whose fields throw when they are read included. It asks for the operation because after an exchange or a revocation that was `not_sent` no refresh token was sent, so nothing is proved of one. It goes by the tag and the fields, since the error may come from another installed copy, and it is no type guard: a refinement would take the whole class out of the error channel in the other branch. `Session` decides with the same function, so a program that stores tokens on its own and a session hold to one rule. What it cannot see is in its TSDoc: a `validate` that fails with such an error of another client, a hidden retry, and an earlier refresh still in doubt.
+
 A configured `resource` goes with the authorize URL, the exchange and each refresh, and not with a revocation. RFC 8707 has it for every token request and shows a refresh with it, and the MCP authorization specification asks for it there.[^rfc-8707] An issuer that is not told may answer a refresh with a token for its default API, which the program's own refuses. `invalid_target`, for a resource the issuer does not know, is a refusal like any other: the refresh token is unspent and the sign-in stays.
 
 Of a grant only a non-empty `access_token` is required, because the issuer has spent the old refresh token by the time it answers. `expires_in` may be a number or a decimal string, floored to whole seconds, and 0 or less is already expired. An `expires_in` that is neither, or that no date can hold, a `refresh_token` that is empty or no string, and a `scope` that is no string count as absent.
@@ -166,7 +173,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailedError` uses. It is then `CallbackError.code`, which is never the authorization code.
 - With `issuer`, which holds the issuer and `issuerRequired` as one pair, a callback with the right `state` whose `iss` is another one, is there twice, or is missing where `issuerRequired`, settles as `issuer_mismatch` before its `code` or `error` is used.[^rfc-9207] It settles and does not wait on: who knows the `state` can end the sign-in anyway, and a person whose program has the issuer written wrongly learns it now and not after five minutes. Both are compared as strings, so a slash at the end counts. The message shows nothing of the request.
 - That is the defence against a mix-up: in a program with several issuers a bad one sends the browser on to an honest one with this sign-in's `state` and challenge, and would get the honest one's code with the verifier. An issuer that sends no `iss` and does not announce it leaves such a program exposed. One with a single fixed issuer is not.
-- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes the pair in `OAuthClient.callbackIssuer(client)`, which is an `Option` so that a client without a mark cannot be taken for one that was checked. The options have a `_tag` that is never set, so that a spread of the `Option` into them, which would bring no issuer, does not compile. At run time `listen` dies where the key `issuer` is there and holds anything else than the pair, `undefined` and `null` included, where `issuerRequired` stands beside it or alone, and where the options are an `Option` or had one that holds a pair spread into them, since each would check less than the caller asked for. An untyped spread of a `none` leaves no key, so it goes unseen and checks nothing. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, so its callback could not be checked, and `Session.make` dies on it.
+- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes the pair in `OAuthClient.callbackIssuer(client)`, which is an `Option` so that a client without a mark cannot be taken for one that was checked. The options have a `_tag` that is never set, so that a spread of the `Option` into them, which would bring no issuer, does not compile. At run time `listen` dies where the key `issuer` is there and holds anything else than the pair, `undefined` and `null` included, where `issuerRequired` stands beside it or alone, and where the options are an `Option` or had one that holds a pair spread into them, since each would check less than the caller asked for. An untyped spread of a `none` leaves no key, so it goes unseen and checks nothing. `callbackIssuer` is a function that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, so its callback could not be checked, and `Session.make` dies on it.
 - `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
 - A failure to listen on a port is `port_taken`, a permission that is missing included. A `port` that is no port number and a `path` that is no URL path are defects.
 - The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.
@@ -243,11 +250,17 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 - The price: a holder suspended for longer than a day can lose the lock while it is alive, and is not told. So `pending` has an `id`, by which a holder that resumes sees whether the stored record is still its own. The store only keeps it.
 - A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
 
+**The double.** `layerMemory` is the store for a test in which the store works. `TokenStore.makeTest` and `layerTest` are for one in which it fails: `read`, `write`, `clear` and `protection` die when they are run unless the test stubs them, as [the testing standards](../conventions/testing-standards.md#an-unstubbed-member-of-a-service-double-dies) ask. `withLock` is the exception and runs its effect, by the owner's decision.[^owner] `Session` reads, refreshes and writes inside it, so a test of a failing `write` would otherwise have to restate it each time. It keeps nobody out. The double is for no issuer and no client id, so `Session.make` takes it with any client.
+
 ## The session
 
 `Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone.
 
-A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. `make` also dies where the client has no issuer mark that it can read, since `signIn` would then take a callback from any issuer. That is a mistake in the program as well: each client that `OAuthClient.make` answers is marked, whatever its options, and a spread keeps the mark. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. Nor can they open the issuer, so `make` dies on such a client. The store and the client themselves are trusted: they come from the program, whose code runs in the same process, so a getter or proxy of theirs that throws is a defect, and `mark.ts` does not guard against one. `layerMemory` and a caller's own store carry none and take any client.
+A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. `make` also dies where the client has no issuer mark that it can read, since `signIn` would then take a callback from any issuer. That is a mistake in the program as well: each client that `OAuthClient.make` answers is marked, whatever its options, and a spread keeps the mark. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. Nor can they open the issuer, so `make` dies on such a client. The store and the client themselves are trusted: they come from the program, whose code runs in the same process, so a getter or proxy of theirs that throws is a defect, and `mark.ts` does not guard against one. `layerMemory`, `makeTest` and a caller's own store carry none and take any client.
+
+**All installed copies of the package have to be of one version.** `Session` knows its client's errors by `_tag`, because a class of another copy is another class, and a copy of 0.3 has the tags `OAuthExpired` and `OAuthRequestFailed` where this one has `OAuthExpiredError` and `OAuthRequestFailedError`. Where the client is of one and the session of the other, no failure is recognized: every refresh that failed leaves `pending`, an offline one and an ended sign-in included, and the next call that needs a token ends as `in_doubt`, so the person signs in again. It fails on the safe side, since no refresh token is sent twice unless `resendWithin` allows it, and there is no fallback for the old tags. The compiler refuses the pair, so only a cast or JavaScript gets there. `__test__/Session.copies.test.ts` pins that.
+
+The type of a session holds what the client's `validate` fails with, and is the plain `Session.Session` over a client without one. `Session.Options` reads that type from `exchange` alone, since a wrapper or another copy brings a `refresh` with failures of its own, which a session never fails with.
 
 `accessToken` and `replaceToken` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
@@ -271,7 +284,7 @@ The stored record is in one of these states. **Good** means that the access toke
 | `not_sent` | what was there before, an earlier `pending` included | `OAuthRequestFailedError` |
 | `refused`, 4xx, with an OAuth code other than `invalid_grant` | what was there before; after a second request `pending` stays | `OAuthRequestFailedError` |
 | `invalid_grant`, 4xx | cleared | `expired` |
-| any other failure of the request | `pending` stays | `OAuthRequestFailedError` |
+| any other failure of the request, one that a wrapped client gives with another `operation` than `refresh` included | `pending` stays | `OAuthRequestFailedError` |
 | `validate` fails, dies or takes too long | cleared | its own failure |
 | the record is no longer this refresh's | left alone; where the store is empty, new tokens are revoked | the stored token if it is good, else `none` or `busy` |
 | the write or clear above fails | `pending` stays, and what was due is owed | `TokenStoreError` for new tokens, else the refresh's own failure |
@@ -286,6 +299,7 @@ The stored record is in one of these states. **Good** means that the access toke
 | in `signIn`, before the write | the old record; tokens already exchanged are lost and not revoked |
 | in `signOut`, after the clear | nothing stored; the sign-in may live on at the issuer |
 
+- A wrapped client that falls back answers the set it was given and never an earlier one. The session takes any other set for a new one, and would store and later send a refresh token that is already spent. It cannot tell the two apart.
 - An earlier request stays in doubt whatever becomes of the second one. So `not_sent` puts the first `pending` back instead of removing it, and a refusal of the second request removes nothing.
 - An error alone cannot say how far a refresh came, since `validate` may fail with an `OAuthRequestFailedError` of another client, `not_sent` included. The client says through an internal reference that the grant was answered. The same reference says that there is no revocation endpoint, which is `not_sent` as well and no failure of `signOut`.
 - From the write of `pending` until the record is settled nothing can be interrupted. The waits for the lock can.

@@ -45,16 +45,18 @@ sources:
     resource: ../../lib/scripts/span-index.ts
   - id: expand-wildcards
     resource: ../../packages/bundler/src/entries/expand-wildcards.ts
+  - id: oauth-consumer
+    resource: ../../packages/oauth/__test__/integration/built-package.int.test.ts
   - id: effect-equal
     resource: ../../.repos/effect/packages/effect/src/Equal.ts
   - id: effect-hash
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:48:45Z
+  at: 2027-01-02T19:40:05Z
 x-okfit-integrity:
   generated:
-    body: bbbbbb0bece6ddce
+    body: 26e7600c1d464a80
   verified:
     by: human:spencer
     at: 2027-01-02T01:23:24Z
@@ -245,13 +247,23 @@ and does not count.[^special-entries]
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
   `layerNoop` or `layerMemory` stays on the production module.
-- A class that only a special entry names costs a consumer an annotation. When a
-  consumer that emits declarations exports a value whose inferred type holds the
-  class, TypeScript fails with TS2883. The consumer annotates the export with
-  the type, its namespace imported from that entry. A bare import is no fix:
-  nothing uses it, so `noUnusedLocals` rejects it. `lsp`'s
-  `LspTestError.LspTestError` from `./testing` is such a class. The package's
-  skill page and its ledger entry say so.
+- A class that only a special entry names can stop a consumer that emits
+  declarations. When it exports a value whose inferred type holds the class, in
+  a file that does not import the class's namespace, TypeScript fails with
+  TS2883. The cause is that a special entry exports namespaces only and its
+  per-module files have no key in the export map, so the compiler has no path to
+  write. There are two remedies:[^oauth-consumer]
+  - Import the entry as one namespace and use it:
+    `import * as OAuthNode from "@effected/oauth/node"`, then
+    `OAuthNode.Session.make(...)`. Every type then has a name in the file, and
+    the export needs no annotation.
+  - Annotate the export with the type, its namespace imported from that entry. A
+    namespace that is imported and not used is no fix, because `noUnusedLocals`
+    rejects it.
+
+  `lsp`'s `LspTestError.LspTestError` from `./testing` is such a class, and so
+  is every class behind `oauth`'s `./node`. The package's skill page and its
+  ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
   sync primitives. There is no separate `./node-sync`. The one
   exception is `@effected/commands`' `./node-bounded`, a flat entry with one
@@ -445,6 +457,9 @@ No gate checks these rules. Review holds them:
 [^span-scanner]: `lib/scripts/span-index.ts`: `resolveFamilies`.
 [^expand-wildcards]: `packages/bundler/src/entries/expand-wildcards.ts`:
     `expandWildcardExports`.
+[^oauth-consumer]: `packages/oauth/__test__/integration/built-package.int.test.ts`
+    and its fixture `consumer`: `fromNodeNamespace.ts` has no annotation,
+    `fromNode.ts` has one, and the files of `unannotated/` fail with TS2883.
 [^effect-equal]: `.repos/effect/packages/effect/src/Equal.ts`: `symbol` and the
     `Equal` interface.
 [^effect-hash]: `.repos/effect/packages/effect/src/Hash.ts`: `symbol` and the
