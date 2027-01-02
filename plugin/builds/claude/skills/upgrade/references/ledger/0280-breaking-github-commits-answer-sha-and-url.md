@@ -15,4 +15,5 @@ detect: ["(^|[^A-Za-z0-9_])(createCommit|commitFiles)(WithUrl)?([^A-Za-z0-9_]|$)
 - A fixture or recorded reply for `POST /repos/{owner}/{repo}/git/commits` needs an `html_url`.
 - The `operation` of that failure is `GitCommit.createCommit` or `GitCommit.commitFiles`. The span names are unchanged.
 - The requests are unchanged.
+- `createCommit` and `commitFiles` are spelled the same in the new form, so a call you have already changed still matches.
 - No pattern finds a method taken out of the service under a name of your own. A hit in code that has nothing to do with this service, such as a git helper of yours, needs no change.

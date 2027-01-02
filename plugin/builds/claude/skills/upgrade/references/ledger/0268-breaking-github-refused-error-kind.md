@@ -27,7 +27,7 @@ detect: ["hasKind\\([^)]*[\"']rejected[\"']", "kind[[:space:]]*[!=]==?[[:space:]
 | the same | the body cannot be serialized, or the method is not an HTTP method |
 | `GitHubRelease.uploadAsset` | the release's upload URL is on another host |
 | `WorkflowArtifact.download` | the `HttpClient` follows redirects itself, or the API redirects without end |
-| `GitHubIssue.labelOption` | the name is empty, `.` or `..` |
+| `GitHubIssue.label`, which was `labelOption` | the name is empty, `.` or `..` |
 
 - `Ruleset.roleId` fails with `"refused"` and no `status` for a name the organization does not have. It was `"notFound"` with `status: 404`, though GitHub had answered the list. A handler for `"notFound"` around it must also take `"refused"`. A 404 for the list itself is still `"notFound"`.
 - Where code handles `"rejected"` or a 422 from one of those calls, match `"refused"`: `GitHubError.hasKind("rejected", "refused")` keeps both. The compiler flags no comparison with `"rejected"` or `422`, because both are still legal.

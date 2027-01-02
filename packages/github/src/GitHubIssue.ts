@@ -222,7 +222,7 @@ export interface GitHubIssueShape {
 	 * a missing label, so that reads as `none` too. An empty name, `.` and `..`
 	 * fail `kind: "refused"` with nothing sent.
 	 */
-	readonly labelOption: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
+	readonly label: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
 	/** Post a comment and return its id. */
 	readonly comment: (number: number, body: string) => Effect.Effect<number, GitHubError, Repo>;
 	/**
@@ -315,7 +315,7 @@ export class GitHubIssue extends Context.Service<GitHubIssue, GitHubIssueShape>(
 		get: overrides.get ?? (() => dies("get")),
 		list: overrides.list ?? (() => dies("list")),
 		close: overrides.close ?? (() => dies("close")),
-		labelOption: overrides.labelOption ?? (() => dies("labelOption")),
+		label: overrides.label ?? (() => dies("label")),
 		comment: overrides.comment ?? (() => dies("comment")),
 		commentOnce: overrides.commentOnce ?? (() => dies("commentOnce")),
 		linkedIssues: overrides.linkedIssues ?? (() => dies("linkedIssues")),
@@ -405,12 +405,12 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		});
 	}, SpanSeal.seal),
 
-	labelOption: Effect.fn("effected.github.GitHubIssue.labelOption")(function* (name: string) {
+	label: Effect.fn("effected.github.GitHubIssue.label")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		// Each of these makes the URL of another route: a dot segment is never percent-encoded.
 		if (name === "" || name === "." || name === "..") {
-			return yield* GitHubError.refused("GitHubIssue.labelOption", "a label's name is not empty, `.` or `..`");
+			return yield* GitHubError.refused("GitHubIssue.label", "a label's name is not empty, `.` or `..`");
 		}
 		return yield* client
 			.requestDecoded("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }, LabelResponse)

@@ -65,7 +65,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.github.GitHubIssue.commentOnce` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
 | `effected.github.GitHubIssue.get` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
 | `effected.github.GitHubIssue.isCrossReferencedBy` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
-| `effected.github.GitHubIssue.labelOption` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
+| `effected.github.GitHubIssue.label` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
 | `effected.github.GitHubIssue.linkedIssues` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
 | `effected.github.GitHubIssue.list` | Info | sealed | `packages/github/src/GitHubIssue.ts` |
 | `effected.github.GitHubRelease.create` | Info | sealed | `packages/github/src/GitHubRelease.ts` |

@@ -357,7 +357,7 @@ tempted to reach for `as`.
   in exactly `upsert`'s spelling; **two spellings of one sentinel is a duplicate
   comment every run**, invisible until it has happened a dozen times.
 - **`GitHubIssue`** — `get`, `list`, `close(number, reason?)`, `comment`,
-  `labelOption(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
+  `label(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
   creates it, so ask first to add only labels that exist),
   `commentOnce(issueNumber, marker, body)` → `CommentOnceResult { wrote,
   comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL,

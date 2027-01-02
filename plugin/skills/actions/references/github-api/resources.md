@@ -157,7 +157,7 @@ there with a `refused` `GitHubError` and nothing sent.
 | `get` | `(number) => Effect<IssueInfo>` | |
 | `list` | `(options?: {state?, labels?, page?}) => Effect<ReadonlyArray<IssueInfo>>` | |
 | `close` | `(number, reason?: "completed"\|"not_planned") => Effect<void>` | |
-| `labelOption` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
+| `label` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
 | `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page |
 | `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference |
