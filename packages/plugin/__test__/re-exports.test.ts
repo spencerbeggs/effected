@@ -6,10 +6,13 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as SchemastoreCatalogEntry from "@effected/schemastore/CatalogEntry";
+import * as SchemastoreDriftPolicy from "@effected/schemastore/DriftPolicy";
 import * as SchemastoreHostedSchema from "@effected/schemastore/HostedSchema";
 import * as SchemastoreInstanceValidator from "@effected/schemastore/InstanceValidator";
+import * as SchemastoreKeywordFamilies from "@effected/schemastore/KeywordFamilies";
 import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
 import type * as SchemastoreSchemaTarget from "@effected/schemastore/SchemaTarget";
+import * as SchemastoreSchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import { assertSame } from "@effected/testing";
 import { BuiltDeclarations } from "@effected/testing/declarations";
 import { Effect, Option, Schema } from "effect";
@@ -135,6 +138,18 @@ describe("a config's call sites", () => {
 		});
 		assert.strictEqual(plugin.defineSchemastore, SchemastoreConfig.defineConfig);
 		assert.deepStrictEqual(plugin.SchemastoreVersion.of(config), Option.some(plugin.SchemastoreVersion.current));
+	});
+
+	it("DriftPolicy, KeywordFamilies and SchemaVersioning hold every function of their modules", () => {
+		const { ChangeRules, ...drift } = SchemastoreDriftPolicy;
+		const { SchemaVersion, InvalidSchemaVersionError, ...versioning } = SchemastoreSchemaVersioning;
+		assert.deepStrictEqual({ ...plugin.DriftPolicy }, drift);
+		assert.deepStrictEqual({ ...plugin.KeywordFamilies }, { ...SchemastoreKeywordFamilies });
+		assert.deepStrictEqual({ ...plugin.SchemaVersioning }, versioning);
+		// Those a module holds besides its functions are flat names here.
+		assert.strictEqual(plugin.ChangeRules, ChangeRules);
+		assert.strictEqual(plugin.SchemaVersion, SchemaVersion);
+		assert.strictEqual(plugin.InvalidSchemaVersionError, InvalidSchemaVersionError);
 	});
 
 	it("the modules of functions answer through their names", () => {

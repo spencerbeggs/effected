@@ -35,10 +35,10 @@ sources:
     resource: ../measurements/second-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T00:12:40Z
+  at: 2027-01-02T00:38:04Z
 x-okfit-integrity:
   generated:
-    body: ed29b696ea07e32d
+    body: 9de86f0ded90fe5f
 ---
 
 # Convert a package to one namespace per module
@@ -384,8 +384,8 @@ Thirty-one packages have been converted: `files` as the pilot, then `manifest`, 
 - An edit of a comment makes the build's API model stale, so build the package again before `pnpm constructs:generate`.
 - The budget gate reads imports from minified code by pattern. It took the end of `shell`'s option string `"close-from"` for the `from` of an import until the pattern refused a quote, a backtick or a hyphen before the word. When the gate reports an import that the source does not have, look for a string that ends in `from`.
 - Open gap: a build does not report a declaration that names a sibling's internal file. When a function of a converted sibling returns a type that the sibling does not export, the dependent's declaration says `import("@effected/<pkg>/internal/...")`, a path the sibling's manifest closes. With a flat index it was `any`, which the `inferred-any-export` check looks for, and that check does not see the new form. The sibling's own `ae-forgotten-export` is the only guard. On 2026-12-31 none of the 990 declaration files in the kit's builds named such a path. Found in `env`.
-- A flat package that re-exports a converted one keeps its flat names by joining. `@effected/plugin` re-exports `schemastore`'s `CatalogEntry` and `HostedSchema`, where a flat name was both the class and its functions, so `src/schemastore.ts` assigns the module's functions onto the class itself and exports the class's type beside it. Identity, `instanceof` and decoding then hold, which a subclass or a namespace re-export does not give. A test pins the names and the call sites, and the old consumer file must compile against both builds.
-- API Extractor renames a class that a rollup declares twice to `X_2` or `X$1`, reports it as `ae-forgotten-export`, and cannot resolve a link that goes through a namespace re-export. A joined name meets both. The carrier's `effected.toml` suppresses them by name, each with its reason.
+- A flat package that re-exports a converted one keeps its flat names by joining. `@effected/plugin` re-exports `schemastore`'s `CatalogEntry` and `HostedSchema`, where a flat name was both the class and its functions, so `src/schemastore.ts` assigns the module's functions onto the class itself and exports the class's type beside it. Write each function's signature out: `typeof make` reaches the built declarations as a name no entry exports, and the forgotten-export report it causes is not one to suppress. Identity, `instanceof` and decoding then hold, which a subclass or a namespace re-export does not give. A test pins the names, and another compiles a consumer's file against the built declarations with `skipLibCheck` off. That one is needed: a namespace re-export with a type of the same name typechecks from source, and the declaration bundler drops the namespace.
+- API Extractor renames a class that a rollup declares twice to `X_2` or `X$1`, reports it as `ae-forgotten-export`, and cannot resolve a link to a name that is both a value and a type, or to a module the carrier does not re-export. A joined name meets both. The carrier's `effected.toml` suppresses exactly those reports: one rule for the four renamed classes, and three for links in `schemastore`'s comments, each listing the names it covers and its reason. A broken link in the carrier's own comments is still reported, and `re-exports.test.ts` fails on any report.
 - `bundledPackages` matches a specifier, not a package. `"@effected/schemastore"` does not cover `@effected/schemastore/HostedSchema`: add `"@effected/schemastore/*"` in the same commit as the importers' subpaths.
 - A budget's `absent` string has to be in the package's own build. A string of an inlined kit dependency passes whatever the bundle holds.
 

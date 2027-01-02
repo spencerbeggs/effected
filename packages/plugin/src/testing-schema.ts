@@ -25,6 +25,7 @@
  */
 
 import * as InstanceValidators from "@effected/schemastore/InstanceValidator";
+import type * as Layer from "effect/Layer";
 
 export { AjvInstanceValidator } from "@effected/engine/schema";
 export {
@@ -35,7 +36,8 @@ export {
 } from "@effected/schemastore/InstanceValidator";
 
 // The service class itself, with the layers a test reads off it assigned to it. A wrapper would be another key than the
-// one the engine's layer provides.
+// one the engine's layer provides. Each signature is written out: `typeof layerNoop` would reach the built declarations
+// as a name no entry exports.
 
 /**
  * The service that validates a value against a JSON Schema document.
@@ -48,11 +50,13 @@ export {
  */
 export const InstanceValidator: typeof InstanceValidators.InstanceValidator & {
 	/** Validation switched off: every value passes with no findings. */
-	readonly noop: typeof InstanceValidators.layerNoop;
+	readonly noop: Layer.Layer<InstanceValidators.InstanceValidator>;
 	/** A double of the service, whose members die unless the overrides give them. */
-	readonly makeTest: typeof InstanceValidators.makeTest;
+	readonly makeTest: (overrides?: Partial<InstanceValidators.Shape>) => InstanceValidators.Shape;
 	/** `makeTest` as a layer. */
-	readonly layerTest: typeof InstanceValidators.layerTest;
+	readonly layerTest: (
+		overrides?: Partial<InstanceValidators.Shape>,
+	) => Layer.Layer<InstanceValidators.InstanceValidator>;
 } = Object.assign(InstanceValidators.InstanceValidator, {
 	noop: InstanceValidators.layerNoop,
 	makeTest: InstanceValidators.makeTest,

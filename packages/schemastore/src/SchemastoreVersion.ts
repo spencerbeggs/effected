@@ -2,7 +2,7 @@
  * Which copy of `@effected/schemastore` produced a value.
  *
  * @remarks
- * `HostedSchema` and the `defineConfig` result carry a non-enumerable stamp under
+ * `HostedSchema` and a validated config carry a non-enumerable stamp under
  * `Symbol.for("@effected/schemastore/version")`, so a tool can tell whether a
  * config's values came from the same version it was built against. A
  * `HostedSchema` from another copy keeps that copy's stamp on

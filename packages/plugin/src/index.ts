@@ -20,8 +20,6 @@
 
 export { CatalogLintFinding } from "@effected/schemastore/CatalogEntry";
 export type { SchemaChange } from "@effected/schemastore/DocumentDiff";
-/** Decides what a build does with a change to a schema document, under the drift rules the schema is held to. */
-export * as DriftPolicy from "@effected/schemastore/DriftPolicy";
 export {
 	type AnnotationEdit,
 	type ChangeAction,
@@ -42,8 +40,6 @@ export {
 	type VersionsInput as HostedSchemaVersionsInput,
 } from "@effected/schemastore/HostedSchema";
 export type { Family as KeywordFamily } from "@effected/schemastore/KeywordFamilies";
-/** The declared non-standard keyword families, and the predicate that recognises them. */
-export * as KeywordFamilies from "@effected/schemastore/KeywordFamilies";
 export type { WriteChange } from "@effected/schemastore/SchemaFile";
 export {
 	type CatalogInput,
@@ -54,13 +50,19 @@ export {
 	type SchemastoreConfig,
 	defineConfig as defineSchemastore,
 } from "@effected/schemastore/SchemastoreConfig";
-/** Version labels, their order, and the file names and URLs derived from them. */
-export * as SchemaVersioning from "@effected/schemastore/SchemaVersioning";
 export {
 	type CatalogUrls,
 	InvalidSchemaVersionError,
 	type SchemaLayout,
 	SchemaVersion,
 } from "@effected/schemastore/SchemaVersioning";
-export { CatalogEntry, HostedSchema, SchemaTarget, SchemastoreVersion } from "./schemastore.js";
+export {
+	CatalogEntry,
+	DriftPolicy,
+	HostedSchema,
+	KeywordFamilies,
+	SchemaTarget,
+	SchemaVersioning,
+	SchemastoreVersion,
+} from "./schemastore.js";
 export { PLUGIN_VERSION } from "./version.js";

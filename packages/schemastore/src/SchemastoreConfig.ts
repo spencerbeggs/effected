@@ -15,7 +15,7 @@ const ConfigBrand: unique symbol = Symbol.for("@effected/schemastore/Schemastore
 /**
  * The SchemaStore `catalog.json` fields a schema entry declares, minus
  * `url`/`versions` — those are derived from the entry's `baseUrl`, `layout`
- * and `versions`/`current` by {@link SchemastoreConfig.defineConfig}, so they cannot disagree
+ * and `versions`/`current` by the config it is part of, so they cannot disagree
  * with the schema's own identity.
  *
  * @public
@@ -39,7 +39,7 @@ export interface CatalogInput {
 
 /**
  * One schema a `schemastore.config.ts` declares, keyed by its own file base
- * name in {@link SchemastoreConfig.Input.schemas}. `$id`, the write `path` and
+ * name in the config's `schemas`. `$id`, the write `path` and
  * every catalog URL are derived from `outputDir`, `baseUrl` (this entry's, or
  * the config's default) and `layout` — never spelled out by hand.
  *
@@ -73,10 +73,10 @@ export interface SchemaEntryInput {
 	readonly current?: string;
 	/**
 	 * Where this schema is hosted: the literal `"schemastore"` (the only
-	 * value that expands `$id` to {@link HostedSchema.ID_BASE} and the catalog
-	 * URL to {@link HostedSchema.CATALOG_BASE}, and forces the `"flat"`
+	 * value that puts `$id` on `https://json.schemastore.org` and the catalog
+	 * URL on `https://www.schemastore.org`, and forces the `"flat"`
 	 * layout) or an `https://` URL used as ONE base for both `$id` and the
-	 * catalog URL. Falls back to {@link SchemastoreConfig.Input.baseUrl} when
+	 * catalog URL. Falls back to the config's own `baseUrl` when
 	 * omitted; an entry with neither is rejected.
 	 */
 	readonly baseUrl?: string;
@@ -97,7 +97,7 @@ export interface SchemaEntryInput {
 	/**
 	 * The rules this schema's changes are held to: a preset name or the rules
 	 * spelled out (see {@link DriftPolicy.DriftTolerance}), resolved over
-	 * {@link SchemastoreConfig.Input.drift} so a field left out keeps the
+	 * the config's own `drift`, so a field left out keeps the
 	 * config's. Forwarded to {@link SchemaTarget.(make:1)} as
 	 * `changes`.
 	 */
@@ -115,7 +115,7 @@ export interface SchemaEntryInput {
 }
 
 /**
- * What a `schemastore.config.ts` hands to {@link SchemastoreConfig.defineConfig}: a directory
+ * What a `schemastore.config.ts` declares, before it is validated: a directory
  * every derived path is written under, top-level defaults for `baseUrl` and
  * `drift`, and the keyed set of schemas to derive.
  *
@@ -187,14 +187,14 @@ export interface FrozenVersion {
 }
 
 /**
- * One `defineConfig` schema entry, resolved: the {@link SchemaTarget.SchemaTarget} to
+ * One schema entry of a config, resolved: the {@link SchemaTarget.SchemaTarget} to
  * generate, its frozen predecessor versions, and its assembled catalog entry
  * and hosted schema, if any.
  *
  * @public
  */
 export interface ResolvedSchema {
-	/** The schema's key in {@link SchemastoreConfig.Input.schemas}. */
+	/** The schema's key in the config's `schemas`. */
 	readonly name: string;
 	/** The target to generate at the current version (or the sole, unversioned target). */
 	readonly target: SchemaTarget.SchemaTarget;
@@ -204,14 +204,16 @@ export interface ResolvedSchema {
 	readonly catalog?: CatalogEntry.CatalogEntry;
 	/**
 	 * The {@link SchemastoreConfig.SchemaEntryInput.hosted} value exactly as it was given. It may come
-	 * from another copy of this package, and `SchemastoreVersion.get` reads which one.
+	 * from another copy of this package; the version stamp it carries says which,
+	 * and `SchemastoreVersion` reads it.
 	 */
 	readonly hosted?: HostedSchema.HostedSchema;
 }
 
 /**
- * The validated, defaults-filled config {@link SchemastoreConfig.defineConfig} answers and the
- * CLI consumes. Recognisable via {@link SchemastoreConfig.isSchemastoreConfig}.
+ * The validated, defaults-filled config: the default export of a
+ * `schemastore.config.ts`, which the CLI consumes. It carries a brand, by which
+ * `isSchemastoreConfig` of `@effected/schemastore` recognises it.
  *
  * @public
  */
@@ -545,6 +547,9 @@ const assertUniquePaths = (paths: ReadonlyArray<string>): void => {
  * Validate and assemble a `schemastore.config.ts` value.
  *
  * @remarks
+ * `@effected/schemastore` exports this function as `defineConfig`, and
+ * `@effected/plugin` as `defineSchemastore`.
+ *
  * Pure: no IO, no Effect. `$id`, the write `path` and every catalog URL are
  * derived from ONE layout (`outputDir`, `baseUrl` and `layout`) so they
  * cannot disagree with each other. `versions` names every label a schema
@@ -552,7 +557,7 @@ const assertUniquePaths = (paths: ReadonlyArray<string>): void => {
  * {@link SchemaVersioning.Order}) is the one generated at `target`, and every
  * other label becomes a {@link SchemastoreConfig.FrozenVersion} the CLI verifies but does not
  * regenerate. `baseUrl: "schemastore"` expands to
- * {@link HostedSchema.ID_BASE} for `$id` and {@link HostedSchema.CATALOG_BASE}
+ * `https://json.schemastore.org` for `$id` and `https://www.schemastore.org`
  * for the catalog URL, forcing the `"flat"` layout; any other `baseUrl` is
  * used as one base for both, defaulting to the `"versioned"` layout.
  *
@@ -579,7 +584,7 @@ const assertUniquePaths = (paths: ReadonlyArray<string>): void => {
  * `catalog.json` in `catalogDir`'s parent) declared twice is rejected after
  * a lexical normalisation (`./`, `..`, trailing `/`) — the CLI's loader
  * re-checks on the resolved absolute paths. Branding the result lets a loader recognise a config
- * module's default export via {@link SchemastoreConfig.isSchemastoreConfig}.
+ * module's default export, through `isSchemastoreConfig` of `@effected/schemastore`.
  *
  * @example
  * ```ts

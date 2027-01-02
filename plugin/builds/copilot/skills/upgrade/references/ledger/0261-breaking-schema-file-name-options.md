@@ -12,7 +12,7 @@ exclude: ["*.md"]
 
 - The last argument of both functions was a boolean. Write `SchemaVersioning.fileName(name, version, "versioned", { appendVersion: false })` and `SchemaVersioning.schemaUrl(baseUrl, name, version, "versioned", { appendVersion: false })`.
 - `name`, `baseUrl`, `version` and `layout` stay positional, and the default is still `appendVersion: true`. A call that passed no boolean needs no change.
-- The type of the new argument is `SchemaVersioning.FileNameOptions`.
+- The type of the new argument is `SchemaVersioning.FileNameOptions` in `@effected/schemastore`. `@effected/plugin` gives it no name.
 - `appendVersion` in `HostedSchema.github`, `HostedSchema.custom`, `SchemaVersioning.catalogUrls` and a `schemastore.config.ts` was already a named option and does not change.
 - **In JavaScript nothing fails.** A boolean has no `appendVersion` property, so an unchanged `false` now reads as the default and the file name keeps its `-<version>` suffix. Search the JavaScript by hand.
 - No pattern finds a call that spans several lines, one that passes the boolean under another name, or one through a destructured or stored reference to the function. The typecheck reports each one in TypeScript.

@@ -19,14 +19,19 @@ copy = ["../bundler/public/assets"]
 suppressWarnings = [
 	# The kit's default rule, which a list of a package's own replaces.
 	{ messageId = "ae-forgotten-export", pattern = "_base" },
-	# `src/schemastore.ts` and `src/testing-schema.ts` join a schemastore class with its module's functions under the
-	# class's own name. The report then names the two halves apart: the class as `HostedSchema_2` or `HostedSchema$1`, and
-	# each function by its own name. A reader reaches every one of them through the exported name.
-	{ messageId = "ae-forgotten-export", pattern = '"(CatalogEntry|HostedSchema|SchemaTarget|InstanceValidator|make)(_2|\$1)"' },
-	{ messageId = "ae-forgotten-export", pattern = '"(make|lintFileMatch|github|schemastore|custom|get|layerNoop|makeTest|layerTest)"' },
-	# A schemastore comment links `Module.Member`. In this flat declaration file the module is a namespace re-export, or
-	# absent, and the report resolves a link through neither.
-	{ messageId = "ae-unresolved-link" },
+	# `src/schemastore.ts` and `src/testing-schema.ts` export a schemastore class under its own name with functions added to
+	# it. The class itself then goes by `HostedSchema_2` or `HostedSchema$1`, and a reader reaches it as `HostedSchema`.
+	{ messageId = "ae-forgotten-export", pattern = '"(CatalogEntry|HostedSchema|SchemaTarget|InstanceValidator)(_2|\$1)"' },
+	# The next three rules cover links in schemastore's comments, which are right in schemastore and cannot resolve in this
+	# flat declaration file. Each names what it covers, so a link in this package's own comments to a name it does not
+	# have is still reported, and `__test__/re-exports.test.ts` fails on any report.
+	# A link to a name this file holds twice, as a value and as a type: TSDoc asks for a selector, and schemastore declares
+	# a namespace there, which takes none.
+	{ messageId = "ae-unresolved-link", pattern = 'ambiguous because "(DriftPolicy|HostedSchema|InstanceValidator|KeywordFamilies|SchemaTarget|SchemaVersioning)" has more than one declaration' },
+	# A link to `SchemastoreConfig.Member`: here `SchemastoreConfig` is the type alone, and the three are flat names.
+	{ messageId = "ae-unresolved-link", pattern = 'No member was found with name "(FrozenVersion|ResolvedSchema|SchemaEntryInput)"$' },
+	# `SchemaChange` and `WriteChange` link to a module of `@effected/schemastore` that this package does not re-export.
+	{ messageId = "ae-unresolved-link", pattern = 'The package "@effected/plugin" does not have an export "DocumentDiff"$' },
 ]
 
 # The ./testing entry runs on the consumer's effect, never the copy inlined above: a capturing tracer and a metric

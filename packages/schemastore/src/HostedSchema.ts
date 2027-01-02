@@ -168,13 +168,13 @@ const HostedSchemaFields = Schema.Struct({
 
 /**
  * The identity every hosted document derives from: `versions` and `current`
- * as `defineConfig` accepts them, minus the host, which each constructor
+ * as a `schemastore.config.ts` entry takes them, minus the host, which each constructor
  * supplies.
  *
  * @public
  */
 export interface VersionsInput {
-	/** The schema's file base name — the key it takes in `defineConfig`'s `schemas`. */
+	/** The schema's file base name — the key it takes in a config's `schemas`. */
 	readonly name: string;
 	/** Every version label the schema advertises; omit for an unversioned schema. */
 	readonly versions?: ReadonlyArray<string>;
@@ -232,7 +232,7 @@ const parseLabel = (name: string, version: string | undefined): SchemaVersioning
 /**
  * Where a JSON Schema document is hosted and which version of it is current
  * — the one value an application derives its `$schema` URL from and hands
- * to `defineConfig`, so the URL the code emits and the `$id` the CLI writes
+ * to a `schemastore.config.ts`, so the URL the code emits and the `$id` the CLI writes
  * cannot disagree.
  *
  * @remarks
@@ -245,7 +245,7 @@ const parseLabel = (name: string, version: string | undefined): SchemaVersioning
  * `<base>/<version>/<name>-<version>.json` under `"versioned"` (or
  * `<base>/<version>/<name>.json` with `appendVersion: false`, when the
  * version directory alone should name the file). The raw fields are what
- * `defineConfig` accepts by hand (`baseUrl`, `versions`, `current`,
+ * a config entry accepts by hand (`baseUrl`, `versions`, `current`,
  * `layout`, `appendVersion`); the getters are the resolved identity.
  *
  * @example
@@ -270,12 +270,12 @@ const parseLabel = (name: string, version: string | undefined): SchemaVersioning
  * @public
  */
 export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(HostedSchemaFields) {
-	/** The base `$id` is derived from: {@link HostedSchema.ID_BASE} under SchemaStore, else `baseUrl`. */
+	/** The base `$id` is derived from: `https://json.schemastore.org` under SchemaStore, else `baseUrl`. */
 	get idBase(): string {
 		return resolvedOf(this).hosting.idBase;
 	}
 
-	/** The base the catalog URL is derived from: {@link HostedSchema.CATALOG_BASE} under SchemaStore, else `baseUrl`. */
+	/** The base the catalog URL is derived from: `https://www.schemastore.org` under SchemaStore, else `baseUrl`. */
 	get catalogBase(): string {
 		return resolvedOf(this).hosting.catalogBase;
 	}
@@ -373,7 +373,7 @@ export function github(input: GitHubHostedSchemaInput): HostedSchema {
 }
 
 /**
- * A schema published to SchemaStore: `$id` on {@link HostedSchema.ID_BASE}, catalog URL on {@link HostedSchema.CATALOG_BASE}, flat layout.
+ * A schema published to SchemaStore: `$id` on `https://json.schemastore.org`, catalog URL on `https://www.schemastore.org`, flat layout.
  *
  * @public
  */
