@@ -45,7 +45,13 @@ export type BranchOutcome = "created" | "reset";
  * @public
  */
 export interface GitBranchShape {
-	/** Create a branch at `sha`. Fails `alreadyExists` when it is already there. */
+	/**
+	 * Create a branch at `sha`. Fails `alreadyExists` when it is already there.
+	 *
+	 * @remarks
+	 * Every member but `createLinked` fails `refused`, with nothing sent, for an
+	 * empty branch name.
+	 */
 	readonly create: (name: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
 	/**
 	 * Point `name` at `sha`, creating it if needed.
@@ -169,10 +175,10 @@ const dies = unstubbed("GitBranch.makeTest");
  */
 const shortName = (name: string): string => name.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
 
-const rejectEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError> => {
+const refuseEmpty = (operation: string, name: string): Effect.Effect<string, GitHubError> => {
 	const short = shortName(name).trim();
 	return short === ""
-		? Effect.fail(GitHubError.rejected(operation, 422, "a branch name is required"))
+		? Effect.fail(GitHubError.refused(operation, "a branch name is required"))
 		: Effect.succeed(short);
 };
 
@@ -194,7 +200,7 @@ const rejectEmpty = (operation: string, name: string): Effect.Effect<string, Git
 const make = (client: GitHubClient["Service"]): GitBranchShape => {
 	const create = Effect.fn("effected.github.GitBranch.create")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
-		const short = yield* rejectEmpty("GitBranch.create", branch);
+		const short = yield* refuseEmpty("GitBranch.create", branch);
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 		yield* client.request("POST /repos/{owner}/{repo}/git/refs", {
 			owner,
@@ -206,7 +212,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 
 	const reset = Effect.fn("effected.github.GitBranch.reset")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
-		const short = yield* rejectEmpty("GitBranch.reset", branch);
+		const short = yield* refuseEmpty("GitBranch.reset", branch);
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 		yield* client.request("PATCH /repos/{owner}/{repo}/git/refs/{ref}", {
 			owner,
@@ -218,7 +224,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 	}, SpanSeal.seal);
 
 	const upsert = Effect.fn("effected.github.GitBranch.upsert")(function* (branch: string, sha: string) {
-		const short = yield* rejectEmpty("GitBranch.upsert", branch);
+		const short = yield* refuseEmpty("GitBranch.upsert", branch);
 		yield* Effect.annotateCurrentSpan({ [Attr.branch]: short });
 		return yield* create(short, sha).pipe(
 			Effect.as<BranchOutcome>("created"),
@@ -232,7 +238,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 	const readRef = (operation: string, branch: string) =>
 		Effect.gen(function* () {
 			const { owner, repo } = yield* Repo;
-			const short = yield* rejectEmpty(operation, branch);
+			const short = yield* refuseEmpty(operation, branch);
 			return yield* client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
 				owner,
 				repo,
@@ -279,7 +285,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		}, SpanSeal.seal),
 		delete: Effect.fn("effected.github.GitBranch.delete")(function* (branch: string) {
 			const { owner, repo } = yield* Repo;
-			const short = yield* rejectEmpty("GitBranch.delete", branch);
+			const short = yield* refuseEmpty("GitBranch.delete", branch);
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.branch]: short });
 			yield* client.request("DELETE /repos/{owner}/{repo}/git/refs/{ref}", {
 				owner,

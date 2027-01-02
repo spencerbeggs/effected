@@ -146,7 +146,7 @@ there with a `rejected` `GitHubError` and nothing sent.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `getFile` | `(path, options?: {ref?}) => Effect<string>` | Rejects a directory listing, a non-`file` type, and any encoding other than `base64` — an over-size file comes back `encoding: "none"` and would decode to silent garbage |
+| `getFile` | `(path, options?: {ref?}) => Effect<string>` | Fails `kind: "refused"` on a directory listing, a non-`file` type, and any encoding other than `base64` — an over-size file comes back `encoding: "none"` and would decode to silent garbage |
 | `getFileOption` | `(path, options?) => Effect<Option<string>>` | Absence (404) as `Option.none` — "the file isn't there" is not an error for a config read |
 
 ## `GitHubIssue`

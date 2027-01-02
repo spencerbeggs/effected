@@ -123,14 +123,16 @@ tempted to reach for `as`.
   different repository. **Resolution is per call, not at layer construction** —
   that is precisely what makes the scoped override work.
 - **`GitHubError`** — one error for every REST resource: `kind` (`notFound |
-  alreadyExists | rejected | unauthorized | rateLimited | transport | decode`),
+  alreadyExists | rejected | refused | unauthorized | rateLimited | transport | decode`),
   `operation`, `reason`, optional `status`, `retryAfterMillis`, `validation`,
   `cause`. Classification happens **once**, in `GitHubError`'s shared
   classifier, reached through
   `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
   (a REST answer, which the client's transport passes for every failure: header names in any case, `nowMillis` required because it
   turns a rate-limit reset into a delay); nothing else in the package reads a
-  status code. `GitHubError.hasKind(...kinds)`
+  status code. `refused` is a check in the package saying no, with no `status`:
+  an empty branch or tag name, a directory read as a file, a tag that resolves to
+  no commit. `GitHubError.hasKind(...kinds)`
   builds a predicate for `Effect.catchIf`, and
   `GitHubError.hasValidationCode(...codes)` does the same over a 422's
   `validation` entries (`GitHubValidationEntry`, codes named by

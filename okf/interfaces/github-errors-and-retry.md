@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:03:07Z
+  at: 2027-01-02T04:11:10Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 30e3a4245519c87f
+    body: 8d82a2d80897cbd5
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -61,8 +61,8 @@ call time against `Clock`, so a test about GitHub's actual answer runs the
 real classifier rather than a hand-built error.
 
 The load-bearing field is `kind`: not-found, already-exists, rejected,
-unauthorized, rate-limited, transport, decode
-(`packages/github/src/GitHubError.ts:53`). It is what replaces every string
+refused, unauthorized, rate-limited, transport, decode
+(`GitHubErrorKind` in `packages/github/src/GitHubError.ts`). It is what replaces every string
 sniff, and the sizing follows what consumers actually read — a reason
 string, a status, an operation name and a tag — so nothing beyond those is
 mandatory. `operation` names the resource method or the raw route; `reason`
@@ -72,6 +72,14 @@ with ergonomic statics filling them from the value the mapper already has.
 - **`retryable` is derived, not stored** — the kind already carries it —
   while a server-advised delay survives as an optional field because the
   retry schedule reads it off the error.
+- **`refused` is the package saying no, and it never carries a status.** An
+  empty branch or tag name, a directory or an over-size file read as text, and
+  a tag that resolves to no commit fail with it, built by
+  `GitHubError.refused(operation, reason)`. No status is invented for a refusal
+  GitHub did not make. `retryable` is false, so the retry policy never repeats
+  one. Three other local refusals, a request the client will not send to another
+  host, an upload to another origin and an unusable label name, are `rejected`
+  with no status.
 - **"Already exists" is first-class on both channels**, REST and GraphQL. It
   closes a consumer that lowercased a message and grepped it for two
   words — and the upsert operations make even that unnecessary.

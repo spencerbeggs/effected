@@ -133,7 +133,10 @@ exhausted-budget case correctly.
 ## Errors: one `GitHubError`, classified once
 
 `GitHubErrorKind` is a closed literal union: `notFound`, `alreadyExists`,
-`rejected`, `unauthorized`, `rateLimited`, `transport`, `decode`.
+`rejected`, `refused`, `unauthorized`, `rateLimited`, `transport`, `decode`.
+`refused` is a check in the package saying no, not GitHub (an empty branch or
+tag name, a directory read as a file, a tag that resolves to no commit), and it
+never carries a `status`.
 Classification happens once, in `GitHubError`'s shared classifier, reached
 through `GitHubError.fromResponse(operation, { status, headers?, body? },
 nowMillis)` for a raw response (the client's own transport calls it for every
@@ -145,7 +148,8 @@ way at call time.
 
 Ergonomic statics cover every hand-construction site: `GitHubError.notFound(operation,
 subject)` (status 404), `.alreadyExists(operation, subject)` (status 422),
-`.rejected(operation, status, reason)`, `.decode(operation, reason, cause?)`.
+`.rejected(operation, status, reason)`, `.refused(operation, reason)` (no status),
+`.decode(operation, reason, cause?)`.
 Two predicate builders serve `Effect.catchIf` guards: `.hasKind(...kinds)`
 routes on `kind`, and `.hasValidationCode(...codes)` routes on a 422's
 validation entries.

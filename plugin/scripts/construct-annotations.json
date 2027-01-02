@@ -889,7 +889,7 @@
 		"GitHubCommit": "read a commit, list commits on a ref, compare two refs",
 		"GitHubContent": "read a text file's contents out of a repository at a ref",
 		"GitHubError": "rest api failure taxonomy, classify notFound alreadyExists rateLimited, classify a raw http response, tell a bad or missing token 401 apart from a 403 without permission",
-		"GitHubErrorKind": "notFound alreadyExists rejected unauthorized rateLimited transport decode, structural routing for a github rest failure",
+		"GitHubErrorKind": "notFound alreadyExists rejected refused unauthorized rateLimited transport decode, structural routing for a github rest failure",
 		"GitHubFixtures": "recorded github responses for a fixture client, record a raw failure status headers body",
 		"GitHubGraphQLError": "classify a failed github graphql call, errors array in a 200 response",
 		"GitHubIssue": "get list close and comment on an issue, post a marked comment, look up a label by name",

@@ -64,7 +64,7 @@ describe("GitBranch.create", () => {
 					GitBranch.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.strictEqual(script.count(), 0, "no request may be issued for a nameless branch");
 		}),
 	);

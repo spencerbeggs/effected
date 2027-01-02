@@ -18,6 +18,11 @@ export const GitHubErrorKind = Schema.Literals([
 	"alreadyExists",
 	/** GitHub understood and refused: validation, policy, conflict. */
 	"rejected",
+	/**
+	 * A check in this package refused the call, not GitHub: an argument it cannot send, or a reply it cannot use,
+	 * such as a directory read as a file. Never carries a `status`.
+	 */
+	"refused",
 	/** Credentials are missing, wrong, or lack the required scope. */
 	"unauthorized",
 	/** A rate limit — primary or secondary. Retryable, usually with a server-advised delay. */
@@ -100,7 +105,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	operation: Schema.String,
 	/** Human-readable cause, for logs and messages. Never a routing surface. */
 	reason: Schema.String,
-	/** GitHub's HTTP status, when the request reached GitHub at all. */
+	/** GitHub's HTTP status, when GitHub answered with a failure. Absent on a `refused` or `decode` error. */
 	status: Schema.optionalKey(Schema.Int),
 	/**
 	 * A server-advised delay before retrying, in milliseconds.
@@ -161,6 +166,11 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	/** GitHub understood the request and refused it. */
 	static rejected(operation: string, status: number, reason: string): GitHubError {
 		return new GitHubError({ kind: "rejected", operation, reason, status });
+	}
+
+	/** A check in this package refused the call. Carries no status, because GitHub refused nothing. */
+	static refused(operation: string, reason: string): GitHubError {
+		return new GitHubError({ kind: "refused", operation, reason });
 	}
 
 	/** A response did not match the schema it was decoded against. */

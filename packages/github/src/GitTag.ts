@@ -86,7 +86,13 @@ export interface LatestSemverOptions {
  * @public
  */
 export interface GitTagShape {
-	/** Create a tag ref at `sha`. Fails `alreadyExists` when it is already there. */
+	/**
+	 * Create a tag ref at `sha`. Fails `alreadyExists` when it is already there.
+	 *
+	 * @remarks
+	 * Every member that takes a tag fails `refused`, with nothing sent, for an
+	 * empty tag name.
+	 */
 	readonly create: (tag: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
 	/** Point `tag` at `sha`, creating it if needed. */
 	readonly upsert: (tag: string, sha: string) => Effect.Effect<void, GitHubError, Repo>;
@@ -101,7 +107,8 @@ export interface GitTagShape {
 	 * The commit a tag points at, dereferencing annotated tags.
 	 *
 	 * @remarks
-	 * Fails typed past five levels of nesting rather than looping.
+	 * Fails `refused` past five levels of nesting rather than looping, and when
+	 * the tag points at a tree or a blob.
 	 */
 	readonly resolve: (tag: string) => Effect.Effect<string, GitHubError, Repo>;
 	/**
@@ -173,17 +180,15 @@ const dies = unstubbed("GitTag.makeTest");
 
 const shortTag = (tag: string): string => tag.replace(/^refs\/tags\//, "").replace(/^tags\//, "");
 
-const rejectEmpty = (operation: string, tag: string): Effect.Effect<string, GitHubError> => {
+const refuseEmpty = (operation: string, tag: string): Effect.Effect<string, GitHubError> => {
 	const short = shortTag(tag).trim();
-	return short === ""
-		? Effect.fail(GitHubError.rejected(operation, 422, "a tag name is required"))
-		: Effect.succeed(short);
+	return short === "" ? Effect.fail(GitHubError.refused(operation, "a tag name is required")) : Effect.succeed(short);
 };
 
 const make = (client: GitHubClient["Service"]): GitTagShape => {
 	const create = Effect.fn("effected.github.GitTag.create")(function* (tag: string, sha: string) {
 		const { owner, repo } = yield* Repo;
-		const short = yield* rejectEmpty("GitTag.create", tag);
+		const short = yield* refuseEmpty("GitTag.create", tag);
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 		yield* client.request("POST /repos/{owner}/{repo}/git/refs", {
 			owner,
@@ -235,13 +240,13 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 	return {
 		create,
 		upsert: Effect.fn("effected.github.GitTag.upsert")(function* (tag: string, sha: string) {
-			const short = yield* rejectEmpty("GitTag.upsert", tag);
+			const short = yield* refuseEmpty("GitTag.upsert", tag);
 			yield* Effect.annotateCurrentSpan({ [Attr.tag]: short });
 			yield* create(short, sha).pipe(Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => reset(short, sha)));
 		}, SpanSeal.seal),
 		delete: Effect.fn("effected.github.GitTag.delete")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
-			const short = yield* rejectEmpty("GitTag.delete", tag);
+			const short = yield* refuseEmpty("GitTag.delete", tag);
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 			yield* client.request("DELETE /repos/{owner}/{repo}/git/refs/{ref}", {
 				owner,
@@ -252,7 +257,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 		list,
 		resolve: Effect.fn("effected.github.GitTag.resolve")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
-			const short = yield* rejectEmpty("GitTag.resolve", tag);
+			const short = yield* refuseEmpty("GitTag.resolve", tag);
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: short });
 			const ref = yield* client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
 				owner,
@@ -264,7 +269,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			for (let peeled = 0; type === "tag"; peeled += 1) {
 				if (peeled >= MAX_TAG_PEEL) {
 					return yield* Effect.fail(
-						GitHubError.rejected("GitTag.resolve", 422, `tag ${short} nests deeper than ${MAX_TAG_PEEL} levels`),
+						GitHubError.refused("GitTag.resolve", `tag ${short} nests deeper than ${MAX_TAG_PEEL} levels`),
 					);
 				}
 				const annotated = yield* client.request("GET /repos/{owner}/{repo}/git/tags/{tag_sha}", {
@@ -277,7 +282,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			}
 			if (type !== "commit") {
 				return yield* Effect.fail(
-					GitHubError.rejected("GitTag.resolve", 422, `tag ${short} points at a ${type}, not a commit`),
+					GitHubError.refused("GitTag.resolve", `tag ${short} points at a ${type}, not a commit`),
 				);
 			}
 			return sha;

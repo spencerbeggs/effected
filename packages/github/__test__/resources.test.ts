@@ -197,7 +197,7 @@ describe("GitTag", () => {
 					GitTag.layer.pipe(Layer.provideMerge(base)),
 				),
 			);
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.include(error.reason, "deeper than 5");
 			assert.strictEqual(script.count(), 6, "one ref read plus five peels, then it stops");
 		}),
