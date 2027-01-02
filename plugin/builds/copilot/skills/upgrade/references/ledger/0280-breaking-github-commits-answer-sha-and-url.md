@@ -8,7 +8,7 @@ applies:
 detect: ["(^|[^A-Za-z0-9_])(createCommit|commitFiles)(WithUrl)?([^A-Za-z0-9_]|$)"]
 ---
 
-- `createCommitWithUrl(...)` is `createCommit(...)` and `commitFilesWithUrl(...)` is `commitFiles(...)`, with the same arguments. Both answer a `CreatedCommit`, `{ sha, htmlUrl }`.
+- `createCommitWithUrl(...)` is `createCommit(...)` and `commitFilesWithUrl(...)` is `commitFiles(...)`, with the same arguments. Both answer a `GitCommit.CreatedCommit`, `{ sha, htmlUrl }`.
 - `createCommit` and `commitFiles` used to answer the sha alone. Read `.sha` from the answer.
 - **Read each use of the answer. The typecheck does not find them all.** It finds the sha passed where a `string` is wanted, such as `GitBranch.upsert(branch, commit)`, and a test double that answers a string. It does not find the answer in a template string, a log line, `JSON.stringify` or an action output typed `unknown`: those now hold an object, `[object Object]` in a template string.
 - Both now fail with a `GitHubError` of kind `"decode"` when GitHub's reply has no `html_url`, where they used to answer the sha. The commit has been made by then, and `commitFiles` has moved the branch onto it. Where the write is all you need, catch that kind: the `reason` names the sha. Do not commit again because of it.

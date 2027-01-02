@@ -8,7 +8,7 @@ applies:
 detect: ["(^|[^A-Za-z0-9_])(changedFiles|listFiles)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])GitHubCommit([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(FileStatus|CommitFile|CommitComparison)([^A-Za-z0-9_]|$)"]
 ---
 
-- `GitHubCommit.compare`, `GitHubCommit.changedFiles` and `PullRequest.listFiles` fail with a `GitHubError` of kind `"decode"` when GitHub reports a file status outside `FileStatus`. They used to die with a schema error that no `catchTag` saw. The `reason` quotes the status.
+- `GitHubCommit.compare`, `GitHubCommit.changedFiles` and `PullRequest.listFiles` fail with a `GitHubError` of kind `"decode"` when GitHub reports a file status outside `GitHubCommit.FileStatus`. They used to die with a schema error that no `catchTag` saw. The `reason` quotes the status.
 - `GitHubCommit.compare` fails the same way when the comparison itself has a `status` other than `diverged`, `ahead`, `behind` or `identical`.
 - Code that handles `GitHubError` from these calls now handles this case too: check that a broad handler does not read it as "no files changed".
 - Delete a `catchDefect`, `catchCause` or `sandbox` around these calls that was there only for this. No pattern looks for them, since they are common.

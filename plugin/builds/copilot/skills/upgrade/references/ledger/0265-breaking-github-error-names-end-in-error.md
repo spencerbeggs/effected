@@ -18,7 +18,7 @@ exclude: ["*.md"]
 | `TransportFailure` | `GitHubTransportError` | the `name` of the `cause` of a request that got no usable response |
 | `PageUrlFailure` | `PageUrlError` | the `name` of the `cause` of a comparison page whose own URL does not parse |
 
-- The `GitHubUserAuthError` union keeps its name.
+- Both classes are in the `GitHubUserAuth` namespace: write `GitHubUserAuth.GitHubUserAuthFinalError` and `GitHubUserAuth.GitHubUserAuthTemporaryError`. The union of the two keeps its name there, `GitHubUserAuth.GitHubUserAuthError`.
 - The compiler finds an import, a class reference, and a `catchTag` or `_tag` comparison on a value typed as the error. It does not find a string that reaches a parameter typed `string`, such as `Predicate.isTagged(error, "GitHubUserAuthFinal")`, nor a string compared with an untyped value: a `_tag` read from a log, an encoded error or a JavaScript file, or a `cause.name`. Change those strings, then check tests, snapshots, saved log and trace queries and alerts.
 - You can hold the two OAuth errors through `GitHubUserAuth`, or through a value that carries one as a `cause`.
 - You can hold `GitHubTransportError` through the `cause` of each of these: a `GitHubError` of kind `"transport"`, from `GitHubClient` or any resource service built on it; a `GitHubGraphQLError` of kind `"transport"`; and a `GitHubUserAuthTemporaryError` of kind `"network"`.
