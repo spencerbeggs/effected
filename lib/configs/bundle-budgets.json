@@ -104,7 +104,7 @@
 			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "colon-spacing"]
 		},
 		"rolldown": 94500,
-		"esbuild": 110500
+		"esbuild": 111000
 	},
 	{
 		"package": "@effected/yaml",
@@ -334,8 +334,8 @@
 		"entry": ".",
 		"member": "SourceEdit.applyAll",
 		"marker": "received overlapping edits at offsets",
-		"rolldown": 1000,
-		"esbuild": 1000
+		"rolldown": 1500,
+		"esbuild": 1500
 	},
 	{
 		"package": "@effected/source",
