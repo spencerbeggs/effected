@@ -96,11 +96,9 @@ export class CodeScanning extends Context.Service<CodeScanning, Shape>()("@effec
  * The live service, built over a `GitHubClient`.
  *
  * @remarks
- * The callback is written `(client) => make(client)` rather than passed as
- * `make` directly, and that is load-bearing: this runs while
- * the module body is still evaluating, so naming a `const` declared further
- * down throws `Cannot access 'make' before initialization` **at import time**,
- * with a clean typecheck.
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
  *
  * @public
  */

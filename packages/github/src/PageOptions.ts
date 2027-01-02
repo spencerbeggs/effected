@@ -9,6 +9,8 @@ import * as Schema from "effect/Schema";
 /**
  * How far a paginated read should go.
  *
+ * It also says what a 409 on the first page means, in `firstPageConflict`.
+ *
  * @remarks
  * `perPage` and `maxPages` are honored by every paginating method in this package. Unset,
  * a read requests 100-item pages and walks until GitHub stops.

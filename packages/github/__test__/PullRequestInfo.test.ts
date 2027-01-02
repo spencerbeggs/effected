@@ -8,7 +8,7 @@ import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 
 /**
- * `PullRequestInfo`'s head repository, author and commit count (effected#1559),
+ * `PullRequest.Info`'s head repository, author and commit count (effected#1559),
  * through the real client over scripted replies.
  *
  * The replies carry what GitHub's two wire shapes carry: the single
@@ -53,7 +53,7 @@ const single = (number: number, extra: Record<string, unknown> = {}) =>
 
 const headFrom = (repo: unknown) => ({ ref: "feature", sha: "feature-sha", repo });
 
-describe("PullRequestInfo head repository, author and commit count", () => {
+describe("PullRequest.Info head repository, author and commit count", () => {
 	it.effect("a same-repository pull request names its repository and is not a fork", () =>
 		Effect.gen(function* () {
 			const { value, script } = yield* drive([{ status: 200, body: single(1) }], (pulls) => pulls.get(1));

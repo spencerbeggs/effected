@@ -145,12 +145,9 @@ export class GitBranch extends Context.Service<GitBranch, Shape>()("@effected/gi
  * The live service, built over a `GitHubClient`.
  *
  * @remarks
- * The callback is written `(client) => make(client)` rather than passed as
- * `make` directly, and that is load-bearing: this runs while
- * the module body is still evaluating, so naming a `const` declared further
- * down throws `Cannot access 'make' before initialization` **at import time**,
- * with a clean typecheck. Wrapping it in an arrow defers the read to when the
- * layer is built.
+ * `(client) => make(client)` rather than `make`: a module constant is evaluated
+ * while the module body is still evaluating, so naming a `const` declared
+ * further down throws at import time with a clean typecheck.
  *
  * @public
  */

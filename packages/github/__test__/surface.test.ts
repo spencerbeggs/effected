@@ -692,6 +692,9 @@ describe("the module surfaces", () => {
 			"layerTest",
 			"makeTest",
 		]);
+		assertSame<keyof WorkflowDispatch.WorkflowInfo, "id" | "name" | "path" | "state">();
+		assertSame<keyof WorkflowDispatch.PollOptions, "interval" | "timeout">();
+		assertSame<keyof WorkflowDispatch.RerunOptions, "fromAttempt">();
 		assertSame<keyof WorkflowDispatch.DispatchAndWaitOptions, "inputs" | "poll">();
 		assertSame<ReturnType<typeof WorkflowDispatch.makeTest>, WorkflowDispatch.Shape>();
 	});

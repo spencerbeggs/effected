@@ -317,7 +317,7 @@ describe("PullRequest.makeTest", () => {
 	);
 });
 
-describe("PullRequestMergeState JSON caching", () => {
+describe("PullRequest.MergeState JSON caching", () => {
 	it.effect("round-trips through a plain fromJsonString, its encoded form GitHub's own answer", () =>
 		Effect.gen(function* () {
 			const state = yield* Schema.decodeUnknownEffect(PullRequest.MergeState)(queued(4));

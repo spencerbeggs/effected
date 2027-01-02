@@ -460,7 +460,7 @@ Every failure is `GitHubUserAuth.GitHubUserAuthFinalError` (GitHub refused; its 
 
 ## Errors
 
-`GitHubError.GitHubError` covers REST, `GraphQL.GitHubGraphQLError` covers GraphQL, `GitHubApp.GitHubAppError` covers app authentication, `GitHubUserAuth.GitHubUserAuthFinalError` / `.GitHubUserAuthTemporaryError` cover the OAuth user flow, and `TokenPermissions` produces its own `TokenPermissions.TokenPermissionError` — five kinds, not one per resource. A few methods add an error of their own, such as `WorkflowDispatch.RunTimeoutError` from `dispatchAndWait`:
+`GitHubError.GitHubError` covers REST, `GraphQL.GitHubGraphQLError` covers GraphQL, `GitHubApp.GitHubAppError` covers app authentication, `GitHubUserAuth.GitHubUserAuthFinalError` / `.GitHubUserAuthTemporaryError` cover the OAuth user flow, `TokenPermissions.TokenPermissionError` comes from the permission comparator, and `RepositoryPatch.RepositoryPatchError` from the patch builder — shared errors, not one per resource. A few methods add an error of their own, such as `WorkflowDispatch.RunTimeoutError` from `dispatchAndWait`:
 
 ```ts
 import { GitHubError } from "@effected/github";

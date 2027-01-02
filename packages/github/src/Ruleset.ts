@@ -431,12 +431,15 @@ export interface Shape {
 	 * spells it, in the roles of the organization that owns the repository.
 	 * `Option.none()` means the organization has no role of that name. A list
 	 * that cannot be read is a failure, never `none`: GitHub's 404 for it, such
-	 * as for an owner that is no organization, is `kind: "notFound"`, and its 403
-	 * is `kind: "unauthorized"`.
+	 * as for an owner that is no organization, is `kind: "notFound"`, and a 403
+	 * for a missing permission is `kind: "unauthorized"`.
 	 *
 	 * Ids belong to one organization, predefined roles included, so never carry
 	 * one to another. To show which names there are, read the list yourself:
 	 * `GET /orgs/{org}/organization-roles`, with `GitHubClient.requestDecoded`.
+	 *
+	 * Unwrap the `Option` before the id goes into a ruleset's `bypass_actors`:
+	 * that field is typed `unknown`, so the compiler accepts the `Option` itself.
 	 */
 	readonly roleId: (name: string) => Effect.Effect<Option.Option<number>, GitHubError.GitHubError, Repo>;
 
