@@ -83,9 +83,9 @@ export const rawRequestRefusal = (
 ): string | undefined => reservedParamReason(params) ?? routeReason(expand, route, params, allowed);
 
 /**
- * The error a refused call fails with: `kind: "rejected"`, no status.
+ * The error a refused call fails with: `kind: "refused"`, no status.
  *
  * @internal
  */
 export const refusedRequest = (operation: string, reason: string): GitHubError =>
-	new GitHubError({ kind: "rejected", operation, reason });
+	GitHubError.refused(operation, reason);

@@ -219,7 +219,8 @@ export interface GitHubIssueShape {
 	 * Adding a label GitHub does not know to an issue or a pull request creates
 	 * it, so ask first to add only labels that exist. GitHub compares names
 	 * without case, and answers a repository the token cannot see as it answers
-	 * a missing label, so that reads as `none` too.
+	 * a missing label, so that reads as `none` too. An empty name, `.` and `..`
+	 * fail `kind: "refused"` with nothing sent.
 	 */
 	readonly labelOption: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
 	/** Post a comment and return its id. */
@@ -409,11 +410,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		// Each of these makes the URL of another route: a dot segment is never percent-encoded.
 		if (name === "" || name === "." || name === "..") {
-			return yield* new GitHubError({
-				kind: "rejected",
-				operation: "GitHubIssue.labelOption",
-				reason: "a label's name is not empty, `.` or `..`",
-			});
+			return yield* GitHubError.refused("GitHubIssue.labelOption", "a label's name is not empty, `.` or `..`");
 		}
 		return yield* client
 			.requestDecoded("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }, LabelResponse)

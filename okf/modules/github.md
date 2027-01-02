@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:27:24Z
+  at: 2027-01-02T04:58:36Z
 x-okfit-integrity:
   generated:
-    body: 3b2767becf486cc2
+    body: 55090af2e9b56934
 ---
 
 # @effected/github
@@ -278,7 +278,7 @@ because the public raw
 surface (`request`, `requestDecoded`, `paginate`, `paginateStream`) is
 confined to the configured API host: it has no `baseUrl` extra, and it
 refuses a reserved option, an absolute-URL route or a pagination `Link` on
-another origin with a `rejected` `GitHubError` and nothing sent
+another origin with a `refused` `GitHubError` and nothing sent
 (`__test__/TokenConfinement.test.ts`).
 `__test__/repositoryRestSettingKeys.test.ts` regenerates the file in memory
 and fails on drift, including a header that names `DEFAULT_API_VERSION`;
@@ -629,7 +629,7 @@ once.
 - `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
-  github.com's REST root) with the same `kind: "rejected"` error, through
+  github.com's REST root) with the same `kind: "refused"` error, through
   the shared `src/internal/confinement.ts`; a refused call is not recorded
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).
 - `TestArtifactServer` is an `HttpClient` for `WorkflowArtifact.download`

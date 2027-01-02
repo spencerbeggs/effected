@@ -101,7 +101,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset upload host
 				const script = scriptedFetch([{ status: 201, body: ASSET }]);
 				const error = yield* Effect.flip(upload(releaseWith(uploadUrl), clientLayer(script, options)));
 				assert.instanceOf(error, GitHubError, label);
-				assert.strictEqual(error.kind, "rejected", label);
+				assert.strictEqual(error.kind, "refused", label);
 				assert.strictEqual(error.operation, "GitHubRelease.uploadAsset", label);
 				assert.isUndefined(error.status, label);
 				assert.strictEqual(script.count(), 0, `${label}: nothing may reach the wire`);
@@ -132,7 +132,7 @@ layer(CryptoLive, { buildPerTest: true })("GitHubRelease.uploadAsset upload host
 					}).pipe(Effect.as(ASSET as never)),
 			});
 			const error = yield* Effect.flip(upload(releaseWith(GHES_UPLOAD_URL), handBuilt));
-			assert.strictEqual(error.kind, "rejected");
+			assert.strictEqual(error.kind, "refused");
 			assert.strictEqual(called, 0);
 			// Control: the same double accepts a github.com release.
 			yield* upload(releaseWith(DOTCOM_UPLOAD_URL), handBuilt);

@@ -90,7 +90,7 @@ export interface WorkflowArtifactShape {
  * `FetchHttpClient.RequestInit`: options given to that service around the
  * download are kept, except that its headers do not go to the storage host, and
  * options built into the client's own layer are not applied. A client wrapped in `HttpClient.followRedirects` fails
- * `kind: "rejected"`.
+ * `kind: "refused"`.
  *
  * @example
  * ```ts

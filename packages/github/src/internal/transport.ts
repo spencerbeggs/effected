@@ -96,7 +96,7 @@ export interface Transport {
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
-	 * origin fails the walk `rejected` before it is requested.
+	 * origin fails the walk `refused` before it is requested.
 	 */
 	readonly pageSource: <A>(operation: string, route: string, params: Record<string, unknown>) => PageSource<A>;
 	/**

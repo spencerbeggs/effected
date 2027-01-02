@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:17:41Z
+  at: 2027-01-02T04:58:36Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: db5381d6af9e2ce6
+    body: 34550c50226c104f
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -216,7 +216,7 @@ The rules are written once, in `packages/github/src/internal/confinement.ts`
 (`rawRequestRefusal`, `refusedRequest`); the transport supplies its own
 URL expansion to them.
 
-Every refusal is a `GitHubError` of `kind: "rejected"` with no status and
+Every refusal is a `GitHubError` of `kind: "refused"` with no status and
 nothing on the wire, matching `uploadAsset`'s refusal of a foreign upload
 URL. A refused page fails the walk rather than ending it, because a walk that
 stopped early would return a truncated collection as if it were complete.
@@ -290,7 +290,7 @@ hand-written double, `makeTest`, a fixture) carries none: it is read as
 github.com for the cross-check below, and the upload goes to its own
 `requestDecoded`, so a double records it. The release's own `uploadUrl` is
 response data, so it is never the route. It is a cross-check: its origin must equal the derived host's, or
-the upload fails `kind: "rejected"` with no status before any request. That
+the upload fails `kind: "refused"` with no status before any request. That
 is what refuses a GHES release reached through an unmarked client, rather
 than sending the GHES token to github.com.
 

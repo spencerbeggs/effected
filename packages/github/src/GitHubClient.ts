@@ -48,7 +48,7 @@ export interface GitHubClientShape {
 	 * @remarks
 	 * The request carries this client's token to the configured base URL and
 	 * nowhere else. A `baseUrl` or `url` parameter (through a cast), or a
-	 * route that resolves to another origin, fails `kind: "rejected"` with no
+	 * route that resolves to another origin, fails `kind: "refused"` with no
 	 * status and nothing sent.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
@@ -88,7 +88,7 @@ export interface GitHubClientShape {
 	 * absolute-URL route (`"POST https://host/path"`, which the transport would
 	 * send as written) on another origin, a `baseUrl`, `url`, `request` or `method`
 	 * parameter, or a template that expands to another host fails
-	 * `kind: "rejected"` with no status and nothing sent. A body field the
+	 * `kind: "refused"` with no status and nothing sent. A body field the
 	 * transport would otherwise read as an option, such as a webhook configuration's
 	 * `url`, goes inside `data`, which is sent as the whole body.
 	 */
@@ -107,7 +107,7 @@ export interface GitHubClientShape {
 	 * Every page goes to the configured host. A route or parameter that
 	 * resolves elsewhere is refused before the first request, and a `Link`
 	 * header whose next page names another origin fails the walk
-	 * `kind: "rejected"` before that page is requested, rather than sending the
+	 * `kind: "refused"` before that page is requested, rather than sending the
 	 * token there or ending the walk early as if the collection were complete.
 	 *
 	 * **Interrupting aborts the request.** An interrupt (an `Effect.timeout`, a
@@ -415,7 +415,7 @@ const doubleRefusal = (route: string, params: unknown): string | undefined =>
 
 /**
  * `shape` with the live client's token-confinement refusals applied in front of
- * its four raw members, so a suite on a double sees the `rejected` failure
+ * its four raw members, so a suite on a double sees the `refused` failure
  * production would raise. A refused call never reaches the double's handler,
  * stub, fixture or `requested` log, as a refused live call never reaches the
  * wire.
@@ -570,7 +570,7 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * It refuses what the live client refuses, before any override runs: a
 	 * `baseUrl`, `url`, `request` or `method` parameter (a body field called
 	 * `url` goes inside `data`), or a route that resolves off github.com's REST
-	 * root, fails `kind: "rejected"` with no status. A double has no
+	 * root, fails `kind: "refused"` with no status. A double has no
 	 * configured base, so an absolute-URL route must name `api.github.com`.
 	 *
 	 * For recorded responses that page for real, use
@@ -613,7 +613,7 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 *
 	 * It refuses what the live client refuses, exactly as
 	 * {@link GitHubClient.makeTest} does. A refused call fails
-	 * `kind: "rejected"` and is **not** recorded in `requested`: it is never
+	 * `kind: "refused"` and is **not** recorded in `requested`: it is never
 	 * served, as a refused live call never reaches the wire.
 	 */
 	static readonly layerFixture = (fixtures: GitHubFixtures): Layer.Layer<GitHubClient> =>

@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:54:10Z
+  at: 2027-01-02T04:58:36Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 76ec124bc366706a
+    body: 3b4b1260066f9c8a
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -77,9 +77,11 @@ with ergonomic statics filling them from the value the mapper already has.
   a tag that resolves to no commit fail with it, built by
   `GitHubError.refused(operation, reason)`. No status is invented for a refusal
   GitHub did not make. `retryable` is false, so the retry policy never repeats
-  one. Three other local refusals, a request the client will not send to another
-  host, an upload to another origin and an unusable label name, are `rejected`
-  with no status.
+  one. Every local refusal is one: also a request the client will not send to
+  another host, an upload to another origin, a download through an `HttpClient`
+  that follows redirects, an unusable label name, a role name the organization
+  does not have, and a poll that could not end. So `rejected` is always an answer
+  from GitHub.
 - **"Already exists" is first-class on both channels**, REST and GraphQL. It
   closes a consumer that lowercased a message and grepped it for two
   words — and the upsert operations make even that unnecessary.

@@ -109,7 +109,7 @@ export interface GitHubReleaseShape {
 	 * (`https://<host>/api/v3`) to `https://<host>/api/uploads`, and any other
 	 * base to itself. The release's own `uploadUrl` is response data, so it is
 	 * never the route; its origin must equal the derived host's, or the call
-	 * fails `kind: "rejected"` with no status and nothing is sent.
+	 * fails `kind: "refused"` with no status and nothing is sent.
 	 *
 	 * The client's public `requestDecoded` cannot reach the upload host: it
 	 * refuses every host but the configured API host. A client this package
@@ -328,14 +328,12 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			const offered = originOf(release.uploadUrl);
 			if (expected === undefined || offered !== expected) {
 				return yield* Effect.fail(
-					new GitHubError({
-						kind: "rejected",
-						operation: "GitHubRelease.uploadAsset",
-						reason:
-							offered === undefined
-								? `release ${release.id} has no absolute upload URL; refusing to upload`
-								: `release ${release.id}'s upload URL is on ${offered}, not this client's upload host ${expected ?? uploadsBaseUrl}; refusing to send the token there`,
-					}),
+					GitHubError.refused(
+						"GitHubRelease.uploadAsset",
+						offered === undefined
+							? `release ${release.id} has no absolute upload URL; refusing to upload`
+							: `release ${release.id}'s upload URL is on ${offered}, not this client's upload host ${expected ?? uploadsBaseUrl}; refusing to send the token there`,
+					),
 				);
 			}
 			// `name` MUST be in the template: this route is outside the generated

@@ -16,11 +16,11 @@ export const GitHubErrorKind = Schema.Literals([
 	"notFound",
 	/** The resource already exists (422/409 saying so). What makes `upsert` implementable. */
 	"alreadyExists",
-	/** GitHub understood and refused: validation, policy, conflict. */
+	/** GitHub understood the request and refused it: validation, policy, conflict. Only ever its own answer. */
 	"rejected",
 	/**
-	 * A check in this package refused the call, not GitHub: an argument it cannot send, or a reply it cannot use,
-	 * such as a directory read as a file. Never carries a `status`.
+	 * A check in this package refused the call, not GitHub: a request it will not send, such as one to another
+	 * host, or a reply it cannot use, such as a directory read as a file. Never carries a `status`.
 	 */
 	"refused",
 	/** Credentials are missing, wrong, or lack the required scope. */

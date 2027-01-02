@@ -24,7 +24,7 @@ were real. These two survive because real call sites need exactly them:
 **A client's token only ever goes to the host it was configured with.**
 There is no `baseUrl` extra: passing one is a compile error. The raw members
 (`request`, `requestDecoded`, `paginate`, `paginateStream`) refuse, with a
-`GitHubError` of `kind: "rejected"`, no status and nothing sent:
+`GitHubError` of `kind: "refused"`, no status and nothing sent:
 
 - a `baseUrl`, `url`, `request` or `method` parameter that arrives through a
   cast;
@@ -42,7 +42,7 @@ channel the built client carries, derived from the configured base.
 
 **The test doubles refuse the same calls.** `GitHubClient.makeTest`,
 `layerTest` and `layerFixture` apply the live client's checks before an
-override or a fixture answers, and fail with the same `kind: "rejected"`
+override or a fixture answers, and fail with the same `kind: "refused"`
 error. A double has no configured base, so it is held to github.com: an
 absolute-URL route on a double must name `api.github.com`. A refused call is
 not recorded in `fixtures.requested`.
@@ -134,9 +134,10 @@ exhausted-budget case correctly.
 
 `GitHubErrorKind` is a closed literal union: `notFound`, `alreadyExists`,
 `rejected`, `refused`, `unauthorized`, `rateLimited`, `transport`, `decode`.
-`refused` is a check in the package saying no, not GitHub (an empty branch or
-tag name, a directory read as a file, a tag that resolves to no commit), and it
-never carries a `status`.
+`refused` is a check in the package saying no, not GitHub (a request to another
+host, an empty branch or tag name, a directory read as a file, a role name the
+organization does not have), and it never carries a `status`. `rejected` is
+always GitHub's own answer.
 Classification happens once, in `GitHubError`'s shared classifier, reached
 through `GitHubError.fromResponse(operation, { status, headers?, body? },
 nowMillis)` for a raw response (the client's own transport calls it for every

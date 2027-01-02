@@ -77,7 +77,7 @@ tempted to reach for `as`.
   error), and `request`, `requestDecoded`, `paginate` and `paginateStream`
   refuse a cast `baseUrl` / `url` / `request` / `method`, an absolute-URL
   route on another origin, and a pagination `Link` header naming another
-  origin, each as `GitHubError` `kind: "rejected"` with nothing sent. A
+  origin, each as `GitHubError` `kind: "refused"` with nothing sent. A
   request to another GitHub host is a second client configured for it; a
   body field named `url` (a webhook config) goes inside `data`. The client
   doubles (`makeTest`, `layerTest`, `layerFixture`) refuse the same calls with
@@ -131,8 +131,8 @@ tempted to reach for `as`.
   (a REST answer, which the client's transport passes for every failure: header names in any case, `nowMillis` required because it
   turns a rate-limit reset into a delay); nothing else in the package reads a
   status code. `refused` is a check in the package saying no, with no `status`:
-  an empty branch or tag name, a directory read as a file, a tag that resolves to
-  no commit. `GitHubError.hasKind(...kinds)`
+  a request to another host, an empty branch or tag name, a directory read as a
+  file, a tag that resolves to no commit. `rejected` is always GitHub's answer. `GitHubError.hasKind(...kinds)`
   builds a predicate for `Effect.catchIf`, and
   `GitHubError.hasValidationCode(...codes)` does the same over a 422's
   `validation` entries (`GitHubValidationEntry`, codes named by
@@ -405,7 +405,7 @@ tempted to reach for `as`.
   to a dangling `&`; the upload host is derived from the client's configured
   base — `uploads.github.com` on github.com, `https://<host>/api/uploads` on
   GitHub Enterprise Server — and a release whose `uploadUrl` names another
-  origin fails `kind: "rejected"` before anything is sent), `listAssets`.
+  origin fails `kind: "refused"` before anything is sent), `listAssets`.
 - **`WorkflowArtifact`** — `download(artifactId, { maxBytes })` → the zip's bytes.
   An expired artifact fails with `ArtifactGoneError`, an archive over the limit
   with `ResponseBody.HttpBodyTooLargeError` from `@effected/http`. The bytes come from a

@@ -421,7 +421,14 @@ export interface RulesetShape {
 	 * should not be: `Repo` would be lying about the scope.
 	 */
 	readonly teamId: (slug: string) => Effect.Effect<number, GitHubError, Repo>;
-	/** An organization role's numeric id, for a bypass actor. */
+	/**
+	 * An organization role's numeric id, for a bypass actor.
+	 *
+	 * @remarks
+	 * GitHub has no read by name, so this looks `name` up in the organization's
+	 * roles. A name none of them has fails `kind: "refused"`, with the names
+	 * there are in its `reason`.
+	 */
 	readonly roleId: (name: string) => Effect.Effect<number, GitHubError, Repo>;
 
 	/**
@@ -797,9 +804,9 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			// Listing what WAS available is the difference between a user fixing a
 			// typo and a user guessing. Role ids are per-organization even for
 			// predefined roles, so the list cannot be hardcoded.
-			return yield* GitHubError.notFound(
+			return yield* GitHubError.refused(
 				"Ruleset.roleId",
-				`organization role '${name}' in '${owner}' (available: ${available || "none"})`,
+				`organization role '${name}' in '${owner}' (available: ${available || "none"}) not found`,
 			);
 		}
 

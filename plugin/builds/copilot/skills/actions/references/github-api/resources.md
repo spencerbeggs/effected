@@ -143,7 +143,7 @@ options). `client.request` is the raw surface: its `Rest.RequestExtras`
 (`headers`, `mediaType`) are real options, so never spread an untrusted map
 into its params; pass it as `data` when the route has a body. An option that
 would move the request (`baseUrl`, `url`, `request`, `method`) is refused
-there with a `rejected` `GitHubError` and nothing sent.
+there with a `refused` `GitHubError` and nothing sent.
 
 ## `GitHubContent`
 
@@ -159,7 +159,7 @@ there with a `rejected` `GitHubError` and nothing sent.
 | `get` | `(number) => Effect<IssueInfo>` | |
 | `list` | `(options?: {state?, labels?, page?}) => Effect<ReadonlyArray<IssueInfo>>` | |
 | `close` | `(number, reason?: "completed"\|"not_planned") => Effect<void>` | |
-| `labelOption` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository |
+| `labelOption` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository; an empty name, `.` or `..` fails `kind: "refused"` |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
 | `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it. Answers every linked issue, past the first page |
 | `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice. Reads the timeline page by page until it finds the reference |
@@ -176,7 +176,7 @@ normalizes GitHub's `string | {name}` union to plain names.
 | `getByTagOption` | `(tag) => Effect<Option<ReleaseInfo>>` | |
 | `list` | `(options?: {page?}) => Effect<ReadonlyArray<ReleaseInfo>>` | |
 | `update` | `(id, patch) => Effect<ReleaseInfo>` | |
-| `uploadAsset` | `(release, asset: {name, data, contentType, label?}) => Effect<ReleaseAsset>` | Sends to the upload host derived from the client's configured base (`uploads.github.com`, or `<ghes>/api/uploads`), never the release's `uploadUrl`, which must agree or the upload is refused `rejected`; this holds for `GitHubApp.clientLayer`/`appClientLayer` clients too, and after a token rotation. A test double answers through its own `requestDecoded`. Release-asset upload isn't in the generated route map, so the template carries the query itself: `assets{?name}` (`{?name,label}` when `label` is set) — a `name` passed only as a parameter gets silently dropped by octokit and GitHub answers 400. `label` is the release page's display label |
+| `uploadAsset` | `(release, asset: {name, data, contentType, label?}) => Effect<ReleaseAsset>` | Sends to the upload host derived from the client's configured base (`uploads.github.com`, or `<ghes>/api/uploads`), never the release's `uploadUrl`, which must agree or the upload fails `kind: "refused"`; this holds for `GitHubApp.clientLayer`/`appClientLayer` clients too, and after a token rotation. A test double answers through its own `requestDecoded`. Release-asset upload isn't in the generated route map, so the template carries the query itself: `assets{?name}` (`{?name,label}` when `label` is set) — a `name` passed only as a parameter gets silently dropped by octokit and GitHub answers 400. `label` is the release page's display label |
 | `listAssets` | `(id, options?: {page?}) => Effect<ReadonlyArray<ReleaseAsset>>` | Forwards `PageOptions` |
 
 `ReleaseInfo = {id, tag, name, body, draft, prerelease, url, uploadUrl}`;

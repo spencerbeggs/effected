@@ -49,7 +49,7 @@ describe("GitHubIssue.labelOption", () => {
 					Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
 					Effect.flip,
 				);
-				assert.strictEqual(error.kind, "rejected", name);
+				assert.strictEqual(error.kind, "refused", name);
 				assert.strictEqual(script.count(), 0, name);
 			}
 		}),
