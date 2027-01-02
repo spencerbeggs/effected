@@ -359,7 +359,8 @@ tempted to reach for `as`.
   `labelOption(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
   creates it, so ask first to add only labels that exist),
   `commentOnce(issueNumber, marker, body)` → `CommentOnceResult { wrote,
-  comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL).
+  comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL,
+  both read past the first page).
   **`commentOnce` creates or skips and never edits**; `upsert` edits in place.
   Pick by what the comment *is*: a status comment must converge on current
   truth, a one-time announcement must never be rewritten. Do not substitute

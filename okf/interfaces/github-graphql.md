@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:19:46Z
+  at: 2027-01-02T04:22:35Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: ef2e723496538e90
+    body: d359be5a9338f2db
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -131,6 +131,13 @@ it. The cursor advances only on a decoded page. A page claiming
 `hasNextPage` with no `endCursor`, or with one the walk has already asked
 for, however many pages back, fails `kind: "decode"`, because ending early would return a
 truncated collection as complete and following it would loop.
+
+The package's own connection reads go through it too. `GitHubIssue.linkedIssues`
+and `ChangelogInfo.commit` take the first page in the query they already send,
+and walk the connection from its start only when that page says there is more, so
+the common case stays one request. `GitHubIssue.isCrossReferencedBy` walks the
+timeline from its start and stops at the first match. None of them returns a
+truncated list as a complete one.
 
 They are free functions over the client rather than client members, since
 they need nothing from the transport, so no client shape gained a member.

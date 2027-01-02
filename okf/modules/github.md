@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:17:41Z
+  at: 2027-01-02T04:22:35Z
 x-okfit-integrity:
   generated:
-    body: cfc28fb09544f4c2
+    body: 96cd466d0021691b
 ---
 
 # @effected/github
@@ -220,18 +220,22 @@ because GitHub answers both with 404.
 `ChangelogInfo` replaces `@changesets/get-github-info` for changelog lines.
 `commit(sha)` and `pullRequest(n)` return `Option`s of the author login, the
 associated pull request or commit, and the formatted links. Their query text
-and link strings match `get-github-info` 1.0.1 exactly. Lookups made
+and link strings match `get-github-info` 1.0.1, except that the commit fragment
+also asks for `pageInfo { hasNextPage }`. Lookups made
 concurrently are batched into one aliased GraphQL query per repository, up to
 50 at a time, through a `RequestResolver`; calls made one after another are
 not batched, and nothing is cached. The token and host come from
 `GitHubClient` (on GitHub Enterprise Server, through its `baseUrl`) and the
 repository from `Repo`; it never reads `process.env`. It departs from upstream
-on purpose in three places:
+on purpose in four places:
 
 - a missing pull request answers `None`, and the batch is sent again without
   it, where upstream fails the whole batch;
 - a sha naming a tree or a blob answers `None`;
-- a missing repository fails with kind `notFound`.
+- a missing repository fails with kind `notFound`;
+- the earliest-merged pull request of a commit is picked among all of them,
+  where upstream looks at the first 50. Past 50, one more query per page is sent
+  for that commit.
 
 `GitCommit.createCommit` and `commitFiles` return the sha. Their `WithUrl`
 counterparts return a `CreatedCommit` carrying the sha and the `htmlUrl` GitHub

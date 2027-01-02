@@ -1081,8 +1081,8 @@ describe("GitHubIssue GraphQL documents", () => {
 							data: {
 								repository: {
 									pullRequest: {
-										allLinked: { nodes: [node(1), node(2)] },
-										manuallyLinked: { nodes: [node(2)] },
+										allLinked: { nodes: [node(1), node(2)], pageInfo: { hasNextPage: false } },
+										manuallyLinked: { nodes: [node(2)], pageInfo: { hasNextPage: false } },
 									},
 								},
 							},
@@ -1104,7 +1104,12 @@ describe("GitHubIssue GraphQL documents", () => {
 			const body = (number: number) => ({
 				data: {
 					repository: {
-						issue: { timelineItems: { nodes: [{ source: { __typename: "PullRequest", number } }] } },
+						issue: {
+							timelineItems: {
+								nodes: [{ source: { __typename: "PullRequest", number } }],
+								pageInfo: { hasNextPage: false, endCursor: null },
+							},
+						},
 					},
 				},
 			});
