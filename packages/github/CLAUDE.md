@@ -16,7 +16,7 @@ Durable knowledge lives in the bundle, not here. Start at
   module topology, the per-call `Repo` coordinate, Actions decoupling, the
   test harnesses and the fixture client's contract.
 - `okf/interfaces/github-rest-client.md` — Load when: adding or changing a
-  REST call, the route table, `requestDecoded`, `repositoryPatch`, resource
+  REST call, the route table, `requestDecoded`, `RepositoryPatch`, resource
   id narrowing, or pagination.
 - `okf/interfaces/github-errors-and-retry.md` — Load when: touching the
   error taxonomy, classification or the retry policy.
