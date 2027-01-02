@@ -572,11 +572,13 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 *
 	 * Building the layer mints the first token, so a misconfigured app fails
 	 * construction with `GitHubAppError`. After that, a failure to obtain
-	 * credentials surfaces to the caller as a
-	 * `GitHubError { kind: "unauthorized" }` carrying the `GitHubAppError` as its
-	 * cause: from a request's point of view, "could not authenticate" is an
-	 * authorization failure, and widening every method's error channel to say so
-	 * would tax every caller for a case only this layer can produce.
+	 * credentials surfaces to the caller as a `GitHubError` (a
+	 * `GitHubGraphQLError` from `graphql`) carrying the `GitHubAppError` as its
+	 * cause. It is `kind: "unauthorized"`, unless the mint failed in a way a
+	 * retry may cure: a network failure or a 5xx is `kind: "transport"`, and a
+	 * rate limit is `kind: "rateLimited"` with the delay GitHub advised. The
+	 * mint is retried by the layer's `RetryPolicy` before that, and the request
+	 * that needed it does not retry it again.
 	 *
 	 * The layer copies the whole request when it builds, `appId` and
 	 * `privateKey` included, and every rotation uses that copy: to use a changed
@@ -1293,6 +1295,18 @@ interface RotatingCredential {
 }
 
 /**
+ * What a failed mint is to the request that needed it. One that another try may cure keeps the kind and the advised delay
+ * GitHub's answer had; any other is an authorization failure.
+ */
+const mintOutcome = ({ cause }: GitHubAppError) =>
+	cause instanceof GitHubError && (cause.kind === "transport" || cause.kind === "rateLimited")
+		? {
+				kind: cause.kind,
+				...(cause.retryAfterMillis !== undefined ? { retryAfterMillis: cause.retryAfterMillis } : {}),
+			}
+		: { kind: "unauthorized" as const };
+
+/**
  * A client shape that re-mints its credential before it expires.
  *
  * @remarks
@@ -1363,23 +1377,22 @@ const makeRotatingClient = (
 						Effect.flatMap(live, (rechecked) =>
 							Option.isSome(rechecked)
 								? Effect.succeed(rechecked.value)
-								: // A caller that sends its own request once still gets a mint that is retried: a mint that fails
-									// reads as a refused credential, which no caller retries.
+								: // A caller that sends its own request once still gets a mint that is retried, because the request
+									// has not been sent yet.
 									Effect.provideService(rotate, SingleAttempt, false),
 						),
 					),
 		);
 
 		// A credential failure is reported in the channel the caller is already
-		// handling: "could not authenticate" IS an authorization failure from a
-		// request's point of view, and widening every method's error type to add a
-		// GitHubAppError would tax every caller for a case only this layer can
-		// produce.
+		// handling: widening every method's error type to add a GitHubAppError
+		// would tax every caller for a case only this layer can produce. Nothing
+		// here retries it: the mint has had its own retries by now.
 		const current: Effect.Effect<GitHubClientShape, GitHubError> = fresh.pipe(
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubError({
-						kind: "unauthorized",
+						...mintOutcome(error),
 						operation,
 						reason: error.reason,
 						cause: error,
@@ -1392,7 +1405,7 @@ const makeRotatingClient = (
 			Effect.catchTag("GitHubAppError", (error) =>
 				Effect.fail(
 					new GitHubGraphQLError({
-						kind: "unauthorized",
+						...mintOutcome(error),
 						operation,
 						reason: error.reason,
 						errors: [],

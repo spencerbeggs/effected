@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T04:07:21Z
+  at: 2027-01-02T06:06:38Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-23T19:01:50Z
 x-okfit-integrity:
   generated:
-    body: 3e40b44c1aa95413
+    body: 445964ac7e3b5451
   verified:
     by: human:spencer
     at: 2026-12-23T19:01:50Z
@@ -269,7 +269,7 @@ encodes to the raw string and the expiry to an ISO string — which is
 precisely what lets `@effected/github-actions` persist it across a phase
 boundary.
 
-Five deliberate shapes:
+Six deliberate shapes:
 
 - **Expiry is enforced, not merely persisted.** An expiry that is stored and
   read nowhere means a long-running phase outliving the roughly one-hour
@@ -279,6 +279,14 @@ Five deliberate shapes:
   a minted token retries once after a forced re-mint — the one place the
   client's general retry policy is not sufficient, because the fix is not
   "wait" but "get a new token".
+- **A failed re-mint keeps its nature.** `makeRotatingClient` reports it in the
+  request's own channel, with the `GitHubAppError` as its cause: `transport` or
+  `rateLimited`, with the advised delay, when the `GitHubError` under it had
+  that kind, and `unauthorized` for everything else. The mint's own
+  `RetryPolicy` is the only retry, so one request causes at most
+  `maxRetries + 1` token requests (five by default), and as many installation
+  lookups when no `installationId` was given. A caller that retries the
+  request mints again.
 - **Bot identity is not on the service shape.** A synchronous member on a
   service forces every mock to a full implementation, so it is a pure class
   with statics instead — one for an App's identity, one for the well-known
