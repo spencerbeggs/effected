@@ -4,7 +4,7 @@ Path traversal: upward (`Walker.ascend` / `ascendWithin` / `ascendToMarker` /
 `firstMatch` / `findUpward` / `findUpwardAll` / `findUpwardWith`, plus `*Sync` twins
 including `findUpwardSyncWith`)
 and downward (`Descend.descend`, the public glob-file walker), and path containment
-(`Confine.relative` lexical, `Confine.real` physical, `ConfineByRegion.confineByRegion` by
+(`Confine.relative` lexical, `Confine.real` physical, `ConfineByRegion.confine` by
 the tree that stores each link), plus `PosixPath`
 (cwd-free POSIX path arithmetic for pure code). Sixth
 migration; the first package extracted from an already-merged sibling rather
@@ -235,7 +235,7 @@ satisfies the sync port directly (its sync interface carries `realPath` and
 
 The upward forms and `Confine.real` run ONE generator,
 `src/internal/upwardMachine.ts`, yielding `Exists`, `RealPath` and
-`Present` requests (`ConfineByRegion.confineByRegion`'s own machine adds `Entry` and
+`Present` requests (`ConfineByRegion.confine`'s own machine adds `Entry` and
 `ReadLink`; keep `Present` free of the stats, which other ports may lack); `src/internal/upwardDrivers.ts` answers them through core
 `FileSystem` or the sync port (`stat` succeeding = exists; `realPath`
 throwing `ENOENT` = not found; `lstat` succeeding = present). Same rule as
@@ -282,7 +282,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
   dangling link) or a failed `lstat` is `unresolvable`. A dangling link is
   refused even when its target would be inside the base: nothing resolved
   proves where it leads. Never drop the `Present` request to save a syscall.
-- **`ConfineByRegion.confineByRegion`** (`internal/regionMachine.ts`, the same drivers) asks
+- **`ConfineByRegion.confine`** (`internal/regionMachine.ts`, the same drivers) asks
   which links led to a path, not where it ends: a link stored in a region
   must end inside the innermost region holding it, and any other link is the
   caller's and may lead anywhere. Every link is followed by its TEXT. Never
