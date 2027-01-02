@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2027-01-02T04:19:46Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: bd88b429407a404b
+    body: ef2e723496538e90
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -128,8 +128,8 @@ uses (`internal/paginate.ts`, now generic over its failure), so
 page goes through `client.graphql`, so it carries the document's headers,
 the retry policy and the error taxonomy, and a double's `graphql` drives
 it. The cursor advances only on a decoded page. A page claiming
-`hasNextPage` with no `endCursor`, or answering the cursor it was asked
-for, fails `kind: "decode"`, because ending early would return a
+`hasNextPage` with no `endCursor`, or with one the walk has already asked
+for, however many pages back, fails `kind: "decode"`, because ending early would return a
 truncated collection as complete and following it would loop.
 
 They are free functions over the client rather than client members, since

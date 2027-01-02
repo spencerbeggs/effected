@@ -364,7 +364,7 @@ export interface GraphQLConnectionVariables {
  * connection, and `connection` picks that connection out of the decoded
  * answer. The cursor advances only on a decoded page, so a retried call
  * re-requests the same page. A page claiming `hasNextPage` with no
- * `endCursor`, or one answering the cursor it was asked for, fails
+ * `endCursor`, or with one the walk has already asked for, fails
  * `kind: "decode"` rather than ending early or looping.
  *
  * Every call goes through `client.graphql`, so it carries the document's
@@ -410,20 +410,21 @@ export const paginateConnectionStream = <A, W extends Record<string, unknown>, N
 	const source = (): PageSource<N, GitHubGraphQLError> => {
 		let after: string | null = null;
 		let finished = false;
+		const askedFor = new Set<string>();
 		return {
 			next: Effect.suspend(() => {
 				if (finished) return Effect.succeed(Option.none());
-				const asked = after;
-				return Effect.flatMap(client.graphql(document, { ...variables, first, after: asked }), (data) => {
+				if (after !== null) askedFor.add(after);
+				return Effect.flatMap(client.graphql(document, { ...variables, first, after }), (data) => {
 					const page = connection(data);
 					const { hasNextPage, endCursor } = page.pageInfo;
-					if (hasNextPage && (endCursor === null || endCursor === asked)) {
+					if (hasNextPage && (endCursor === null || askedFor.has(endCursor))) {
 						return Effect.fail(
 							GitHubGraphQLError.decode(
 								document.name,
 								endCursor === null
 									? "a page reported hasNextPage with no endCursor"
-									: "a page answered the cursor it was asked for, which would loop",
+									: "a page answered a cursor that was already asked for, which would loop",
 							),
 						);
 					}
