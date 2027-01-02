@@ -36,7 +36,7 @@ exclude: ["*.md"]
 | `StructWithAdditional(...)`, `WithAdditional` | `StructWithAdditional.StructWithAdditional(...)`, `StructWithAdditional.WithAdditional` |
 | `KeywordFamily` | `KeywordFamilies.Family` |
 | `AnnotationEdit`, `ChangeAction`, `ChangeDecision`, `ChangeRules`, `ChangeRulesInput`, `OnDrift` | the same names, in `DriftPolicy` |
-| `DriftOptions`, `DriftPreset`, `DriftTolerance`, `DriftVerdict` | `DriftPolicy.Options`, `DriftPolicy.Preset`, `DriftPolicy.Tolerance`, `DriftPolicy.Verdict` |
+| `DriftOptions`, `DriftPreset`, `DriftTolerance`, `DriftVerdict` | `DriftPolicy.Defaults`, `DriftPolicy.Preset`, `DriftPolicy.Tolerance`, `DriftPolicy.Verdict` |
 | `SchemaChange`, `KeywordChange`, `KeywordChanges` | the same names, in `DocumentDiff` |
 | `DocumentLintFinding` | `DocumentLint.Finding` |
 | `SchemaFile` as a service or a type | `SchemaFile.SchemaFile` |

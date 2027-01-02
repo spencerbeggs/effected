@@ -7,7 +7,7 @@ import type {
 	AnnotationEdit,
 	ChangeDecision,
 	ChangeRules,
-	Options as DriftOptions,
+	Defaults as DriftOptions,
 	Preset as DriftPreset,
 	Tolerance as DriftTolerance,
 	Verdict as DriftVerdict,

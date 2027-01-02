@@ -36,10 +36,10 @@
 | `DriftPolicy.ChangeDecision` | Interface | What `DriftPolicy.decide` answers for one target. | |
 | `DriftPolicy.ChangeRules` | Class | The resolved rules one schema is held to: an action per annotation edit and one for a contract change. | drift rules for one schema, write bump or refuse per annotation edit and contract change |
 | `DriftPolicy.ChangeRulesInput` | Interface | The rules one schema is held to, as a config spells them: any field left out keeps the `"semantic"` preset's action. `annotations` is one action for every edit, or one per edit. | |
+| `DriftPolicy.Defaults` | Interface | The drift settings a config gets when it says nothing. | |
 | `DriftPolicy.OnDrift` | TypeAlias | What a build does when a schema's rules refuse its change: refuse to write anything, or write and warn. | |
-| `DriftPolicy.Options` | Interface | The drift settings a config gets when it says nothing. | |
 | `DriftPolicy.Preset` | TypeAlias | A named set of `DriftPolicy.ChangeRules`: | |
-| `DriftPolicy.Tolerance` | TypeAlias | The drift rules a config declares for a schema: a `DriftPolicy.Preset` name, or the rules spelled out. | |
+| `DriftPolicy.Tolerance` | TypeAlias | The drift rules a config declares for a schema: a preset name, or the rules spelled out. | |
 | `DriftPolicy.Verdict` | TypeAlias | The verdict for one target: write it, or hold it as drift. A target is drift exactly when its `DriftPolicy.ChangeAction` is not `"write"`. | |
 | `DriftPolicy.allow` | Function | `rules` with every action of each named kind set to `"write"` — the tool's `--allow` flag. | relax change rules for one run so annotation or contract changes may be written |
 | `DriftPolicy.classify` | Function | `"drift"` when `DriftPolicy.decide` answers anything but `"write"`, else `"write"`. | tell whether a classified change is drift under its rules |

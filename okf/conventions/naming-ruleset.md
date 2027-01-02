@@ -57,10 +57,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T01:48:12Z
+  at: 2027-01-02T02:19:41Z
 x-okfit-integrity:
   generated:
-    body: f2cdb563672e93b4
+    body: 8c754568c744b9ed
   verified:
     by: human:spencer
     at: 2027-01-02T02:06:53Z
@@ -424,7 +424,9 @@ Inside a namespace:[^owner-prefix-ruling]
   of the entry's lint, and `SchemaPipeline.DriftEnforcement` is about drift, which
   is not the pipeline's word. A renamed schema class keeps its string identifier,
   so `SchemaValidator.Finding` is still `"ValidationFinding"`. Decided by the owner
-  on 2027-01-02.[^owner-short-name-ruling] Names the decision did not list keep
+  on 2027-01-02.[^owner-short-name-ruling] `DriftPolicy.Defaults` is
+  named for the value it shapes, not `Options`, which stays for an operation's
+  options. Names the decision did not list keep
   theirs until the owner rules on them, and a conversion does not rename one on
   this row alone: `DriftPolicy.OnDrift`, `PrebuiltBinary.ResolvedPrebuilt`,
   `ToolDiscovery.ResolvedTool`, `ConfineByRegion.RegionPath` and

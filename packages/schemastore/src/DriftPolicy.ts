@@ -74,7 +74,7 @@ export interface ChangeRulesInput {
 }
 
 /**
- * The drift rules a config declares for a schema: a {@link DriftPolicy.Preset} name,
+ * The drift rules a config declares for a schema: a preset name,
  * or the rules spelled out.
  *
  * @public
@@ -94,7 +94,7 @@ export type OnDrift = "error" | "warn";
  *
  * @public
  */
-export interface Options {
+export interface Defaults {
 	/** The rules every schema is held to. */
 	readonly policy: Tolerance;
 	/** What a build does when a schema's rules refuse its change. */
@@ -153,7 +153,7 @@ const SEMANTIC = ChangeRules.make({ annotations: every("write"), contract: "bump
  *
  * @public
  */
-export const defaults: Options = { policy: "semantic", onDrift: "error" };
+export const defaults: Defaults = { policy: "semantic", onDrift: "error" };
 
 /**
  * The rules each {@link DriftPolicy.Preset} names.

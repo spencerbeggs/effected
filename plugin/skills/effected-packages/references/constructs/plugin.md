@@ -20,7 +20,7 @@
 | `DriftOptions` | Interface | The drift settings a config gets when it says nothing. | |
 | `DriftPolicy` | Variable + TypeAlias | Decides what a build does with a change to a schema document, under the drift rules the schema is held to. Pure and synchronous. | decide write bump or refuse for a schema change under its drift rules, open semantic strict presets, resolve and override rules |
 | `DriftPreset` | TypeAlias | A named set of `DriftPolicy.ChangeRules`: | |
-| `DriftTolerance` | TypeAlias | The drift rules a config declares for a schema: a `DriftPolicy.Preset` name, or the rules spelled out. | |
+| `DriftTolerance` | TypeAlias | The drift rules a config declares for a schema: a preset name, or the rules spelled out. | |
 | `DriftVerdict` | TypeAlias | The verdict for one target: write it, or hold it as drift. A target is drift exactly when its `DriftPolicy.ChangeAction` is not `"write"`. | |
 | `FrozenVersion` | Interface | One version of a schema that is advertised (via `versions`) but not the one currently generated — a file the CLI verifies before any write (it exists, and its own `$id` is the derived one — the rest of its content is never compared), never regenerates. | |
 | `GitHubHostedSchemaInput` | Interface | Input to `HostedSchema.github`. | |
