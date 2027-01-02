@@ -226,7 +226,8 @@ describe("a consumer of the built package", () => {
 
 		// Inferred, with no annotation: the entry as one namespace gives each type of `./node` a name.
 		const fromNamespace = output("fromNodeNamespace");
-		assert.match(fromNamespace, /session: Effect\.Effect<OAuthNode\.Session\.Session</);
+		assert.match(fromNamespace, /session: Effect\.Effect<OAuthNode\.Session\.Session<never>, /);
+		assert.match(fromNamespace, /validated: Effect\.Effect<OAuthNode\.Session\.Session<"wrong account">, /);
 		for (const name of [
 			"Browser.BrowserError",
 			"LoopbackCallback.CallbackError",

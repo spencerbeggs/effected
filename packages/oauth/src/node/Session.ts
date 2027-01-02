@@ -116,10 +116,15 @@ export interface Options<E> {
 	 * The client and the store are the program's own and are trusted: a getter
 	 * or proxy of theirs that throws is a defect here.
 	 */
-	readonly client: OAuthClient.OAuthClient<NoInfer<E>> & {
+	readonly client: OAuthClient.OAuthClient<NoInfer<E> | OAuthClient.OAuthRequestFailedError> & {
+		// A `validate` may fail with the client's own class too. A session fails with it in any case, so `E` leaves it out.
 		// The one place `E` is read from. A wrapper, or a client of another copy of this package, brings a `refresh` of its
 		// own, whose failures would go into `E`, such as the other copy's `OAuthSaveFailedError`. A session never fails with one.
-		readonly exchange: OAuthClient.OAuthClient<E>["exchange"];
+		// `E` stands for what the exchange needs as well, which is always `never`. Without that, a client that fails as
+		// `OAuthRequestFailedError` alone has this class read as its `E`, and its session is not assignable to `Session`.
+		readonly exchange: (
+			...request: Parameters<OAuthClient.OAuthClient["exchange"]>
+		) => Effect.Effect<TokenSet.TokenSet, OAuthClient.OAuthRequestFailedError | E, E>;
 	};
 	/**
 	 * For an issuer that documents a grace period, in which it answers a second

@@ -94,6 +94,69 @@ it("takes validate's error from exchange alone where a client is wrapped with a 
 	assertSame<Effect.Success<ReturnType<typeof make>>, Session.Session<"wrong account">>();
 });
 
+describe("the type of a session", () => {
+	type Own = OAuthClient.OAuthRequestFailedError;
+	type Needs = TokenStore.TokenStore;
+	const plain = {} as OAuthClient.OAuthClient;
+	const validating = {} as OAuthClient.OAuthClient<"wrong account">;
+
+	/** A wrapper whose `refresh` takes no `save`. */
+	const withoutSave = <E>(client: OAuthClient.OAuthClient<E>) => ({
+		...client,
+		refresh: ({ tokens }: { readonly tokens: TokenSet.TokenSet }) => client.refresh({ tokens }),
+	});
+	/** A wrapper whose `refresh` passes `save` on. */
+	const withSave = <E>(client: OAuthClient.OAuthClient<E>) => {
+		const refresh: OAuthClient.OAuthClient<E>["refresh"] = client.refresh;
+		return { ...client, refresh };
+	};
+
+	it("is the plain Session over a client that validates nothing, wrapped or not", () => {
+		const made = Session.make({ client: plain });
+		assertSame<Effect.Success<typeof made>, Session.Session>();
+		const annotated: Effect.Effect<Session.Session, never, Needs> = Session.make({ client: plain });
+		assertSame<Effect.Error<typeof annotated>, never>();
+		const bare = Session.make({ client: withoutSave(plain) });
+		assertSame<Effect.Success<typeof bare>, Session.Session>();
+		const saving = Session.make({ client: withSave(plain) });
+		assertSame<Effect.Success<typeof saving>, Session.Session>();
+		const elsewhere = Session.make({ client: { ...plain, refresh: ({} as ClientElsewhere<never>).refresh } });
+		assertSame<Effect.Success<typeof elsewhere>, Session.Session>();
+	});
+
+	it("names what validate fails with, wrapped, piped or over a type parameter", () => {
+		const made = Session.make({ client: validating });
+		assertSame<Effect.Success<typeof made>, Session.Session<"wrong account">>();
+		assertSame<Effect.Services<typeof made>, Needs>();
+		const bare = Session.make({ client: withoutSave(validating) });
+		assertSame<Effect.Success<typeof bare>, Session.Session<"wrong account">>();
+		const saving = Session.make({ client: withSave(validating) });
+		assertSame<Effect.Success<typeof saving>, Session.Session<"wrong account">>();
+		const piped = Effect.flatMap(Effect.succeed({ client: validating }), Session.make);
+		assertSame<Effect.Success<typeof piped>, Session.Session<"wrong account">>();
+		const generic = <E>(client: OAuthClient.OAuthClient<E>) => {
+			const over = Session.make({ client });
+			assertSame<Effect.Success<typeof over>, Session.Session<E>>();
+			return over;
+		};
+		assertSame<Effect.Success<ReturnType<typeof generic<"wrong account">>>, Session.Session<"wrong account">>();
+		// @ts-expect-error the error of `validate` cannot be dropped
+		const dropped: Effect.Effect<Session.Session, never, Needs> = made;
+		assert.strictEqual<unknown>(dropped, made);
+	});
+
+	it("leaves out the client's own class where validate fails with it too", () => {
+		const own = Session.make({ client: {} as OAuthClient.OAuthClient<Own> });
+		assertSame<Effect.Success<typeof own>, Session.Session>();
+		const both = Session.make({ client: {} as OAuthClient.OAuthClient<Own | "wrong account"> });
+		assertSame<Effect.Success<typeof both>, Session.Session<"wrong account">>();
+		assertSame<
+			Effect.Error<Effect.Success<typeof both>["accessToken"]>,
+			Session.SignInRequiredError | Own | TokenStore.TokenStoreError | "wrong account"
+		>();
+	});
+});
+
 inWorld("a session is a plain object, and a copy of it is as good", {}, (world) =>
 	Effect.gen(function* () {
 		yield* signedIn(world);

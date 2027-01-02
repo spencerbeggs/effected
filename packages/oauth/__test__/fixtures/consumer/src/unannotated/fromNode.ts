@@ -2,8 +2,9 @@ import { OAuthClient } from "@effected/oauth";
 import { Browser, Session } from "@effected/oauth/node";
 import { Console, Effect } from "effect";
 
-// Fails with TS2883 on each export: a session's types include those of `TokenStore` and `LoopbackCallback`, which
-// this file does not import. `../fromNode.ts` and `../fromNodeNamespace.ts` hold the same program in forms that compile.
+// Fails with TS2883 on each export, which needs a type of `./node` that this file does not import: `session` needs
+// `TokenStore`, and the two sign-ins `TokenStore` and the `CallbackError` of `LoopbackCallback`. `../fromNode.ts` and
+// `../fromNodeNamespace.ts` hold the same program in forms that compile.
 const client = OAuthClient.make({
 	issuer: "https://issuer.example.com",
 	clientId: "example-client",

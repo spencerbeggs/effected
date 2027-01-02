@@ -13,7 +13,7 @@ const client = OAuthClient.make({
 });
 
 export const session: Effect.Effect<
-	Session.Session<OAuthClient.OAuthRequestFailedError>,
+	Session.Session,
 	OAuthMetadata.OAuthMetadataError,
 	HttpClient.HttpClient | TokenStore.TokenStore
 > = Effect.flatMap(client, (client) => Session.make({ client }));

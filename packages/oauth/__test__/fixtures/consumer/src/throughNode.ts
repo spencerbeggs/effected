@@ -1,4 +1,4 @@
-import type { OAuthClient, OAuthMetadata } from "@effected/oauth";
+import type { OAuthMetadata } from "@effected/oauth";
 import type { Session, TokenStore } from "@effected/oauth/node";
 import { Effect } from "effect";
 import type { HttpClient } from "effect/http";
@@ -6,7 +6,7 @@ import { session, signIn, signInWithBrowser } from "./fromNode.js";
 
 // What derives from a session is annotated too: see `unannotated/throughNode.ts`. The types may be written out.
 export const shared: Effect.Effect<
-	Session.Session<OAuthClient.OAuthRequestFailedError>,
+	Session.Session,
 	OAuthMetadata.OAuthMetadataError,
 	HttpClient.HttpClient | TokenStore.TokenStore
 > = Effect.map(session, (session) => session);

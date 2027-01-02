@@ -11,6 +11,16 @@ const client = OAuthClient.make({
 
 export const session = Effect.flatMap(client, (client) => OAuthNode.Session.make({ client }));
 
+export const validated = Effect.flatMap(
+	OAuthClient.make({
+		issuer: "https://issuer.example.com",
+		clientId: "example-client",
+		scopes: ["profile"],
+		validate: () => Effect.fail("wrong account" as const),
+	}),
+	(client) => OAuthNode.Session.make({ client }),
+);
+
 export const signIn = Effect.gen(function* () {
 	const session = yield* OAuthNode.Session.make({ client: yield* client });
 	yield* session.signIn({ open: (url) => Console.error(`Sign in at ${url}`) });
