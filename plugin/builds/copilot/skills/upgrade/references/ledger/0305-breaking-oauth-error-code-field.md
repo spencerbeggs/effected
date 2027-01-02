@@ -9,6 +9,8 @@ detect: ["(^|[^A-Za-z0-9_])(OAuthRequestFailed|OAuthRequestFailedError|CallbackE
 exclude: ["*.md"]
 ---
 
+Read entry 0312 first: it gives the order of the work and the imports.
+
 Read `code` where you read `error`:
 
 ```ts

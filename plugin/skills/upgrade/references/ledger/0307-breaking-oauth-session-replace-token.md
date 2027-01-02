@@ -9,6 +9,8 @@ detect: ["(^|[^A-Za-z0-9_$.])([A-Za-z0-9_$]+[.])*[A-Za-z0-9_$]*[Ss]ession[)]*[?!
 exclude: ["*.md"]
 ---
 
+Read entry 0312 first: it gives the order of the work and the imports.
+
 Rename the method of a `Session` from `@effected/oauth/node`:
 
 ```ts

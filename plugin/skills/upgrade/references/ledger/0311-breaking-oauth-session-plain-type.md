@@ -9,6 +9,8 @@ detect: ["(^|[^A-Za-z0-9_$])Session<[^>]*OAuthRequestFailed(Error)?([^A-Za-z0-9_
 exclude: ["*.md"]
 ---
 
+Read entry 0312 first: it gives the order of the work and the imports.
+
 Write `Session` without a type argument for a client that has no `validate`:
 
 ```ts
