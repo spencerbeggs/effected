@@ -18,11 +18,13 @@ x-okfit-integrity:
     body: 1ff76144206b2bfa
   verified:
     by: human:spencer
-    at: 2026-10-25T20:07:35Z
-    content: 67eef0cb98bb7b9c
+    at: 2027-01-02T01:24:06Z
+    content: e55d36d6c89fa2d2
 verified:
   - by: human:spencer
     at: 2026-10-25T20:07:35Z
+  - by: human:spencer
+    at: 2027-01-02T01:24:06Z
 ---
 
 # A tool installed only globally also probes as local, because the package manager's exec falls through to PATH

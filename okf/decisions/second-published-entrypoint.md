@@ -27,8 +27,8 @@ x-okfit-integrity:
     body: f07c1170082a3411
   verified:
     by: human:spencer
-    at: 2027-01-01T21:06:24Z
-    content: a35cf69139e0fa55
+    at: 2027-01-02T01:23:53Z
+    content: 57721c839eda7b10
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -44,6 +44,8 @@ verified:
     at: 2026-12-28T16:40:17Z
   - by: human:spencer
     at: 2027-01-01T21:06:24Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:53Z
 ---
 
 # A special entry is a measured cost, not a convenience; a module subpath needs no case

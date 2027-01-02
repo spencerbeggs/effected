@@ -31,11 +31,13 @@ x-okfit-integrity:
     body: 29c18f2cee00fe75
   verified:
     by: human:spencer
-    at: 2026-10-29T00:43:21Z
-    content: 6839e2409124e0e4
+    at: 2027-01-02T01:23:40Z
+    content: 6a223e010b7b0ad5
 verified:
   - by: human:spencer
     at: 2026-10-29T00:43:21Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:40Z
 ---
 
 # `RunOnce` trusts only observed owners and breaks locks through tickets and tombs

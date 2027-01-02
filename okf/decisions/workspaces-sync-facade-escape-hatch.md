@@ -19,8 +19,8 @@ x-okfit-integrity:
     body: cbce8057de715c0b
   verified:
     by: human:spencer
-    at: 2026-11-10T23:42:08Z
-    content: 0c577b7029b89e16
+    at: 2027-01-02T01:23:58Z
+    content: 63f6cbe29320e0ab
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -28,6 +28,8 @@ verified:
     at: 2026-10-25T20:04:29Z
   - by: human:spencer
     at: 2026-11-10T23:42:08Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:58Z
 ---
 
 # WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form

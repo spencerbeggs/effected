@@ -20,6 +20,16 @@
 * Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
 * Added Converting walker, commands and schemastore took the kit from 28 converted packages to 31 and cut their one-member bundles by 38 to 54 percent under rolldown
 * Updated One name per concept across the kit
+* Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
+* Updated CliLinks finds the project root with @effected/walker
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Only ./ui may bind Node's process streams, and only in three named files
+* Updated RunOnce trusts a done marker only from an owner it observed, and breaks a lock through per-contender tickets and a rename-based compare-and-delete
+* Updated The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location
+* Updated WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form
+* Updated actions-runtime
+* Updated actions-storage
+* Updated commands' workspaces edge inverts rather than dragging four packages integrated
 
 ## 2027-01-01
 

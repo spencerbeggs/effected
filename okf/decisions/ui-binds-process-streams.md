@@ -19,8 +19,8 @@ x-okfit-integrity:
     body: c0bdbca4d2d5e63a
   verified:
     by: human:spencer
-    at: 2026-11-02T17:04:46Z
-    content: 025ab79a9187c8d6
+    at: 2027-01-02T01:23:56Z
+    content: 968b62b796573ab9
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -28,6 +28,8 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-02T17:04:46Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:56Z
 ---
 
 # Only ./ui may bind Node's process streams, and only in three named files

@@ -22,8 +22,8 @@ x-okfit-integrity:
     body: 15457b946efb6edc
   verified:
     by: human:spencer
-    at: 2026-11-02T17:04:46Z
-    content: 1211ac7b36e02ec4
+    at: 2027-01-02T01:23:37Z
+    content: 314423b1bc87cf7b
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -31,6 +31,8 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-02T17:04:46Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:37Z
 ---
 
 # The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location

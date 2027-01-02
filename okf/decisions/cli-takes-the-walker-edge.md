@@ -19,13 +19,15 @@ verified:
     at: 2026-11-05T14:25:52Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:29Z
 x-okfit-integrity:
   generated:
     body: ba60a121be377c8f
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: a03e3a63144c9616
+    at: 2027-01-02T01:23:29Z
+    content: 986a3ab6daad4424
 ---
 
 # CliLinks finds the project root with @effected/walker

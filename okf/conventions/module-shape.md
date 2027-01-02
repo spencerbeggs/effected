@@ -57,13 +57,15 @@ x-okfit-integrity:
     body: bbbbbb0bece6ddce
   verified:
     by: human:spencer
-    at: 2027-01-01T21:06:05Z
-    content: 72f0a977ae17f790
+    at: 2027-01-02T01:23:24Z
+    content: 8f7742dcab065f3f
 verified:
   - by: human:spencer
     at: 2026-12-31T02:18:15Z
   - by: human:spencer
     at: 2027-01-01T21:06:05Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:24Z
 ---
 
 # A converted package publishes one namespace per module

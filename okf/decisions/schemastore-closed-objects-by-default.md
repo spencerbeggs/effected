@@ -18,11 +18,13 @@ x-okfit-integrity:
     body: 2eaaaa5bcb737f13
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 95dee9924635d02a
+    at: 2027-01-02T01:23:45Z
+    content: 5a8b78c8277807f9
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2027-01-02T01:23:45Z
 ---
 
 # Generated objects are closed by default, departing from core's open default
