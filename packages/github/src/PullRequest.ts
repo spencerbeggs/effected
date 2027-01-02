@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import type { CommitFile } from "./GitHubCommit.js";
-import { fileOf } from "./GitHubCommit.js";
+import { filesOf } from "./GitHubCommit.js";
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
 import { Attr } from "./internal/telemetry.js";
@@ -450,7 +450,8 @@ export interface PullRequestShape {
 	 * Each entry is a full {@link CommitFile} — path **and** status, plus the
 	 * line counts and any pre-rename path — the same projection
 	 * `GitHubCommit.changedFiles` returns, because GitHub answers both
-	 * endpoints with the same `diff-entry` shape.
+	 * endpoints with the same `diff-entry` shape. Fails `decode` on a file status
+	 * `FileStatus` does not list.
 	 */
 	readonly listFiles: (
 		number: number,
@@ -1027,7 +1028,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			);
 			// The same `diff-entry` wire shape the single-commit read answers with,
 			// so the same projection turns it into `CommitFile`s.
-			return files.map(fileOf);
+			return yield* filesOf("PullRequest.listFiles", files);
 		}, SpanSeal.seal),
 
 		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: {

@@ -83,7 +83,9 @@ a commit says is `GitHubCommit`.
 | `changedFiles` | `(ref, options?: {page?}) => Effect<ReadonlyArray<CommitFile>>` | Paginates by file, 300/page — GitHub's own constraint, so a one-commit `compare` is permanently truncated at 300 files no matter what you pass |
 
 `CommitFile = {path, status, additions, deletions, previousPath?}`; `status`
-is one of `added/removed/modified/renamed/copied/changed/unchanged`.
+is one of `added/removed/modified/renamed/copied/changed/unchanged`. A status outside
+that list fails `kind: "decode"`, from `compare`, `changedFiles` and
+`PullRequest.listFiles` alike.
 
 ## `GitHubRepository`
 
