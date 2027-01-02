@@ -6,7 +6,7 @@ Sign-in for a program that acts for a person and cannot keep a secret: the autho
 
 ## Dependencies and IO
 
-`effect` is the only peer. The root and `./testing` reach `@effected/http`, `@effected/crypto` and `@effected/telemetry` alone, and no `node:` module. `./node` adds `@effected/files` and `@effected/commands`. `__test__/entrypoints.test.ts` pins that. Only `index.ts`, `node.ts` and `testing.ts` re-export.
+`effect` is the only peer. The root and `./testing` reach `@effected/http`, `@effected/crypto` and `@effected/telemetry` alone, and no `node:` module. `./node` adds `@effected/files` and `@effected/commands`. `__test__/entrypoints.test.ts` pins that. `index.ts`, `node.ts` and `testing.ts` hold `export * as` lines alone; a module re-exports only what `src/internal/` declares for it.
 
 ## Rules that are load-bearing
 
@@ -16,7 +16,7 @@ Sign-in for a program that acts for a person and cannot keep a secret: the autho
 - **`Session` writes `pending` before it sends**, and every write or clear under the lock goes through the one rule on the clock in the design doc. Change the tables there together with the code.
 - **The store never replaces a file it cannot read.** Only `clear` does. An encrypted file is never followed by a plain one.
 - **The caller names the directory.** There is no default and no edge to `@effected/xdg`; the README shows `AppDirs`.
-- **Tests never touch the real keychain or open a browser.** `__test__/support/keychain.ts` answers for `security` and `secret-tool` as the measured table in the design doc says. `Platform` and `SystemRoot` in `src/internal/platform.ts` are references for a test to replace.
+- **Tests never touch the real keychain or open a browser.** `__test__/support/keychain.ts` answers for `security` and `secret-tool` as the measured table in the design doc says. `Platform` and `SystemRoot` in `src/node/internal/platform.ts` are references for a test to replace.
 
 ```bash
 pnpm vitest run packages/oauth        # from the repo root
