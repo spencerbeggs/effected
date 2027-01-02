@@ -22,31 +22,12 @@ import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
-/** Every `from "..."` specifier in a module, ignoring type-only imports. */
-const runtimeSpecifiers = (source: string): ReadonlyArray<string> => {
-	// Doc comments carry `@example` blocks with real import statements in them,
-	// so comments come out first or the walker "finds" edges that exist only in
-	// prose.
-	//
-	// LINE comments must go FIRST, and the ordering is load-bearing rather than
-	// stylistic: prose containing a token like `@azure/*` opens a block comment
-	// as far as a regex is concerned, so stripping blocks first deletes
-	// everything from that word to the end of the next doc comment — imports
-	// included — and reports a module that imports Azure as importing nothing.
-	// It fails SILENTLY in the safe direction, which for a confinement test is
-	// the worst direction there is.
-	const code = source.replace(/(^|\n)\s*\/\/.*/g, "$1").replace(/\/\*[\s\S]*?\*\//g, "");
-	const pattern = /(?:^|\n)\s*(?:import|export)\b([^;]*?)\bfrom\s*["']([^"']+)["']/g;
-	const specifiers: Array<string> = [];
-	for (const match of code.matchAll(pattern)) {
-		const clause = match[1] ?? "";
-		const specifier = match[2];
-		if (specifier === undefined) continue;
-		if (/^\s*type\b/.test(clause)) continue;
-		specifiers.push(specifier);
-	}
-	return specifiers;
-};
+/**
+ * Every specifier a module loads at run time: `from "..."`, a bare `import "..."` and a literal `import("...")`.
+ * A statement the compiler erases, `import type` or `export type`, is none.
+ */
+const runtimeSpecifiers = (source: string): ReadonlyArray<string> =>
+	ModuleGraph.specifiers(source, { typeImports: false });
 
 /** Every bare (non-relative) specifier reachable at runtime from `entry`. */
 const reachableBareImports = (entry: string): ReadonlySet<string> => walk(entry).bare;
@@ -54,23 +35,21 @@ const reachableBareImports = (entry: string): ReadonlySet<string> => walk(entry)
 /** Whether the module at `target` is on the runtime import graph of `entry`. */
 const reachesFile = (entry: string, target: string): boolean => walk(entry).files.has(resolve(SRC, target));
 
-const walk = (entry: string): { readonly files: ReadonlySet<string>; readonly bare: ReadonlySet<string> } => {
-	const seen = new Set<string>();
-	const bare = new Set<string>();
-	const queue = [resolve(SRC, entry)];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of runtimeSpecifiers(readFileSync(file, "utf8"))) {
-			if (specifier.startsWith(".")) {
-				queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-			} else {
-				bare.add(ModuleGraph.foldCoreModule(specifier));
-			}
-		}
-	}
-	return { files: seen, bare };
+const walk = (
+	entry: string,
+	read?: (file: string) => string,
+): { readonly files: ReadonlySet<string>; readonly bare: ReadonlySet<string> } => {
+	const { modules, imports } = ModuleGraph.walk(resolve(SRC, entry), {
+		extension: ".ts",
+		typeImports: false,
+		...(read === undefined ? {} : { read }),
+	});
+	// A core module keeps its own subpath name, so a light module that took up `effect/FileSystem` would show.
+	const bare = [...imports.values()]
+		.flat()
+		.filter((specifier) => !specifier.startsWith("."))
+		.map(ModuleGraph.foldCoreModule);
+	return { files: new Set(modules), bare: new Set(bare) };
 };
 
 /** Whether `name` is `@effected/github` or a module of it. `@effected/github-commands` is another package. */
@@ -139,6 +118,24 @@ const LIGHT_MODULES = [
 ];
 
 describe("bundle reachability", () => {
+	it("the walker follows each of the three ways a module loads another", () => {
+		// Every confinement below says "does not reach", so a form the walker missed would pass it. A type-only
+		// statement is the counter-control: it is erased, and reading it as an edge would fail the exact sets.
+		const read = ModuleGraph.files({
+			"/p/entry.ts": [
+				'import { a } from "./from.js";',
+				'import "./effect-only.js";',
+				'export const late = () => import("./late.js");',
+				'import type { T } from "./erased.js";',
+			].join("\n"),
+			"/p/from.ts": 'export { a } from "by-from";',
+			"/p/effect-only.ts": 'import "by-side-effect";',
+			"/p/late.ts": 'export const more = import("by-dynamic");',
+			"/p/erased.ts": 'import "by-type-only";',
+		});
+		assert.deepStrictEqual([...walk("/p/entry.ts", read).bare].sort(), ["by-dynamic", "by-from", "by-side-effect"]);
+	});
+
 	it("the three transfer modules DO reach the blob transport", () => {
 		// The control. Without it the assertions below could pass because the
 		// walker is broken rather than because the edge is absent — the classic
@@ -512,6 +509,33 @@ describe("bundle reachability", () => {
 				`${entry} reaches @effected/jwt/testing — test code would ride into an action's bundle`,
 			);
 		}
+	});
+
+	it("no module imports the GitHub test clients", () => {
+		// `@effected/github/testing` is the fixture client and the artifact server. No module here is a double of
+		// them, so the list of importers is empty over every file of `src`, the entry and the internals included.
+		const importers = (modules: Readonly<Record<string, string>>): ReadonlyArray<string> =>
+			Object.entries(modules)
+				.filter(([, source]) => runtimeSpecifiers(source).includes("@effected/github/testing"))
+				.map(([file]) => file)
+				.sort();
+		// The control first: each form of import is caught, and the service's own module is not.
+		assert.deepStrictEqual(
+			importers({
+				"ByFrom.ts": 'import { GitHubFixtures } from "@effected/github/testing";',
+				"BySideEffect.ts": 'import "@effected/github/testing";',
+				"ByDynamic.ts": 'export const late = () => import("@effected/github/testing");',
+				"Clean.ts": 'import * as GitHubClient from "@effected/github/GitHubClient";',
+			}),
+			["ByDynamic.ts", "BySideEffect.ts", "ByFrom.ts"].sort(),
+		);
+		const sources = Object.fromEntries(
+			(readdirSync(SRC, { recursive: true }) as Array<string>)
+				.filter((file) => file.endsWith(".ts"))
+				.map((file) => [file.split("\\").join("/"), readFileSync(resolve(SRC, file), "utf8")]),
+		);
+		assert.property(sources, "GitHubToken.ts", "the src files were not read");
+		assert.deepStrictEqual(importers(sources), [], "test code would ride into an action's bundle");
 	});
 
 	it("the cache-service test double is reached by no other module", () => {
