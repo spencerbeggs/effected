@@ -40,9 +40,13 @@ pnpm add @effected/oauth effect
 
 | Entry point | What it has |
 | --- | --- |
-| `@effected/oauth` | `OAuthClient`, `OAuthMetadata`, `Pkce`, `TokenSet` and the client's errors |
+| `@effected/oauth` | `OAuthClient`, `OAuthMetadata`, `Pkce`, `TokenSet` |
 | `@effected/oauth/node` | `Session`, `TokenStore`, `LoopbackCallback`, `Browser` |
 | `@effected/oauth/testing` | `TestAuthServer`, an authorization server in memory |
+
+Each name is a namespace, and what belongs to it is inside: `yield* TokenStore.TokenStore` is the service, `TokenStore.layer` a layer for it, `TokenSet.TokenSet` the schema class, `Session.SignInRequiredError` an error and `OAuthClient.OAuthClient` the type of a client. An error's `_tag` is its class name alone, such as `"SignInRequiredError"`.
+
+A module of the root is also a subpath, `import * as OAuthClient from "@effected/oauth/OAuthClient"`. Under esbuild, import that one to drop the members you do not use. The modules of `./node` and `./testing` have no subpath of their own.
 
 ## Sign in from a CLI
 
@@ -111,7 +115,7 @@ const login = Command.make("login", {}, () =>
           Effect.catchTag("BrowserError", () => Effect.void),
         ),
     });
-    const store = yield* TokenStore;
+    const store = yield* TokenStore.TokenStore;
     if ((yield* store.protection) === "file") {
       yield* Console.error("The sign-in is in a private file that is not encrypted.");
     }
@@ -234,8 +238,46 @@ A program that lets the person choose an issuer may meet a bad one. It can send 
 - **An issuer that sends no `iss` and does not announce it is not covered.** The code of such an issuer looks like any other, so a program with several issuers stays exposed there. With one fixed issuer there is nothing to mix up.
 - **Write the `issuer` exactly as the issuer does.** They are compared as strings, and a slash at the end counts, also where you give `endpoints` yourself.
 - **Endpoints of your own say it themselves.** Add `issuerInCallback: true` where the metadata has `authorization_response_iss_parameter_supported`. `OAuthMetadata.discover` answers it.
-- **Wrap a client as `{ ...client, refresh }`.** One rebuilt member by member has no issuer to check a callback against, and `Session.make` dies on it.
-- **With `LoopbackCallback.listen` alone, pass `issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client))`.** Without the key nothing is checked, and a key that holds anything else than that pair, `undefined` included, is a defect. A callback of your own compares with the same `issuer` and `issuerRequired`.
+- **Spread a client to wrap it, as in [Wrap a client](#wrap-a-client).** One rebuilt member by member has no issuer to check a callback against, and `Session.make` dies on it.
+- **With `LoopbackCallback.listen` alone, pass the issuer yourself.** `OAuthClient.callbackIssuer(client)` answers an `Option` of the pair `{ issuer, issuerRequired }`:
+
+  ```ts
+  import { OAuthClient } from "@effected/oauth";
+  import { LoopbackCallback } from "@effected/oauth/node";
+  import { Option } from "effect";
+
+  const listenFor = (client: OAuthClient.OAuthClient) =>
+    LoopbackCallback.listen({ issuer: Option.getOrThrow(OAuthClient.callbackIssuer(client)) });
+  ```
+
+  Without the key `issuer` nothing is checked. Where it holds anything else than that pair, `undefined` included, `listen` dies. A callback of your own compares `iss` with the same `issuer` and `issuerRequired`.
+
+## Wrap a client
+
+Spread the client, and pass on what `refresh` is given:
+
+```ts
+import { OAuthClient } from "@effected/oauth";
+import { Session } from "@effected/oauth/node";
+import { Effect } from "effect";
+
+const openSession = Effect.gen(function* () {
+  const client = yield* OAuthClient.make({
+    issuer: "https://issuer.example.com",
+    clientId: "example-client",
+    scopes: ["profile", "offline_access"],
+  });
+  // The cast gives the function back the two overloads of the client's `refresh`.
+  const refresh = ((options: Parameters<typeof client.refresh>[0]) =>
+    client.refresh(options).pipe(
+      Effect.tapError((error) => Effect.logWarning(error.message)),
+    )) as typeof client.refresh;
+  return yield* Session.make({ client: { ...client, refresh } });
+});
+```
+
+- **Pass `save` on.** The new tokens are then stored before the client answers. Where `save` was not called, the session stores the tokens that `refresh` answers, and a failure between the client's answer and the wrapper's loses them.
+- **A wrapper that falls back after a failure answers the set it was given, never an earlier one.** The session takes any other set for a new one, and would store and send a refresh token that is already spent.
 
 ## Refuse the wrong account
 
@@ -283,7 +325,7 @@ const connect = OAuthClient.make({
 const begin = Effect.gen(function* () {
   const client = yield* connect;
   const { verifier, challenge } = yield* Pkce.make;
-  const state = yield* Pkce.state;
+  const state = yield* Pkce.makeState;
   return { url: client.authorizeUrl({ challenge, state, redirectUri }), state, verifier };
 }).pipe(Effect.provide(Live));
 
@@ -293,7 +335,50 @@ const finish = Effect.fn(function* (code: Redacted.Redacted<string>, verifier: R
 }, Effect.provide(Live));
 ```
 
-A caller of `OAuthClient.refresh` lets one refresh run at a time, passes `save`, and does not send a token again except where the errors above say so. On Node, `Session` does all of that.
+On Node, `Session` does the refreshing for you. A program that calls the client's `refresh` itself lets one run at a time and passes `save`. After a failure, `OAuthClient.isRefreshTokenUnspent(error)` says whether the refresh token may be sent again. It is `true` for two cases of the table in [When it fails](#when-it-fails), `not_sent` and the issuer's own refusal, and `false` for everything else.
+
+It judges the error alone. Where an earlier refresh with the same token got no usable answer, the token stays in doubt whatever this error says. Nor can it see a retry inside your HTTP client, or that your `validate` failed with such an error of another client.
+
+## When your package emits declarations
+
+TypeScript refuses an exported effect built on `Session.make` or `session.signIn`, with error TS2883, where its inferred type needs a module of `./node` that the file does not import. Import the entry as one namespace, and every type has a name:
+
+```ts
+import { OAuthClient } from "@effected/oauth";
+import * as OAuthNode from "@effected/oauth/node";
+import { Effect } from "effect";
+
+const client = OAuthClient.make({
+  issuer: "https://issuer.example.com",
+  clientId: "example-client",
+  scopes: ["profile", "offline_access"],
+});
+
+export const session = Effect.flatMap(client, (client) => OAuthNode.Session.make({ client }));
+```
+
+Or annotate the export:
+
+```ts
+import { OAuthClient, type OAuthMetadata } from "@effected/oauth";
+import { Session, type TokenStore } from "@effected/oauth/node";
+import { Effect } from "effect";
+import type { HttpClient } from "effect/http";
+
+const client = OAuthClient.make({
+  issuer: "https://issuer.example.com",
+  clientId: "example-client",
+  scopes: ["profile", "offline_access"],
+});
+
+export const session: Effect.Effect<
+  Session.Session,
+  OAuthMetadata.OAuthMetadataError,
+  HttpClient.HttpClient | TokenStore.TokenStore
+> = Effect.flatMap(client, (client) => Session.make({ client }));
+```
+
+Write `Session.Session<E>` where the client's `validate` fails with `E`. An effect that signs in can also fail with `LoopbackCallback.CallbackError` and `TokenStore.TokenStoreError`, so its annotation names those. In a file that derives from an annotated export, `Effect.Error<typeof signIn>` and `Effect.Services<typeof signIn>` spare you the list.
 
 ## Testing
 
@@ -333,6 +418,19 @@ const test = Effect.gen(function* () {
   return { error, token };
 }).pipe(Effect.provide(Layer.mergeAll(TokenStore.layerMemory, Digest.layerWebCrypto, SecureRandom.layerWebCrypto)));
 ```
+
+`TokenStore.layerMemory` is a store that works, with a real lock. For one that fails, such as a locked keychain or a write that does not succeed, stub the members that matter with `TokenStore.layerTest`, or `TokenStore.makeTest` for the bare value:
+
+```ts
+import { TokenStore } from "@effected/oauth/node";
+import { Effect } from "effect";
+
+const Locked = TokenStore.layerTest({
+  read: Effect.fail(TokenStore.TokenStoreError.make({ reason: "locked", message: "the keychain is locked" })),
+});
+```
+
+`read`, `write`, `clear` and `protection` die when they run without a stub, and the defect names the member. `withLock` without one runs its effect and keeps nobody out.
 
 ## License
 
