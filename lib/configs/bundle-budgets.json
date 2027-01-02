@@ -1213,7 +1213,7 @@
 			"rolldown": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"],
 			"esbuild": ["effected.github.GitHubApp.token", "effected.github.CheckRun.create"]
 		},
-		"rolldown": 43500,
-		"esbuild": 44500
+		"rolldown": 44500,
+		"esbuild": 45500
 	}
 ]
