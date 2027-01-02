@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/oauth": ">=0.4.0"
-detect: ["^export[[:space:]]+((const|let)[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*=|default[[:space:]]).*[^A-Za-z0-9_$.]Session[.]make[(<]", "^export[[:space:]]+((const|let)[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*=|default[[:space:]]).*[sS]ession[.](signIn|accessToken|replaceToken|refused|signOut)([^A-Za-z0-9_$]|$)"]
+detect: ["^export[[:space:]]+((const|let)[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*=|default).*[^A-Za-z0-9_$.]Session[.]make[(<]", "^export[[:space:]]+((const|let)[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*=|default).*[sS]ession[.](signIn|accessToken|replaceToken|refused|signOut)([^A-Za-z0-9_$]|$)"]
 exclude: ["*.md"]
 ---
 
