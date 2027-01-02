@@ -86,6 +86,11 @@ and `GraphQLErrorEntry`, the span `effected.github.RepoRef.parse`, and the
 `internal/` calls is declared beside its class in `internal/githubError.ts` or
 `internal/graphqlError.ts`, and its public module re-exports it by name.
 
+A converted service module is reached as `<Module>.<Module>`, with `Shape`,
+`layer`, `makeTest` and `layerTest` beside the empty class. Its
+`"<Module>.makeTest"` defect text and `"<Module>.<method>"` operation text are
+strings, not paths: leave them as they are.
+
 ## Operating rules
 
 - `pnpm build --filter @effected/github`. The bundler's default config suppresses only the synthesized `_base` schema
@@ -116,7 +121,8 @@ and `GraphQLErrorEntry`, the span `effected.github.RepoRef.parse`, and the
   header) imported by `RepositorySecret` and nothing else; `tweetnacl`,
   `blakejs` and `libsodium-wrappers` are test oracles in `devDependencies`, never
   runtime imports; `crypto.libsodium.test.ts` is the authoritative cross-check.
-- Wrap a `static readonly layer` factory in an arrow; classify status codes
+- Wrap a `layer` factory (`(client) => make(client)`) in an arrow, whether it
+  is a module constant or a static; classify status codes
   only through `internal/githubError.ts`'s shared `classify` (`GitHubError.fromResponse`) — the one exception is `GitHubUserAuth`, whose OAuth
   final/temporary-with-`remedy` contract is not `GitHubError`'s `kind` and
   whose token endpoint refuses with HTTP 200, so it classifies its own
