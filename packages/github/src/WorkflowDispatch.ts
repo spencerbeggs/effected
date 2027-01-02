@@ -291,9 +291,9 @@ export interface WorkflowDispatchShape {
 	 * when GitHub reports the run it created, exactly that run is polled, so
 	 * concurrent dispatches cannot be confused. When it does not (a 204 from an
 	 * older api-version), the run is found
-	 * instead by branch, creation time and workflow: the run's `workflow_id`
-	 * when `workflow` is a numeric id, otherwise the whole file name in its
-	 * path. On that fallback alone, concurrent dispatches of the same workflow
+	 * instead among the workflow's own `workflow_dispatch` runs, by branch and
+	 * creation time. `workflow` is then a numeric id, a whole file name, or a
+	 * path whose last segment is the file name. On that fallback alone, concurrent dispatches of the same workflow
 	 * on the same ref can be confused.
 	 */
 	readonly dispatchAndWait: (
@@ -587,11 +587,20 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 					// same workflow on the same ref cannot be mistaken for it.
 					Effect.map(runStatus(dispatched.value.runId), Option.some)
 				: // No run details (an older GitHub Enterprise Server): find the run by
-					// creation time, branch and workflow.
+					// creation time and branch among the workflow's own dispatched runs,
+					// so the repository's other runs cannot push it off the page.
 					Effect.gen(function* () {
 						const runs = yield* client.paginate(
-							"GET /repos/{owner}/{repo}/actions/runs",
-							{ owner, repo, created: `>=${dispatchedAt}`, branch: ref },
+							"GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
+							{
+								owner,
+								repo,
+								// An id or a file name: this route takes no path.
+								workflow_id: workflow.slice(workflow.lastIndexOf("/") + 1),
+								event: "workflow_dispatch",
+								created: `>=${dispatchedAt}`,
+								branch: ref,
+							},
 							PageOptions.make({ perPage: 10, maxPages: 1 }),
 						);
 						const match = runs.find((run) => isRunOf(workflow, run));

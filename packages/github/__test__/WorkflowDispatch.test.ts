@@ -84,6 +84,66 @@ describe("WorkflowDispatch.dispatchAndWait finding its run in the list", () => {
 	);
 });
 
+/** A busy repository on the 204 path: `others` runs of other workflows, newer than the one `ci.yml` dispatched. */
+const busyRepository = (workflow: string, others: number) =>
+	Effect.gen(function* () {
+		const asked: Array<URL> = [];
+		const own = { ...listed(5, { path: ".github/workflows/ci.yml", workflow_id: 777 }), event: "workflow_dispatch" };
+		const pushed = { ...listed(6, { path: ".github/workflows/ci.yml", workflow_id: 777 }), event: "push" };
+		const noise = Array.from({ length: others }, (_, index) => ({
+			...listed(100 + index, { path: ".github/workflows/lint.yml", workflow_id: 778 }),
+			event: "push",
+		}));
+		const github = HttpClient.make((request, url) =>
+			Effect.sync(() => {
+				if (request.method === "POST") return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+				asked.push(url);
+				const workflowId = /\/actions\/workflows\/([^/]+)\/runs$/.exec(url.pathname)?.[1];
+				const event = url.searchParams.get("event");
+				const found = (workflowId === undefined ? [...noise, pushed, own] : [pushed, own])
+					.filter((run) => event === null || run.event === event)
+					.slice(0, Number(url.searchParams.get("per_page") ?? 30));
+				return HttpClientResponse.fromWeb(
+					request,
+					// GitHub takes an id or a file name here, and nothing else.
+					workflowId === undefined || ["777", "ci.yml"].includes(workflowId)
+						? Response.json({ total_count: found.length, workflow_runs: found })
+						: Response.json({ message: "Not Found" }, { status: 404 }),
+				);
+			}),
+		);
+		const client = GitHubClient.layerFromToken({ token: Redacted.make("ghs_test"), retry: RetryPolicy.none }).pipe(
+			Layer.provide(Layer.succeed(HttpClient.HttpClient, github)),
+		);
+		const poll = { interval: Duration.seconds(1), timeout: Duration.seconds(3) };
+		const fiber = yield* Effect.flatMap(WorkflowDispatch, (workflows) =>
+			workflows.dispatchAndWait(workflow, "main", { poll }),
+		).pipe(
+			Effect.provide(WorkflowDispatch.layer.pipe(Layer.provideMerge(Layer.mergeAll(client, Repo.layer(REPO))))),
+			Effect.result,
+			Effect.forkChild,
+		);
+		yield* TestClock.adjust(Duration.seconds(30));
+		const settled = yield* Fiber.join(fiber);
+		return { found: Result.isSuccess(settled) ? settled.success.id : settled.failure._tag, asked };
+	});
+
+describe("WorkflowDispatch.dispatchAndWait finding its run in a busy repository", () => {
+	for (const workflow of ["ci.yml", ".github/workflows/ci.yml", "777"]) {
+		it.effect(`lists the runs of the workflow itself, given as ${workflow}`, () =>
+			Effect.gen(function* () {
+				const { found, asked } = yield* busyRepository(workflow, 40);
+				assert.strictEqual(found, 5);
+				const expected = workflow === "777" ? "777" : "ci.yml";
+				assert.strictEqual(asked[0]?.pathname, `/repos/acme/widget/actions/workflows/${expected}/runs`);
+				assert.strictEqual(asked[0]?.searchParams.get("branch"), "main");
+				assert.strictEqual(asked[0]?.searchParams.get("event"), "workflow_dispatch");
+				assert.match(asked[0]?.searchParams.get("created") ?? "", /^>=/);
+			}),
+		);
+	}
+});
+
 /**
  * GitHub, on the test's clock: a dispatch answers at once, and each read of the run takes `readTakes`. The run
  * finishes after `finishedAfter` reads, or at `finishesAt` on the clock. From `failsFrom` on, a read answers 502.

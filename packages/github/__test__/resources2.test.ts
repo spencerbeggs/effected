@@ -2246,7 +2246,7 @@ describe("WorkflowDispatch.dispatchAndWait run identity", () => {
 			yield* TestClock.adjust(Duration.seconds(10));
 			const status = yield* Fiber.join(fiber);
 			assert.strictEqual(status.id, 5);
-			assert.strictEqual(script.calls[1]?.path, "/repos/acme/widget/actions/runs");
+			assert.strictEqual(script.calls[1]?.path, "/repos/acme/widget/actions/workflows/ci.yml/runs");
 			assert.strictEqual(script.queryOf(1).get("branch"), "main");
 			assert.isTrue(script.queryOf(1).get("created")?.startsWith(">=") ?? false);
 		}),

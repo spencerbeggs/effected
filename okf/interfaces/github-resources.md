@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T05:39:46Z
+  at: 2027-01-02T06:03:43Z
 x-okfit-integrity:
   generated:
-    body: 4ddf500a7c7068a0
+    body: bc56fdcd64c9bdb4
 ---
 
 # @effected/github resource services
@@ -174,7 +174,12 @@ members' documentation carries it.
   would end the wait as a refused credential. Running out fails with
   `RunTimeoutError`, never with a status GitHub did not send. The run is not
   cancelled. An interval or a timeout that
-  is not longer than zero is `refused` before the dispatch.
+  is not longer than zero is `refused` before the dispatch. When the dispatch
+  answers 204 and names no run, the run is looked for in one page of ten of the
+  workflow's own runs (`/actions/workflows/{workflow_id}/runs`, filtered by
+  event, branch and creation time on GitHub's side), so a busy repository cannot
+  hide it. That route takes an id or a file name, so a workflow given as a path
+  is listed by its last segment.
 
 ## Reads that say how a change will land
 
