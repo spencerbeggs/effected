@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:40:45Z
+  at: 2027-01-02T06:42:21Z
 x-okfit-integrity:
   generated:
-    body: 87c1660ba7e07df3
+    body: a6d4896f26ab58d9
 ---
 
 # @effected/github resource services
@@ -179,8 +179,8 @@ members' documentation carries it.
   answers 204 and names no run, the run is looked for in one page of ten of the
   workflow's own runs (`/actions/workflows/{workflow_id}/runs`, filtered by
   event, branch and creation time on GitHub's side), so a busy repository cannot
-  hide it. That route takes an id or a file name, so a workflow given as a path
-  is listed by its last segment.
+  hide it. GitHub documents an id or a file name for that route, so a workflow
+  given as a path is listed by its last segment.
 
 ## Reads that say how a change will land
 
@@ -379,7 +379,7 @@ beside a failure from a cleanup, it runs on a child fiber for at most
 `CONCLUDE_GRACE`, 30 seconds on the `Clock` with the client's retries counted,
 and is then stopped: the interrupt goes through and the run is left as it is. So
 an interrupt is held for 30 seconds, or 40 when it arrives during the create.
-When `use` ends by itself the request has no limit, and an interrupt that arrives
+When `use` succeeds or fails the request has no limit, and an interrupt that arrives
 while it is under way waits for it.
 
 The callback receives a conclude handle as a second parameter rather than

@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T06:06:38Z
+  at: 2027-01-02T06:42:21Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-23T19:01:50Z
 x-okfit-integrity:
   generated:
-    body: 445964ac7e3b5451
+    body: 22036a1f8282d75f
   verified:
     by: human:spencer
     at: 2026-12-23T19:01:50Z
@@ -274,19 +274,22 @@ Six deliberate shapes:
 - **Expiry is enforced, not merely persisted.** An expiry that is stored and
   read nowhere means a long-running phase outliving the roughly one-hour
   token simply starts failing with an unauthorized status and no
-  explanation. The token can answer whether it is expired, the App client
-  layer re-mints inside a small skew window, and an unauthorized response on
-  a minted token retries once after a forced re-mint — the one place the
-  client's general retry policy is not sufficient, because the fix is not
-  "wait" but "get a new token".
+  explanation. The token can answer whether it is expired, and the App client
+  layer re-mints inside a small skew window before it sends. The expiry is the
+  only trigger: a request that GitHub answers `unauthorized` fails so, with no
+  re-mint and no second try.
 - **A failed re-mint keeps its nature.** `makeRotatingClient` reports it in the
   request's own channel, with the `GitHubAppError` as its cause: `transport` or
   `rateLimited`, with the advised delay, when the `GitHubError` under it had
-  that kind, and `unauthorized` for everything else. The mint's own
-  `RetryPolicy` is the only retry, so one request causes at most
-  `maxRetries + 1` token requests (five by default), and as many installation
-  lookups when no `installationId` was given. A caller that retries the
-  request mints again.
+  that kind, and `unauthorized` for everything else. The layer's `RetryPolicy`
+  on each request is the only retry. So before a client request is sent, a
+  renewal sends, in this order and each up to `maxRetries + 1` times (five by
+  default): the `DELETE` that revokes the held token, whose failure is ignored;
+  with no `installationId`, each page of `GET /app/installations`; and the
+  token `POST`. A request that fails for good ends the renewal there, except the
+  `DELETE`. The held token is kept when a mint fails, so the next client request
+  renews again from the `DELETE`, for a token that is already revoked if the
+  first one got through.
 - **Bot identity is not on the service shape.** A synchronous member on a
   service forces every mock to a full implementation, so it is a pure class
   with statics instead — one for an App's identity, one for the well-known

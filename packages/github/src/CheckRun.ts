@@ -672,9 +672,9 @@ export interface CheckRunShape {
 	 * **After an interrupt the concluding request has 30 seconds**, retries
 	 * included. Past them it is stopped, the interrupt goes through, and the run
 	 * may stay `in_progress`. So an interrupt is held for 30 seconds at most, or
-	 * for 40 when it arrives while the run is being created. When `use` ends by
-	 * itself the request has no such limit, and an interrupt that arrives while
-	 * it is under way waits for it.
+	 * for 40 when it arrives while the run is being created. When `use`
+	 * succeeds or fails the request has no such limit, and an interrupt that
+	 * arrives while it is under way waits for it.
 	 *
 	 * **`use` can override that verdict**, which is how the other four
 	 * conclusions are reachable. `conclude` records one; a recorded verdict

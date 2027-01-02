@@ -595,7 +595,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 							{
 								owner,
 								repo,
-								// An id or a file name: this route takes no path.
+								// GitHub documents an id or a file name here.
 								workflow_id: workflow.slice(workflow.lastIndexOf("/") + 1),
 								event: "workflow_dispatch",
 								created: `>=${dispatchedAt}`,

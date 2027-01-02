@@ -105,7 +105,7 @@ const busyRepository = (workflow: string, others: number) =>
 					.slice(0, Number(url.searchParams.get("per_page") ?? 30));
 				return HttpClientResponse.fromWeb(
 					request,
-					// GitHub takes an id or a file name here, and nothing else.
+					// GitHub documents an id or a file name here, so the fake answers only those.
 					workflowId === undefined || ["777", "ci.yml"].includes(workflowId)
 						? Response.json({ total_count: found.length, workflow_runs: found })
 						: Response.json({ message: "Not Found" }, { status: 404 }),
