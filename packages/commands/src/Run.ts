@@ -1095,11 +1095,12 @@ export const jsonLine: <A, I>(
  * remarks for the split against {@link Run.text}, {@link Run.lines} and
  * {@link Run.json}.
  *
- * How much the child prints does not matter either: output up to
- * {@link Run.Options.maxOutputBytes} is held in memory, the rest is read and
- * dropped, and this never fails {@link CommandError.CommandOutputError} of kind
- * `"tooLarge"`. A child that never stops printing ends only by a signal or
- * by {@link Run.Options.timeout}.
+ * How much the child prints does not matter either: a stream is held in memory
+ * while it is within {@link Run.Options.maxOutputBytes}, one that passes it is
+ * dropped whole, what was held of it included, and read to its end, and this
+ * never fails {@link CommandError.CommandOutputError} of kind `"tooLarge"`. A
+ * child that never stops printing ends only by a signal or by
+ * {@link Run.Options.timeout}.
  *
  * @public
  */
