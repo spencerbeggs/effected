@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:02:52Z
+  at: 2027-01-02T10:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-31T01:26:18Z
 x-okfit-integrity:
   generated:
-    body: e02bbeeff874bb2a
+    body: bc8a689eebdeafa9
   verified:
     by: human:spencer
     at: 2026-12-31T01:26:18Z
@@ -61,7 +61,7 @@ exist only when a workflow declares `id-token: write`. Its surface is the
 token and the token's decoded claims — a typed value, not a nullable
 hand-parse at the call site, which is what keeps the provenance path
 testable with a synthetic decodable double. The claims are
-[`github`](../modules/github.md)'s `ActionsOidcClaims`, decoded through
+[`github`](../modules/github.md)'s `ActionsOidc.Claims`, decoded through
 `Oidc.decodeUnverified` (see
 [one Actions OIDC claims class](../decisions/actions-oidc-claims.md)).
 
@@ -123,7 +123,7 @@ token-request variables and its `httpClient` answers the token route, checking
 the bearer (401 otherwise, 404 for any other URL) and minting a token for the
 request's `audience`, or for the repository owner's URL when none is named, as
 the runner does. Every token is signed by an `@effected/jwt/testing`
-`TestIssuer` made under `ActionsOidc.issuer`, the one issuer
+`TestIssuer` made under `ActionsOidc.ISSUER`, the one issuer
 `ActionsOidc.verify` accepts, over `ActionsOidc.testClaims` with the caller's
 overrides, and carries its own `jti`, so two tokens minted in one second
 differ. The issuer's `layerResolver` verifies a minted token; nothing reaches
@@ -168,7 +168,7 @@ a token.
 
 The projection from the runner's OIDC claims to `sbom`'s SLSA provenance
 predicate. The predicate constructor is total and takes camelCase fields;
-the claims arrive as `ActionsOidcClaims`, camelCase with integer ids, so
+the claims arrive as `ActionsOidc.Claims`, camelCase with integer ids, so
 the projection renders the ids back to the strings the predicate carries.
 The fields are close cousins, so transposing the repository id and
 the repository-owner id compiles, typechecks and produces a validly

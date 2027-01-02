@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:02:52Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: d43116b4c78e1d13
+    body: b1379709c7266d5a
 ---
 
 # github-actions
@@ -575,7 +575,7 @@ The doubles worth knowing before writing a test:
 - `OidcTokenIssuer.layerFor(claims)` answers a **real, decodable**
   unsigned JWT built from the same claims `claims()` reports, which is
   what makes the provenance path reachable under test. The claims are
-  [`github`](github.md)'s `ActionsOidcClaims`, the one Actions claims
+  [`github`](github.md)'s `ActionsOidc.Claims`, the one Actions claims
   class (see [one Actions OIDC claims class](../decisions/actions-oidc-claims.md)),
   and the token is read back through [`jwt`](jwt.md)'s
   `Oidc.decodeUnverified`, which replaced this package's private JWT
@@ -584,7 +584,7 @@ The doubles worth knowing before writing a test:
   `OidcTokenIssuer.layer` rather than the issuer: an `HttpClient` answering
   the token route with the runner's bearer check and audience default, the
   two token-request variables, and an `@effected/jwt/testing` `TestIssuer`
-  made under `ActionsOidc.issuer`, whose `layerResolver` verifies the token
+  made under `ActionsOidc.ISSUER`, whose `layerResolver` verifies the token
   with `ActionsOidc.verify`. Its `handle(request)` is the same route as a
   web-standard handler, matched on path, for a real server when the action
   under test runs as a separate process, and `envFor(origin)` the

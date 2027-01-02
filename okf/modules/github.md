@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:49:55Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: d3aeb07baeae2b53
+    body: 9a6ff1258d960a76
 ---
 
 # @effected/github
@@ -81,7 +81,7 @@ package named for it.
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
 | `@effected/semver` (`workspace:^`) | semver-aware tag selection; it brings no external dependency, so the edge is free |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); with an `effect` peer only and no `node:` import |
-| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
+| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `errorFromThrowable` (published by `GraphQL`) keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
 | `@effected/telemetry` (`workspace:^`) | `SpanSeal.seal`, which ends each span without the operation's success value; pure, with an `effect` peer only |
 
 **`@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest` are
@@ -150,15 +150,18 @@ Three mechanisms carry it:
    `GitHubClient.ts`, which imports only the package's own transport; the
    App-authenticated client layer lives in `GitHubApp.ts`, the only module
    importing the JWT signer.
-2. **No namespace object, anywhere** — see
+2. **No namespace object literal, anywhere** — see
    [no barrel re-exports](../conventions/no-barrel-re-exports.md). The entry
-   point re-exports by name only, so referencing one member never retains
-   every member's whole module graph.
+   point is one `export * as X` line per module
+   ([the module shape](../conventions/module-shape.md)), which a bundler
+   follows member by member, so referencing one member never retains every
+   member's whole module graph.
 3. **The pure surface is genuinely pure.** The permission comparator, bot
-   identity, the repo reference, the comment marker, the check-run output
-   budgeter and the retry policy are schema classes in modules importing
-   nothing but `effect` (the repo reference also `@effected/telemetry`), and
-   the [issue-reference grammar](#issue-references) is plain functions in one
+   identity, page options, the merge method and the retry policy are values
+   in modules of their own importing nothing but `effect` (the repo reference
+   also `@effected/telemetry`). The comment marker and the check-run output
+   budgeter are pure classes declared in their service modules, which do reach
+   the client. The [issue-reference grammar](#issue-references) is plain functions in one
    that does the same. A bundle of one grammar function is at most 2.4 kB and
    holds no code of the client.[^grammar-bundle]
 
@@ -180,7 +183,10 @@ drop it," not "it is absent from any particular consumer's bundle."
 
 ## Module topology
 
-Module-per-concept, no barrels, `src/index.ts` re-exports only. `src/` holds
+Module-per-concept, no barrels: `src/index.ts` is one `export * as X` line
+per module, and each module is also a subpath of its own name, such as
+`@effected/github/GitHubClient`. The test clients are in `src/testing/`,
+published by `@effected/github/testing` alone. `src/` holds
 the route vocabulary and the client, the App module, the repo coordinate,
 the retry policy, GraphQL, one module per resource service, the issue-reference
 grammar, and the pure permission comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
@@ -190,7 +196,7 @@ pagination engine, the crypto leaf, the id funnel and header parsing.
 What the internals construct is declared there too, and the module that
 publishes it re-exports it by name, so the class a caller matches on is the one
 the transport builds: `GitHubError` and its schemas (`githubError.ts`),
-`GitHubGraphQLError` with `GraphQLErrorEntry` (`graphqlError.ts`),
+`GitHubGraphQLError` with `ErrorEntry` (`graphqlError.ts`), published by `GraphQL`,
 `RateLimitSnapshot` (`rateLimitSnapshot.ts`), published by `GitHubClient`, and
 `CommitFile` with `FileStatus` (`commitFile.ts`), published by `GitHubCommit`.
 `clientShape.ts` builds the live client for both `GitHubClient` and `GitHubApp`,
@@ -207,7 +213,7 @@ Repository settings and topics live on `GitHubRepository`, not in a service
 of their own, because the endpoint a settings service would want is one
 `GitHubRepository` already owns — module-per-*concept* deciding it, not a
 size judgement. A candidate settings module once collided with the
-`RepositorySettings` type alias the entry point already exported, silently,
+`RepositorySettings` type alias the entry point then exported (`GitHubRepository.Settings`), silently,
 because `tsc`, the bundler and API Extractor all accept a name collision when
 a valid export by that name already exists.
 `packages/github/__test__/reachability.test.ts` now asserts every module in
@@ -215,7 +221,7 @@ a valid export by that name already exists.
 could have caught it, since nearly every per-module test file imports its
 module path directly rather than through the entry point.
 
-`MergeMethod` and `MergeMethodFromGitHub` live in a module of their own,
+`MergeMethod` and `MergeMethod.FromGitHub` live in a module of their own,
 `src/MergeMethod.ts`, importing only `effect`, so `Ruleset` (whose
 merge-queue and pull-request rules carry a merge method) reaches them
 without importing the `PullRequest` service.
@@ -225,7 +231,7 @@ the names it was given, because GitHub lowercases every topic: a caller that
 records what it sent sees drift on the next read.
 
 `GitHubRepository.visibility` answers `"public"`, `"private"` or
-`"internal"` (`RepositoryVisibility`) from the repository payload, and fails
+`"internal"` (`GitHubRepository.Visibility`) from the repository payload, and fails
 closed: `"public"` only when `visibility` is `"public"` and `private` is
 `false`, `"private"` for a payload with no `visibility` only when `private`
 is `true`, and `kind: "decode"` for every other 200 (a null body, a missing
@@ -407,8 +413,8 @@ silk-app's hand-rolled flow, which this replaces, already refused to treat
 handler wiping tokens on the tag alone would reintroduce it.
 
 Tokens are absolute instants against `Clock`, like `InstallationToken`, in a
-two-variant union discriminated by `expiry`: `ExpiringUserTokens` and
-`NonExpiringUserTokens` (an app with token expiry turned off). An expiring
+two-variant union discriminated by `expiry`: `GitHubUserAuth.ExpiringTokens` and
+`GitHubUserAuth.NonExpiringTokens` (an app with token expiry turned off). An expiring
 reply missing any of its three expiring fields is `malformed` rather than a
 non-expiring token, and `refresh` treats a non-expiring answer as `malformed`
 too, since it leaves the caller unable to refresh again.
@@ -432,18 +438,18 @@ the `hangingFetch("body")` metrics test pins it.
 
 Every request carries `x-github-api-version`, set by the transport's
 `exchange` in `src/internal/transport.ts` from
-`GitHubClientOptions.apiVersion` / `GitHubAppOptions.apiVersion` (default
+`GitHubClient.Options.apiVersion` / `GitHubApp.Options.apiVersion` (default
 `2026-03-10`). It fills the header only when the call did not set one, and no
 resource in the package sets its own. Without it GitHub serves its oldest
 calendar version.
 The option must match `YYYY-MM-DD`; anything else dies at client (or
 `GitHubApp` layer) construction with a defect naming the option. The
-resolved version is `GitHubClientShape.apiVersion`, a plain string member, so
+resolved version is `GitHubClient.Shape.apiVersion`, a plain string member, so
 resources can shape a request for the version it goes out under; calendar
 versions compare lexically as strings.
 
 The version change removed `merge_commit_sha` from REST pull request
-objects. `PullRequest` fills `PullRequestInfo.mergeCommitSha` from GraphQL
+objects. `PullRequest` fills `PullRequest.Info.mergeCommitSha` from GraphQL
 `mergeCommit.oid` (verified live: the oid equals the old REST value on a
 merged pull request and is null on an unmerged one), but only when asked:
 `get`, `update`, `list` and `listAssociatedWithCommit` fill it with
@@ -537,14 +543,14 @@ differ because their producers differ — prose is written by humans for
 GitHub's scanner, a generated region is written by tooling for humans — and
 that is the rule to apply if a fourth dialect appears.
 
-- **Inline-in-prose** (`harvestIssueReferences`)
+- **Inline-in-prose** (`harvest`)
   scans running text — `"fixes #12 and closes #13"` — with mandatory
   whitespace and no colon, because that is the spelling GitHub's own
   scanner honours when it decides what a pull request closes. Each hit
   carries offsets; a digit run outside the safe-integer range is skipped
   rather than parsed, since rounding it silently yields a different,
   existing issue number.
-- **Bare-line** (`parseBareLineReference`) takes
+- **Bare-line** (`parseBareLine`) takes
   the whole trimmed line as the reference — `"Closes: #12"` — with an
   optional colon, because a generated references region writes one
   reference per line and the colon reads better there. It deliberately
@@ -555,7 +561,7 @@ that is the rule to apply if a fourth dialect appears.
   points over one engine: `parseClosingList(line)` answers a `ClosingList`
   (closing keywords only), and `parseReferenceList(line)` answers a
   `ReferenceList`, the superset that also accepts the non-closing
-  `REFERENCE_KEYWORDS` (`ref`, `refs`, `references`), because GitHub's
+  `referenceKeywords` (`ref`, `refs`, `references`), because GitHub's
   linker links `Refs #N` without closing it. `closing` is the
   discriminator, and `parseClosingList` is the closing-only view of the
   same engine rather than a second parser — a commitlint rule needs the
@@ -580,7 +586,7 @@ after trimming, the entire line must be `<keyword>[:] <ref-list>`:
   understand.
 - Duplicates are preserved; deduplication is the caller's business.
 - Any item whose digits exceed `Number.MAX_SAFE_INTEGER` rejects the whole
-  line — the deliberate contrast with `harvestIssueReferences`, which
+  line — the deliberate contrast with `harvest`, which
   skips an unsafe match in prose, because in prose the surrounding text is
   not a claim about the skipped number, while a list line's partial
   reading would misrepresent it as referencing fewer issues than it does.
@@ -588,7 +594,7 @@ after trimming, the entire line must be `<keyword>[:] <ref-list>`:
 The keyword tables are derived from the two keyword constants rather than
 spelled a second time, so a keyword added to either set cannot drift from
 the grammar that reads it, and `closing` is membership in
-`CLOSING_KEYWORDS`, tested once against a widened set so no call site
+`closingKeywords`, tested once against a widened set so no call site
 casts.
 
 ### Drift settlements
@@ -616,7 +622,7 @@ keyword-to-first-item gap, where the inline posture requires it.
 Four surfaces sit beside the dialects, all additive, none reopening a
 ruling above:
 
-- **`harvestReferenceLists(text)`** — the closing-list
+- **`harvestLists(text)`** — the closing-list
   grammar worn inline (`Closes #123, Fixes #456` on one line), a gap
   neither original dialect covered on its own. Results are
   `HarvestedReferenceList` — a `ReferenceList` widened with `start`/`end`
@@ -641,7 +647,7 @@ ruling above:
   whole-line and inline postures, for a text that mixes generated trailer
   lines with human prose. Per line, `parseReferenceList` is tried first —
   colon-tolerant, the line dialect's posture — and only a line that is not
-  a whole-line list falls through to `harvestReferenceLists` on that same
+  a whole-line list falls through to `harvestLists` on that same
   line. A line that matches whole-line never also gets harvested, so a
   colon-less trailer line, valid under both readings, contributes its list
   exactly once.
@@ -668,14 +674,15 @@ once.
 ## Testing
 
 `@effect/vitest`, `it.effect`, `assert.*` — never `expect`; tests in
-`__test__/`. There is no `./testing` subpath.
+`__test__/`. The test clients `GitHubFixtures`
+and `TestArtifactServer` are published by `@effected/github/testing` alone.
 
-- Every service ships `makeTest(overrides?)` and `layerTest(overrides?)`,
+- Every service module exports `makeTest(overrides?)` and `layerTest(overrides?)`,
   and an unstubbed member **dies when run**, naming itself: calling it only
   builds the effect, and the defect sits in that effect's `Exit` rather than
   escaping the call site as an exception. One internal helper
   (`src/internal/unstubbed.ts`, mirroring `github-actions`) spells the death
-  once; a value member (`GitHubRepository.settings`, `WorkflowDispatch.list`)
+  once; a value member (`settings` of `GitHubRepository`, `list` of `WorkflowDispatch`)
   holds the dying effect itself and names itself as read, so building the
   double never dies.
 - Tests drive the real client through core's `FetchHttpClient.layer` over a
@@ -691,7 +698,7 @@ once.
   oracle) by `__test__/endpoint.test.ts`, over every route literal in `src/`;
   the `Link`-header walk's shapes and stops by `__test__/pageWalk.test.ts`;
   `sendOver` by `__test__/http.test.ts`.
-- `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
+- `GitHubClient.makeTest` / `layerTest` and `GitHubFixtures.layer`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
   github.com's REST root, a body or GraphQL variables JSON cannot hold,
@@ -701,12 +708,12 @@ once.
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).
 - `TestArtifactServer` is an `HttpClient` for `WorkflowArtifact.download`
   alone: the API route and the storage host it redirects to, in memory, with
-  the requests recorded. It is not a table in `layerFixture`, because a client
+  the requests recorded. It is not a table in `GitHubFixtures`, because a client
   double has no transport, and the redirect, the retry with a new address, the
   size limit and the rule that storage gets no token are the transport's. Its
   script has an answer per request (`bytes`, `storage` or `api`), so a test
   names a case and not two responses.
-- One recorded-fixture client double (`GitHubClient.layerFixture`) exists
+- One recorded-fixture client double (`GitHubFixtures.layer`) exists
   and reimplements nothing: it pages recorded arrays through the same
   pagination engine the live layer uses and records the page requests it
   issued (`RecordedCall`, carrying `kind` and params), which is what makes
@@ -773,7 +780,7 @@ one. Why it is built this way:
 Build through `pnpm build --filter @effected/github`. Naming third-party
 generic types on a public signature is fine — API Extractor resolves a
 declared dependency's types as externals — so the only suppressed build
-entries are the synthesized schema-class bases. A `static readonly layer`
+entries are the synthesized schema-class bases. A module's `layer` constant
 must wrap its factory in an arrow or it throws an access-before-initialization
 error at import time while typechecking clean
 (`packages/github/src/GitHubClient.ts`).
@@ -793,4 +800,4 @@ error at import time while typechecking clean
 [^grammar-bundle]: Measured on 2027-01-02 with `measure` of
     `lib/scripts/bundle-budgets.ts`, `effect` external, from the package root:
     `collectReferenceLists` 2,363 bytes under rolldown and 2,408 under esbuild,
-    `harvestIssueReferences` 519 and 538, `keywordFamily` 419 and 487.
+    `harvest` 519 and 538, `keywordFamily` 419 and 487.

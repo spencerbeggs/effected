@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:44:17Z
+  at: 2027-01-02T10:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 59fe2e5747be2d9d
+    body: 1ac63581794d14fb
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -31,10 +31,12 @@ x-okfit-integrity:
 
 # @effected/github errors and retry
 
-Four error classes, one classification step and one retry policy cover
-everything that can fail on the wire: an error for REST, one for GraphQL,
-one for App authentication and one raised by the pure permission
-comparator, each carrying the structural `kind` every recovery routes on.
+Five error classes, one classification step and one retry policy make up
+the package's error handling: an error for REST, one for GraphQL, one for
+App authentication, one raised by the pure permission comparator and one by
+the repository patch builder. Each carries a `kind` of its own to branch on,
+and the REST and GraphQL one is what every recovery from a wire failure
+routes on.
 Classification happens at a single boundary mapper, and the retry schedule
 reads GitHub's own rate-limit headers. Resilience is a package-wide
 property rather than a property of any one transport:
@@ -43,11 +45,17 @@ here and [the resource services](github-resources.md) consume the
 discriminant; package-wide framing is in
 [the `github` module](../modules/github.md).
 
-## Four errors, and classification happens once
+## Five errors, and classification happens once
 
 The package declares one error for the REST surface, one for GraphQL, one
-for App authentication and one raised by the pure permission comparator
-(`packages/github/src/GitHubError.ts` and its siblings). The transport
+for App authentication, one raised by the pure permission comparator and one,
+`RepositoryPatchError`, by the repository patch builder
+(`packages/github/src/GitHubError.ts` and its siblings).
+`RepositoryPatch.makeResult` answers it and `makeUnsafe` throws it for a key
+no patch may carry, before anything is sent; its `kind` is its own
+(`reserved`, `graphqlOnly` or `declared`). A resource module that can fail in
+a way of its own declares that error itself, such as `ArtifactGoneError` or
+`RunTimeoutError`. The transport
 constructs the first two, so each is declared under `src/internal/`
 (`githubError.ts`, `graphqlError.ts`) and re-exported by its module. Classification
 happens in exactly one place, the shared classifier, reached through
@@ -58,13 +66,13 @@ response, and a consumer calls it for a raw HTTP response; header names in any c
 `nowMillis` required, because it turns an
 absolute rate-limit reset into a delay). Nothing else in the package
 inspects a status code or a message. A test records a raw response with
-`GitHubFixtures.failure(...)` on the fixture client, which classifies it at
+`GitHubFixtures.makeRawFailure(...)` on the fixture client, which classifies it at
 call time against `Clock`, so a test about GitHub's actual answer runs the
 real classifier rather than a hand-built error.
 
 The load-bearing field is `kind`: not-found, already-exists, rejected,
 refused, unauthorized, rate-limited, transport, decode
-(`GitHubErrorKind` in `packages/github/src/internal/githubError.ts`). It is what replaces every string
+(`Kind` in `packages/github/src/internal/githubError.ts`). It is what replaces every string
 sniff, and the sizing follows what consumers actually read — a reason
 string, a status, an operation name and a tag — so nothing beyond those is
 mandatory. `operation` names the resource method or the raw route; `reason`
@@ -113,7 +121,7 @@ with ergonomic statics filling them from the value the mapper already has.
   a fixed message) and has no status. `GitHubError.fromOctokit` went with
   octokit's runtime ([owning the REST transport](../decisions/github-owns-its-rest-transport.md)).
 - **A kept GraphQL cause is a credential-free copy.**
-  `GitHubGraphQLError.fromThrowable` reads the classification facts off the
+  `errorFromThrowable`, published by `GraphQL`, reads the classification facts off the
   throwable, then keeps only `internal/scrub.ts`'s copy as `cause`: the
   prototype, `name`, `message`, `status`, the method, the URL and headers
   through `@effected/crypto`'s `HttpRedaction`, and the top-level primitives

@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T08:49:55Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: 05730fa6a75fff4d
+    body: e12ca5f35bcc17ce
 ---
 
 # @effected/github resource services
@@ -126,8 +126,8 @@ members' documentation carries it.
   reports, so it is a real option rather than an optional key, and the
   projection constructs that option rather than decoding one.
 - **A pull request says where its head lives, who opened it and, when the
-  endpoint reports it, how many commits it holds.** `PullRequestInfo.headRepo`
-  is an option of `PullRequestHeadRepo` (`owner`, `name`, `fork`): none when
+  endpoint reports it, how many commits it holds.** `PullRequest.Info.headRepo`
+  is an option of `PullRequest.HeadRepo` (`owner`, `name`, `fork`): none when
   GitHub answers `head.repo: null`, which it does once a fork is deleted.
   `fork` is the head repository's id differing from the base repository's
   (GraphQL's `isCrossRepository`), not GitHub's `repository.fork`, which is
@@ -156,7 +156,7 @@ members' documentation carries it.
   from a call that had already succeeded.
 - **A merge method read from GitHub decodes into the kit's spelling.**
   GitHub writes `MERGE`, `SQUASH` and `REBASE` in GraphQL and in a
-  merge-queue rule; `MergeMethodFromGitHub` decodes them into the lowercase
+  merge-queue rule; `MergeMethod.FromGitHub` decodes them into the lowercase
   `MergeMethod` that `setAutoMerge` takes, so `AutoMergeRequest.mergeMethod`
   and `MergeQueueRule.mergeMethod` go straight back into a write.
   `setAutoMerge` encodes through the same codec, so the mapping is written
@@ -203,7 +203,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   classic branch protection**, which is a separate API this read does not
   call, and a summary built from them says nothing about it.
 - **The summary decides, and names what it counts.**
-  `BranchRulesSummary.fromRules(rules)` answers `mergeQueue`,
+  `Ruleset.summaryFromRules(rules)` answers `mergeQueue`,
   `signedCommits`, `pullRequest` (an `Option` of the largest approval count),
   `requiredChecks` (de-duplicated, in GitHub's order) and
   `directPushBlocked`. A direct push counts as blocked under `pull_request`,
@@ -215,9 +215,9 @@ pushes, and say "not checked" cleanly when it cannot ask.
 - **The repository comes from `Repo`, per call.** `branchRules` takes no
   repository, as no resource method does: a caller holding a
   `GitHubClient` provides `Ruleset.layer` over it once and
-  `Repo.provide(RepoRef.of(owner, repo))` per repository, and the method's
+  `Repo.provide(Repo.makeRef(owner, repo))` per repository, and the method's
   TSDoc example goes from a client to a `BranchRulesSummary` that way.
-  `RepoRef.of(owner, repo)` is `make({ owner, repo })` positionally; `slug`
+  `Repo.makeRef(owner, repo)` is `make({ owner, repo })` positionally; `slug`
   is a derived getter, never a constructor field, so only a plain object
   literal typed as `RepoRef` ever asks for one.
 - **A summary caches as JSON through `Schema.toCodecJson`.**
@@ -225,7 +225,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   is the `Option` itself, so a plain `Schema.fromJsonString` writes
   `{"_id":"Option",…}` and refuses to decode it back.
   `Schema.fromJsonString(Schema.toCodecJson(BranchRulesSummary))`
-  round-trips. `PullRequestMergeState` needs nothing: its absent parts are
+  round-trips. `PullRequest.MergeState` needs nothing: its absent parts are
   `OptionFromNullOr` and its encoded form is GitHub's own answer.
 - **"Not checked" is a kind, not a new error.** The rules read and the
   custom-property read fail `GitHubError` like every REST call: a 404 (no
@@ -242,7 +242,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
 - **Pull request merge state is a GraphQL read beside the REST `get`.**
   `PullRequest.mergeState(number)` reads `reviewDecision`,
   `autoMergeRequest`, `mergeQueueEntry` and `mergeStateStatus`, fields REST
-  does not carry, into `PullRequestMergeState`, whose literal unions match
+  does not carry, into `PullRequest.MergeState`, whose literal unions match
   GitHub's enums and whose absent parts are `Option`s.
   `PullRequest.listMergeStates({ head, base, page })` is the paginated REST
   `list` of open pull requests from `head` joined to one `nodes(ids:)` read
@@ -251,7 +251,7 @@ pushes, and say "not checked" cleanly when it cannot ask.
   through.
 - **The merge-commit fill is opt-in, and the overloads make the error
   channel honest.** The REST pull request object no longer carries
-  `merge_commit_sha`, so `PullRequestInfo.mergeCommitSha` comes from GraphQL
+  `merge_commit_sha`, so `PullRequest.Info.mergeCommitSha` comes from GraphQL
   `mergeCommit.oid`, and only when asked: `get`, `update`, `list` and
   `listAssociatedWithCommit` each take `mergeCommits?: boolean` and are typed
   as an overload pair. Without `mergeCommits: true` (absent, `undefined` or
@@ -427,9 +427,9 @@ Outside the bracket, the run's surface is additive over the original
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
 - Every write (`create`, `update`, `updateIfOpen`, `complete`) takes `actions`, the run's buttons, and `conclude` passes them
-  through `withCheckRun` in `complete`'s options. `CheckRunAction` measures
+  through `withCheckRun` in `complete`'s options. `CheckRun.Action` measures
   GitHub's length limits (label 20, description 40, identifier 20), and
-  `CheckRunActions` is a union of tuples of zero to three, so a fourth button
+  `CheckRun.Actions` is a union of tuples of zero to three, so a fourth button
   is a compile error or a decode failure, never dropped as an over-long
   annotation list is. An omitted option sends no `actions` key and an empty
   list is sent as given. The webhook a click sends is the App's to receive.

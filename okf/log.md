@@ -51,6 +51,14 @@
 * Updated @effected/github resource services
 * Updated @effected/github GraphQL
 * Updated GitHub ignores a status sent to a completed check run but applies its output and conclusion
+* Updated @effected/github does not own every GraphQL document
+* Updated A mechanically repaired fixture set goes green while describing a state GitHub cannot produce
+* Updated A scope-qualified filter, a version-only sort, and a plain Redacted all fail silently
+* Updated App auth, OIDC verify and the token store land in @effected/github
+* Updated One GitHub Actions OIDC claims class, ActionsOidc.Claims in @effected/github
+* Updated Services and layers standards
+* Updated actions-attestation
+* Updated github-actions
 
 ## 2027-01-01
 

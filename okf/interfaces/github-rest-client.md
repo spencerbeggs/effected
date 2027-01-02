@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:49:55Z
+  at: 2027-01-02T10:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: cdf84803971b190f
+    body: 80fa508259227635
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -98,7 +98,7 @@ go in the draft, where its value is checked; only what octokit has not caught
 up with travels unchecked. Because a value already typed `Record<string,
 unknown>` assigns to that type anyway (an index signature does not meet an
 optional property), the builder checks again at runtime and refuses a key in
-the generated REST key list or in `GRAPHQL_ONLY_SETTINGS`. The
+the generated REST key list or in `graphqlOnlySettings`. The
 result is still typed as the patch; `updateSettings` sends every key it
 carries, and GitHub may ignore an extra silently, since the `PATCH` answers
 200 for a field it does not recognise.
@@ -144,7 +144,7 @@ the draft or the extra (`RepositoryPatch.ReservedKey`, typed `never` in
 either `unknownKeys` mode, so `rest` and `unverified` name only keys that went
 into the body. The patch type omits `Rest.RequestExtras` (`headers`,
 `mediaType`, `baseUrl`): in a body they would be fields, not the options they
-are named after. A `GitHubClient.layerFixture` records the PATCH's params as
+are named after. A `GitHubFixtures.layer` records the PATCH's params as
 `{ owner, repo, data }`.
 
 ### Every open map the kit sends is a `data` body or an allowlist
@@ -170,7 +170,7 @@ same way:
   (`internal/transport.ts`) therefore sends `POST /graphql` with
   `data: { query, variables }`, rewriting a GHES `/api/v3` base to
   `/api/graphql` as `@octokit/graphql` did, and hands an answer's `errors`
-  with its headers to `GitHubGraphQLError.fromThrowable`, which classifies
+  with its headers to `errorFromThrowable`, which classifies
   them as it did through octokit. No variable name is refused: GraphQL
   variable names are the document's own namespace, and inside `data` none is
   ever read as an option.
@@ -226,7 +226,7 @@ URL. A refused page fails the walk rather than ending it, because a walk that
 stopped early would return a truncated collection as if it were complete.
 
 The shipped doubles, `GitHubClient.makeTest` (and `layerTest`) and
-`GitHubClient.layerFixture`, apply the same functions in front of their four
+`GitHubFixtures.layer`, apply the same functions in front of their four
 raw members, so a consumer's suite on a double sees the refusal production
 would raise. They also run `internal/wireBody.ts`, the one place a method and a
 body become what is sent: a body JSON cannot hold (a `bigint`, a cycle) and a
@@ -304,8 +304,8 @@ is what refuses a GHES release reached through an unmarked client, rather
 than sending the GHES token to github.com.
 
 A shape built from another shape must carry a channel of its own, because a
-fresh literal reads as "not built here". `GitHubApp.clientLayer` and
-`GitHubApp.appClientLayer` build their client as a rotating facade over a
+fresh literal reads as "not built here". `GitHubApp.layerClient` and
+`GitHubApp.layerAppClient` build their client as a rotating facade over a
 live inner client, and the facade once omitted the channel: under App auth
 an upload went to `api.github.com/repos/…/releases/{id}/assets`, where GitHub
 serves no uploads, and a GHES App's upload was refused because the expected
@@ -398,14 +398,14 @@ Four rules:
    paginating routes, and the envelope key each one's items sit under, is
    `src/internal/paginatingRoutes.ts`, generated from
    `@octokit/openapi-types` (a devDependency) and exported
-   as the type `RestPaginatingRouteNamespaces`. A `GET` paginates when it
+   as the type `Rest.PaginatingRouteNamespaces`. A `GET` paginates when it
    takes `per_page` and answers a list, or answers a linked array and takes a
    cursor; a route with several arrays in its envelope is named by hand in the
    generator, which fails on one it does not know. A route GitHub has retired
    declares no `200` and drops out.
    `__test__/paginatingRoutes.test.ts` fails on drift, checks the envelope
    keys against `@octokit/plugin-paginate-rest`'s own map, and checks that
-   every `RestPaginatingRoute` has a `RestItem`.
+   every `Rest.PaginatingRoute` has a `Rest.Item`.
 
 The live page source is the transport's `Link`-header walk (`pageSource`
 in `src/internal/transport.ts`, over core's `Headers.parseLink`), a port of

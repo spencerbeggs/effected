@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:49:55Z
+  at: 2027-01-02T10:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 64dccf584fa3e80b
+    body: c47c6af4e6c74945
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -33,7 +33,7 @@ x-okfit-integrity:
 
 # @effected/github GraphQL
 
-GraphQL is the package's second transport: a `GraphQLDocument`
+GraphQL is the package's second transport: a `GraphQL.Document`
 (`packages/github/src/GraphQL.ts`) carrying a name, the document text, a
 variables schema and a response schema, executed through the same client, the same
 [error taxonomy](github-errors-and-retry.md) and the same span conventions
@@ -47,7 +47,7 @@ GraphQL document here is one the kit chose to write — see
 
 ## Typed documents, decoded responses
 
-One call builds a document: `GraphQLDocument.make({ name, document,
+One call builds a document: `GraphQL.makeDocument({ name, document,
 variables?, response, headers? })`. Both types are inferred, the variables
 from a `Schema.Codec<V, Record<string, unknown>>` and the answer from
 `response`, so no call spells a type argument. Core's `effect/graphql` builds
@@ -124,14 +124,14 @@ the transport's own, never a caller's.
 
 GitHub answers a GraphQL failure with HTTP 200 and an `errors` array. The
 transport hands that array with the response headers to
-`GitHubGraphQLError.fromThrowable`, which reads it structurally, so a failure
+`errorFromThrowable` (published by `GraphQL`), which reads it structurally, so a failure
 classifies the same way it did through `@octokit/graphql`; an HTTP failure's
 reason is the body's `message` (or `HTTP <status>`), without a
 documentation URL.
 
 ## A document owns its headers
 
-`GraphQLDocument.make` takes `headers`, sent with every call of that
+`GraphQL.makeDocument` takes `headers`, sent with every call of that
 document: what a header unlocks, a preview media type in `accept` for
 instance, is a property of the fields the document selects, so the
 document carries it rather than each call. Because the document is what
@@ -148,7 +148,7 @@ have sent the document's.
 
 `paginateConnection` and `paginateConnectionStream` walk a connection by
 its `pageInfo { hasNextPage endCursor }` cursor, decoded with
-`GraphQLPageInfo`. They take the client (anything with its `graphql`
+`GraphQL.PageInfo`. They take the client (anything with its `graphql`
 member), a document that declares `$first` and `$after`, the other
 variables, and a function that picks the connection out of the answer.
 The walk is a page source handed to the same engine every REST list read
@@ -183,13 +183,13 @@ fork's same-named branch into the answer; REST's `head` filter is exact.
 
 ## A response class can be its own wire schema
 
-`PullRequestMergeState` is decoded straight from GraphQL's answer: its
+`PullRequest.MergeState` is decoded straight from GraphQL's answer: its
 nullable fields are `Schema.OptionFromNullOr` and its timestamps
 `Schema.DateTimeUtcFromString`, so the class is the document's response
 schema and no projection sits between them. GitHub's enums are literal
 unions spelled as GitHub spells them, and a value outside them fails
 `kind: "decode"`; the one exception is the merge method, which
-`MergeMethodFromGitHub` decodes from GitHub's capitals into the kit's
+`MergeMethod.FromGitHub` decodes from GitHub's capitals into the kit's
 lowercase `MergeMethod` so it round-trips into `setAutoMerge`.
 
 A read over many pull requests uses `nodes(ids:)`, which answers

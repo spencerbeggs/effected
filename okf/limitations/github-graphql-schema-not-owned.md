@@ -7,10 +7,10 @@ x-okfit-bounds: ../interfaces/github-graphql.md
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-02T10:29:44Z
 x-okfit-integrity:
   generated:
-    body: 99a0b75f7d7a528c
+    body: b4da88ea4b037a64
 ---
 
 # @effected/github does not own every GraphQL document
@@ -24,9 +24,9 @@ timeline probes, branch-linked-to-issue creation, auto-merge toggling).
 
 ## The symptom
 
-There is no `GraphQLDocument` in `@effected/github` for that query. A
+There is no `GraphQL.Document` in `@effected/github` for that query. A
 consumer reaching for one finds nothing to import and must construct its
-own typed document value using the package's `GraphQLDocument` mechanism.
+own typed document value using the package's `GraphQL.Document` mechanism.
 
 ## Why this is acceptable
 
@@ -44,7 +44,7 @@ no other consumer touches.
 
 ## What the fix would take
 
-Nothing to fix: a consumer constructs its own `GraphQLDocument` value over
+Nothing to fix: a consumer constructs its own `GraphQL.Document` value over
 the same mechanism (typed variables, a decoded response, the structural
 already-exists discriminant), which is the entire value the mechanism
 provides regardless of who owns the schema. A document only moves into the
