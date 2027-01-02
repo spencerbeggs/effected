@@ -87,7 +87,8 @@ and `GraphQLErrorEntry`, the span `effected.github.RepoRef.parse`, and the
 `internal/graphqlError.ts`, and its public module re-exports it by name.
 
 A converted service module is reached as `<Module>.<Module>`, with `Shape`,
-`layer`, `makeTest` and `layerTest` beside the empty class. Its
+`layer`, `makeTest` and `layerTest` beside the empty class
+(`InstallationTokenStore` has `layerMemory` and no `layer`). Its
 `"<Module>.makeTest"` defect text and `"<Module>.<method>"` operation text are
 strings, not paths: leave them as they are.
 
