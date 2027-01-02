@@ -2,7 +2,8 @@
 
 Typed GitHub REST and GraphQL over the package's own transport and the
 application's `HttpClient`, typed by `@octokit/types` (types only), with App
-auth, one resource service per GitHub noun, and the configuration-write half.
+auth, one resource service per GitHub noun, the configuration-write half, and
+GitHub's issue-reference grammar as pure functions.
 It owns GitHub's transport and semantics so nothing
 downstream has to, and no `@octokit/*` package runs.
 
@@ -32,14 +33,49 @@ Durable knowledge lives in the bundle, not here. Start at
 - `okf/gotchas/repaired-fixtures-go-green-on-impossible-state.md` — Load
   when: a source change moves a call to a new route and the fixture suites
   die with `no fixture for`.
-- `okf/decisions/github-owns-its-rest-transport.md` (superseding
-  `github-owns-octokit-runtime.md`),
-  `okf/decisions/github-compat-re-export-droppable.md` — Load when: adding a
-  dependency, touching `src/internal/endpoint.ts`, `transport.ts` or the
-  generated `paginatingRoutes.ts`, or touching the six-name
-  `@effected/github-references` re-export in `src/index.ts`.
-- `okf/modules/github-references.md` — Load when: the task is the
-  issue-reference grammar itself; it lives in `packages/github-references`.
+- `okf/decisions/github-owns-its-rest-transport.md` — Load when: adding a
+  dependency, or touching `src/internal/endpoint.ts`, `transport.ts` or the
+  generated `paginatingRoutes.ts`.
+- `okf/modules/github.md`, "Issue references", and
+  `okf/decisions/issue-references-in-github.md` — Load when: changing the
+  issue-reference grammar in `src/IssueReferences.ts`, adding a keyword set, or
+  ruling on a disagreement with a downstream hand-rolled copy.
+
+## The issue-reference grammar
+
+`src/IssueReferences.ts` is strings in, values out: no service, no layer. It
+reads three dialects, and they stay apart because their producers differ: prose
+for GitHub's scanner, a generated region for humans.
+
+- **Inline-in-prose**, `harvestIssueReferences` and `harvestReferenceLists`:
+  whitespace mandatory, **no colon**, offsets on each hit. Accepting the colon
+  here harvests references GitHub will not link.
+- **Bare-line**, `parseBareLineReference`: the whole trimmed line, colon
+  optional, no offsets.
+- **List**, `parseReferenceList` and its closing-only view `parseClosingList`:
+  one whole line naming several issues.
+
+Rules that hold it:
+
+- It imports nothing but `effect`, and no other module of `src/` but the index
+  imports it. `__test__/reachability.test.ts` pins both.
+- **`#` is mandatory in every dialect**, and duplicates are preserved.
+- `CLOSING_KEYWORDS` is GitHub's nine. `REFERENCE_KEYWORDS` is a separate,
+  non-closing set: never merge them. Every keyword table derives from the two
+  constants, and `keywordFamily` is a total `Record`, never a `startsWith`.
+- **The unsafe-integer asymmetry is deliberate.** Past
+  `Number.MAX_SAFE_INTEGER` prose skips the one match, and a list, whole-line or
+  inline, is rejected entirely.
+- **Whitespace inside a list is `[ \t]` only**, so a list cannot cross a
+  newline. The gap between an inline keyword and its first item takes any
+  whitespace. The `and` separator is lowercase-only.
+- The inline and bare-line dialects are one regular expression each, built from
+  `CLOSING_KEYWORDS`. **The list functions use none**: one left-to-right scan,
+  linear by construction. No dialect truncates its input; do not add a length
+  cap.
+- `collectReferenceLists` tries the whole line first and harvests inline only
+  when that fails. The other order counts a colon-less trailer line twice.
+- Out of scope: cross-repo and full-URL references, and an issue's state.
 
 ## Operating rules
 
