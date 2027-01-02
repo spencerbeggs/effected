@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T11:24:21Z
+  at: 2027-01-02T14:54:31Z
 x-okfit-integrity:
   generated:
-    body: 6cb3ee6f041ee3eb
+    body: 25130e6b6e683935
 ---
 
 # @effected/github
@@ -737,11 +737,13 @@ and `TestArtifactServer` are published by `@effected/github/testing` alone.
   catch — a consumer catching `GitHubError` per resource turns a missing
   stub into a different execution path whose failures name no fixture.
   `"fail"` restores the typed not-found and `"empty"` serves an empty value
-  for a suite whose subject is decisions rather than endpoints; `graphql`
-  ignores the setting and always dies, since no empty payload decodes
-  against a document's schema. `fixtures.requested` records every call as a
+  for a suite whose subject is decisions rather than endpoints. A `graphql`
+  document follows the same setting: its typed failure is a
+  `GitHubGraphQLError`, and its `{}` is not decoded, as under
+  `requestDecoded`. `fixtures.requested` records every call as a
   `RecordedCall` — `kind`, `route` (the document name for `graphql`), the
-  params it was made with, and `perPage` for a paginated read — so a suite
+  params it was made with (GraphQL variables as the document's schema encodes
+  them, so a suite sees the wire), and `perPage` for a paginated read — so a suite
   can assert what a method *sent*, which is the question a normalising
   write turns on.
 - Repairing fixtures after a route moves is where a false green gets

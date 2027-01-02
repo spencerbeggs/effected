@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as GitHubClient from "../GitHubClient.js";
@@ -26,7 +27,7 @@ export interface RecordedCall {
 	readonly kind: "request" | "requestDecoded" | "paginate" | "graphql";
 	/** The route literal, or the document name for `graphql`. */
 	readonly route: string;
-	/** The params (or GraphQL variables) the call was made with. */
+	/** The params the call was made with; for `graphql`, its variables as the document's schema encodes them. */
 	readonly params: Record<string, unknown>;
 	/** The page size asked for; paginated reads only. */
 	readonly perPage?: number;
@@ -164,13 +165,13 @@ export interface GitHubFixtures {
 	/** Keyed by document name; the value is the raw payload to decode. */
 	readonly graphql?: Readonly<Record<string, unknown>> | undefined;
 	/**
-	 * What a route with **no fixture entry** does. Defaults to `"die"`.
+	 * What a route or a `graphql` document with **no fixture entry** does. Defaults to `"die"`.
 	 *
 	 * @remarks
 	 * A missing fixture is a **test wiring** mistake, not a condition the code
 	 * under test should handle, so the default kills the fiber rather than
-	 * entering the error channel — the same treatment an absent `graphql`
-	 * fixture gets.
+	 * entering the error channel. A `graphql` document with no fixture is
+	 * treated as a route is.
 	 *
 	 * Prefer `"die"` to `"fail"`: **a typed failure is only loud in code that
 	 * does not catch.** Code whose methods each catch `GitHubError` and report
@@ -186,8 +187,10 @@ export interface GitHubFixtures {
 	 * - `"empty"` — serve `{}` for a request and no items for a paginated read.
 	 *   For a suite whose subject is decisions rather than endpoints.
 	 *
-	 * `graphql` ignores this and always dies: its payload is decoded against the
-	 * document's schema, so there is no empty value that would satisfy it.
+	 * For `graphql`, `"fail"` is a `GraphQL.GitHubGraphQLError` of kind
+	 * `"notFound"`, and `"empty"` serves `{}`. As under `requestDecoded`, that
+	 * `{}` is **not decoded**, so record a fixture for a document whose answer
+	 * the code under test reads, a connection's pages above all.
 	 */
 	readonly unstubbed?: "die" | "fail" | "empty" | undefined;
 	/** What `rateLimit` answers. */
@@ -209,7 +212,10 @@ export interface GitHubFixtures {
 	 * `perPage` it asked for; `request` and `requestDecoded` carry the
 	 * **params** they were called with, which is what lets a suite assert that a
 	 * method sent the right `owner`/`repo`/body rather than only the right
-	 * route. `graphql` records the document name as `route`.
+	 * route. `graphql` records the document name as `route`, and its variables
+	 * as the document's schema encodes them, which is what the live client
+	 * sends: a `Date` is its encoded string, and a key the schema does not
+	 * declare is absent.
 	 */
 	readonly requested?: Array<RecordedCall> | undefined;
 }
@@ -285,22 +291,37 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 		Effect.flatMap(Clock.currentTimeMillis, (now) => Effect.fail(GitHubError.fromResponse(route, failure, now)));
 
 	// A missing fixture is wiring, not a domain condition — see `unstubbed`.
-	const missing = <A>(method: string, route: string): Effect.Effect<A, GitHubError.GitHubError> => {
+	const missing = <A, E>(defect: string, failure: () => E): Effect.Effect<A, E> => {
 		switch (fixtures.unstubbed ?? "die") {
 			case "fail":
-				return Effect.fail(GitHubError.notFound(method, `fixture for ${route}`));
+				return Effect.fail(failure());
 			case "empty":
 				return Effect.succeed({} as A);
 			default:
-				return Effect.die(new Error(`${method}: no fixture for ${route}`));
+				return Effect.die(new Error(defect));
 		}
 	};
+
+	const missingRoute = <A>(method: string, route: string): Effect.Effect<A, GitHubError.GitHubError> =>
+		missing(`${method}: no fixture for ${route}`, () => GitHubError.notFound(method, `fixture for ${route}`));
+
+	const missingDocument = <A>(name: string): Effect.Effect<A, GraphQL.GitHubGraphQLError> =>
+		missing(
+			`GitHubFixtures.layer: no graphql fixture for ${name}`,
+			() =>
+				new GraphQL.GitHubGraphQLError({
+					kind: "notFound",
+					operation: name,
+					reason: `fixture for ${name} not found`,
+					errors: [],
+				}),
+		);
 
 	return {
 		request: <R extends Rest.Route>(route: R, params: Rest.Params<R>) => {
 			requested?.push({ kind: "request", route, params: params as Record<string, unknown> });
 			const data = fixtures.request?.[route];
-			if (data === undefined) return missing<Rest.Data<R>>("GitHubClient.request", route);
+			if (data === undefined) return missingRoute<Rest.Data<R>>("GitHubClient.request", route);
 			// A recorded GitHubError IS the response: this is how a suite stubs a
 			// 404 deliberately, rather than relying on a route's absence.
 			if (isRawFailure(data)) return failWith(route, data);
@@ -309,7 +330,7 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 		requestDecoded: <A, I>(route: string, params: Record<string, unknown>, schema: Schema.Codec<A, I>) => {
 			requested?.push({ kind: "requestDecoded", route, params });
 			const data = fixtures.request?.[route];
-			if (data === undefined) return missing<A>("GitHubClient.requestDecoded", route);
+			if (data === undefined) return missingRoute<A>("GitHubClient.requestDecoded", route);
 			if (data instanceof GitHubError.GitHubError) return Effect.fail(data);
 			if (isRawFailure(data)) return failWith(route, data);
 			return Schema.decodeUnknownEffect(schema)(data).pipe(
@@ -321,17 +342,18 @@ const makeFixture = (fixtures: GitHubFixtures): GitHubClient.Shape => {
 		paginate: (route, params, options) => Stream.runCollect(paginateStream(route, params, options)),
 		paginateStream,
 		graphql: <A, V extends Record<string, unknown>>(document: GraphQL.Document<A, V>, variables: V) => {
-			requested?.push({ kind: "graphql", route: document.name, params: variables });
+			// `confineDouble` has refused variables that do not encode, so this does not throw.
+			const params = Result.getOrThrow(document.encodeVariables(variables));
+			requested?.push({ kind: "graphql", route: document.name, params });
 			const raw = fixtures.graphql?.[document.name];
-			return raw === undefined
-				? Effect.die(new Error(`GitHubFixtures.layer: no graphql fixture for ${document.name}`))
-				: document
-						.decode(raw)
-						.pipe(
-							Effect.catchTag("SchemaError", (error) =>
-								Effect.fail(GraphQL.decodeFailed(document.name, "fixture did not match its schema", error)),
-							),
-						);
+			if (raw === undefined) return missingDocument<A>(document.name);
+			return document
+				.decode(raw)
+				.pipe(
+					Effect.catchTag("SchemaError", (error) =>
+						Effect.fail(GraphQL.decodeFailed(document.name, "fixture did not match its schema", error)),
+					),
+				);
 		},
 		rateLimit: Effect.succeed(Option.fromUndefinedOr(fixtures.rateLimit)),
 		apiVersion: fixtures.apiVersion ?? DEFAULT_API_VERSION,

@@ -516,8 +516,10 @@ one recorded-response double is **`GitHubFixtures.layer(fixtures)`**, from
 builds a `PageSource` over the recorded arrays and hands it to the same
 `paginate` engine the live client uses, so `perPage` and `maxPages` cannot
 behave differently in a test than in production. `fixtures.unstubbed` chooses
-`"die" | "fail" | "empty"`; `fixtures.requested` is appended to as the run
-proceeds, so a suite can assert which routes were walked and at what page size.
+`"die" | "fail" | "empty"` for a route or a `graphql` document with no fixture;
+`fixtures.requested` is appended to as the run
+proceeds, so a suite can assert which routes were walked and at what page size,
+and which GraphQL variables went out, as the document's schema encodes them.
 A recorded `GitHubError.GitHubError` **is** the failure; so is
 `GitHubFixtures.makeRawFailure({ status, headers?, body? })`, a branded raw response
 classified at call time by the real classifier (against `Clock`), which is the

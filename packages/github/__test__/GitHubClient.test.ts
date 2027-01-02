@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+	Cause,
 	ConfigProvider,
 	Deferred,
 	Duration,
@@ -876,6 +877,81 @@ describe("GitHubFixtures.layer", () => {
 				}),
 			);
 			assert.deepStrictEqual(requested, [{ kind: "graphql", route: "ProbeDocument", params: { login: "acme" } }]);
+		}),
+	);
+
+	it.effect("records a graphql call's variables as they are encoded for the wire, on each run", () =>
+		Effect.gen(function* () {
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
+			const doc = GraphQL.makeDocument({
+				name: "Since",
+				document: "query Since($login:String!,$since:DateTime!){ user(login:$login){ id } }",
+				variables: Schema.Struct({ login: Schema.String, since: Schema.DateFromString }),
+				response: Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
+			});
+			// `stray` is not in the schema, so it is not sent.
+			const variables = { login: "acme", since: new Date("2026-12-01T10:00:00.000Z"), stray: 1 };
+
+			const client = yield* GitHubClient.GitHubClient.pipe(
+				Effect.provide(GitHubFixtures.layer({ graphql: { Since: { user: { id: "U_1" } } }, requested })),
+			);
+			const call = client.graphql(doc, variables);
+			assert.deepStrictEqual(requested, []);
+			yield* call;
+			variables.login = "other";
+			yield* call;
+			const params = { login: "acme", since: "2026-12-01T10:00:00.000Z" };
+			assert.deepStrictEqual(requested, [
+				{ kind: "graphql", route: "Since", params },
+				{ kind: "graphql", route: "Since", params: { ...params, login: "other" } },
+			]);
+		}),
+	);
+
+	it.effect("a graphql document with no fixture does what unstubbed says, as a route does", () =>
+		Effect.gen(function* () {
+			const doc = GraphQL.makeDocument({
+				name: "ProbeDocument",
+				document: "query ProbeDocument { viewer { login } }",
+				response: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
+			});
+			const run = (unstubbed: GitHubFixtures.GitHubFixtures["unstubbed"], graphql?: Record<string, unknown>) => {
+				const requested: Array<GitHubFixtures.RecordedCall> = [];
+				return Effect.flatMap(GitHubClient.GitHubClient, (client) => client.graphql(doc, {})).pipe(
+					Effect.provide(GitHubFixtures.layer({ unstubbed, requested, ...(graphql !== undefined ? { graphql } : {}) })),
+					Effect.exit,
+					Effect.map((exit) => ({ exit, requested })),
+				);
+			};
+			const recorded = [{ kind: "graphql", route: "ProbeDocument", params: {} }];
+
+			for (const mode of [undefined, "die"] as const) {
+				const died = yield* run(mode);
+				assert.strictEqual(
+					defectMessage(died.exit),
+					"GitHubFixtures.layer: no graphql fixture for ProbeDocument",
+					String(mode),
+				);
+				assert.deepStrictEqual(died.requested, recorded);
+			}
+
+			const failed = yield* run("fail");
+			assert.isTrue(Exit.isFailure(failed.exit));
+			const error = Exit.isFailure(failed.exit) ? Cause.squash(failed.exit.cause) : undefined;
+			assert.instanceOf(error, GraphQL.GitHubGraphQLError);
+			assert.deepStrictEqual(
+				[error.kind, error.operation, error.reason, error.errors],
+				["notFound", "ProbeDocument", "fixture for ProbeDocument not found", []],
+			);
+			assert.deepStrictEqual(failed.requested, recorded);
+
+			const empty = yield* run("empty");
+			assert.deepStrictEqual(empty.exit, Exit.succeed({} as never));
+			assert.deepStrictEqual(empty.requested, recorded);
+
+			// A document that has a fixture is served from it in every mode.
+			const served = yield* run("fail", { ProbeDocument: { viewer: { login: "octocat" } } });
+			assert.deepStrictEqual(served.exit, Exit.succeed({ viewer: { login: "octocat" } }));
 		}),
 	);
 
