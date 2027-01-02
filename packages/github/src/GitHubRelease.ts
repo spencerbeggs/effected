@@ -54,20 +54,33 @@ export class ReleaseAsset extends Schema.Class<ReleaseAsset>("ReleaseAsset")({
 }) {}
 
 /**
+ * What {@link GitHubReleaseShape.create} publishes.
+ *
+ * @public
+ */
+export interface CreateReleaseOptions {
+	/** The tag to release. GitHub creates one that does not exist, on the default branch. */
+	readonly tag: string;
+	/** The release's title. Unset, GitHub shows the tag. */
+	readonly name?: string | undefined;
+	/** The release notes, in markdown. */
+	readonly body?: string | undefined;
+	/** Keep it unpublished. */
+	readonly draft?: boolean | undefined;
+	/** Mark it as not ready for production. */
+	readonly prerelease?: boolean | undefined;
+	/** Let GitHub write the title, unless `name` gives one, and the notes, which follow any `body` given. */
+	readonly generateReleaseNotes?: boolean | undefined;
+}
+
+/**
  * Create, read, list and update releases, and upload and list their assets.
  *
  * @public
  */
 export interface GitHubReleaseShape {
 	/** Create a release for `tag`. Unset fields are left to GitHub's defaults. */
-	readonly create: (input: {
-		readonly tag: string;
-		readonly name?: string | undefined;
-		readonly body?: string | undefined;
-		readonly draft?: boolean | undefined;
-		readonly prerelease?: boolean | undefined;
-		readonly generateReleaseNotes?: boolean | undefined;
-	}) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
+	readonly create: (input: CreateReleaseOptions) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
 	/** Read the release for `tag`. Fails `notFound` when there is none. */
 	readonly getByTag: (tag: string) => Effect.Effect<ReleaseInfo, GitHubError, Repo>;
 	/** As {@link GitHubReleaseShape.getByTag}, with absence as `Option.none`. */
@@ -241,14 +254,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 	return {
 		getByTag,
 
-		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: {
-			readonly tag: string;
-			readonly name?: string | undefined;
-			readonly body?: string | undefined;
-			readonly draft?: boolean | undefined;
-			readonly prerelease?: boolean | undefined;
-			readonly generateReleaseNotes?: boolean | undefined;
-		}) {
+		create: Effect.fn("effected.github.GitHubRelease.create")(function* (input: CreateReleaseOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: input.tag });
 			const created = yield* client.request("POST /repos/{owner}/{repo}/releases", {

@@ -85,7 +85,10 @@ export {
 } from "./DeploymentEnvironment.js";
 export { type BranchOutcome, GitBranch, type GitBranchShape } from "./GitBranch.js";
 export {
+	type CommitFilesOptions,
 	CommitRef,
+	type CreateCommitOptions,
+	type CreateTreeOptions,
 	CreatedCommit,
 	FileChange,
 	FileContent,
@@ -93,6 +96,7 @@ export {
 	FileMode,
 	GitCommit,
 	type GitCommitShape,
+	type ReadTreeOptions,
 	TreeEntry,
 	TreeTruncatedError,
 } from "./GitCommit.js";
@@ -138,7 +142,13 @@ export {
 	LabelInfo,
 	LinkedIssue,
 } from "./GitHubIssue.js";
-export { GitHubRelease, type GitHubReleaseShape, ReleaseAsset, ReleaseInfo } from "./GitHubRelease.js";
+export {
+	type CreateReleaseOptions,
+	GitHubRelease,
+	type GitHubReleaseShape,
+	ReleaseAsset,
+	ReleaseInfo,
+} from "./GitHubRelease.js";
 export {
 	type AppliedSettings,
 	type ApplySettingsOptions,
@@ -219,6 +229,8 @@ export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from 
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {
 	AutoMergeRequest,
+	type CreatePullRequestOptions,
+	type MergePullRequestOptions,
 	MergeQueueEntry,
 	MergeQueueEntryState,
 	MergeStateStatus,
@@ -226,9 +238,12 @@ export {
 	PullRequestHeadRepo,
 	PullRequestInfo,
 	PullRequestMergeState,
+	type PullRequestPatch,
 	type PullRequestShape,
 	type PullRequestWithMergeState,
 	ReviewDecision,
+	type UpdatePullRequestOptions,
+	type UpsertPullRequestOptions,
 	type UpsertedPullRequest,
 } from "./PullRequest.js";
 export {

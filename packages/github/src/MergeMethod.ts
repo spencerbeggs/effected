@@ -11,6 +11,9 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
  */
 export const MergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
 
+/** How a pull request is merged, in the kit's lowercase spelling. @public */
+export type MergeMethod = (typeof MergeMethod.literals)[number];
+
 /**
  * GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into
  * {@link MergeMethod}.

@@ -57,11 +57,16 @@
 | `CommitChangelogInfo` | Class | What a changelog line says about one commit. | commit author login, pull request number and markdown links for a changelog line |
 | `CommitComparison` | Class | The result of comparing two refs. | diff between two refs, ahead/behind counts, commits and changed files |
 | `CommitFile` | Class | One changed file. | one file's path status additions deletions from a commit or comparison |
+| `CommitFilesOptions` | Interface | What `GitCommitShape.commitFiles` commits, and where. | |
 | `CommitRef` | Class | A commit, projected to the three fields callers actually use. | a commit's sha, tree sha, and parent shas for building a tree |
 | `CommitSummary` | Class | A commit, projected to what callers read. | a commit projected to sha message author and parents |
 | `CompleteCheckRunOptions` | Interface | Options for `CheckRunShape.complete`. | |
 | `ConcludeCheckRun` | TypeAlias | Conclude the surrounding `CheckRunShape.withCheckRun` explicitly. | |
 | `CreateCheckRunOptions` | Interface | Options for `CheckRunShape.create`. | |
+| `CreateCommitOptions` | Interface | What `GitCommitShape.createCommit` creates. | |
+| `CreatePullRequestOptions` | Interface | What `PullRequestShape.create` opens. | |
+| `CreateReleaseOptions` | Interface | What `GitHubReleaseShape.create` publishes. | |
+| `CreateTreeOptions` | Interface | What `GitCommitShape.createTree` builds. | |
 | `CreatedCommit` | Class | A commit just created through the Git Database API: its sha and the URL GitHub reports for viewing it. | a just-created commit's sha and its html_url, including on github enterprise server |
 | `CreationRule` | Class | `creation`: only actors with bypass permission may create a matching ref. | branch ruleset creation rule, only bypass actors may create a matching ref |
 | `CustomPropertyValue` | Class | One custom property's value on a repository. | one repository custom property value, string, multi select string array or null |
@@ -138,8 +143,9 @@
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
 | `ListCheckRunsOptions` | Interface | Options for `CheckRunShape.list`. | |
-| `MergeMethod` | Variable | How a pull request is merged, in the kit's lowercase spelling. | merge squash rebase, how a pull request is merged |
+| `MergeMethod` | Variable + TypeAlias | How a pull request is merged, in the kit's lowercase spelling. | merge squash rebase, how a pull request is merged |
 | `MergeMethodFromGitHub` | Variable | GitHub's capitalized merge method (`MERGE`, `SQUASH`, `REBASE`) decoded into `MergeMethod`. | decode github's capitalized merge method MERGE SQUASH REBASE into the kit's lowercase merge method, for setAutoMerge |
+| `MergePullRequestOptions` | Interface | Options for `PullRequestShape.merge`. | |
 | `MergeQueueEntry` | Class | A pull request's place in its base branch's merge queue. | a pull request's merge queue entry, state position and enqueued time |
 | `MergeQueueEntryState` | Variable | GitHub's `MergeQueueEntryState`: where a queued pull request stands. | github's merge queue entry state enum, queued awaiting checks mergeable unmergeable locked |
 | `MergeQueueRule` | Class | `merge_queue`: changes merge through a merge queue. | branch ruleset merge queue rule, merge method grouping strategy and queue sizes |
@@ -160,12 +166,14 @@
 | `PullRequestHeadRepo` | Class | The repository a pull request's head branch lives in. | which repository a pull request's head branch lives in, owner and name, detect a fork or cross-repository head |
 | `PullRequestInfo` | Class | A pull request, projected to what callers read. | a pull request's number head base sha state and merge status, head repository, author login and commit count, projected for callers |
 | `PullRequestMergeState` | Class | Where a pull request stands on its way to merging: the review decision, auto-merge, the merge queue and GitHub's merge state. | where a pull request stands on merging, review decision, auto-merge, merge queue entry, merge state status |
+| `PullRequestPatch` | Interface | The fields `PullRequestShape.update` changes; a field left out is not sent. | |
 | `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |
 | `PullRequestWithMergeState` | Interface | One open pull request and where it stands, as `PullRequestShape.listMergeStates` answers. | |
 | `REFERENCE_KEYWORDS` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
 | `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `GitHubFixtures.failure`. | a raw github error response recorded in a fixture, classified at call time |
+| `ReadTreeOptions` | Interface | Options for `GitCommitShape.readTree`. | |
 | `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `GitHubFixtures.requested`. | |
 | `ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
 | `ReferenceList` | Interface | The issues a reference-list line names, per `parseReferenceList`. | |
@@ -227,7 +235,9 @@
 | `TreeEntry` | Class | One entry of a tree read by `GitCommitShape.readTree`. | a file, directory or submodule of a git tree: path, mode, type, sha, size |
 | `TreeTruncatedError` | Class | GitHub cut a tree off, so what it sent is not all of it. | github cut off a recursive tree listing, too many entries |
 | `UpdateCheckRunOptions` | Interface | Options for `CheckRunShape.update`. | |
+| `UpdatePullRequestOptions` | Interface | Options for `PullRequestShape.update`. | |
 | `UpdateRule` | Class | `update`: only actors with bypass permission may update a matching ref. | branch ruleset update rule, only bypass actors may push to a matching ref |
+| `UpsertPullRequestOptions` | Interface | What `PullRequestShape.upsert` updates, or opens when there is none. | |
 | `UpsertedPullRequest` | Interface | What `PullRequestShape.upsert` did. | |
 | `UserAuthExchangeRequest` | Interface | The code a user brought back from GitHub's authorize page. | |
 | `UserAuthRefreshRequest` | Interface | A refresh token to renew. | |
