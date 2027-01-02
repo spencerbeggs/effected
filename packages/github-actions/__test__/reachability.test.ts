@@ -39,17 +39,12 @@ const walk = (
 	entry: string,
 	read?: (file: string) => string,
 ): { readonly files: ReadonlySet<string>; readonly bare: ReadonlySet<string> } => {
-	const { modules, imports } = ModuleGraph.walk(resolve(SRC, entry), {
+	const { modules, packages } = ModuleGraph.walk(resolve(SRC, entry), {
 		extension: ".ts",
 		typeImports: false,
 		...(read === undefined ? {} : { read }),
 	});
-	// A core module keeps its own subpath name, so a light module that took up `effect/FileSystem` would show.
-	const bare = [...imports.values()]
-		.flat()
-		.filter((specifier) => !specifier.startsWith("."))
-		.map(ModuleGraph.foldCoreModule);
-	return { files: new Set(modules), bare: new Set(bare) };
+	return { files: new Set(modules), bare: new Set(packages) };
 };
 
 /** Whether `name` is `@effected/github` or a module of it. `@effected/github-commands` is another package. */

@@ -42,6 +42,9 @@ const modules = (): ReadonlyArray<string> =>
 		.map(([, name]) => name as string)
 		.sort();
 
+/** The one module with no run-time export: it is types alone. Any other that answers none has lost its members. */
+const TYPES_ONLY = ["Rest"];
+
 /** Each file an entry of the export map names, its JavaScript or its declarations, that `directory` lacks. */
 const missingTargets = (directory: string, exports: Exports): ReadonlyArray<string> =>
 	Object.entries(exports).flatMap(([key, target]) =>
@@ -137,10 +140,13 @@ describe("the built package", () => {
 
 	it("a member is one instance across the built entries", async () => {
 		const root = (await entry(".")) as Readonly<Record<string, Record<string, unknown>>>;
+		const empty: Array<string> = [];
 		for (const name of modules()) {
 			const members = Object.entries(await entry(`./${name}`));
+			if (members.length === 0) empty.push(name);
 			for (const [member, value] of members) assert.strictEqual(root[name]?.[member], value, `${name}.${member}`);
 		}
+		assert.deepStrictEqual(empty, TYPES_ONLY);
 		const client = await entry("./GitHubClient");
 		assert.property(client, "layerFromToken");
 		assert.strictEqual(root.GitHubClient?.layerFromToken, client.layerFromToken);
@@ -166,6 +172,10 @@ describe("a consumer of the built package", () => {
 			open.filter((specifier) => answers[specifier]?.exports === undefined),
 			[],
 			program.stdout,
+		);
+		assert.deepStrictEqual(
+			open.filter((specifier) => answers[specifier]?.exports === 0),
+			TYPES_ONLY.map((module) => `@effected/github/${module}`),
 		);
 	});
 
