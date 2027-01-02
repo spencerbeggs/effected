@@ -99,7 +99,8 @@ import { OAuthClient, type TokenSet } from "@effected/oauth";
 import { Effect } from "effect";
 
 type Save<E, R> = (next: TokenSet.TokenSet) => Effect.Effect<void, E, R>;
-// Add what the client's `validate` fails with, where it has one.
+// Where the client has a `validate`, add its error here, and write
+// `OAuthClient.OAuthClient<ThatError>` for both types of `logged`.
 type Failure = OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError;
 
 const logged = (client: OAuthClient.OAuthClient): OAuthClient.OAuthClient => {
@@ -128,7 +129,7 @@ const logged = (client: OAuthClient.OAuthClient): OAuthClient.OAuthClient => {
 
 - **Never cast the function to `typeof client.refresh`.** The cast hides a service that the wrapper needs, an error of its own and an answer it lost. Each of these then compiles, and can cost the person the sign-in.
 - **Pass `save` on.** Where it was not called, the session stores the tokens that `refresh` answers, and a failure between the client's answer and the wrapper's loses them.
-- **Let a failure through where you can.** A wrapper that falls back answers the set it was given, never an earlier one: the session would store that one as new and send a spent refresh token. After a fallback the refresh stays pending, offline too, and the next call that needs one says `in_doubt`.
+- **Let a failure through where you can.** A wrapper that falls back answers the set it was given, never an earlier one: the session would store that one as new and send a spent refresh token. After a fallback the refresh stays pending, offline too, and the next call that needs one says `in_doubt`, unless `resendWithin` allows one more try.
 - **Where the token was not sent, fail as `OAuthRequestFailedError` with the operation `refresh` and the reason `not_sent`.** With another operation the refresh stays pending.
 
 ### Exports in a package that emits declarations

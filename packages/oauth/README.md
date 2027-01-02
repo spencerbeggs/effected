@@ -224,7 +224,7 @@ Retry your own API's requests as you like, with a client of their own.
 | `OAuthRequestFailedError`: `not_sent` | The person is offline. The sign-in is as it was. |
 | `OAuthRequestFailedError`: `refused`, with a 4xx `status` and a `code` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
 | `OAuthRequestFailedError`: `not_validated` | Your `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint, and the sign-in is removed, so the next call says `none`. Ask the person to sign in. |
-| `OAuthRequestFailedError`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`. |
+| `OAuthRequestFailedError`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`, unless `resendWithin` allows one more try. |
 | `TokenStoreError`: `busy`, `io` | Try again. After a refresh that could not be saved, the session keeps the new tokens and saves them on the next call. |
 | `TokenStoreError`: `locked` | The keychain cannot be reached here. |
 | `TokenStoreError`: `malformed`, `newer_version` | The file is damaged, or a later version wrote it. Only `signOut` removes it. |
@@ -261,7 +261,8 @@ import { OAuthClient, type TokenSet } from "@effected/oauth";
 import { Effect } from "effect";
 
 type Save<E, R> = (next: TokenSet.TokenSet) => Effect.Effect<void, E, R>;
-// Add what the client's `validate` fails with, where it has one.
+// Where the client has a `validate`, add its error here, and write
+// `OAuthClient.OAuthClient<ThatError>` for both types of `logged`.
 type Failure = OAuthClient.OAuthExpiredError | OAuthClient.OAuthRequestFailedError;
 
 const logged = (client: OAuthClient.OAuthClient): OAuthClient.OAuthClient => {
@@ -394,7 +395,7 @@ export const session: Effect.Effect<
 
 Write `Session.Session<E>` where the client's `validate` fails with `E`. The annotation of an effect that signs in names more:
 
-- Its errors are also `OAuthClient.OAuthRequestFailedError`, `LoopbackCallback.CallbackError` and `TokenStore.TokenStoreError`, with `Session.SignInRequiredError` where it reads `accessToken`, and `Browser.BrowserError` where it calls `signIn` without `open`.
+- Its errors are also `OAuthClient.OAuthRequestFailedError`, `LoopbackCallback.CallbackError`, `TokenStore.TokenStoreError` and the `E` of `validate`, with `Session.SignInRequiredError` where it reads `accessToken`, and `Browser.BrowserError` where it calls `signIn` without `open`.
 - Its services are also `Digest.Digest` and `SecureRandom.SecureRandom`, with `ChildProcessSpawner.ChildProcessSpawner` where a browser is opened, by `signIn` without `open` or by your own `Browser.open`.
 
 In a file that derives from an annotated export, `Effect.Error<typeof signIn>` and `Effect.Services<typeof signIn>` spare you the list.

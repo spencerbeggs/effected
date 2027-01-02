@@ -21,5 +21,6 @@ The session passes `save` to `refresh`, and only `save` stored the new tokens. A
 - A wrapper that sends a request of its own, never calls the client's `refresh` and ignores `save` lost its tokens in the same way, and they are now stored too. The search cannot find that one.
 - Passing `save` on is still right: `refresh: (options) => client.refresh(options)`, in TypeScript with the two overloads that entry 0314 names. The tokens are then stored before the client answers. Without it, whatever fails or stops between the client's answer and the wrapper's own loses them.
 - A store that refuses the new tokens now fails that call as `TokenStoreError`, as it does for a client that passes `save` on. The next call stores and answers them.
+- A wrapper that fails with an error of another request than the refresh: entry 0316.
 - Delete a workaround that wrote the refreshed tokens to the `TokenStore` by hand.
 - The search also finds a call of `refresh` outside a session, and a `refresh` of another library. Those did not change. It does not find a call that is written over several lines: read each `refresh` in an object that spreads a client.
