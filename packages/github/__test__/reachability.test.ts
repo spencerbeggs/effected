@@ -447,7 +447,7 @@ describe("bundle reachability", () => {
 		// tests, zero warnings, unreachable. Found by @spencerbeggs/reposets,
 		// 2026-08-13, only by trying to consume it.
 		const modules = readdirSync(SRC)
-			.filter((name) => name.endsWith(".ts") && name !== "index.ts")
+			.filter((name) => name.endsWith(".ts") && name !== "index.ts" && name !== "testing.ts")
 			.map((name) => name.replace(/\.ts$/, ""))
 			.sort();
 		const entry = readFileSync(resolve(SRC, "index.ts"), "utf8");

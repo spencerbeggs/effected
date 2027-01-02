@@ -37,6 +37,9 @@ import * as RepositorySecurity from "../src/RepositorySecurity.js";
 import * as RepositoryVariable from "../src/RepositoryVariable.js";
 import * as Rest from "../src/Rest.js";
 import * as Ruleset from "../src/Ruleset.js";
+import * as GitHubFixtures from "../src/testing/GitHubFixtures.js";
+import * as TestArtifactServer from "../src/testing/TestArtifactServer.js";
+import * as Testing from "../src/testing.js";
 import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 
@@ -81,6 +84,33 @@ describe("the index", () => {
 	it("lists each converted module as its namespace", () => {
 		const listed = new Map<string, unknown>(Object.entries(Index));
 		for (const [name, module] of Object.entries(modules)) assert.strictEqual(listed.get(name), module, name);
+	});
+});
+
+describe("the testing entry", () => {
+	it("lists its two modules and nothing else", () => {
+		assert.deepStrictEqual(keys(Testing), ["GitHubFixtures", "TestArtifactServer"]);
+		assert.strictEqual(Testing.GitHubFixtures, GitHubFixtures);
+		assert.strictEqual(Testing.TestArtifactServer, TestArtifactServer);
+	});
+
+	it("GitHubFixtures", () => {
+		assert.deepStrictEqual(keys(GitHubFixtures), ["GitHubFixtures", "RawFailure", "layer", "makeRawFailure"]);
+		assertSame<Parameters<typeof GitHubFixtures.layer>[0], GitHubFixtures.GitHubFixtures>();
+		assertSame<GitHubFixtures.RecordedCall["kind"], "request" | "requestDecoded" | "paginate" | "graphql">();
+		assert.instanceOf(GitHubFixtures.makeRawFailure({ status: 404 }), GitHubFixtures.RawFailure);
+		// @ts-expect-error the constructor is closed: a table is written as an object literal
+		assert.isObject(new GitHubFixtures.GitHubFixtures());
+		assert.isFalse(Object.hasOwn(GitHubFixtures.GitHubFixtures, "failure"));
+	});
+
+	it("TestArtifactServer", () => {
+		assert.deepStrictEqual(keys(TestArtifactServer), ["TestArtifactServer", "make"]);
+		assertSame<Parameters<typeof TestArtifactServer.make>[0], TestArtifactServer.Options>();
+		assertSame<keyof TestArtifactServer.Options, "artifacts" | "baseUrl">();
+		assertSame<keyof TestArtifactServer.TestArtifactRequest, "host" | "artifactId" | "url" | "headers">();
+		assert.instanceOf(TestArtifactServer.make({ artifacts: {} }), TestArtifactServer.TestArtifactServer);
+		assert.isFalse(Object.hasOwn(TestArtifactServer.TestArtifactServer, "make"));
 	});
 });
 

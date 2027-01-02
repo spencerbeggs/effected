@@ -3,8 +3,7 @@ import { Duration, Effect, Exit, Fiber, Latch, Layer, Option, Result } from "eff
 import { TestClock } from "effect/testing";
 import * as Attestation from "../src/Attestation.js";
 import { Annotation, CheckRun, CheckRunOutput } from "../src/CheckRun.js";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
+import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GitHubIssue from "../src/GitHubIssue.js";
 import * as GitHubRelease from "../src/GitHubRelease.js";
@@ -13,6 +12,7 @@ import * as PageOptions from "../src/PageOptions.js";
 import * as PullRequest from "../src/PullRequest.js";
 import * as PullRequestComment from "../src/PullRequestComment.js";
 import * as Repo from "../src/Repo.js";
+import { GitHubFixtures } from "../src/testing.js";
 import * as WorkflowDispatch from "../src/WorkflowDispatch.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
@@ -670,7 +670,7 @@ describe("PullRequest", () => {
 						});
 					},
 				})),
-			).pipe(Layer.provide(GitHubClient.layerFixture({ paginate: { "GET /repos/{owner}/{repo}/pulls": raws } })));
+			).pipe(Layer.provide(GitHubFixtures.layer({ paginate: { "GET /repos/{owner}/{repo}/pulls": raws } })));
 			const value = yield* Effect.provide(
 				Effect.flatMap(PullRequest.PullRequest, (pulls) => pulls.list({ state: "closed", mergeCommits: true })),
 				Layer.mergeAll(PullRequest.layer.pipe(Layer.provide(client)), Repo.layer(REPO)),
@@ -1452,14 +1452,14 @@ describe("Attestation", () => {
 
 /** Drive a resource over a fixture client, recording every call it makes. */
 const viaFixtures = <I, S, A, E>(
-	fixtures: Omit<Parameters<typeof GitHubClient.layerFixture>[0], "requested">,
+	fixtures: Omit<Parameters<typeof GitHubFixtures.layer>[0], "requested">,
 	service: { readonly layer: Layer.Layer<I, never, GitHubClient> },
 	tag: Effect.Effect<S, never, I>,
 	use: (resource: S) => Effect.Effect<A, E, Repo.Repo>,
 ) =>
 	Effect.gen(function* () {
-		const requested: Array<RecordedCall> = [];
-		const client = GitHubClient.layerFixture({ ...fixtures, requested });
+		const requested: Array<GitHubFixtures.RecordedCall> = [];
+		const client = GitHubFixtures.layer({ ...fixtures, requested });
 		const value = yield* Effect.provide(
 			Effect.flatMap(tag, use),
 			Layer.mergeAll(service.layer.pipe(Layer.provide(client)), Repo.layerFromSlug("o/r")),
@@ -1787,7 +1787,7 @@ describe("WorkflowDispatch.cancelRun", () => {
 			const { value } = yield* viaFixtures(
 				{
 					request: {
-						[ROUTE]: GitHubFixtures.failure({
+						[ROUTE]: GitHubFixtures.makeRawFailure({
 							status: 409,
 							body: { message: "Cannot cancel a workflow run that is completed." },
 						}),
@@ -1809,7 +1809,7 @@ describe("WorkflowDispatch.cancelRun", () => {
 			] as const) {
 				const error = yield* Effect.flip(
 					viaFixtures(
-						{ request: { [ROUTE]: GitHubFixtures.failure({ status, body: { message: "nope" } }) } },
+						{ request: { [ROUTE]: GitHubFixtures.makeRawFailure({ status, body: { message: "nope" } }) } },
 						WorkflowDispatch,
 						WorkflowDispatch.WorkflowDispatch,
 						(w) => w.cancelRun(42),
@@ -1852,12 +1852,15 @@ describe("WorkflowDispatch.rerun", () => {
 	});
 
 	const refusal = (status: number) =>
-		GitHubFixtures.failure({ status, body: { message: "This workflow run cannot be re-run" } });
+		GitHubFixtures.makeRawFailure({ status, body: { message: "This workflow run cannot be re-run" } });
 
 	const rerun = (
 		request: Record<string, unknown>,
 		options?: { readonly fromAttempt?: number },
-	): Effect.Effect<{ value: "rerun" | "refused"; requested: Array<RecordedCall> }, GitHubError.GitHubError> =>
+	): Effect.Effect<
+		{ value: "rerun" | "refused"; requested: Array<GitHubFixtures.RecordedCall> },
+		GitHubError.GitHubError
+	> =>
 		viaFixtures({ request }, WorkflowDispatch, WorkflowDispatch.WorkflowDispatch, (w) => w.rerun(42, options)).pipe(
 			// The harness parses a constant slug; that it parses is not under test.
 			Effect.catchTag("InvalidRepoRefError", Effect.die),
@@ -1928,17 +1931,21 @@ describe("WorkflowDispatch.rerun", () => {
 	it.effect("fails retryably on a rate-limited 403 and a 429, without reading the run", () =>
 		Effect.gen(function* () {
 			for (const failure of [
-				GitHubFixtures.failure({ status: 403, headers: { "retry-after": "30" }, body: { message: "slow down" } }),
-				GitHubFixtures.failure({ status: 429, body: { message: "slow down" } }),
+				GitHubFixtures.makeRawFailure({
+					status: 403,
+					headers: { "retry-after": "30" },
+					body: { message: "slow down" },
+				}),
+				GitHubFixtures.makeRawFailure({ status: 429, body: { message: "slow down" } }),
 			]) {
-				const requested: Array<RecordedCall> = [];
+				const requested: Array<GitHubFixtures.RecordedCall> = [];
 				const error = yield* Effect.flip(
 					Effect.provide(
 						Effect.flatMap(WorkflowDispatch.WorkflowDispatch, (w) => w.rerun(42)),
 						Layer.mergeAll(
 							WorkflowDispatch.layer.pipe(
 								Layer.provide(
-									GitHubClient.layerFixture({
+									GitHubFixtures.layer({
 										request: { [RERUN]: failure, [RUN]: runAt(2, "completed") },
 										requested,
 									}),
@@ -1967,7 +1974,7 @@ describe("WorkflowDispatch.rerun", () => {
 			] as const) {
 				const error = yield* Effect.flip(
 					rerun({
-						[RERUN]: GitHubFixtures.failure({ status, body: { message: "nope" } }),
+						[RERUN]: GitHubFixtures.makeRawFailure({ status, body: { message: "nope" } }),
 						[RUN]: runAt(2, "completed"),
 					}),
 				);
@@ -1981,7 +1988,10 @@ describe("WorkflowDispatch.rerun", () => {
 	it.effect("fails with the read's error when the run cannot be read after a refusal", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				rerun({ [RERUN]: refusal(409), [RUN]: GitHubFixtures.failure({ status: 500, body: { message: "down" } }) }),
+				rerun({
+					[RERUN]: refusal(409),
+					[RUN]: GitHubFixtures.makeRawFailure({ status: 500, body: { message: "down" } }),
+				}),
 			);
 			assert.strictEqual(error.kind, "transport");
 			assert.strictEqual(error.operation, RUN);
@@ -2175,7 +2185,7 @@ describe("WorkflowDispatch.dispatchWithRun", () => {
 			] as const) {
 				const error = yield* Effect.flip(
 					viaFixtures(
-						{ request: { [ROUTE]: GitHubFixtures.failure({ status, body: { message: "nope" } }) } },
+						{ request: { [ROUTE]: GitHubFixtures.makeRawFailure({ status, body: { message: "nope" } }) } },
 						WorkflowDispatch,
 						WorkflowDispatch.WorkflowDispatch,
 						(w) => w.dispatchWithRun("release.yml", "main"),

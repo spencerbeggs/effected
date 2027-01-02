@@ -1,19 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import * as CodeScanning from "../src/CodeScanning.js";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import type { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, CodeScanning.CodeScanning | GitHubClient | Repo.Repo>,
 	fixtures: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(CodeScanning.layer),
-			Effect.provide(GitHubClient.layerFixture({ request: fixtures, requested })),
+			Effect.provide(GitHubFixtures.layer({ request: fixtures, requested })),
 			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };
@@ -80,7 +80,7 @@ describe("CodeScanning", () => {
 
 	it.effect("resolves Repo per call, so a scoped override is honoured", () =>
 		Effect.gen(function* () {
-			const requested: RecordedCall[] = [];
+			const requested: GitHubFixtures.RecordedCall[] = [];
 			yield* Effect.gen(function* () {
 				const cs = yield* CodeScanning.CodeScanning;
 				yield* cs.languages;
@@ -89,9 +89,7 @@ describe("CodeScanning", () => {
 				yield* cs.languages.pipe(Repo.provide(Repo.RepoRef.make({ owner: "other", repo: "thing" })));
 			}).pipe(
 				Effect.provide(CodeScanning.layer),
-				Effect.provide(
-					GitHubClient.layerFixture({ request: { "GET /repos/{owner}/{repo}/languages": {} }, requested }),
-				),
+				Effect.provide(GitHubFixtures.layer({ request: { "GET /repos/{owner}/{repo}/languages": {} }, requested })),
 				Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 			);
 

@@ -3,10 +3,10 @@ import type { Layer } from "effect";
 import { Cause, Effect, Exit, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layers from "effect/Layer";
-import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GraphQL from "../src/GraphQL.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 // A double sends nothing, so an input JSON cannot hold passes it unless it
 // runs the live client's own check. Each case runs on the live client too, and
@@ -61,10 +61,10 @@ const stubbed = (): Client => {
 };
 
 const fixture = (): Client => {
-	const requested: Array<RecordedCall> = [];
+	const requested: Array<GitHubFixtures.RecordedCall> = [];
 	return {
 		name: "layerFixture",
-		layer: GitHubClient.layerFixture({ unstubbed: "empty", graphql: { byOwner: {} }, requested }),
+		layer: GitHubFixtures.layer({ unstubbed: "empty", graphql: { byOwner: {} }, requested }),
 		reached: () => requested.length,
 	};
 };

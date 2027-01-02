@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import type { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import * as Ruleset from "../src/Ruleset.js";
+import { GitHubFixtures } from "../src/testing.js";
 import { harness } from "./harness.js";
 
 const run = <A, E>(
@@ -12,10 +12,10 @@ const run = <A, E>(
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(Ruleset.layer),
-			Effect.provide(GitHubClient.layerFixture({ request: fixtures, paginate, requested })),
+			Effect.provide(GitHubFixtures.layer({ request: fixtures, paginate, requested })),
 			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };

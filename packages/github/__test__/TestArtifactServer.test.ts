@@ -9,7 +9,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
-import { TestArtifactServer } from "../src/TestArtifactServer.js";
+import { TestArtifactServer } from "../src/testing.js";
 import * as WorkflowArtifact from "../src/WorkflowArtifact.js";
 import { REPO } from "./harness.js";
 
@@ -18,7 +18,7 @@ const ZIP = Uint8Array.from({ length: 64 }, (_, index) => index);
 const RETRY = RetryPolicy.make({ ...RetryPolicy.none, maxRetries: 2 });
 
 const download = (
-	server: TestArtifactServer,
+	server: TestArtifactServer.TestArtifactServer,
 	id = 77,
 	maxBytes: ByteSize.Input = 1024,
 	options: Partial<GitHubClientOptions> = {},

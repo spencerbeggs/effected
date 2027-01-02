@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import { Effect, Schema } from "effect";
-import type { GitHubClientShape, RecordedCall } from "../src/GitHubClient.js";
+import type { GitHubClientShape } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GraphQL from "../src/GraphQL.js";
+import { GitHubFixtures } from "../src/testing.js";
 import { harness } from "./harness.js";
 
 const Commits = GraphQL.makeDocument({
@@ -127,11 +128,11 @@ describe("a document's variables are encoded by its schema", () => {
 					github.graphql(document as unknown as GraphQL.Document<unknown, Record<string, unknown>>, variables),
 				);
 				const { script, base } = harness([{ status: 200, body: { data: {} } }]);
-				const requested: Array<RecordedCall> = [];
+				const requested: Array<GitHubFixtures.RecordedCall> = [];
 				let stubbed = 0;
 				const clients = {
 					live: base,
-					layerFixture: GitHubClient.layerFixture({ graphql: { [document.name]: {} }, requested }),
+					layerFixture: GitHubFixtures.layer({ graphql: { [document.name]: {} }, requested }),
 					layerTest: GitHubClient.layerTest({
 						graphql: () =>
 							Effect.sync(() => {

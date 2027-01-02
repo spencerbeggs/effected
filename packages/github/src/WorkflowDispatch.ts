@@ -205,7 +205,7 @@ export interface Shape {
 	 * `return_run_details: true`; from `2026-03-10` on the flag is removed from
 	 * the request and is not sent.
 	 *
-	 * Under `GitHubClient.layerFixture`, stub the 204 the way every other
+	 * Under `GitHubFixtures.layer`, stub the 204 the way every other
 	 * no-body route is stubbed: answer the dispatch route with `null`. `""`
 	 * (what octokit itself hands back for an empty body) works too.
 	 *

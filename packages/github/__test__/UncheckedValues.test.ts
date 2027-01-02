@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as GitHubRelease from "../src/GitHubRelease.js";
 import * as PullRequest from "../src/PullRequest.js";
 import * as Repo from "../src/Repo.js";
+import { GitHubFixtures } from "../src/testing.js";
 import { REPO, harness } from "./harness.js";
 
 describe("release and asset ids", () => {
@@ -21,7 +21,7 @@ describe("release and asset ids", () => {
 	};
 	const asset = { id: 6n, name: "a", browser_download_url: "u", size: 1 };
 	// GitHub's route types allow a bigint id, which JSON never holds: only a double can answer one.
-	const client = GitHubClient.layerFixture({
+	const client = GitHubFixtures.layer({
 		request: {
 			"GET /repos/{owner}/{repo}/releases/tags/{tag}": release,
 			"POST /repos/{owner}/{repo}/releases": release,

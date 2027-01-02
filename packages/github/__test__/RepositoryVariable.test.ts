@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import type { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositoryVariable from "../src/RepositoryVariable.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, RepositoryVariable.RepositoryVariable | GitHubClient | Repo.Repo>,
@@ -12,10 +12,10 @@ const run = <A, E>(
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(RepositoryVariable.layer),
-			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
+			Effect.provide(GitHubFixtures.layer({ request, paginate, requested })),
 			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.map((c) => c.route) };

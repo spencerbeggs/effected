@@ -143,7 +143,12 @@
 | `GitHubError.notFound` | Function | The requested thing is not there. | build a not found github failure, stub a 404 in a test |
 | `GitHubError.refused` | Function | A check in this package refused the call. Carries no status, because GitHub refused nothing. | build a github failure for a call a local check refused before sending |
 | `GitHubError.rejected` | Function | GitHub understood the request and refused it. | build a github failure for a request github refused, validation or policy |
-| `GitHubFixtures` | Class + Interface | Builders for `GitHubFixtures` entries. | recorded github responses for a fixture client, record a raw failure status headers body |
+| `GitHubFixtures` | Namespace | A `GitHubClient` over recorded responses, which pages them and records each call. | test double of the github client over recorded responses, pages them and records each call |
+| `GitHubFixtures.GitHubFixtures` | Class + Interface | A recorded response table for `GitHubFixtures.layer`. Write one as an object literal: the class has no members and cannot be constructed. | recorded github responses for a fixture client, record a raw failure status headers body |
+| `GitHubFixtures.RawFailure` | Class | A raw HTTP failure recorded for `GitHubFixtures.layer`, made by `GitHubFixtures.makeRawFailure`. | a raw github error response recorded in a fixture, classified at call time |
+| `GitHubFixtures.RecordedCall` | Interface | One call served by `GitHubFixtures.layer`, as recorded in `GitHubFixtures.GitHubFixtures.requested`. | |
+| `GitHubFixtures.layer` | Function | A double over recorded responses that **pages them for real**. | fixture github client, recorded routes, assert which calls were made with what params |
+| `GitHubFixtures.makeRawFailure` | Function | A raw failure: what GitHub answered, classified at call time by the same classifier the live client uses. | stub a github failure from its raw status headers and body, a 422 or a rate limit in a test |
 | `GitHubIssue` | Namespace | Issues, their labels and comments, and the issues a pull request closes. | read list close and comment on issues, linked issues |
 | `GitHubIssue.CommentOnceResult` | Class | What `GitHubIssue.Shape.commentOnce` found or wrote. | whether commentOnce posted a new comment or found the marker already there |
 | `GitHubIssue.GitHubIssue` | Class | Read, list, close and comment on issues, and resolve the issues a pull request closes. | get list close and comment on an issue, post a marked comment, look up a label by name |
@@ -299,8 +304,6 @@
 | `PullRequestComment.layerTest` | Function | `PullRequestComment.makeTest` behind a `Layer`. | |
 | `PullRequestComment.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
-| `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `GitHubFixtures.failure`. | a raw github error response recorded in a fixture, classified at call time |
-| `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `GitHubFixtures.requested`. | |
 | `Repo` | Namespace | The repository a program acts on: its coordinate, and the service every resource method reads it from. | which repository the surrounding program acts on, provide a repo coordinate |
 | `Repo.InvalidRepoRefError` | Class | A repository slug was not `owner/repo`. | a repository slug was not owner/repo, malformed repo ref parse failure |
 | `Repo.Repo` | Class | The repository the surrounding program acts on. | the service every github resource method reads its owner and repo from |
@@ -380,10 +383,12 @@
 | `Ruleset.layerTest` | Function | `Ruleset.makeTest` behind a `Layer`. | |
 | `Ruleset.makeTest` | Function | An in-memory double; an unstubbed member dies when run, naming itself. | |
 | `Ruleset.summaryFromRules` | Function | Summarize a branch's rules. | summarize branch rules, is a direct push blocked, required approvals and checks |
-| `TestArtifactAnswer` | TypeAlias | What a `TestArtifactServer` does with one request for an artifact. | |
-| `TestArtifactRequest` | Interface | One request that arrived at a `TestArtifactServer`. | |
-| `TestArtifactServer` | Class | GitHub's API and the storage host of its workflow artifacts, in memory and behind an `HttpClient`, for tests of a program that downloads one with `WorkflowArtifact.download`. | fake github api and artifact storage host for a test, download with a redirect, a refusal, a retry or a size limit |
-| `TestArtifactServerOptions` | Interface | The artifacts a `TestArtifactServer` has. | |
+| `TestArtifactServer` | Namespace | GitHub's API and artifact storage in memory, for a program that downloads workflow artifacts. | test double of github's artifact api and storage host |
+| `TestArtifactServer.Options` | Interface | The artifacts a `TestArtifactServer.TestArtifactServer` has. | |
+| `TestArtifactServer.TestArtifactAnswer` | TypeAlias | What a `TestArtifactServer.TestArtifactServer` does with one request for an artifact. | |
+| `TestArtifactServer.TestArtifactRequest` | Interface | One request that arrived at a `TestArtifactServer.TestArtifactServer`. | |
+| `TestArtifactServer.TestArtifactServer` | Class | GitHub's API and the storage host of its workflow artifacts, in memory and behind an `HttpClient`, for tests of a program that downloads one with `WorkflowArtifact.download`. Build one with `TestArtifactServer.make`. | fake github api and artifact storage host for a test, download with a redirect, a refusal, a retry or a size limit |
+| `TestArtifactServer.make` | Function | A new server. It throws where an artifact has no answer or a status that is no refusal, or `baseUrl` is no address, and says which. | script what each workflow artifact download answers, a redirect, a refusal, a retry |
 | `TokenPermissionError` | Class | A token asked for access it does not have, or has access it did not ask for. | a token lacks access it needs, or holds access it never requested |
 | `TokenPermissions` | Class | The permissions a token was granted, and what they satisfy. | compare a token's granted permissions against a requirement, assert sufficient scopes |
 | `TokenRequest` | Interface | What to mint an installation token for. | |

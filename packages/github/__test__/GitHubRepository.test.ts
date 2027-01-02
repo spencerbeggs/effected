@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import type { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubRepository from "../src/GitHubRepository.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositoryPatch from "../src/RepositoryPatch.js";
+import { GitHubFixtures } from "../src/testing.js";
 import { defectMessage, harness } from "./harness.js";
 
 /**
@@ -18,11 +18,11 @@ const run = <A, E>(
 	apiVersion?: string,
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(GitHubRepository.layer),
 			Effect.provide(
-				GitHubClient.layerFixture({
+				GitHubFixtures.layer({
 					request,
 					graphql,
 					requested,
@@ -41,7 +41,7 @@ const run = <A, E>(
 const patched = (data: Record<string, unknown>) => ({ owner: "acme", repo: "widget", data });
 
 /** The body a recorded PATCH sent, or `undefined` when it carried none. */
-const body = (call: RecordedCall | undefined): Record<string, unknown> | undefined =>
+const body = (call: GitHubFixtures.RecordedCall | undefined): Record<string, unknown> | undefined =>
 	call?.params.data as Record<string, unknown> | undefined;
 
 const REPO = { node_id: "R_node123", default_branch: "main" };

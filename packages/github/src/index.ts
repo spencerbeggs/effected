@@ -99,10 +99,7 @@ export {
 	GitHubClient,
 	type GitHubClientOptions,
 	type GitHubClientShape,
-	GitHubFixtures,
 	RateLimitSnapshot,
-	RawFailure,
-	type RecordedCall,
 } from "./GitHubClient.js";
 /** Reading, listing and comparing commits, and the files a commit touched. */
 export * as GitHubCommit from "./GitHubCommit.js";
@@ -150,12 +147,6 @@ export { RetryPolicy, type RetryableFailure } from "./RetryPolicy.js";
 /** Repository rulesets, and the rules in force on a branch. */
 export * as Ruleset from "./Ruleset.js";
 export {
-	type TestArtifactAnswer,
-	type TestArtifactRequest,
-	TestArtifactServer,
-	type TestArtifactServerOptions,
-} from "./TestArtifactServer.js";
-export {
 	ExtraPermission,
 	PermissionGap,
 	PermissionLevel,
@@ -163,6 +154,10 @@ export {
 	TokenPermissionError,
 	TokenPermissions,
 } from "./TokenPermissions.js";
+/** A `GitHubClient` over recorded responses, which pages them and records each call. */
+export * as GitHubFixtures from "./testing/GitHubFixtures.js";
+/** GitHub's API and artifact storage in memory, for a program that downloads workflow artifacts. */
+export * as TestArtifactServer from "./testing/TestArtifactServer.js";
 /** The artifacts workflow runs uploaded, read from outside a run. */
 export * as WorkflowArtifact from "./WorkflowArtifact.js";
 /** Dispatching workflows and following the runs they start. */

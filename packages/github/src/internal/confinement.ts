@@ -2,7 +2,7 @@
 // `requestDecoded`, `paginate`, `paginateStream`), written once.
 //
 // The live transport (`internal/transport.ts`) applies them before it sends, and
-// the shipped doubles (`GitHubClient.makeTest`, `GitHubClient.layerFixture`)
+// the shipped doubles (`GitHubClient.makeTest`, `GitHubFixtures.layer`)
 // apply the same functions before they answer, so a consumer's suite on a
 // double sees exactly the refusals production would raise. There is no second
 // copy of the rules: a double that skipped them would let a test pass a call

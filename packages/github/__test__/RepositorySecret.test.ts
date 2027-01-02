@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import * as Base64 from "effect/encoding/Base64";
-import type { RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient } from "../src/GitHubClient.js";
+import type { GitHubClient } from "../src/GitHubClient.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositorySecret from "../src/RepositorySecret.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 /** A base64 Curve25519 public key, so the seal has something real to work against. */
 const PUBLIC_KEY = { key: Base64.encode(new Uint8Array(32).fill(7)), key_id: "key-123" };
@@ -15,10 +15,10 @@ const run = <A, E>(
 	paginate: Record<string, ReadonlyArray<unknown>> = {},
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecret.layer),
-			Effect.provide(GitHubClient.layerFixture({ request, paginate, requested })),
+			Effect.provide(GitHubFixtures.layer({ request, paginate, requested })),
 			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested, routes: requested.map((c) => c.route) };

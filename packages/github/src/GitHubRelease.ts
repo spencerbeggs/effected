@@ -164,7 +164,7 @@ export interface Shape {
 	 * **not** go through an overridden `requestDecoded`.
 	 *
 	 * A client shape this package did not build (`GitHubClient.makeTest`,
-	 * `layerFixture`, a hand-written double) has no channel: it is read as
+	 * `GitHubFixtures.layer`, a hand-written double) has no channel: it is read as
 	 * github.com for the `uploadUrl` check, and the upload is handed to its own
 	 * `requestDecoded`, so a double records and answers it as usual. Before
 	 * these checks, a GitHub Enterprise Server client's upload sent its token to

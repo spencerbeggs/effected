@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Layer } from "effect";
 import { Effect, Schema, Stream } from "effect";
-import type { RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 // The shipped doubles refuse what the live client refuses. A double sends
 // nothing, so without these checks a consumer's suite on one passed calls that
@@ -55,9 +55,9 @@ const doubles: ReadonlyArray<Double> = [
 	{
 		name: "layerFixture",
 		make: () => {
-			const requested: Array<RecordedCall> = [];
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
 			// unstubbed "empty" answers every route, so only a refusal can fail.
-			const layer = GitHubClient.layerFixture({ unstubbed: "empty", requested });
+			const layer = GitHubFixtures.layer({ unstubbed: "empty", requested });
 			return { layer, reached: () => requested.length };
 		},
 	},

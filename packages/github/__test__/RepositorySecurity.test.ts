@@ -1,19 +1,20 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { RecordedCall } from "../src/index.js";
-import { GitHubClient, GitHubError } from "../src/index.js";
+import type { GitHubClient } from "../src/index.js";
+import { GitHubError } from "../src/index.js";
 import * as Repo from "../src/Repo.js";
 import * as RepositorySecurity from "../src/RepositorySecurity.js";
+import { GitHubFixtures } from "../src/testing.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, RepositorySecurity.RepositorySecurity | GitHubClient | Repo.Repo>,
 	request: Record<string, unknown>,
 ) =>
 	Effect.gen(function* () {
-		const requested: RecordedCall[] = [];
+		const requested: GitHubFixtures.RecordedCall[] = [];
 		const value = yield* effect.pipe(
 			Effect.provide(RepositorySecurity.layer),
-			Effect.provide(GitHubClient.layerFixture({ request, requested })),
+			Effect.provide(GitHubFixtures.layer({ request, requested })),
 			Effect.provide(Repo.layer(Repo.RepoRef.make({ owner: "acme", repo: "widget" }))),
 		);
 		return { value, requested };

@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
 import * as Attestation from "../src/Attestation.js";
-import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
+import { GitHubClient } from "../src/GitHubClient.js";
 import * as GitHubCommit from "../src/GitHubCommit.js";
 import type * as GitHubError from "../src/GitHubError.js";
 import * as PageOptions from "../src/PageOptions.js";
 import * as Repo from "../src/Repo.js";
+import { GitHubFixtures } from "../src/testing.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { REPO, harness } from "./harness.js";
@@ -24,7 +25,7 @@ const CONFLICT = { status: 409, body: { message: "Conflict" } };
 const FAIL = PageOptions.PageOptions.make({ firstPageConflict: "fail" });
 const EMPTY = PageOptions.PageOptions.make({ firstPageConflict: "empty" });
 
-const recorded = GitHubFixtures.failure(CONFLICT);
+const recorded = GitHubFixtures.makeRawFailure(CONFLICT);
 
 const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | Repo.Repo>]> = [
 	["the live client", () => harness([CONFLICT]).base],
@@ -32,7 +33,7 @@ const clients: ReadonlyArray<readonly [string, () => Layer.Layer<GitHubClient | 
 		"the fixture client",
 		() =>
 			Layer.mergeAll(
-				GitHubClient.layerFixture({ paginate: { [ATTESTATIONS]: recorded, [COMMITS]: recorded } }),
+				GitHubFixtures.layer({ paginate: { [ATTESTATIONS]: recorded, [COMMITS]: recorded } }),
 				Repo.layer(REPO),
 			),
 	],

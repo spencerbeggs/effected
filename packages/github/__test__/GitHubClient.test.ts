@@ -14,14 +14,15 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 import type { GitHubAppOptions } from "../src/GitHubApp.js";
-import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient, GitHubFixtures, RateLimitSnapshot } from "../src/GitHubClient.js";
+import type { GitHubClientOptions } from "../src/GitHubClient.js";
+import { GitHubClient, RateLimitSnapshot } from "../src/GitHubClient.js";
 import * as GitHubError from "../src/GitHubError.js";
 import * as GitHubRelease from "../src/GitHubRelease.js";
 import * as GraphQL from "../src/GraphQL.js";
 import * as PageOptions from "../src/PageOptions.js";
 import * as Repo from "../src/Repo.js";
 import { RetryPolicy } from "../src/RetryPolicy.js";
+import { GitHubFixtures } from "../src/testing.js";
 import type { HangMode, Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";
 import { defectMessage } from "./harness.js";
@@ -749,12 +750,12 @@ describe("GitHubClient.makeTest", () => {
 	);
 });
 
-describe("GitHubClient.layerFixture", () => {
+describe("GitHubFixtures.layer", () => {
 	it.effect("pages a recorded collection through the LIVE pagination engine", () =>
 		Effect.gen(function* () {
-			const requested: Array<RecordedCall> = [];
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
 			const items = Array.from({ length: 250 }, (_, index) => ({ number: index }));
-			const layer = GitHubClient.layerFixture({
+			const layer = GitHubFixtures.layer({
 				paginate: { "GET /repos/{owner}/{repo}/pulls": items },
 				requested,
 			});
@@ -787,8 +788,8 @@ describe("GitHubClient.layerFixture", () => {
 			// Before this, `request` named its params `_params` and never appended,
 			// so a suite whose methods all go through `request` could assert nothing
 			// about them — the gap that made a consumer hand-roll its own harness.
-			const requested: Array<RecordedCall> = [];
-			const layer = GitHubClient.layerFixture({
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
+			const layer = GitHubFixtures.layer({
 				request: { "GET /repos/{owner}/{repo}": { default_branch: "main" } },
 				requested,
 			});
@@ -810,7 +811,7 @@ describe("GitHubClient.layerFixture", () => {
 
 	it.effect("answers a recorded single request", () =>
 		Effect.gen(function* () {
-			const layer = GitHubClient.layerFixture({
+			const layer = GitHubFixtures.layer({
 				request: { "GET /repos/{owner}/{repo}": { default_branch: "main" } },
 			});
 			const repo = yield* Effect.provide(
@@ -834,7 +835,7 @@ describe("GitHubClient.layerFixture", () => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({}),
+					GitHubFixtures.layer({}),
 				),
 			);
 			assert.isTrue(Exit.isFailure(exit));
@@ -846,7 +847,7 @@ describe("GitHubClient.layerFixture", () => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({}),
+					GitHubFixtures.layer({}),
 				).pipe(Effect.catchTag("GitHubError", () => Effect.succeed("absorbed"))),
 			);
 			assert.isTrue(Exit.isFailure(stillDies));
@@ -858,7 +859,7 @@ describe("GitHubClient.layerFixture", () => {
 			// The graphql surface records too, keyed by document name rather than a
 			// route. Nothing asserted it, so the recorder's claim to cover "every
 			// call" rested on three of four surfaces.
-			const requested: Array<RecordedCall> = [];
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
 			const doc = GraphQL.makeDocument({
 				name: "ProbeDocument",
 				document: "query ProbeDocument($login:String!){ user(login:$login){ id } }",
@@ -868,7 +869,7 @@ describe("GitHubClient.layerFixture", () => {
 
 			yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => client.graphql(doc, { login: "acme" })),
-				GitHubClient.layerFixture({
+				GitHubFixtures.layer({
 					graphql: { ProbeDocument: { user: { id: "U_1" } } },
 					requested,
 				}),
@@ -883,13 +884,13 @@ describe("GitHubClient.layerFixture", () => {
 			// after, so a stubbed-error read left `requested` empty and a suite could
 			// not distinguish "not called" from "called and failed" — the one case
 			// the error-as-response fixture is for.
-			const requested: Array<RecordedCall> = [];
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
 			yield* Effect.flip(
 				Effect.provide(
 					Effect.flatMap(GitHubClient, (client) =>
 						client.paginate("GET /repos/{owner}/{repo}/pulls", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({
+					GitHubFixtures.layer({
 						paginate: { "GET /repos/{owner}/{repo}/pulls": GitHubError.notFound("read", "pulls") },
 						requested,
 					}),
@@ -912,7 +913,7 @@ describe("GitHubClient.layerFixture", () => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({
+					GitHubFixtures.layer({
 						request: { "GET /repos/{owner}/{repo}": GitHubError.notFound("read", "repo o/r") },
 					}),
 				),
@@ -929,7 +930,7 @@ describe("GitHubClient.layerFixture", () => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({ unstubbed: "fail" }),
+					GitHubFixtures.layer({ unstubbed: "fail" }),
 				),
 			);
 			assert.instanceOf(error, GitHubError.GitHubError);
@@ -943,7 +944,7 @@ describe("GitHubClient.layerFixture", () => {
 				Effect.flatMap(GitHubClient, (client) =>
 					client.paginate("GET /repos/{owner}/{repo}/pulls", { owner: "o", repo: "r" }),
 				),
-				GitHubClient.layerFixture({ unstubbed: "empty" }),
+				GitHubFixtures.layer({ unstubbed: "empty" }),
 			);
 			assert.lengthOf(items, 0);
 		}),
@@ -954,7 +955,7 @@ describe("GitHubClient.layerFixture", () => {
 			const snapshot = RateLimitSnapshot.make({ remaining: 10, limit: 5000, resetEpochSeconds: 1 });
 			const observed = yield* Effect.provide(
 				Effect.flatMap(GitHubClient, (client) => client.rateLimit),
-				GitHubClient.layerFixture({ rateLimit: snapshot }),
+				GitHubFixtures.layer({ rateLimit: snapshot }),
 			);
 			assert.deepStrictEqual(observed, Option.some(snapshot));
 		}),
@@ -969,9 +970,12 @@ describe("GitHubFixtures.failure", () => {
 
 	it.effect("surfaces a recorded raw 422 through GitHubRelease.create as alreadyExists (#823)", () =>
 		Effect.gen(function* () {
-			const fixture = GitHubClient.layerFixture({
+			const fixture = GitHubFixtures.layer({
 				request: {
-					"POST /repos/{owner}/{repo}/releases": GitHubFixtures.failure({ status: 422, body: DUPLICATE_RELEASE }),
+					"POST /repos/{owner}/{repo}/releases": GitHubFixtures.makeRawFailure({
+						status: 422,
+						body: DUPLICATE_RELEASE,
+					}),
 				},
 			});
 			const error = yield* Effect.flip(
@@ -988,13 +992,13 @@ describe("GitHubFixtures.failure", () => {
 	it.effect("fails request, requestDecoded and paginate, classified at call time on Clock", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1_800_000_000_000);
-			const resetIn60s = GitHubFixtures.failure({
+			const resetIn60s = GitHubFixtures.makeRawFailure({
 				status: 403,
 				headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(1_800_000_000 + 60) },
 			});
-			const layer = GitHubClient.layerFixture({
+			const layer = GitHubFixtures.layer({
 				request: { "GET /repos/{owner}/{repo}": resetIn60s, "GET /rate_limit": resetIn60s },
-				paginate: { "GET /repos/{owner}/{repo}/pulls": GitHubFixtures.failure({ status: 404 }) },
+				paginate: { "GET /repos/{owner}/{repo}/pulls": GitHubFixtures.makeRawFailure({ status: 404 }) },
 			});
 			yield* Effect.provide(
 				Effect.gen(function* () {
@@ -1021,19 +1025,19 @@ describe("GitHubFixtures.failure", () => {
 		"records every call a recorded failure fails, on every surface, so one fixture both records and classifies",
 		() =>
 			Effect.gen(function* () {
-				const requested: Array<RecordedCall> = [];
+				const requested: Array<GitHubFixtures.RecordedCall> = [];
 				const recorded = GitHubError.notFound("GET /repos/{owner}/{repo}", "repo");
-				const layer = GitHubClient.layerFixture({
+				const layer = GitHubFixtures.layer({
 					request: {
 						// A raw failure, classified at call time.
-						"PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": GitHubFixtures.failure({ status: 403 }),
+						"PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": GitHubFixtures.makeRawFailure({ status: 403 }),
 						// A recorded GitHubError, served as the response.
 						"GET /repos/{owner}/{repo}": recorded,
-						"GET /rate_limit": GitHubFixtures.failure({ status: 404 }),
+						"GET /rate_limit": GitHubFixtures.makeRawFailure({ status: 404 }),
 						"GET /meta": recorded,
 					},
 					paginate: {
-						"GET /repos/{owner}/{repo}/pulls": GitHubFixtures.failure({ status: 404 }),
+						"GET /repos/{owner}/{repo}/pulls": GitHubFixtures.makeRawFailure({ status: 404 }),
 						"GET /repos/{owner}/{repo}/issues": recorded,
 					},
 					requested,
@@ -1084,9 +1088,9 @@ describe("GitHubFixtures.failure", () => {
 
 	it.effect("answers an empty list for a 409 on a paginated route, as the live client does on a first page", () =>
 		Effect.gen(function* () {
-			const requested: Array<RecordedCall> = [];
-			const empty = GitHubFixtures.failure({ status: 409, body: { message: "Git Repository is empty." } });
-			const layer = GitHubClient.layerFixture({
+			const requested: Array<GitHubFixtures.RecordedCall> = [];
+			const empty = GitHubFixtures.makeRawFailure({ status: 409, body: { message: "Git Repository is empty." } });
+			const layer = GitHubFixtures.layer({
 				request: { "GET /repos/{owner}/{repo}/commits": empty },
 				paginate: { "GET /repos/{owner}/{repo}/commits": empty },
 				requested,
@@ -1115,8 +1119,8 @@ describe("GitHubFixtures.failure", () => {
 
 	it.effect("fails any other status on a paginated route", () =>
 		Effect.gen(function* () {
-			const layer = GitHubClient.layerFixture({
-				paginate: { "GET /repos/{owner}/{repo}/commits": GitHubFixtures.failure({ status: 422 }) },
+			const layer = GitHubFixtures.layer({
+				paginate: { "GET /repos/{owner}/{repo}/commits": GitHubFixtures.makeRawFailure({ status: 422 }) },
 			});
 			const error = yield* Effect.flatMap(GitHubClient, (client) =>
 				client.paginate("GET /repos/{owner}/{repo}/commits", { owner: "o", repo: "r" }),
@@ -1140,7 +1144,7 @@ describe("GitHubFixtures.failure", () => {
 					Effect.flatMap(GitHubClient, (client) =>
 						client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 					),
-					GitHubClient.layerFixture({ request: { "GET /repos/{owner}/{repo}": foreign } }),
+					GitHubFixtures.layer({ request: { "GET /repos/{owner}/{repo}": foreign } }),
 				),
 			);
 			assert.strictEqual(error.kind, "notFound");
@@ -1154,7 +1158,7 @@ describe("GitHubFixtures.failure", () => {
 				Effect.flatMap(GitHubClient, (client) =>
 					client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 				),
-				GitHubClient.layerFixture({ request: { "GET /repos/{owner}/{repo}": lookalike } }),
+				GitHubFixtures.layer({ request: { "GET /repos/{owner}/{repo}": lookalike } }),
 			);
 			assert.strictEqual(data as unknown, lookalike, "a plain object is data, served as-is");
 		}),
@@ -1218,7 +1222,7 @@ describe("GitHubClient api-version", () => {
 			assert.strictEqual(GitHubClient.makeTest({ apiVersion: "2022-11-28" }).apiVersion, "2022-11-28");
 			const fixture = yield* Effect.provide(
 				Effect.map(GitHubClient, (client) => client.apiVersion),
-				GitHubClient.layerFixture({ apiVersion: "2024-01-01" }),
+				GitHubFixtures.layer({ apiVersion: "2024-01-01" }),
 			);
 			assert.strictEqual(fixture, "2024-01-01");
 		}),

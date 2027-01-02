@@ -181,7 +181,7 @@ const UpdateRepositoryResponse = Schema.Struct({
  * The `updateRepository` mutation, as an owned document.
  *
  * @remarks
- * Named `UpdateRepository`; {@link GitHubClient.layerFixture} keys its GraphQL
+ * Named `UpdateRepository`; `GitHubFixtures.layer` keys its GraphQL
  * fixtures by that name.
  */
 const UpdateRepository = GraphQL.makeDocument({

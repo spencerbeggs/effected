@@ -218,7 +218,7 @@ export const decodeFailed = (operation: string, reason: string, cause?: unknown)
  * The single classification step for the whole package: the live client
  * classifies every failed response through here, every resource method's
  * failures with it, so the taxonomy cannot drift between resources. A test
- * records the same thing with `GitHubFixtures.failure`, and a consumer that
+ * records the same thing with `GitHubFixtures.makeRawFailure`, and a consumer that
  * fetched a response itself classifies it the same way.
  *
  * `reason` is `body.message`, else `HTTP <status>`, with an HTML page or an
